@@ -1,3 +1,5 @@
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
+import { RichText } from "@razzoozle/web/components/RichText"
 import clsx from "clsx"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -45,7 +47,7 @@ export function SequencingBoard({
       <ul role="list" className="mx-auto flex w-full max-w-6xl flex-wrap justify-center gap-3 px-4 pb-8">
         {value.bank.map((chip) => (
           <li key={chip.id} className={clsx(ANSWER_CHIP, "max-w-full text-center wrap-anywhere", colors.get(chip.id))}>
-            {chip.label}
+            <span><RichText text={chip.label} /></span>
           </li>
         ))}
       </ul>
@@ -111,10 +113,10 @@ export function SequencingBoard({
                   : [colors.get(chip.id), PRESS_FEEDBACK],
               )}
               aria-label={t("game:sequencing.removeItem", {
-                label: chip.label,
+                label: mathToPlain(chip.label),
               })}
             >
-              {chip.label}
+              <span><RichText text={chip.label} /></span>
             </button>
           ))
         )}
@@ -143,10 +145,10 @@ export function SequencingBoard({
                   : [colors.get(chip.id), PRESS_FEEDBACK],
               )}
               aria-label={t("game:sequencing.addItem", {
-                label: chip.label,
+                label: mathToPlain(chip.label),
               })}
             >
-              {chip.label}
+              <span><RichText text={chip.label} /></span>
             </button>
           ))}
         </div>

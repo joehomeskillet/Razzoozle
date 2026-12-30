@@ -112,14 +112,17 @@ lazy_static! {
 }
 
 pub fn get_default_theme() -> serde_json::Value {
-    DEFAULT_THEME.clone()
+    let mut theme = DEFAULT_THEME.clone();
+    theme["soundMode"] = serde_json::json!("normal");
+    theme["motionMode"] = serde_json::json!("normal");
+    theme
 }
 
 /// Fill the top-level keys a stored theme leaves out. Without `designVersion` it
 /// predates today's defaults: clients replace its old ones (theme-legacy.ts), so
 /// the merge must not mark it as current.
 fn with_default_keys(stored: &serde_json::Value) -> serde_json::Value {
-    let mut merged = DEFAULT_THEME.clone();
+    let mut merged = get_default_theme();
     if let (Some(merged), Some(stored)) = (merged.as_object_mut(), stored.as_object()) {
         merged.remove("designVersion");
         for (key, val) in stored {

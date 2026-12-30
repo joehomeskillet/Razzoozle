@@ -5,11 +5,11 @@ import {
   button, choice, cleanup, click, emitted, fire, hasText, render, setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { stageGeneratedQuizDraft } from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
+import { stageGeneratedQuizDraft } from "@razzoozle/web/features/quizz/drafts"
 import {
   createBrowserHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
 } from "@tanstack/react-router"
-import { act } from "react"
+import { act, type PropsWithChildren } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { Route as QuizLayout } from "../layout"
 
@@ -20,6 +20,14 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
 vi.mock("react-i18next", async () =>
   (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock)
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }))
+// The shim has no portals. An open dialog stands in the editor instead.
+vi.mock("@radix-ui/react-alert-dialog", () => {
+  const Part = ({ children }: PropsWithChildren) => <div>{children}</div>
+  return {
+    Root: ({ open, children }: PropsWithChildren<{ open: boolean }>) => open ? children : null,
+    Portal: Part, Overlay: () => null, Content: Part, Title: Part, Description: Part, Cancel: Part, Trigger: Part, Action: Part,
+  }
+})
 vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
   default: function EditorProbe() {
@@ -149,10 +157,11 @@ it("replaces the editor entry only after a blocked Back has returned to it", asy
   await mount()
   fillQuiz()
   click(button("common:save"))
+  expect(hasText("quizz:leave.title")).toBe(false)
   window.history.back()
   await settle()
   expect(browser.current()).toBe("/manager/config/quiz")
-  expect(hasText("manager:editor.leaveTitle")).toBe(true)
+  expect(hasText("quizz:leave.title")).toBe(true)
 
   const [{ requestId }] = emitted(EVENTS.QUIZZ.SAVE)
   fire(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId })
@@ -216,7 +225,7 @@ it("opens the local draft of a deleted quiz as a new quiz", async () => {
   click(button("common:save"))
   browser.closePage()
   await mount()
-  click(button("quizz:editor.restoreDraft"))
+  click(button("quizz:draft.restore"))
   expect(editor.subject).toBe("Rescued")
   expect(localStorage.length).toBe(1)
   click(button("common:save"))
@@ -236,4 +245,13 @@ it("shows only the way back for a missing quiz without a draft", async () => {
   fire(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound")
   expect(hasText("common:back")).toBe(true)
   expect(hasText("quizz:editor.openDraftAsNew")).toBe(false)
+})
+
+it("login_returns_to_the_quiz: forwards the open quiz id when the session expires", async () => {
+  installBrowser("/manager/quizz/quiz-1")
+  const router = await mount()
+  fire(EVENTS.MANAGER.UNAUTHORIZED)
+  await settle()
+  expect(router.state.location.pathname).toBe("/manager")
+  expect(router.state.location.search).toEqual({ redirect: "/manager/quizz/quiz-1" })
 })

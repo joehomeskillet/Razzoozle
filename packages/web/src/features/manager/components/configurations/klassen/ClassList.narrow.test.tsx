@@ -104,12 +104,13 @@ describe("ClassList on a narrow screen", () => {
 
     active[0]?.onClick()
     active[1]?.onClick()
-    active[2]?.onClick()
+    const click = { currentTarget: null }
+    active[2]?.onClick(click)
     inactive[0]?.onClick()
     expect(calls.onToggleSingleAction).toHaveBeenNthCalledWith(1, 1, "deactivate")
     expect(calls.onToggleSingleAction).toHaveBeenNthCalledWith(2, 2, "activate")
     expect(calls.onEditClass).toHaveBeenCalledWith({ id: 1, name: "Testklasse 3a" })
-    expect(calls.onDeleteClass).toHaveBeenCalledWith({ id: 1, name: "Testklasse 3a" })
+    expect(calls.onDeleteClass).toHaveBeenCalledWith({ id: 1, name: "Testklasse 3a" }, click)
   })
 
   it("renders the real overflow trigger for keyboard and screen readers, closed until opened", () => {

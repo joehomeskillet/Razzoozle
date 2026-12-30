@@ -3,11 +3,8 @@
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "signIn": "Sign in",
-    "title": "Manager",
-    "subtitle": "Sign in to manage your game.",
     "signedOut": "You are no longer signed in. Sign in again.",
     "usernameLabel": "Username",
-    "usernamePlaceholder": "Username",
     "invalidInput": "Username and password required",
     "invalidCredentials": "Invalid username or password",
     "sessionsFull": "Every sign-in of this account is running a game right now. End one of those games first.",
@@ -21,45 +18,33 @@
   "aria": {
     "openNav": "Open navigation",
     "navTitle": "Navigation",
-    "actionFooterCompact": "Compact game controls",
-    "exportQuestionsCsv": "Export question answers as CSV",
-    "actions": {
-      "autoToggle": "Toggle auto-advance",
-      "skipQuestion": "Skip question",
-      "revealAnswer": "Reveal answer",
-      "subtractTime": "Subtract 10 seconds",
-      "addTime": "Add 10 seconds"
-    },
     "actionFooter": "Page actions"
   },
   "kickPlayer": {
     "aria": "Remove {{name}} from the game",
-    "title": "Remove player?",
+    "title": "Remove student?",
     "description": "Are you sure you want to remove “{{name}}” from the game?",
     "confirm": "Remove"
   },
   "editor": {
     "unsavedChanges": "Unsaved changes",
     "leaveTitle": "Unsaved changes",
-    "leaveDescription": "You have changes that haven’t been saved yet. Do you want to save them before leaving the quiz?",
     "discard": "Discard"
   },
   "mediaPicker": {
-    "title": "Choose from library",
     "search": "Search",
     "searchPlaceholder": "Search images…",
     "empty": "No images in the library yet. Upload some in the Media tab.",
-    "noResults": "No matching images found.",
-    "openButton": "Library"
+    "noResults": "No matching images found."
   },
   "quizz": {
     "withAi": "With AI",
     "aiUnavailable": "AI has not been set up for quizzes yet.",
     "aiNeedsAdmin": "An administrator needs to activate an AI provider first.",
     "importErrors": "File errors",
-    "importMore": "More questions ({{count}})",
     "create": "Create Quiz",
     "delete": "Delete quiz",
+    "deleteTitle": "Delete quiz?",
     "deleteConfirm": "Are you sure you want to delete “{{name}}”? This action cannot be undone.",
     "deleted": "Quiz deleted",
     "duplicate": "Duplicate “{{name}}”",
@@ -92,44 +77,44 @@
     "sortCountDesc": "Most questions",
     "sortCountAsc": "Fewest questions",
     "noResults": "No matches",
-    "noResultsHint": "Adjust your search term.",
-    "duplicateTitle": "Duplicate quiz",
+    "duplicateTitle": "Duplicate quiz?",
     "duplicateConfirm": "A copy of “{{name}}” will be created with the suffix “(Copy)”.",
     "duplicateAction": "Duplicate",
-    "bulkSelected": "{{count}} selected",
-    "bulkDelete": "Delete",
-    "bulkDeleteTitle": "Delete quizzes",
+    "bulkDeleteTitle": "Delete quizzes?",
     "bulkDeleteConfirm_one": "{{count}} selected quiz will be permanently deleted.",
     "bulkDeleteConfirm_other": "{{count}} selected quizzes will be permanently deleted.",
     "selectQuiz": "Select “{{name}}”",
     "moreActions": "More options",
-    "intro": "Create, edit and organise quizzes.",
     "chooseFile": "Choose file",
     "importFormats": "Choose an exported quiz (JSON) or a CSV file with one question per row. The required CSV columns are question, answer1, answer2 and correctIndex.",
     "readError": "Could not read file",
     "importTooLarge": "The file is too large (max. {{limit, number}} MB). Choose a smaller file.",
     "imported": "Quiz imported",
     "csv": {
-      "title": "Check CSV import",
-      "instructions": "In correctIndex, the first filled answer is 0. With no time specified, questions get 20 seconds.",
-      "ready_one": "{{count}} question will be imported.",
-      "ready_other": "{{count}} questions will be imported.",
+      "instructions": "In correctIndex, the first filled answer is 0. Separate several correct answers with commas, for example 0,1. With no time specified, questions get 20 seconds.",
       "skipped_one": "{{count}} line will be skipped:",
       "skipped_other": "{{count}} lines will be skipped:",
       "line": "Line {{line}}",
-      "confirm": "Import",
       "emptyFile": "The file is empty.",
       "missingHeaders": "Include question, answer1, answer2 and correctIndex, or Frage, Antwort 1, Antwort 2 and Richtig.",
       "unclosedQuote": "A quotation mark is never closed. Nothing was read from here on.",
       "textAfterQuote": "There is more text after a closing quotation mark.",
       "extraColumns": "This row has more fields than the header.",
-      "invalidCorrectAnswer": "Richtig needs a filled answer’s number starting at 1, or its text.",
-      "ambiguousCorrectAnswer": "In Richtig, the number points to one answer by position and another by text. Use the correctIndex column to select the answer unambiguously.",
-      "invalidCorrectIndex": "Column correctIndex: the number of the correct answer, starting at 0. Only filled answers count.",
+      "invalidCorrectAnswer": "Richtig takes the numbers of the correct answers starting at 1, several separated by commas, or the answer text.",
+      "ambiguousCorrectAnswer": "The number in Richtig matches a position and also a different answer. Tick the correct answer.",
+      "invalidCorrectIndex": "Column correctIndex: numbers of the correct answers, the first is 0, several separated by commas. Only filled answers count.",
       "invalidField": "Invalid value in “{{field}}”.",
-      "sampleFile": "Sample file"
+      "sampleFile": "Sample file",
+      "fixed": "Line {{line}} is now correct",
+      "otherFile": "Choose another file",
+      "fix_one": "{{count}} row needs a correction",
+      "fix_other": "{{count}} rows need a correction",
+      "importCount_one": "Import {{count}} question",
+      "importCount_other": "Import {{count}} questions",
+      "leftOut_one": "{{count}} row will not be imported",
+      "leftOut_other": "{{count}} rows will not be imported",
+      "markCorrect": "Mark as correct"
     },
-    "importPreviewTitle": "Import preview",
     "sortLastEdited": "Last edited"
   },
   "result": {
@@ -144,23 +129,19 @@
     "searchPlaceholder": "Search results…",
     "dateFilter": "Filter by date",
     "noResults": "No matching results",
-    "noResultsHint": "Adjust the search or date filter.",
-    "showNames": "Show names",
-    "anonymizedPlayer": "Player {{index}}",
     "unassignedPoints": "Unassigned",
     "stats": {
       "correctAnswers": "Correct answers",
-      "playersAnswered": "Players answered",
+      "playersAnswered": "Students answered",
       "avgResponseTime": "Avg. response",
       "median": "Median {{value}}"
     },
     "table": {
-      "answered": "Answered",
       "answer": "Answer",
       "correct": " Correct",
       "correctIncorrect": "Correct / Incorrect",
       "incorrect": " Incorrect",
-      "player": "Player",
+      "player": "Student",
       "points": "Points",
       "totalPoints": "Total points",
       "rank": "Rank",
@@ -169,9 +150,9 @@
       "responseMs": "Response time (ms)",
       "yes": "Yes",
       "no": "No",
-      "label": "Player table"
+      "label": "Student table"
     },
-    "playerCount": "{{count}} player(s)",
+    "playerCount": "{{count}} student(s)",
     "timeLimitSuffix": "s time limit",
     "aria": {
       "prevQuestion": "Previous question",
@@ -186,17 +167,11 @@
     "share": {
       "action": "Share link",
       "copied": "Link copied",
-      "copyFailed": "Could not copy the link",
-      "confirmTitle": "Share this result?",
-      "confirmDescription": "Anyone with this link can see names and scores, without signing in.",
-      "confirmAction": "Copy link"
+      "copyFailed": "Could not copy the link"
     },
     "export": {
-      "csv": "Export as CSV",
-      "done": "File downloaded",
-      "json": "Export as JSON"
+      "done": "File downloaded"
     },
-    "intro": "Review past games and share results.",
     "bulkDeleteTitle_one": "Delete {{count}} result?",
     "bulkDeleteTitle_other": "Delete {{count}} results?",
     "bulkDeleteWarning": "This action cannot be undone.",
@@ -211,7 +186,7 @@
     "ki": "AI",
     "results": "Results",
     "design": "Design",
-    "satellite": "Display",
+    "satellite": "Projector",
     "submissions": "Suggestions",
     "media": "Media",
     "gamemode": "Mode",
@@ -254,8 +229,8 @@
       "title": "Observability",
       "description": "Live health and diagnostics.",
       "serverHealth": "Server health",
-      "players_one": "{{count}} player",
-      "players_other": "{{count}} players",
+      "players_one": "{{count}} student",
+      "players_other": "{{count}} students",
       "noGames": "No active games",
       "reconnects": "Reconnects",
       "rejected": "Rejected answers",
@@ -268,7 +243,7 @@
       "grafana": "Grafana",
       "loki": "Loki",
       "prometheus": "Prometheus",
-      "players": "players"
+      "players": "students"
     },
     "logs": {
       "title": "Logs",
@@ -284,23 +259,16 @@
       "resetDescription": "Animated CSS is cleared and the theme is saved.",
       "resetConfirm": "Reset"
     },
-    "title": "Developer tools",
-    "intro": "Diagnostics, test data and API tools for development mode.",
     "mode": "Development mode",
     "section": {
       "debug": "Debug & diagnose",
       "export": "Data export",
       "api": "API & docs",
       "theme": "Theme development"
-    },
-    "danger": {
-      "title": "Danger zone",
-      "description": "Irreversible actions. Confirmation required."
     }
   },
   "media": {
     "title": "Media library",
-    "intro": "Manage images, audio and generated content in one place.",
     "empty": "No media yet.",
     "emptyHeadline": "Library is empty",
     "upload": "Upload",
@@ -311,7 +279,6 @@
     "search": "Search media",
     "searchPlaceholder": "Search media…",
     "noResults": "No matching media",
-    "noResultsHint": "Adjust your search or filters.",
     "tooLarge": "{{name}}: File is too large",
     "uploadFailed": "Upload failed",
     "filters": {
@@ -334,7 +301,6 @@
       "audio": "Audio"
     },
     "bulk": {
-      "selected": "{{count}} selected",
       "delete": "Delete",
       "deleteConfirm_one": "Delete {{count}} media item?",
       "deleteConfirm_other": "Delete {{count}} media items?",
@@ -364,15 +330,11 @@
   },
   "catalog": {
     "title": "Question catalog",
-    "intro": "Collect reusable questions and insert them into any quiz.",
     "empty": "Save good questions here and insert them into any quiz.",
     "emptyHeadline": "Catalog is empty",
     "addManual": "Create new question",
     "saveToCatalog": "Save to catalog",
     "saved": "Question saved to catalog",
-    "insert": "Insert",
-    "insertTitle": "Pick a question from the catalog",
-    "insertSuccess": "Question inserted",
     "delete": "Remove from catalog",
     "deleteConfirm": "Remove the question “{{name}}” from the catalog?",
     "deleted": "Question removed",
@@ -384,7 +346,6 @@
     "search": "Search",
     "searchPlaceholder": "Search the catalog…",
     "noResults": "No matching questions",
-    "noResultsHint": "Adjust your search or filters.",
     "count": "{{count}} question",
     "count_other": "{{count}} questions",
     "source": {
@@ -405,18 +366,14 @@
     "editEntry": "Edit “{{name}}”",
     "viewEntry": "View “{{name}}”",
     "locked": "Only your own questions can be changed.",
-    "bulkSelected": "{{count}} selected",
-    "bulkDelete": "Delete",
     "bulkDeleteTitle": "Delete questions",
     "bulkDeleteConfirm_one": "{{count}} selected question will be permanently removed from the catalog.",
     "bulkDeleteConfirm_other": "{{count}} selected questions will be permanently removed from the catalog.",
     "savedCount": "{{count}} questions saved to the catalog",
     "discardDescription": "Your changes to this question will be lost.",
-    "openPicker": "From catalog",
-    "saveQuestionToCatalog": "Save question {{index}} to catalog"
+    "openPicker": "From catalog"
   },
   "ai": {
-    "title": "AI settings",
     "intro": "Connect providers for text and image generation. API keys stay on the server and are never sent to the browser.",
     "text": {
       "title": "Text generation",
@@ -487,7 +444,6 @@
         "replaceQuestion": "Replace question and solution",
         "fillAnswers": "Fill empty answer slots",
         "noChanges": "This suggestion changes nothing.",
-        "apply": "Apply",
         "discard": "Discard",
         "typeChanged": "The question type has changed since. Discard the suggestion and generate it again."
       },
@@ -516,13 +472,14 @@
     }
   },
   "satellite": {
-    "title": "Satellite Display",
-    "howto": "Open this address on the projector or scan the QR code. Enter the pairing code from the projector in the field below.",
+    "title": "Projector",
+    "howto": "Open this address on the projector or scan the code. Then type the characters from the projector here.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
     "pair": "Pair",
     "openHere": "Open on this device",
-    "paired": "Display paired"
+    "paired": "Projector connected",
+    "kept": "The projector stays connected for your next game."
   },
   "sim": {
     "button": "Bots (Sim)",
@@ -541,8 +498,8 @@
   },
   "display": {
     "status": {
-      "title": "Connected displays",
-      "empty": "No display connected yet",
+      "title": "Connected projectors",
+      "empty": "No projector connected yet",
       "lastSeen": "last seen {{seconds}}s ago",
       "online": "Online",
       "stale": "Offline",
@@ -550,146 +507,22 @@
     }
   },
   "theme": {
-    "contrast": {
-      "hint": "Contrast",
-      "fail": "Low contrast"
-    },
-    "sounds": {
-      "slots": {
-        "answersMusic": "Answer music",
-        "answersSound": "Answer sound",
-        "podiumThree": "Podium 3rd place",
-        "podiumSecond": "Podium 2nd place",
-        "podiumFirst": "Podium 1st place",
-        "podiumSnearRoll": "Podium drumroll",
-        "results": "Results sound",
-        "show": "Reveal sound",
-        "boump": "Bump sound",
-        "tierBronze": "Bronze tier",
-        "tierSilver": "Silver tier",
-        "tierGold": "Gold tier",
-        "tierDiamant": "Diamond tier",
-        "flowerFertilizer": "Fertilizer Sound (Flower Battle)",
-        "flowerSunbeam": "Sunbeam Sound (Flower Battle)",
-        "flowerAcidRain": "Acid Rain Sound (Flower Battle)"
-      },
-      "custom": "Custom sound",
-      "default": "Default",
-      "description": "Sound slots for game events.",
-      "reset": "Reset",
-      "test": "Test",
-      "title": "Sounds",
-      "toast": {
-        "uploaded": "Sound uploaded"
-      },
-      "upload": "Upload"
-    },
-    "title": "Theme",
-    "intro": "Customize the look and feel of your quiz.",
-    "default": "Default",
-    "branding": "Branding",
-    "appTitle": "App title",
-    "logo": "Logo",
-    "uiColors": "UI colors",
-    "colors": {
-      "primary": "Primary",
-      "background": "Background",
-      "accent": "Accent",
-      "text": "Text"
-    },
-    "answerColors": "Answer colors",
-    "contrastNote": "Contrast automatically adjusts for readability.",
-    "showFooter": "Show footer",
-    "tokens": {
-      "teamsTiers": {
-        "title": "Teams and tiers"
-      },
-      "statesMisc": {
-        "title": "States and other colours"
-      },
-      "fields": {
-        "teamColors": {
-          "red": "Team Fox",
-          "blue": "Team Eagle",
-          "green": "Team Wolf",
-          "yellow": "Team Beaver"
-        },
-        "tierColors": {
-          "bronze": "Bronze",
-          "silver": "Silver",
-          "gold": "Gold",
-          "diamant": "Diamond"
-        },
-        "stateColors": {
-          "correct": "Correct",
-          "wrong": "Wrong"
-        },
-        "rankColors": {
-          "up": "Rank up",
-          "down": "Rank down"
-        },
-        "timerUrgent": "Timer warning",
-        "streakColor": "Streak badge",
-        "surfaceMuted": "Muted surface",
-        "footerColors": {
-          "bg": "Footer background",
-          "text": "Footer text"
-        }
-      }
-    },
     "preview": {
-      "sampleQuestion": "Which shape do you see?",
-      "sampleAnswer": "Answer {{label}}",
-      "openWindow": "Open preview window",
-      "join": "Join",
-      "leaderboard": "Leaderboard",
-      "question": "Question",
       "title": "Preview"
     },
-    "templates": {
-      "delete": "Delete template",
-      "deleteConfirm": "Do you really want to delete “{{name}}”? This cannot be undone.",
-      "importError": "Invalid template file",
-      "readError": "Could not read the file",
-      "apply": "Apply",
-      "edit": "Edit",
-      "emptyHeadline": "No templates yet",
-      "export": "Export",
-      "import": "Import",
-      "namePrompt": "Template name",
-      "none": "No templates available",
-      "save": "Save",
-      "title": "Templates",
-      "saved": "Template saved"
-    },
     "animatedBg": {
-      "uploadDisabled": "Animated background is active",
       "css": {
         "description": "Custom CSS for the animated background. Saving applies the current theme.",
         "placeholder": "/* CSS here */",
         "title": "Animated CSS"
       }
     },
-    "animation": {
-      "description": "Animation settings for the player display.",
-      "previewLabel": "Preview",
-      "replay": "Replay",
-      "title": "Animation"
-    },
     "toast": {
-      "imageUploaded": "Image uploaded",
       "saved": "Theme saved"
     },
-    "upload": "Upload",
-    "leaveDescription": "Your design changes are not saved and will be lost if you leave.",
-    "landscape": {
-      "title": "Landscape",
-      "stage": "Projector",
-      "phone": "Phones"
-    }
+    "leaveDescription": "Your design changes are not saved and will be lost if you leave."
   },
   "submissions": {
-    "empty": "No pending suggestions.",
     "emptyHeadline": "No suggestions",
     "approve": "Approve",
     "reject": "Reject",
@@ -734,51 +567,33 @@
       "other": "Other"
     },
     "submitLinkUnavailable": "Your personal submission link is unavailable.",
-    "intro": "Review submitted questions and approve them.",
     "approved": "Submission approved",
     "rejected": "Submission rejected",
     "edited": "Submission saved"
   },
   "selectQuizz": {
-    "roundRecap": "Recap after every round",
-    "roundRecapClassicOnly": "Round recaps are available in classic games only.",
-    "copySoloLink": "Copy solo link",
+    "copySoloLink": "Copy practice link",
     "copyStudyLink": "Copy study link",
-    "studyLinkHint": "Study link: Children can’t see answers while a graded assignment is open or a live game is in progress.",
+    "studyLinkHint": "Study link: Students can’t see answers while a graded assignment is open or a live game is in progress.",
     "meta": {
       "questions_one": "{{count}} question",
       "questions_other": "{{count}} questions",
       "questions": "Questions"
     },
-    "modeSelector": {
-      "scoringModeHint": "Take answer speed into account",
-      "teamModeHint": "Players choose teams",
-      "klassenModeHint": "Enable class joins"
-    },
     "selectClass": "Select class",
-    "chooseClass": "Choose a class…",
     "klassenModeNeedsClass": "Please select a class",
     "playWithClassList": "Play with the class list",
-    "playWithClassListDescription": "Children join with their name from your class list.",
-    "intro": "Pick a quiz and start a game.",
+    "playWithClassListDescription": "Students join with their name from your class list.",
     "optionsTitle": "Game options",
     "applyOptions": "Apply options",
-    "optionsActivateHint": "The settings apply as soon as you open the waiting room.",
     "discardChangesDialog": {
       "title": "Discard changes?",
       "description": "You changed options that have not been applied yet. Do you want to save them?",
       "discard": "Discard",
       "apply": "Apply"
     },
-    "teamAssignment": {
-      "label": "Team assignment",
-      "self": "Self-select",
-      "selfHint": "Players pick their own team",
-      "auto": "Automatic",
-      "autoHint": "Server assigns to the smallest team"
-    },
     "experienceMode": {
-      "label": "Experience mode",
+      "label": "Game world",
       "options": {
         "classic": {
           "name": "Classic",
@@ -797,14 +612,12 @@
           "description": "Teams race to grow their plants — correct answers earn sun points."
         }
       },
-      "devicesOnlyHint": "Questions appear on player devices only",
       "teamsRequiredHint": "This mode works best with at least two teams.",
       "skippedQuestions": "{{count}} questions can’t be used in this mode and will be skipped",
-      "lockedHint": "Locked. An admin can enable experience modes in the Mode tab."
+      "lockedHint": "Locked. An admin can enable game worlds in the Mode tab."
     }
   },
   "gameMode": {
-    "title": "Game mode",
     "description": "In team mode, points are summed up per team and a team leaderboard is shown.",
     "teamMode": "Team mode",
     "teamModeEnabled": "Team mode enabled",
@@ -814,15 +627,12 @@
     "lowLatencyEnabled": "Low-latency mode enabled",
     "lowLatencyDisabled": "Low-latency mode disabled",
     "klassenTitle": "Class Mode",
-    "klassenDescription": "Children join with their name from your class list.",
-    "klassenMode": "Class mode available",
+    "klassenDescription": "Students join with their name from your class list.",
     "klassenEnabled": "Class mode enabled",
     "klassenDisabled": "Class mode disabled",
-    "endScreenTitle": "End Screen Options",
-    "endScreenDescription": "Select which end screen display options should be available to the teacher.",
     "endScreenModesUpdated": "End screen options updated",
     "lobbyTitle": "Lock waiting room",
-    "lobbyDescription": "New children can no longer join. Anyone already in stays in.",
+    "lobbyDescription": "New students can no longer join. Anyone already in stays in.",
     "lobbyLocked": "Waiting room locked",
     "lobbyUnlocked": "Waiting room open",
     "randomizeAnswersTitle": "Shuffle answers",
@@ -834,17 +644,14 @@
     "speedMode": "Speed",
     "accuracyMode": "Accuracy",
     "endScreenMode": {
-      "full": "Full",
-      "top3": "Top 3",
+      "full": "All places",
+      "top3": "Top three",
       "private": "Private"
     },
-    "endScreenSelectTitle": "End screen",
     "sections": {
       "flow": "Game flow",
-      "scoring": "Scoring",
       "school": "School",
-      "endScreen": "End screen",
-      "experience": "Experience modes"
+      "endScreen": "End screen"
     },
     "endScreenModeDescription": {
       "full": "Shows the full leaderboard at the end of the game.",
@@ -852,15 +659,13 @@
       "private": "At the end, students see no leaderboard on their devices. It stays visible on your screen and on the projector."
     },
     "endScreenMinOneActive": "At least one end screen option must remain active.",
-    "experienceModesTitle": "Experience modes",
-    "experienceModesDescription": "Unlocks extra game worlds. Questions then appear only on the children’s devices.",
-    "experienceModesEnabled": "Experience modes enabled",
-    "experienceModesDisabled": "Experience modes disabled",
+    "experienceModesTitle": "Game worlds",
+    "experienceModesDescription": "Unlocks extra game worlds. Questions then appear only on the students’ devices.",
+    "experienceModesEnabled": "Game worlds enabled",
+    "experienceModesDisabled": "Game worlds disabled",
     "flowerBattle": {
       "name": "Flower Battle",
       "description": "Correct answers make your flower grow. The game continues through the last question. The tallest flower wins. At the same stage, quiz points decide. Teams with the same score share the win.",
-      "recommendedParticipants": "Recommended: at least two teams (same as Pyramid Climb).",
-      "nextGame": "Changes apply from the next game.",
       "powerupsEnabled": {
         "label": "Power-ups",
         "description": "Teams can earn power-ups and vote on them."
@@ -879,35 +684,25 @@
       },
       "powerupThresholdSaved": "Threshold: {{threshold}} sun points"
     },
-    "intro": "Set how games run and how they are scored.",
-    "leaderboardTitle": "Interim leaderboard",
-    "leaderboard": {
-      "top5": "Top five",
-      "all": "All"
-    }
+    "note": "Defaults for new games. You can change them for a single game at start."
   },
   "achievementsConfig": {
-    "title": "Trophies",
-    "hint": "Turn trophies on or off and edit names, descriptions and points.",
     "enabled": "Enabled",
     "name": "Name",
     "description": "Description",
-    "threshold": "Threshold",
     "bonus": "Bonus points",
-    "bonusHint": "Extra points when unlocked",
     "save": "Save",
     "saved": "Saved",
     "reset": "Reset to defaults",
     "resetDone": "Reset to defaults",
-    "resetTitle": "Reset trophies?",
     "resetDescription": "Thresholds return to their defaults and disabled trophies are turned back on. Saved custom names, descriptions and bonus points are preserved. Unsaved edits will be discarded. The change is saved.",
     "thresholdHint": {
       "lastPercent": "Last % of the time window",
-      "maxMs": "Max answer time (ms)",
+      "maxMs": "Max answer time (s)",
       "streak": "Correct answers in a row",
       "minAccuracyPct": "Min slider accuracy (%)",
       "minRanksUp": "Ranks climbed in the leaderboard",
-      "minPointsAhead": "Point lead of the overtaken player"
+      "minPointsAhead": "Point lead of the overtaken student"
     },
     "unitPlaces": "places",
     "unitPoints": "pts"
@@ -915,44 +710,32 @@
   "achievements": {
     "active": "active"
   },
-  "console": {
-    "resetAsset": "Reset"
-  },
-  "themePreview": {
-    "playerName": "Player {{rank}}"
-  },
   "runningGames": {
-    "description": "Manage currently active games.",
     "refresh": "Refresh",
     "emptyHeadline": "No running games",
     "emptyHint": "Once you start a game, it will show up here.",
     "pin": "PIN {{pin}}",
-    "playerCount": "{{count}} players",
+    "playerCount": "{{count}} students",
     "phase": {
       "lobby": "Waiting room",
       "running": "Running"
     },
-    "hostOffline": "Host offline",
-    "takeOver": "Take over",
+    "hostOffline": "You are not connected",
+    "takeOver": "Continue",
     "end": "End",
-    "endConfirm": "Really end the game “{{name}}”?",
+    "endConfirm": "End the game “{{name}}”? The questions already revealed stay saved, the open question does not.",
     "ended": "Game ended.",
-    "goToPlayTab": "Go to Play tab"
+    "goToPlayTab": "Go to Play tab",
+    "since": "since {{time}}",
+    "endTitle": "End game?",
+    "playerCount_one": "{{count}} student"
   },
   "auto": {
     "nextIn": "Next in {{seconds}}s",
     "countdownLabel": "Auto-advance countdown"
   },
-  "exit": {
-    "title": "Really end the game?",
-    "description": "All players will be notified and the game will end.",
-    "confirm": "End game",
-    "keepRunning": "To the console, keep game running"
-  },
   "profile": {
     "clearInputs": "Clear inputs",
-    "welcome": "Welcome",
-    "intro": "Your profile and your personal settings.",
     "changePassword": {
       "title": "Change Password",
       "description": "Change your password to keep your account secure.",
@@ -1026,8 +809,6 @@
     "pickerAlreadyIn": "Already in this class",
     "pickerHint": "Choose students to add to the class “{{className}}”.",
     "pickerNoResults": "No students found",
-    "intro": "Manage classes and student assignments.",
-    "statusActive": "Active",
     "statusInactive": "Deactivated",
     "filterAll": "All",
     "filterActive": "Active",
@@ -1040,13 +821,10 @@
     "deleteKeepNote": "Student accounts and results are kept.",
     "activate": "Activate",
     "deactivate": "Deactivate",
-    "selectAll": "Select all classes",
-    "selectFiltered": "Select all filtered classes",
     "studentCount": "members"
   },
   "users": {
     "title": "User Management",
-    "intro": "Manage users, teachers, and administrators.",
     "createTitle": "Create new user",
     "created": "User created",
     "loadFailed": "Failed to load users",
@@ -1071,7 +849,6 @@
     "passwordRequired": "Password required",
     "passwordReset": "Password reset",
     "resetFailed": "Reset failed",
-    "enterNewPassword": "Enter new password",
     "role": {
       "user": "User",
       "admin": "Admin",
@@ -1107,8 +884,7 @@
     "passwordTooShort": "Password must be at least 6 characters"
   },
   "schueler": {
-    "title": "Student Management",
-    "description": "Manage students across classes and print their login details.",
+    "title": "Student management",
     "empty": "No students yet",
     "emptyHint": "Add the first student with “Create student”.",
     "create": "Create student",
@@ -1137,7 +913,7 @@
     "noClasses": "No classes yet",
     "created": "Student created",
     "pinTitle": "Login code",
-    "pinHint": "Write down the code or show it to the child — they use it to log into the game.",
+    "pinHint": "Write down the code or show it to the student — they use it to log into the game.",
     "showPin": "Show code",
     "regenPin": "Generate new code",
     "regenConfirm": "Do you really want to generate a new code? The old code will stop working.",
@@ -1157,15 +933,12 @@
     "filterAll": "All",
     "filterActive": "Active",
     "filterInactive": "Deactivated",
-    "removeFromClass": "Remove from class",
     "bulkConfirmTitleActivate": "Activate {{count}} students?",
     "bulkConfirmTitleDeactivate": "Deactivate {{count}} students?",
     "bulkConfirmTitleDelete": "Delete {{count}} students?",
     "deleteImpactNote": "All class memberships, assignment access and assignment attempts will be deleted. Game results will remain under the original name.",
     "assignDialogTitle": "Assign class",
     "assignOnlyActive": "Only active classes are shown.",
-    "selectAll": "Select all students",
-    "selectFiltered": "Select all filtered students",
     "printCredentials": "Print credentials",
     "printDialogTitle": "Print credentials",
     "printSummaryTitle": "Student login codes",
@@ -1182,12 +955,10 @@
     "printFormatSummary": "Teacher summary sheet",
     "printConfidentialNote": "Confidential — do not share.",
     "printLoginHint": "Sign in with your PIN:",
-    "printedAt": "Printed on {{date}}",
     "printScope": "Scope",
     "printFormat": "Format"
   },
   "labels": {
-    "title": "Labels",
     "description": "Define global labels (subjects) for organizing quizzes, media, and catalog entries.",
     "emptyState": "Enter a name above and choose “Create label”.",
     "create": "Create label",
@@ -1228,11 +999,6 @@
     "deleteLabel": "Delete label"
   },
   "skeleton": {
-    "import": {
-      "title": "Import skeleton?",
-      "confirm": "The current theme, CSS and JS will be replaced by the ZIP contents.",
-      "confirmLabel": "Choose ZIP"
-    },
     "js": {
       "confirmTitle": "Save JavaScript?",
       "confirm": "This code will run on every connected device. Only save trusted code.",
@@ -1240,7 +1006,7 @@
       "description": "Free-form JavaScript executed on every connected device.",
       "label": "JavaScript code",
       "placeholder": "// JavaScript code\nconsole.log(window.razzoozle.theme)",
-      "warning": "⚠ This JavaScript runs on every player device — only paste trusted code (stored-XSS risk).",
+      "warning": "⚠ This JavaScript runs on every student device — only paste trusted code (stored-XSS risk).",
       "save": "Save JavaScript"
     },
     "transfer": {
@@ -1280,20 +1046,15 @@
   "bulk": {
     "selected": "{{count}} selected",
     "selectAll": "Select all",
-    "selectAllFiltered": "Select all filtered",
     "clearSelection": "Clear selection",
     "activate": "Activate",
     "deactivate": "Deactivate",
-    "deleteSelected": "Delete selected",
+    "deleteSelected": "Delete",
     "andNMore": "and {{count}} more",
-    "skippedProtected": "{{count}} protected accounts skipped",
     "resultSucceeded": "{{count}} succeeded",
     "resultSkipped": "{{count}} skipped",
     "resultFailed": "{{count}} failed",
-    "resultCompleted": "Completed",
-    "allSelected": "All {{count}} entries selected",
-    "allFilteredSelected": "All {{count}} filtered entries selected",
-    "selectedOfTotal": "{{selected}} of {{total}} selected"
+    "resultCompleted": "Completed"
   },
   "templates": {
     "useTitle": "Create quiz from template",
@@ -1303,7 +1064,6 @@
       "history": "History",
       "math": "Mathematics"
     },
-    "title": "Templates",
     "use": "Use",
     "draft": "Draft",
     "open": "From Template",
@@ -1337,17 +1097,21 @@
       "tagsHint": "Comma-separated"
     },
     "deleteConfirm": {
-      "title": "Delete template?",
-      "confirm": "Delete"
+      "title": "Delete template?"
     },
     "saved": "Template saved",
-    "deleted": "Template deleted",
-    "createError": "Could not create template.",
     "saveError": "Could not save template.",
     "conflictTitle": "Template has changed",
-    "conflictDescription": "Reloading discards your unsaved changes.",
     "deleteError": "Could not delete template.",
-    "quizTitle": "Quiz title"
+    "quizTitle": "Quiz title",
+    "saveTitle": "Create template",
+    "existsText": "A template with this name already exists.",
+    "replace": "Replace",
+    "createSecond": "Create a second template",
+    "pickReplace": "Which template should be replaced?",
+    "replaceConflict": "The template has changed in the meantime. Check it and save again.",
+    "saveText_one": "The template takes the current version with {{count}} question.",
+    "saveText_other": "The template takes the current version with {{count}} questions."
   },
   "balanceTeams": "Balance teams",
   "startWarning": {
@@ -1359,8 +1123,6 @@
   },
   "cap": {
     "invalid": "Enter a whole number from 1 to 200.",
-    "title": "Participant limit",
-    "unlimited": "Unlimited",
     "custom": "Custom"
   },
   "showLeaderboard": "Leaderboard",
@@ -1377,7 +1139,7 @@
     "noScoredQuestions": "This quiz has no graded questions. The assignment has no score.",
     "class": "Class",
     "chooseClass": "Choose a class",
-    "duplicateNames": "Two children have the same name: {{names}}.",
+    "duplicateNames": "Two students have the same name: {{names}}.",
     "noClasses": "Create a class with students first.",
     "deadline": "Due date",
     "noDeadlineOption": "No deadline",
@@ -1442,7 +1204,7 @@
     "partial": "partially correct",
     "wrong": "incorrect",
     "answered": "answered",
-    "viewPin": "View PIN in the Students tab",
+    "viewPin": "View PIN in Student management",
     "save": "Save",
     "reopenWarning": "The assignment was closed. Students may have seen the solutions in the meantime.",
     "confirmCloseTitle": "Close the assignment now?",
@@ -1464,5 +1226,188 @@
     "attemptDetails": "Attempt {{number}} · {{date}} · {{count}} of {{total}} correct · {{percent}}%",
     "attemptDetailsUnscored": "Attempt {{number}} · {{date}} · Submitted",
     "actions": "Assignment actions"
+  },
+  "play": {
+    "points": "Points",
+    "pointsSpeed": "Speed counts",
+    "pointsAccuracy": "Only correctness counts",
+    "teams": "Teams",
+    "teamsNone": "None",
+    "teamsSelf": "Self-select",
+    "teamsAuto": "Automatic",
+    "teamCount": "Number of teams",
+    "ranking": "Interim leaderboard",
+    "rankingTop5": "Top five",
+    "rankingAll": "All",
+    "endScreen": "Final screen",
+    "timeLimit": "Time limit per question",
+    "timeLimitOff": "You reveal each question yourself. Speed does not count.",
+    "sound": "Sound on the projector",
+    "recap": "Recap after every question",
+    "recapClassicOnly": "Classic game only",
+    "cap": "Maximum number",
+    "capNone": "No limit",
+    "summary": "Applies at start: {{options}}",
+    "worldTeams": "With this game world, teams are formed automatically.",
+    "withLimit": "with time limit",
+    "withoutLimit": "without time limit",
+    "running": "Your game “{{name}}” is still running.",
+    "resume": "Continue",
+    "empty": "No quiz yet. Create your first one.",
+    "create": "Create quiz",
+    "onlyArchived": "All your quizzes are in the archive.",
+    "openArchive": "View archive",
+    "nothing": "Nothing found for “{{query}}”.",
+    "clearSearch": "Clear search",
+    "more": "Also",
+    "allOptions": "All game options",
+    "nextGame": "For the next game",
+    "short": {
+      "speed": "speed counts",
+      "accuracy": "only correctness counts",
+      "teamsNone": "no teams",
+      "teamsSelf": "{{teams}} teams to choose from",
+      "teamsAuto": "{{teams}} automatic teams",
+      "top5": "top five",
+      "all": "full interim leaderboard",
+      "full": "all places",
+      "top3": "top three",
+      "private": "private final screen",
+      "recap": "recap after every question",
+      "cap": "at most {{max}} people",
+      "classList": "with class list"
+    }
+  },
+  "after": {
+    "again": "Play again",
+    "result": "View result",
+    "exitTitle": "End game?",
+    "exitText": "The questions already revealed stay saved, the open question does not. You can also keep the game running and come back later.",
+    "keepRunning": "Keep running",
+    "exit": "End",
+    "ended": "Game ended. The result is saved.",
+    "endedNoResult": "Game ended. There is a result once a question has been revealed. You find it under “Results”.",
+    "top3": "Top three",
+    "allPlaces": "All places"
+  },
+  "quizList": {
+    "edited": "edited {{day}}",
+    "play": "Play",
+    "archiveHits_one": "{{count}} match in the archive",
+    "archiveHits_other": "{{count}} matches in the archive",
+    "importTitle": "Import quiz"
+  },
+  "resultView": {
+    "byPerson": "By person",
+    "byQuestion": "By question",
+    "hideNames": "Hide names",
+    "showNames": "Show names",
+    "person": "Person {{index}}",
+    "everyone": "Everyone",
+    "place": "Place",
+    "name": "Name",
+    "correct": "Correct",
+    "points": "Points",
+    "average_one": "{{count}} student, on average {{correct}} of {{total}} correct",
+    "average": "{{count}} students, on average {{correct}} of {{total}} correct",
+    "noAnswer": "No answer",
+    "chosenBy_one": "{{count}} person chose “{{answer}}”",
+    "chosenBy": "{{count}} chose “{{answer}}”",
+    "export": "Export",
+    "exportTable": "Places and points (CSV)",
+    "exportAnswers": "All answers (CSV)",
+    "exportJson": "Data (JSON)",
+    "separator": "Separator",
+    "semicolon": "Semicolon, for Excel in Switzerland",
+    "comma": "Comma",
+    "share": "Share",
+    "shareTitle": "Share the result with names?",
+    "shareText": "Anyone with the link sees all names and points, without signing in.",
+    "shareAction": "Copy link with names",
+    "again": "Play the quiz again"
+  },
+  "sheet": {
+    "back": "Back to overview",
+    "score": "{{correct}} of {{total}} correct",
+    "question": "Question",
+    "yours": "Your answer",
+    "right": "Correct answer",
+    "previous": "Previous person",
+    "next": "Next person",
+    "print": "Print sheet"
+  },
+  "mediaPage": {
+    "deleteTitle": "Delete media item?"
+  },
+  "catalogPage": {
+    "edit": "Edit catalog question",
+    "create": "New catalog question",
+    "deleteTitle": "Remove question from the catalog?",
+    "remove": "Remove"
+  },
+  "trophies": {
+    "hint": "Bonus points are added to the quiz points on unlocking.",
+    "from": "From",
+    "reset": "Reset all to default",
+    "resetTitle": "Reset all trophies?",
+    "resetText": "Thresholds return to their initial values and disabled trophies are active again. Your own names, descriptions and bonus points remain."
+  },
+  "design": {
+    "logo": "Logo",
+    "logoHint": "On the projector in the waiting room, on phones when joining.",
+    "logoFormat": "PNG, JPG or WebP, up to 2 MB. Ideally 800 × 240 pixels.",
+    "logoChoose": "Choose logo",
+    "logoChange": "Change logo",
+    "logoRemove": "Remove",
+    "logoEmpty": "No logo of your own. Razzoozle is shown.",
+    "tooBig": "The file is too large. Choose an image up to 2 MB.",
+    "tooManyPixels": "The image is too large. Choose an image with at most 4096 pixels per side.",
+    "unreadable": "The file is not a readable PNG, JPG or WebP. Choose another image.",
+    "color": "Main colour",
+    "colorHint": "Colours the main buttons and marks selection and keyboard focus. Landscape, answers and timer ring keep their colours.",
+    "tones": {
+      "night": "Night blue",
+      "lake": "Deep water",
+      "fir": "Fir green",
+      "slate": "Slate blue",
+      "plum": "Plum",
+      "rust": "Rust red"
+    },
+    "customColor": "Custom colour",
+    "darkened": "The colour was too light. In the game it appears darker so that text stays readable.",
+    "sound": "Sound",
+    "soundHint": "Turns game sounds on projector and phones off, down or to normal volume.",
+    "motion": "Motion",
+    "motionHint": "Turns motion on projector and phones off, fades in gently or shows effects as usual.",
+    "modes": {
+      "off": "Off",
+      "quiet": "Quiet",
+      "calm": "Calm",
+      "normal": "Normal"
+    },
+    "test": "Test sound and motion",
+    "status": "Sound {{sound}} · Motion {{motion}}",
+    "deviceReduced": "Motion reduced on this device",
+    "reset": "Back to original",
+    "resetTitle": "Back to original?",
+    "resetText": "Your logo, your main colour and your sound and motion settings are lost in the draft. Nothing is saved until you choose “Save”.",
+    "resetConfirm": "Use original",
+    "scope": "Applies to all new games",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "retry": "Save again",
+    "failed": "Saving failed. Your changes are still here.",
+    "stage": "Projector",
+    "phone": "Phone",
+    "legacy": "This design has further adjustments from the old version. They are kept.",
+    "resetLegacy": "The further adjustments from the old version are lost as well.",
+    "changedElsewhere": "Someone has just changed the design. Your changes are still here."
+  },
+  "reasons": {
+    "noChanges": "Nothing changed",
+    "passwordFields": "Fill in all three fields",
+    "name": "Enter a name first",
+    "busy": "One moment…"
   }
 }

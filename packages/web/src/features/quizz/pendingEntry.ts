@@ -1,11 +1,10 @@
 import { autoGenerateChunks } from "@razzoozle/common/utils/chunks"
-import { questionMediaValidator } from "@razzoozle/common/validators/quizz"
+import { chunkFits, questionMediaValidator } from "@razzoozle/common/validators/quizz"
 import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { v7 as uuid } from "uuid"
 
 export const MAX_SEQUENCING_ITEMS = 16
 const MAX_CHUNKS = 16
-const MAX_CHUNK_LENGTH = 40
 
 type Entry = Omit<QuestionWithId, "id">
 
@@ -32,7 +31,7 @@ const words = (text: string) => text.trim().split(/\s+/).join(" ")
 const chunkIssue = (chunks: string[]) => {
   if (chunks.length < 2) return "errors:quizz.tooFewChunks"
   if (chunks.length > MAX_CHUNKS) return "errors:quizz.tooManyChunks"
-  if (chunks.some((chunk) => Array.from(chunk).length > MAX_CHUNK_LENGTH)) return "errors:quizz.chunkTooLong"
+  if (!chunks.every(chunkFits)) return "errors:quizz.chunkTooLong"
 }
 
 /** True if new chunks from another sentence lose no work done by hand. */

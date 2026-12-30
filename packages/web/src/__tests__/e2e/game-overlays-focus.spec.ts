@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url"
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import { startLiveGame } from "../../../../../e2e/helpers/live-game"
@@ -22,6 +22,9 @@ declare global {
     __setWortartenDisabledTokens: (tokens: number[]) => void
     __showScoreToast: () => void
     __socketEmits: [string, unknown][]
+  __worldPhase: (phase: string) => void
+  __worldDeadline: number
+  __syncWorldClock: () => void
   }
 }
 
@@ -179,6 +182,7 @@ test.beforeAll(async () => {
             import RejoinQrDialog from "@razzoozle/web/features/game/components/GameWrapper/RejoinQrDialog"
             import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
             import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
+            import PyramidConfidenceSelector from "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector"
             import PyramidItemButtons from "@razzoozle/web/features/game/items/PyramidItemButtons"
             import EmojiPinInput from "@razzoozle/web/features/game/components/join/EmojiPinInput"
             import PlayerNameSelect from "@razzoozle/web/features/game/components/join/PlayerNameSelect"
@@ -191,6 +195,7 @@ test.beforeAll(async () => {
             import DeepSeaPlayerStatus from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+            import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
             import { emitLog, fireSocketEvent } from "virtual:mock-socket-bus"
             import { EVENTS } from "@razzoozle/common/constants"
@@ -293,44 +298,49 @@ test.beforeAll(async () => {
               )
             }
 
-            function VoteHarness({ mode }) {
+            function VoteHarness({ mode, board = false }) {
               const [open, setOpen] = useState(false)
-              return createElement("div", { "data-audience": "player", tabIndex: -1 },
+              const [targetDeadline] = useState(() => Date.now() + 12_000)
+              const phase = usePlayerStore(s => s.status)?.name
+              return createElement("div", { "data-audience": "player", "data-phase": phase, tabIndex: -1, className: board ? "flex h-dvh flex-col" : undefined },
                 createElement("button", {
                   type: "button",
                   "data-testid": "open-vote-btn",
                   onClick: () => setOpen(true),
                 }, "Open Vote"),
-                open && mode === "powerup" && createElement(FlowerPowerupVote, {
+                (open || board) && mode === "powerup" && createElement(FlowerPowerupVote, {
+                  board,
                   mode: "flowerBattle",
-                  offer: {
+                  offer: open ? {
                     id: "offer-1",
                     offerType: "fertilizer,sunbeam,umbrella_shield",
-                    expiresAt: Date.now() + 30_000,
-                  },
+                    expiresAt: board ? window.__worldDeadline : Date.now() + 30_000,
+                  } : null,
                 }),
                 open && mode === "target" && createElement(TargetTeamVote, {
+                  board,
                   mode: "flowerBattle",
                   selection: {
                     offerId: "offer-1",
                     optionId: "acid_rain",
                     selectedAtServerMs: Date.now(),
                     targetVote: {
-                      deadlineAtServerMs: Date.now() + 30_000,
+                    deadlineAtServerMs: board ? window.__worldDeadline ?? targetDeadline : Date.now() + 30_000,
                       candidates: [
                         { teamId: "red", shielded: false, selectable: true },
-                        { teamId: "blue", shielded: false, selectable: true },
-                        { teamId: "green", shielded: false, selectable: true },
+                        { teamId: "blue", shielded: board, selectable: true },
+                        { teamId: "green", shielded: false, selectable: !board },
                       ],
                     },
                   },
                 }),
+                open && mode === "confidence" && createElement(PyramidConfidenceSelector, { board }),
               )
             }
 
-            function PyramidHarness() {
-              return createElement("div", { "data-audience": "player", tabIndex: -1 },
-                createElement(PyramidItemButtons, { phase: STATUS.SELECT_ANSWER }),
+            function PyramidHarness({ board = false }) {
+              return createElement("div", { "data-audience": "player", tabIndex: -1, className: board ? "flex h-dvh flex-col" : undefined },
+                createElement(PyramidItemButtons, { phase: STATUS.SELECT_ANSWER, board }),
               )
             }
 
@@ -380,6 +390,8 @@ test.beforeAll(async () => {
             }
 
             window.__socketEmits = emitLog
+            window.__worldPhase = (phase) => usePlayerStore.getState().setStatus(phase, {})
+            window.__syncWorldClock = () => useLowLatencyStore.getState().setOffset(Date.now() - performance.now(), 0)
             window.__fireSocketEvent = fireSocketEvent
             window.__firePinError = () => {
               fireSocketEvent(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound")
@@ -406,7 +418,7 @@ test.beforeAll(async () => {
               useManagerStore.getState().reset()
               useManagerStore.setState({ gameId: "game-1", inviteCode: "123456" })
               usePlayerStore.getState().reset()
-              usePlayerStore.getState().join("game-1")
+              if (name !== "pin") usePlayerStore.getState().join("game-1")
               useQuestionStore.setState({ questionStates: { current: 1, total: 3 } })
 
               if (name === "pin") {
@@ -419,7 +431,9 @@ test.beforeAll(async () => {
                 root.render(createElement(VoteHarness, { mode: "powerup" }))
               } else if (name === "target-vote") {
                 root.render(createElement(VoteHarness, { mode: "target" }))
-              } else if (name === "pyramid") {
+              } else if (name.startsWith("vote-board-")) {
+                root.render(createElement(VoteHarness, { mode: name.slice(11), board: true }))
+              } else if (name === "pyramid" || name === "pyramid-board") {
                 usePlayerStore.getState().hydratePyramidPlayerStatus({
                   gameId: "game-1",
                   teamId: "blue",
@@ -433,7 +447,7 @@ test.beforeAll(async () => {
                   itemCounts: { skip: 1, pushDown: 1 },
                   targetTeamIds: ["red"],
                 }, "game-1")
-                root.render(createElement(PyramidHarness))
+                root.render(createElement(PyramidHarness, { board: name === "pyramid-board" }))
               } else if (name === "emoji") {
                 root.render(createElement(EmojiHarness))
               } else if (name === "name-select") {
@@ -532,11 +546,8 @@ for (const inputMethod of ["keyboard", "text insertion"] as const) {
   test(`PIN retry advances past unchanged digits using ${inputMethod}`, async ({ page }) => {
     await page.evaluate(() => window.__mountFixture("pin"))
     const first = page.getByTestId("pin-input-digit-0")
-    const submit = page.getByTestId("join-submit")
     await first.click()
     await page.keyboard.type("123456")
-    await submit.click()
-    await expect(submit).toBeDisabled()
     await page.evaluate(() => window.__firePinError())
     await expect(page.locator("[data-selected-all=true]")).toHaveCount(6)
     await first.click()
@@ -544,7 +555,6 @@ for (const inputMethod of ["keyboard", "text insertion"] as const) {
       if (inputMethod === "keyboard") await page.keyboard.press(digit)
       else await page.keyboard.insertText(digit)
     }
-    await submit.click()
     const joins = await page.evaluate(() =>
       window.__socketEmits.filter(([event]) => event === "player:join"),
     )
@@ -557,8 +567,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     test.use({ viewport: { width, height }, deviceScaleFactor })
 
     test("long word and idea fit the live player reveal", async ({ page }) => {
-      await page.evaluate(() => window.__mountFixture("player-leave"))
-      await expect(page.getByTestId("player-footer")).toBeVisible()
+      await openPlayerGame(page, "player-leave")
 
       const word = "Rechtsschutzversicherungsgesellschaften"
       for (const [index, [type, answer, message]] of [
@@ -583,17 +592,14 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         }), { answer, message })
 
         const result = page.getByTestId("answer-result")
-        const own = result.getByText(`Deine Antwort: ${answer}`, { exact: true })
-        const cloud = result.getByTestId(`word-cloud-item-${answer}`)
-        for (const [label, text] of [["own answer", own], ["cloud", cloud]] as const) {
-          await expect(text).toBeVisible()
-          await expect.poll(() => text.evaluate((element) => {
-            const range = document.createRange()
-            range.selectNodeContents(element)
-            const { left, right } = range.getBoundingClientRect()
-            return left >= 0 && right <= window.innerWidth
-          }), { message: `${type} ${label} fits the viewport` }).toBe(true)
-        }
+        const own = result.getByText(answer).first()
+        await expect(own).toBeInViewport({ ratio: 1 })
+        await expect.poll(() => own.evaluate((element) => {
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          const { left, right } = range.getBoundingClientRect()
+          return left >= 0 && right <= window.innerWidth
+        }), { message: `${type}: the own answer fits the viewport` }).toBe(true)
       }
     })
   })
@@ -972,6 +978,204 @@ test("Vote dialogs (FlowerPowerupVote, TargetTeamVote) and PyramidItemTargetPick
   await expect(page.locator('[data-audience="player"]')).toBeFocused()
 })
 
+// A board that opens under the finger ignores taps for this long (VoteBoard).
+const PICKS_START_MS = 300
+
+for (const offerAt of [0, 4_000]) {
+  test(`vote_opens_three_seconds_after_result (offer at ${offerAt} ms)`, async ({ page }) => {
+    const time = new Date()
+    await page.clock.install({ time })
+    await page.clock.pauseAt(new Date(+time + 1_000))
+    await page.evaluate(() => {
+      window.__mountFixture("vote-board-powerup")
+      window.__worldPhase("SHOW_RESULT")
+      window.__worldDeadline = Date.now() + 11_000
+    })
+    const board = page.getByTestId("flb-powerup-vote")
+    const showOffer = () => page.getByTestId("open-vote-btn").evaluate(button => (button as HTMLButtonElement).click())
+    if (offerAt === 0) {
+      await showOffer()
+      await expect(board).toHaveCount(0)
+      await page.clock.runFor(3_000)
+    } else {
+      await page.clock.runFor(offerAt)
+      await showOffer()
+    }
+    await expect(board.getByRole("timer")).toHaveText(offerAt ? "7" : "8")
+    const option = board.getByTestId("flb-powerup-option-fertilizer")
+    await expect(board.getByRole("heading")).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(option).toBeFocused()
+    await page.clock.runFor(PICKS_START_MS - 1)
+    await page.keyboard.press("Enter")
+    expect(await page.evaluate(() => window.__socketEmits)).toEqual([])
+    await page.clock.runFor(1)
+    await page.keyboard.press("Enter")
+    const emit = () => page.evaluate(() => window.__socketEmits.at(-1)!)
+    const [event, payload] = await emit()
+    expect(event).toBe("player:flowerBattle:submitPowerupVote")
+    expect(payload).toMatchObject({ optionIndex: 0, offerId: "offer-1" })
+    await page.evaluate((vote) => window.__fireSocketEvent("game:flowerBattle:powerupVoteAck", vote),
+      { ...payload as object, accepted: false, reason: "invalid_choice" })
+    await expect(board.getByRole("alert")).toBeVisible()
+    await expect(option).toBeEnabled()
+    await page.keyboard.press("Enter")
+    const [, retry] = await emit()
+    await page.evaluate((vote) => window.__fireSocketEvent("game:flowerBattle:powerupVoteAck", vote),
+      { ...retry as object, accepted: true })
+    await expect(board.getByRole("status")).toContainText("Gewählt: Dünger")
+    if (offerAt === 0) await page.clock.runFor(2_000)
+    else await page.evaluate(() => window.__worldPhase("SHOW_QUESTION"))
+    await expect(board).toHaveCount(0)
+    await expect(page.locator('[data-audience="player"]')).toBeFocused()
+  })
+}
+
+test("target_reasons_in_words and one tap sends a target or confidence", async ({ page }) => {
+  await page.evaluate(() => window.__mountFixture("vote-board-target"))
+  await page.getByTestId("open-vote-btn").click()
+  const target = page.getByTestId("flb-target-vote")
+  await expect(target.getByRole("heading", { name: "Wen trifft es?" })).toBeVisible()
+  await expect(target.getByText("Saurer Regen bremst das Team.")).toBeVisible()
+  await expect(target.getByTestId("flb-target-option-blue")).toContainText("Hat einen Schirm")
+  const blocked = target.getByTestId("flb-target-option-green")
+  await expect(blocked).toContainText("Eben erst getroffen, geht nicht")
+  await expect(blocked).toBeDisabled()
+  await page.waitForTimeout(PICKS_START_MS)
+  await target.getByTestId("flb-target-option-red").click()
+  expect(await page.evaluate(() => window.__socketEmits.at(-1)?.[1])).toMatchObject({ targetTeamId: "red" })
+
+  await page.evaluate(() => window.__mountFixture("vote-board-confidence"))
+  await page.getByTestId("open-vote-btn").click()
+  const confidence = page.getByTestId("pyramid-confidence-selector")
+  await expect(confidence.getByRole("heading", { name: "Wie sicher seid ihr?" })).toBeVisible()
+  await expect(confidence.getByTestId("pyramid-confidence-high")).toContainText("Stimmt es, steigt ihr viel.")
+  await expect(confidence.getByTestId("pyramid-confidence-medium")).toContainText("Sonst fallt ihr gleich viel.")
+  await expect(confidence.getByTestId("pyramid-confidence-low")).toContainText("Ihr setzt nur wenig ein.")
+  await page.waitForTimeout(PICKS_START_MS)
+  await confidence.getByTestId("pyramid-confidence-high").click()
+  expect(await page.evaluate(() => window.__socketEmits.at(-1)?.[1])).toMatchObject({ confidence: "high" })
+})
+
+test("vote_unconfirmed_can_retry_until_the_deadline", async ({ page }) => {
+  const time = new Date()
+  await page.clock.install({ time })
+  await page.clock.pauseAt(new Date(+time + 1_000))
+  await page.evaluate(() => {
+    window.__mountFixture("vote-board-powerup")
+    window.__worldPhase("SHOW_RESULT")
+    window.__worldDeadline = Date.now() + 11_000
+  })
+  await page.getByTestId("open-vote-btn").evaluate(button => (button as HTMLButtonElement).click())
+  await page.clock.runFor(3_000 + PICKS_START_MS)
+  const board = page.getByTestId("flb-powerup-vote")
+  await board.getByTestId("flb-powerup-option-fertilizer").evaluate(button => (button as HTMLButtonElement).click())
+  await page.clock.runFor(4_000)
+  await expect(board.getByRole("status")).toContainText("Keine Bestätigung erhalten")
+  const retry = board.getByTestId("flb-powerup-option-sunbeam")
+  await expect(retry).toBeEnabled()
+  await retry.evaluate(button => (button as HTMLButtonElement).click())
+  const emits = await page.evaluate(() => window.__socketEmits.map(([, payload]) => payload))
+  expect(emits.slice(-2)).toEqual([expect.objectContaining({ optionIndex: 0 }), expect.objectContaining({ optionIndex: 1 })])
+  await page.clock.runFor(4_000 - PICKS_START_MS)
+  await expect(retry).toBeDisabled()
+})
+
+for (const mode of ["powerup", "target"]) {
+  test(`vote_reopens_on_the_shifted_deadline (${mode})`, async ({ page }) => {
+    const time = new Date()
+    await page.clock.install({ time })
+    await page.clock.pauseAt(new Date(+time + 1_000))
+    const duration = mode === "powerup" ? 11_000 : 12_000
+    await page.evaluate(({ mode, duration }) => {
+      window.__mountFixture(`vote-board-${mode}`)
+      window.__worldPhase("SHOW_RESULT")
+      window.__worldDeadline = Date.now() + duration
+    }, { mode, duration })
+    await page.getByTestId("open-vote-btn").evaluate(button => (button as HTMLButtonElement).click())
+    await page.clock.runFor(4_000)
+    const board = page.getByTestId(`flb-${mode}-vote`)
+    const left = duration - 4_000
+    await expect(board.getByRole("timer")).toHaveText(String(left / 1000))
+    await page.evaluate(() => window.__worldPhase("PAUSED"))
+    await expect(board).toHaveCount(0)
+    await page.clock.runFor(60_000)
+    await page.evaluate(() => window.__worldPhase("SHOW_RESULT"))
+    await expect(board).toHaveCount(0)
+    await page.evaluate(left => {
+      window.__worldDeadline = Date.now() + left
+      window.__worldPhase("SHOW_RESULT")
+    }, left)
+    await expect(board.getByRole("timer")).toHaveText(String(left / 1000))
+    await page.clock.runFor(left)
+    await expect(board.getByRole("timer")).toHaveText("0")
+  })
+}
+
+for (const attempted of [false, true]) {
+  test(`powerup_vote_restored_from_snapshot_uses_the_new_deadline (attempted: ${attempted})`, async ({ page }) => {
+    const time = new Date()
+    await page.clock.install({ time })
+    await page.clock.pauseAt(new Date(+time + 1_000))
+    await page.evaluate(() => {
+      window.__mountFixture("vote-board-powerup")
+      window.__syncWorldClock()
+      window.__worldPhase("SHOW_RESULT")
+      window.__worldDeadline = Date.now() + 11_000
+    })
+    await page.getByTestId("open-vote-btn").evaluate(button => (button as HTMLButtonElement).click())
+    const board = page.getByTestId("flb-powerup-vote")
+    await page.clock.runFor(3_000 + PICKS_START_MS)
+    if (attempted) {
+      await board.getByTestId("flb-powerup-option-fertilizer").evaluate(button => (button as HTMLButtonElement).click())
+    }
+    expect(await page.evaluate(() => window.__socketEmits.length)).toBe(attempted ? 1 : 0)
+    await page.clock.runFor(10_000 - PICKS_START_MS)
+    await expect(board).toHaveCount(0)
+
+    // No PAUSED or new result was received. The server restores the same vote.
+    await page.evaluate(() => {
+      window.__worldDeadline = Date.now() + 6_000
+      window.__worldPhase("SHOW_RESULT")
+    })
+    await expect(board.getByRole("timer")).toHaveText("6")
+    await expect(board.getByTestId("flb-powerup-option-fertilizer")).toBeEnabled()
+    await page.clock.runFor(6_000)
+    await expect(board.getByRole("timer")).toHaveText("0")
+  })
+}
+
+test("pyramid_joker_row_disappears_at_zero", async ({ page }) => {
+  await page.evaluate(() => window.__mountFixture("pyramid-board"))
+  const joker = page.getByTestId("pyramid-item-btn-skip")
+  await expect(joker).toHaveText("Überspringen")
+  await expect(page.getByText("Du hast 1 Joker")).toBeVisible()
+  await joker.click()
+  await expect(joker).toHaveCount(0)
+  await expect(page.getByText("Du hast 1 Joker")).toHaveCount(0)
+  expect(await page.evaluate(() => window.__socketEmits.at(-1)?.[1])).toMatchObject({ itemId: "skip" })
+})
+
+test("pyramid_picker_board_restores_focus_and_taps_apply_once", async ({ page }) => {
+  await page.evaluate(() => window.__mountFixture("pyramid-board"))
+  const trigger = page.getByTestId("pyramid-item-btn-push-down")
+  const picker = page.getByTestId("pyramid-item-target-picker")
+  await trigger.focus()
+  await page.keyboard.press("Enter")
+  await expect(picker.getByRole("heading", { name: "Wen trifft es?" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(picker).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+
+  await page.keyboard.press("Enter")
+  await expect(picker).toBeVisible()
+  await page.waitForTimeout(PICKS_START_MS)
+  await picker.getByTestId("flb-target-option-red").click()
+  await expect(picker).toHaveCount(0)
+  expect(await page.evaluate(() => window.__socketEmits.filter(([event]) => event === "player:item:apply")))
+    .toEqual([["player:item:apply", expect.objectContaining({ itemId: "push-down", targetTeamId: "red" })]])
+})
+
 for (const [vote, width, height] of [
   ["powerup", 375, 667], ["powerup", 390, 844], ["powerup", 440, 956],
   ["target", 375, 667], ["target", 390, 844], ["target", 440, 956],
@@ -1225,7 +1429,7 @@ test("Beenden in der schwebenden Leiste öffnet die Rückfrage", async ({ page }
   })
   const toolbar = page.locator('[data-testid="presenter-toolbar"][data-toolbar-variant="overlay"]')
   const exit = toolbar.getByRole("button", { name: "Beenden", exact: true })
-  const dialog = page.getByRole("alertdialog", { name: "Spiel wirklich beenden?" })
+  const dialog = page.getByRole("alertdialog", { name: "Spiel beenden?", exact: true })
   for (const status of ["SHOW_ROOM", "SELECT_ANSWER"]) {
     if (status === "SELECT_ANSWER") {
       await page.evaluate((name) => window.__setManagerStatus(name, {
@@ -1313,12 +1517,15 @@ test("Toolbar popovers (DisplayStatusCard + LowLatencyHealth): keyboard switch l
   await expect(statusTrigger).toBeFocused()
 })
 
-test("PlayerGamePage leave AlertDialog: Browser Back restores focus on Escape/Cancel and falls back to game view if opener disappears", async ({
+test("PlayerGamePage leave board: Browser Back restores focus on Escape/Cancel and falls back to game view if opener disappears", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  await openPlayerGame(page, "player-leave")
   await page.evaluate(() => {
-    window.__mountFixture("player-leave")
+    window.__fireGameStatus("SELECT_ANSWER", {
+      question: "Was ist richtig?", answers: ["Alpha", "Beta"], time: 30, totalPlayer: 1, type: "choice",
+    })
     history.pushState({ step: 1 }, "", "#q1")
   })
 
@@ -1326,24 +1533,24 @@ test("PlayerGamePage leave AlertDialog: Browser Back restores focus on Escape/Ca
   await answer0.focus()
   await expect(answer0).toBeFocused()
 
-  // Browser Back opens controlled leave dialog; Escape restores focus to answer button.
+  // Browser Back opens the controlled board; Escape restores focus to answer button.
   await page.goBack()
   const leaveDialog = page.getByRole("alertdialog")
   await expect(leaveDialog).toBeVisible()
-  await expect(leaveDialog.getByRole("button", { name: /Abbrechen/i })).toBeFocused()
+  await expect(leaveDialog.getByRole("button", { name: "Weiterspielen" })).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(leaveDialog).toHaveCount(0)
   await expect(answer0).toBeFocused()
 
-  // Browser Back again; Cancel button restores focus to answer button.
+  // Browser Back again; the button that plays on restores focus to answer button.
   await page.evaluate(() => history.pushState({ step: 2 }, "", "#q2"))
   await page.goBack()
   await expect(leaveDialog).toBeVisible()
-  await leaveDialog.getByRole("button", { name: /Abbrechen/i }).click()
+  await leaveDialog.getByRole("button", { name: "Weiterspielen" }).click()
   await expect(leaveDialog).toHaveCount(0)
   await expect(answer0).toBeFocused()
 
-  // If the question ends while leave dialog is open (opener unmounts), focus falls back to the player game area.
+  // If the question ends while the board is open (opener unmounts), focus falls back to the player game area.
   await page.evaluate(() => history.pushState({ step: 3 }, "", "#q3"))
   await page.goBack()
   await expect(leaveDialog).toBeVisible()
@@ -1356,31 +1563,31 @@ test("PlayerGamePage leave AlertDialog: Browser Back restores focus on Escape/Ca
   await expect(page.locator('[data-audience="player"]')).toBeFocused()
 })
 
-test("Escape closes only the topmost overlay: the leave dialog, not the picker below it", async ({
-  page,
-}) => {
+test("Escape closes the leave board and keeps the answer begun below it", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 })
+  await openPlayerGame(page, "player-leave-wortarten")
   await page.evaluate(() => {
-    window.__mountFixture("player-leave-wortarten")
+    window.__fireGameStatus("SELECT_ANSWER", {
+      question: "Was ist richtig?", answers: [], time: 30, totalPlayer: 1,
+      type: "wortarten", tokens: ["Heute", "regnet"], posSet: ["Adverb", "Verb"],
+    })
     history.pushState({ step: 1 }, "", "#q1")
   })
 
-  await page.getByTestId("wortarten-token-0").click()
-  const popover = page.getByTestId("wortarten-popover")
-  const option = page.getByTestId("wortarten-pos-0-Adverb")
-  await expect(option).toBeFocused()
+  await page.getByTestId("wortarten-pos-0-Adverb").click()
+  const option = page.getByTestId("wortarten-pos-1-Verb")
+  await option.focus()
 
   await page.goBack()
   const leaveDialog = page.getByRole("alertdialog")
   await expect(leaveDialog).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(leaveDialog).toHaveCount(0)
-  await expect(popover).toBeVisible()
   await expect(option).toBeFocused()
-
-  await page.keyboard.press("Escape")
-  await expect(popover).toHaveCount(0)
-  await expect(page.getByTestId("wortarten-token-0")).toBeFocused()
+  // A step takes no second tap within 300 ms.
+  await page.waitForTimeout(350)
+  await page.getByRole("button", { name: "Zurück" }).click()
+  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toHaveAttribute("aria-pressed", "true")
 })
 
 test("WortartenPicker DesktopPopover traps Tab and restores focus when disabled", async ({
@@ -1711,27 +1918,55 @@ test("the ring around the chosen avatar is round on iOS 16.0", async ({ page }) 
   await expect(avatar).not.toHaveCSS("box-shadow", "none")
 })
 
-test("Player lobby moves focus into the avatar picker and back to Change Avatar", async ({ page }) => {
+test("Player lobby gives the focus back to Change Avatar", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 })
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.evaluate(() => window.__mountFixture("player-leave"))
-  await expect(page.getByTestId("answer-btn-0")).toBeVisible()
-  await page.evaluate(() =>
-    window.__fireGameStatus("WAIT", { text: "game:waitingForPlayers" }),
-  )
+  await openPlayerGame(page, "player-leave")
 
-  const lobby = page.getByTestId("waiting-room")
-  const change = lobby.getByRole("button", { name: "Avatar ändern" })
-  const done = lobby.getByRole("button", { name: "Fertig", exact: true })
-  await done.focus()
+  const change = page.getByTestId("waiting-room").getByRole("button", { name: "Avatar ändern" })
+  await change.focus()
+  await page.keyboard.press("Enter")
+  await expect(change).toHaveCount(0)
+  await page.getByRole("button", { name: "Fertig", exact: true }).focus()
   await page.keyboard.press("Enter")
   await expect(change).toBeFocused()
-
-  await page.keyboard.press("Enter")
-  // Without a generated avatar no style is pressed, so the first one takes the focus.
-  const styles = lobby.getByRole("group", { name: "Stil", exact: true }).getByRole("button")
-  await expect(styles.first()).toBeFocused()
-  await page.keyboard.press("Escape")
-  await expect(change).toBeFocused()
-  await expect(styles).toHaveCount(0)
 })
+
+/** The live page of a child. Only the server's answer to its first question opens the answer fields. */
+async function openPlayerGame(page: Page, name: "player-leave" | "player-leave-wortarten") {
+  await page.evaluate((fixture) => window.__mountFixture(fixture), name)
+  await expect(page.getByTestId("question-text")).toBeVisible()
+  await page.evaluate(() => {
+    window.__fireSocketEvent("player:successReconnect", {
+      gameId: "game-1", player: { username: "Ada", points: 0 },
+      currentQuestion: { current: 1, total: 3 }, alreadyAnswered: false,
+      status: { name: "WAIT", data: { text: "game:waitingForPlayers" } },
+    })
+  })
+}
+
+async function expectInside(page: Page, locator: Locator, margin: number) {
+  const box = await locator.boundingBox()
+  const viewport = page.viewportSize()
+  expect(box).not.toBeNull()
+  expect(viewport).not.toBeNull()
+  if (!box || !viewport) return
+  expect(box.x).toBeGreaterThanOrEqual(margin - 0.5)
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width - margin + 0.5)
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 0.5)
+}
+
+for (const [width, height] of [[640, 768], [1366, 768]] as const) {
+  test(`beamer QR stays fully inside the host view at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => window.__mountFixture("manager-room"))
+    await page.getByRole("button", { name: "Beamer", exact: true }).click()
+    const panel = page.getByRole("dialog", { name: "Beamer" })
+    await expect(panel).toBeVisible()
+    const qr = panel.locator("[style*='aspect-ratio']")
+    await expect(qr).toBeVisible()
+    await expectInside(page, panel, 16)
+    await expectInside(page, qr, 16)
+  })
+}

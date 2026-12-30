@@ -28,6 +28,13 @@
     "rejected": [15, 37]
   },
   {
+    "name": "rough bounds between steps",
+    "slider": { "min": 0, "max": 100, "correct": 26, "step": 3, "precision": "rough" },
+    "tolerance": 10,
+    "accepted": [18, 36],
+    "rejected": [15, 39]
+  },
+  {
     "name": "exact at an unreachable maximum",
     "slider": { "min": 0, "max": 10, "correct": 10, "step": 3, "precision": "exact" },
     "tolerance": 1.5,
@@ -39,7 +46,7 @@
     "slider": { "min": 0, "max": 100, "correct": 26.5, "precision": "exact" },
     "tolerance": 0.5,
     "accepted": [26, 27],
-    "rejected": [25]
+    "rejected": [25, 28]
   },
   {
     "name": "exact beyond half a step from the last selectable value",

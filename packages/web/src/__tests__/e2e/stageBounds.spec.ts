@@ -13,7 +13,6 @@ import deCommon from "../../locales/de/common.json" with { type: "json" }
 import deDisplay from "../../locales/de/display.json" with { type: "json" }
 import deErrors from "../../locales/de/errors.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
-import deJoin from "../../locales/de/join.json" with { type: "json" }
 import deManager from "../../locales/de/manager.json" with { type: "json" }
 import enGame from "../../locales/en/game.json" with { type: "json" }
 import esGame from "../../locales/es/game.json" with { type: "json" }
@@ -107,6 +106,8 @@ test.beforeAll(async () => {
           import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
           import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
           import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
+          import { Board } from "@razzoozle/web/features/game/phone/Board"
+          import { PhoneSoloFrame } from "@razzoozle/web/features/game/phone/solo/PhoneSoloFrame"
           import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
           import RewardRow from "@razzoozle/web/features/game/components/RewardRow"
           import RewardStack from "@razzoozle/web/features/game/components/RewardStack"
@@ -155,14 +156,13 @@ test.beforeAll(async () => {
             )
             if (name === "footer" || name === "assignment-footer") {
               const assignment = name === "assignment-footer"
-              return createElement(SoloShell, {
-                playerName: "Lena", totalPoints: 2750, phaseKey: 0,
-                variant: assignment ? "assignment" : "solo",
-                footerAction: createElement(SoloFooterControls, {
+              return createElement(PhoneSoloFrame, { current: 1, total: 2 }, createElement(Board, {
+                tone: "scene", above: null,
+                bar: createElement(SoloFooterControls, {
                   assignment, autoAdvance: toggled, toggleAutoAdvance: () => setToggled(!toggled),
                   nextQuestion: noop, currentIndex: assignment ? 1 : 0, questions: [1, 2],
                 }),
-              })
+              }))
             }
             if (name.startsWith("confidence")) return createElement(ConfidenceSelector, {
               value: "high", onChange: noop, disabled: name === "confidence-locked",
@@ -469,7 +469,7 @@ for (const viewport of [{ width: 320, height: 568 }, ...PLAYER_VIEWPORTS, STAGE_
     expect(await heading.evaluate((element) =>
       element.scrollWidth <= element.clientWidth + 1,
     )).toBe(true)
-    const score = page.getByTestId("player-footer").getByText("98765", { exact: true })
+    const score = page.getByTestId("player-footer").getByText("98’765", { exact: true })
     await expect(score).toBeVisible()
     expect(await hiddenEdges(score)).toEqual([])
   })
@@ -593,13 +593,11 @@ test.describe("HV3 touch actions", () => {
             await openStage(page, viewport, { status: "HOVER", data, locale })
             const toggle = page.getByRole("button", { name: game.solo.autoNext, exact: true })
             const next = page.getByRole("button", { name: action, exact: true })
-            const score = page.getByText("2750", { exact: true })
-            const name = page.getByText("Lena", { exact: true })
             for (const pressed of [false, true]) {
               await expect(toggle).toHaveAttribute("aria-pressed", String(pressed))
               const stateLabel = pressed ? game.controls.autoOn : game.controls.autoOff
               await expect(toggle.getByText(stateLabel, { exact: true })).toBeVisible()
-              for (const [label, target] of [[action, next], ["score", score], ["name", name], ["auto-advance", toggle]] as const) {
+              for (const [label, target] of [[action, next], ["auto-advance", toggle]] as const) {
                 await expect(target).toBeVisible()
                 const bounds = await box(target)
                 expect.soft(bounds.width, `${data} ${label} width, ${stateLabel}`).toBeGreaterThan(0)
@@ -607,7 +605,6 @@ test.describe("HV3 touch actions", () => {
                 expect.soft(bounds.right, `${data} ${label} right, ${stateLabel}`).toBeLessThanOrEqual(viewport.width)
                 expect.soft(await hiddenEdges(target), `${data} ${label} clipped, ${stateLabel}`).toEqual([])
               }
-              expect.soft(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
               if (!pressed) {
                 expect((await box(toggle)).height).toBeGreaterThanOrEqual(44)
                 await toggle.tap()
@@ -801,7 +798,7 @@ const lobby = { status: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inv
 
 test("HV2 H16 paired satellite changes only the border on hover", async ({ page }) => {
   await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true })
-  const satellite = page.getByRole("button", { name: deManager.satellite.title })
+  const satellite = page.getByRole("button", { name: deManager.satellite.title, exact: true })
   await expect(satellite).toBeVisible()
   const neutral = await paint(satellite)
   await receive(page, EVENTS.DISPLAY.STATUS, { displays: [{ socketId: "fixture" }] })
@@ -890,75 +887,64 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
   test.describe(`player top bar at ${size}`, () => {
     test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: index === 0 ? 2 : 3 })
 
-    test("player counter starts at the first question without moving the controls", async ({ page }) => {
-      // PARTY already has the first question index, as on a lobby reconnect.
-      await openStage(page, viewport, { status: "PARTY", data: null })
-      await expect(page.getByTestId("waiting-room")).toBeVisible()
-      const bar = page.getByTestId("game-topbar")
-      const layout = () => Promise.all([box(bar), box(bar.getByRole("button").first())])
-      await expect(bar).toHaveText("")
-      const before = await layout()
-
+    test("the head counts from the first question on and keeps its place", async ({ page }) => {
+      await openParty(page, viewport)
+      const count = page.getByText("Frage 1 von 6", { exact: true })
+      // The lobby already knows the first question, as after a reconnect.
+      await expect(count).toHaveCount(0)
       await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_START", data: { subject: "Quiz", time: 3 } })
       await expect(page.getByRole("heading", { name: "Quiz" })).toBeVisible()
-      await expect(bar).toHaveText("")
+      await expect(count).toHaveCount(0)
       await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_PREPARED", data: { questionNumber: 1, totalAnswers: 4 } })
-      await expect(bar).toContainText("1 / 6")
-      expect(await layout()).toEqual(before)
-
-      await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
-      await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
-      await expect(bar).toContainText("1 / 6")
+      await expect(count).toBeInViewport({ ratio: 1 })
+      const before = await box(count)
+      await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
+      await expect(page.getByTestId("answer-btn-0")).toBeVisible()
+      expect(await box(count)).toEqual(before)
     })
   })
 
   test(`Pyramid confidence stays actionable after answering at ${size}`, async ({ page }) => {
-    await openStage(page, viewport, { status: "PARTY", data: null })
-    await expect(page.getByTestId("waiting-room")).toBeVisible()
+    await openParty(page, viewport)
     await receive(page, EVENTS.PLAYER.PYRAMID_STATUS, pyramidPlayerStatus)
-    const selector = page.getByRole("radiogroup", { name: deGame.pyramid.confidence.title })
+    const selector = page.getByRole("region", { name: deGame.phone.worlds.confidence.title })
+    const basel = page.getByRole("button", { name: /Basel/ })
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
-    await page.getByRole("button", { name: /Basel/ }).click()
+    await basel.click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
       { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token", questionIndex: 0, clientMessageId: expect.any(String) } },
     ])
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
-    const waiting = page.getByRole("heading", { name: deGame.waitingForAnswers })
-    await expect(waiting).toHaveCount(0)
     await expect(selector).toBeVisible()
-    await expect(page.locator("p").filter({ hasText: deGame.sending })).toBeVisible()
+    await expect(page.getByRole("heading", { name: deGame.phone.lobby.look })).toHaveCount(0)
+    await expect(page.getByRole("status").filter({ hasText: deGame.sending })).toBeAttached()
     await shoot(page, `vote-wait-${size}`)
-    expect(await hiddenEdges(selector)).toEqual([])
     const [answer] = await sent(page, EVENTS.PLAYER.SELECTED_ANSWER) as { data: { clientMessageId: string } }[]
     await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
       accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
     })
-    await expect(page.getByTestId("answer-submitted")).toHaveText(deGame.hud.answerSaved)
+    await expect(page.getByRole("status").filter({ hasText: deGame.phone.lobby.saved })).toBeAttached()
     // The host changes the time: the same question comes again, still answered.
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
-    await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
     await expect(selector).toBeVisible()
-    await shoot(page, `vote-answered-${size}`)
-    expect(await hiddenEdges(page.getByTestId("answer-submitted"))).toEqual([])
-    const low = selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.low })
-    const high = selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.high })
-    await low.focus()
-    await page.keyboard.press("ArrowLeft")
-    await expect(high).toBeFocused()
-    await expect(high).toBeChecked()
+    await expect(basel).toHaveCount(0)
+    for (const level of ["high", "medium", "low"]) {
+      expect(await hiddenEdges(page.getByTestId(`pyramid-confidence-${level}`))).toEqual([])
+    }
     expect(await sent(page, EVENTS.PLAYER.SELECT_CONFIDENCE)).toEqual([])
-    await page.getByRole("button", { name: deGame.pyramid.confidence.submit }).click()
+    await page.waitForTimeout(350)
+    await page.getByTestId("pyramid-confidence-high").click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECT_CONFIDENCE)).toEqual([
       { gameId: "game-1", playerToken: "fixture-token", confidence: "high" },
     ])
     await receive(page, EVENTS.GAME.UPDATE_QUESTION, { current: 2, total: 2 })
     await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_PREPARED", data: { totalAnswers: 4, questionNumber: 2, questionType: "choice" } })
-    await expect(page.getByRole("button", { name: /Basel/ })).toHaveCount(0)
+    await expect(basel).toHaveCount(0)
     await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_QUESTION", data: { question: "Q2", cooldown: 5 } })
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
-    await expect(page.getByRole("button", { name: /Basel/ })).toBeEnabled()
+    await expect(basel).toBeEnabled()
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
       gameId: "game-1",
@@ -1011,24 +997,8 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
 for (const viewport of PLAYER_VIEWPORTS) {
   const size = `${viewport.width}x${viewport.height}`
 
-  for (const delta of [0, 50]) {
-    test(`Pyramid status keeps points and answer count on one line at ${size} in French (delta ${delta})`, async ({ page }) => {
-      await openStage(page, viewport, { status: "PARTY", data: null, locale: "fr" })
-      await receive(page, EVENTS.PLAYER.PYRAMID_STATUS, { ...pyramidPlayerStatus, rank: 2, score: 50, delta })
-      const answered = page.getByTestId("pyramid-player-status-answered-count")
-      await expect(answered).toHaveText("0/1 ont répondu")
-      await shoot(page, `status-fr-delta${delta}-${size}`)
-      const middle = async (locator: Locator) => {
-        const { y, height } = await box(locator)
-        return y + height / 2
-      }
-      const score = await middle(page.getByTestId("pyramid-player-status-score-pill"))
-      expect(Math.abs((await middle(answered)) - score)).toBeLessThanOrEqual(2)
-    })
-  }
-
   test(`collected Pyramid items are announced in German at ${size}`, async ({ page }) => {
-    await openStage(page, viewport, { status: "PARTY", data: null })
+    await openParty(page, viewport)
     await receive(page, EVENTS.PLAYER.PYRAMID_STATUS, pyramidPlayerStatus)
     await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_RESULT", data: {
       correct: true, message: "game:correct", points: 50, myPoints: 50, rank: 1, aheadOfMe: null,
@@ -1045,23 +1015,37 @@ for (const viewport of PLAYER_VIEWPORTS) {
   })
 }
 
+/** The live page of a child, with the server's answer to its first question. Only that opens the answers. */
+async function openParty(page: Page, viewport: Viewport, options: { theme?: Partial<Theme>; teamId?: string } = {}) {
+  await openStage(page, viewport, { status: "PARTY", data: null, theme: options.theme })
+  await expect.poll(() => sent(page, EVENTS.PLAYER.RECONNECT)).toHaveLength(1)
+  await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
+    gameId: "game-1", player: { username: "Lena", points: 0, teamId: options.teamId },
+    currentQuestion: { current: 1, total: 6 }, alreadyAnswered: false,
+    status: { name: "WAIT", data: { text: "game:waitingForPlayers", teamMode: Boolean(options.teamId) } },
+  })
+  await expect(page.getByTestId("waiting-room")).toBeVisible()
+}
+
+const finaleRows = [
+  { username: "Spielerin 1", points: 24_000, rank: 1 },
+  { username: "Spielerin 2", points: 23_690, rank: 2 },
+  { username: "Lena", points: 23_690, rank: 2 },
+  { username: "Spielerin 4", points: 23_070, rank: 4 },
+]
+
 async function openFinale(page: Page, viewport: Viewport, theme?: Partial<Theme>, winnerTeamIds?: string[]) {
-  await openStage(page, viewport, { status: "PARTY", data: null, theme })
+  await openParty(page, viewport, { theme, teamId: winnerTeamIds?.[0] })
   await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
     mode: winnerTeamIds ? "flowerBattle" : "pyramidClimb", phase: "game_complete", phaseStartedAtServerMs: 0, revision: 1, answered: 2, total: 2,
     terminalView: "final_results",
     resultsProjection: {
-      playerRank: 2, winnerTeamIds,
-      displayResults: [
-        { username: "Spielerin 1", points: 24_000, rank: 1 },
-        { username: "Spielerin 2", points: 23_690, rank: 2 },
-        { username: "Lena", points: 23_690, rank: 2 },
-        { username: "Spielerin 4", points: 23_070, rank: 4 },
-      ],
+      playerRank: 2, winnerTeamIds, displayResults: finaleRows,
+      teamStandings: winnerTeamIds?.map((teamId) => ({ teamId, points: 40_000, playerCount: 2, growthStage: 9 })),
     },
   })
   await receive(page, EVENTS.GAME.STATUS, { name: "FINISHED", data: {
-    subject: "Wintertiere", rank: 2, endScreen: "full",
+    subject: "Wintertiere", rank: 2, playerCount: 4, endScreen: "full",
     recap: { myRecap: { accuracyPct: 50, achievements: ["first_correct", "sharpshooter"], correct: 1, fastestMs: 1300, peakStreak: 1, rank: 2, wrong: 1 } },
   } })
   await expect(page.getByTestId("finale-container")).toBeVisible()
@@ -1071,19 +1055,18 @@ for (const viewport of PLAYER_VIEWPORTS) {
   test(`flowerBattle shows the winning teams and the child's own rank at ${viewport.width}`, async ({ page }) => {
     await openFinale(page, viewport, undefined, ["blue", "red"])
     const finale = page.getByTestId("finale-container")
-    await expect(finale.getByText("Sieger: Adler, Fuchs (2 Teams)")).toBeInViewport({ ratio: 1 })
-    await expect(finale.getByText("2. Platz", { exact: true })).toBeInViewport({ ratio: 1 })
-    await expect(page.getByTestId("player-footer")).toHaveText("Lena")
+    await expect(finale.getByRole("heading", { name: "Adler und Fuchs gewinnen" })).toBeInViewport({ ratio: 1 })
+    await expect(finale.getByText(/^Lena, 23[’']690 Punkte, Platz 2$/)).toBeInViewport({ ratio: 1 })
   })
 }
 
-test("top3 keeps the fifth player's points in the name bar", async ({ page }) => {
-  await openStage(page, PHONE, { status: "PARTY", data: null })
-  await expect(page.getByTestId("waiting-room")).toBeVisible()
+test("top3 lists the fifth player below the first three", async ({ page }) => {
+  await openParty(page, PHONE)
   await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
     gameId: "game-1", player: { username: "Lena", points: 1850 },
     currentQuestion: { current: 6, total: 6 },
-    status: { name: "FINISHED", data: { subject: "Wintertiere", rank: 5, endScreen: "top3" } },
+    status: { name: "FINISHED", data: { subject: "Wintertiere", rank: 5, playerCount: 12, endScreen: "top3",
+      recap: { myRecap: { accuracyPct: 50, achievements: [], correct: 3, fastestMs: 1300, peakStreak: 1, rank: 5, wrong: 3 } } } },
   })
   await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
     mode: "pyramidClimb", phase: "game_complete", phaseStartedAtServerMs: 0, revision: 1, answered: 5, total: 5,
@@ -1097,43 +1080,38 @@ test("top3 keeps the fifth player's points in the name bar", async ({ page }) =>
       ],
     },
   })
-  await expect(page.getByTestId("finale-container")).toContainText("5. Platz")
-  await expect(page.getByTestId("player-footer").getByText("1850")).toBeVisible()
-  await expect(page.getByText(/1850/)).toHaveCount(1)
+  const finale = page.getByTestId("finale-container")
+  await expect(finale.getByRole("heading", { name: /^Lena, du hast 1[’']850$/ })).toBeVisible()
+  await expect(finale.getByText("Platz 5 von 12")).toBeVisible()
+  await finale.getByRole("button", { name: deGame.finalResults.standings }).click()
+  await expect(finale.getByRole("listitem")).toHaveCount(4)
+  await expect(finale.locator('[aria-current="true"]')).toContainText(/5.*Lena.*1[’']850/)
 })
 
-test("an experience finale keeps zero points visible for empty and ambiguous standings", async ({ page }) => {
-  await openStage(page, PHONE, { status: "PARTY", data: null })
-  await expect(page.getByTestId("waiting-room")).toBeVisible()
+test("zero points are named behind the own result, also in empty and ambiguous standings", async ({ page }) => {
+  await openParty(page, PHONE)
   await receive(page, EVENTS.GAME.STATUS, { name: "FINISHED", data: { subject: "Wintertiere", rank: 1 } })
   const finale = {
     mode: "deepSeaEscape", phase: "game_complete", phaseStartedAtServerMs: 0, answered: 1, total: 1,
     terminalView: "final_results",
   }
-  const footer = page.getByTestId("player-footer")
-  const cardPoints = page.getByText(`0 ${deGame.recap.sticker.points}`, { exact: true })
-  await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
-    ...finale, revision: 1, resultsProjection: { playerRank: 1, displayResults: [] },
-  })
-  await expect(cardPoints).toBeVisible()
-  await expect(footer).toHaveText("Lena")
-
+  await page.getByRole("button", { name: deGame.phone.finish.details }).click()
+  const points = page.getByRole("definition").first()
   const tied = { username: "Lena", points: 0, rank: 1 }
-  await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
-    ...finale, revision: 2, resultsProjection: { playerRank: 1, displayResults: [tied, tied] },
-  })
-  await expect(page.getByTestId("finale-container")).toBeVisible()
-  await expect(footer.getByText("0", { exact: true })).toBeVisible()
-  await expect(cardPoints).toHaveCount(0)
-  await expect(page.getByText("0 Punkte", { exact: true })).toHaveCount(2)
+  for (const [revision, displayResults] of [[1, []], [2, [tied, tied]]] as const) {
+    await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
+      ...finale, revision, resultsProjection: { playerRank: 1, displayResults },
+    })
+    await expect(points).toHaveText("0")
+  }
 })
 
-test("finishing restores missed unlocks and opens the gallery without losing the sticker", async ({ page }) => {
-  await openStage(page, PHONE, { status: "PARTY", data: null })
-  await expect(page.getByTestId("waiting-room")).toBeVisible()
+test("finishing restores missed unlocks and opens the trophies without losing the sticker", async ({ page }) => {
+  await openParty(page, PHONE)
   await page.evaluate(() => localStorage.setItem("rahoot_achievements", '{"first_correct":3}'))
   const finish = { name: "FINISHED", data: {
-    subject: "Wintertiere", rank: 2,
+    subject: "Wintertiere", rank: 2, playerCount: 4,
+    top: finaleRows.map(({ username, points }, i) => ({ id: String(i), clientId: String(i), connected: true, streak: 0, username, points })),
     recap: { myRecap: { accuracyPct: 100, achievements: ["first_correct", "perfect_game", "participation"],
       correct: 1, fastestMs: 1300, peakStreak: 1, rank: 2, wrong: 0 } },
   } }
@@ -1142,47 +1120,40 @@ test("finishing restores missed unlocks and opens the gallery without losing the
   await receive(page, EVENTS.GAME.STATUS, finish)
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("rahoot_achievements")!)))
     .toEqual({ first_correct: 3, perfect_game: 1, participation: 1 })
-  const gallery = page.getByRole("button", { name: deGame.recap.trophies.viewAll })
-  await gallery.click()
-  await expect(page.getByRole("heading", { name: deJoin.achievements.gallery.title, exact: true })).toBeVisible()
-  await page.getByRole("button", { name: deGame.recap.trophies.hideAll }).click()
-  await expect(page.getByRole("button", { name: deGame.recap.sticker.create })).toBeVisible()
+  await page.getByRole("button", { name: deGame.phone.finish.trophies }).click()
+  await expect(page.getByRole("heading", { name: "Lena, deine 3 Trophäen" })).toBeVisible()
+  await expect(page.getByRole("listitem")).toHaveCount(3)
+  await page.getByRole("button", { name: "Zurück" }).click()
+  await expect(page.getByRole("button", { name: deGame.phone.finish.sticker })).toBeVisible()
 })
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, ...PLAYER_VIEWPORTS, { width: 820, height: 1180 }]) {
   const size = `${viewport.width}x${viewport.height}`
 
-  test(`an experience finale names the own rank once and leads on to the recap at ${size}`, async ({ page }) => {
+  test(`an experience finale names the own rank once and leads on to the table at ${size}`, async ({ page }) => {
     await openFinale(page, viewport)
-    await expect(page.getByText("2. Platz", { exact: true })).toHaveCount(1)
     const finale = page.getByTestId("finale-container")
-    await expect(finale.getByText("2.", { exact: true })).toHaveCount(2)
+    const heading = finale.getByRole("heading", { name: "Lena, Platz 2" })
+    await expect(heading).toBeInViewport({ ratio: 1 })
+    await expect(finale.getByText(/^von 4, mit 23[’']690 Punkten$/)).toBeInViewport({ ratio: 1 })
+    await expect(finale.getByText("Spielerin 1")).toHaveCount(0)
+    await shoot(page, `finale-${size}`)
+    await finale.getByRole("button", { name: deGame.finalResults.standings }).click()
     const ownRow = finale.locator('[aria-current="true"]')
     await expect(ownRow).toHaveCount(1)
-    await expect(ownRow.getByText("Lena", { exact: true })).toBeVisible()
-    await expect(ownRow.getByText("2.", { exact: true })).toBeVisible()
-    await expect(page.getByTestId("player-footer")).toHaveText("Lena")
-    await expect(page.getByTestId("game-topbar")).not.toContainText("1 / 6")
-    await expect(finale.getByText("2. Platz").locator("..")).toContainText("23690 Punkte")
-    await shoot(page, `finale-${size}`)
-    await page.locator('a[href="/submit"]').scrollIntoViewIfNeeded()
+    await expect(ownRow).toContainText(/2.*Lena.*23[’']690/)
+    expect(await hiddenEdges(ownRow)).toEqual([])
     await shoot(page, `finale-end-${size}`)
-    await page.getByRole("button", { name: deGame.recap.trophies.viewAll }).click()
-    const labels = page.getByText(deGame.achievements.sharpshooter.name, { exact: true })
-    await expect(labels).toHaveCount(2)
-    for (const label of await labels.all()) {
-      expect(await label.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeCloseTo(1, 1)
-    }
   })
 }
 
-test("the submit link of the finale stays readable with a white primary colour", async ({ page }) => {
+test("the links of the finale stay readable with a white primary colour", async ({ page }) => {
   await openFinale(page, PHONE, LIGHT_PRIMARY)
-  const link = page.locator('a[href="/submit"]')
-  await link.scrollIntoViewIfNeeded()
+  const link = page.getByRole("button", { name: deGame.finalResults.standings })
   await expect(link).toHaveCSS("text-decoration-line", "underline")
   await shoot(page, "finale-end-light-375x667")
-  await page.getByTestId("player-finished-new-game").focus()
+  await page.getByRole("button", { name: deGame.phone.finish.sticker }).focus()
+  await page.keyboard.press("Tab")
   await page.keyboard.press("Tab")
   await expect(link).toBeFocused()
   await expect(link).toHaveCSS("outline-width", "2px")
@@ -1197,7 +1168,7 @@ test("the submit link of the finale stays readable with a white primary colour",
     return {
       text: hex(style.color),
       outline: hex(style.outlineColor),
-      field: hex(getComputedStyle(document.documentElement).getPropertyValue("--color-field-cream").trim()),
+      field: hex(getComputedStyle(el.closest(".phone-board-below")!).backgroundColor),
     }
   })
   expect(contrastRatio(text, field)).toBeGreaterThanOrEqual(4.5)
@@ -1209,47 +1180,40 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
 
   test(`player answer status is fully on screen at ${size}`, async ({ page }) => {
     const question = { name: "SELECT_ANSWER", data: { ...choiceQuestion, totalPlayer: 30 } }
-    await openStage(page, viewport, { status: "PARTY", data: null })
-    await expect(page.getByTestId("waiting-room")).toBeVisible()
+    await openParty(page, viewport)
     await receive(page, EVENTS.GAME.STATUS, question)
-    await page.getByRole("button", { name: /Basel/ }).click()
-
-    const sending = page.getByRole("status").filter({ hasText: deGame.sending })
-    await expect(sending).toBeVisible()
-    expect(await hiddenEdges(sending)).toEqual([])
+    const tile = page.getByRole("button", { name: /Basel/ })
+    await tile.click()
+    await expect(tile).toBeDisabled()
 
     // What the server sends for a counted answer, in this order.
     const [answer] = await sent(page, EVENTS.PLAYER.SELECTED_ANSWER) as { data: { clientMessageId: string } }[]
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
-    const waiting = page.locator("p").filter({ hasText: deGame.sending })
-    await expect(waiting).toBeVisible()
-    await expect(waiting.locator("..").locator("svg")).toHaveCount(0)
-    expect(await hiddenEdges(waiting)).toEqual([])
+    const look = page.getByRole("heading", { name: deGame.phone.lobby.look })
+    const sending = page.locator("[data-phone-board]").getByText(deGame.sending)
+    await expect(sending).toBeVisible()
+    await expect(page.getByTestId("answer-check")).toHaveCount(0)
+    for (const part of [sending, look]) expect(await hiddenEdges(part)).toEqual([])
     await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
       accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
     })
     const saved = page.getByTestId("answer-submitted")
-    await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
-    await expect(saved).toHaveText(deGame.hud.answerSaved)
+    await expect(saved).toContainText(deGame.phone.lobby.saved)
+    await expect(sending).toHaveCount(0)
     await shoot(page, `te1/answer-saved-wait-${size}`)
-    await expect(saved).toHaveCSS("font-size", "24px")
-    await expect(saved.locator("..").locator("svg[aria-hidden=true]")).toBeVisible()
-    await expect(page.locator(".animate-loader")).toHaveCount(0)
-    expect(await hiddenEdges(saved)).toEqual([])
+    await expect(page.getByTestId("answer-check").locator("svg")).toBeVisible()
+    await receive(page, EVENTS.GAME.PLAYER_ANSWER, 17)
+    const count = page.getByText("17 von 30 haben geantwortet")
+    for (const part of [saved, look, count]) expect(await hiddenEdges(part)).toEqual([])
 
     // After a reload the open question comes back with the answer locked.
     await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
       gameId: "game-1", status: question, player: { username: "Lena", points: 0 },
       currentQuestion: { current: 1, total: 6 }, alreadyAnswered: true,
     })
-    await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
-    await expect(saved).toHaveText(deGame.hud.answerSaved)
+    await expect(tile).toBeDisabled()
     await shoot(page, `te1/answer-saved-${size}`)
-    expect((await box(saved)).y).toBeLessThan((await box(page.getByRole("timer"))).bottom)
-    expect((await box(saved)).bottom).toBeLessThanOrEqual((await box(page.getByText("0/30"))).y)
-    for (const part of [saved, page.getByRole("timer"), page.getByText("0/30")]) {
-      expect(await hiddenEdges(part)).toEqual([])
-    }
+    for (const part of [tile, page.getByRole("timer")]) expect(await hiddenEdges(part)).toEqual([])
   })
 }
 
@@ -1592,7 +1556,7 @@ for (const viewport of PLAYER_VIEWPORTS) {
       await page.mouse.up()
     })
 
-    test("HV3 study navigation gives hover feedback until it reaches a limit", async ({ page }) => {
+    test("HV3 study navigation gives hover feedback and offers Done at the end", async ({ page }) => {
       await openStage(page, viewport, {
         status: "STUDY",
         data: { subject: "Lernen", questions: [{ question: "Erste Frage" }, { question: "Zweite Frage" }] },
@@ -1609,11 +1573,12 @@ for (const viewport of PLAYER_VIEWPORTS) {
       await expect(next).not.toHaveCSS("background-color", activeNext)
       await next.click()
       await expect(page.getByTestId("study-question")).toHaveText("Zweite Frage")
-      await expect(next).toBeDisabled()
-      await expect(next).toHaveCSS("background-color", activeNext)
+      await expect(next).toBeEnabled()
+      await expect(next).toHaveText(deGame.phone.study.done)
       await expect(prev).toBeEnabled()
+      const activePrev = await fill(prev)
       await hoverInPlace(prev)
-      await expect(prev).not.toHaveCSS("background-color", inactivePrev)
+      await expect(prev).not.toHaveCSS("background-color", activePrev)
     })
   })
 }
@@ -2087,11 +2052,40 @@ for (const viewport of PLAYER_VIEWPORTS) {
     expect(clipped).toBe(false)
   })
 
+  test(`NB22 live locked matching is opaque and readable at ${size}`, async ({ page }) => {
+    await openParty(page, viewport)
+    await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: {
+      type: "matching", question: "Welche Antwort passt?", time: 30, totalPlayer: 3,
+      matchItems: [{ label: "Schweiz", options: ["Bern", "Rom"] }],
+    } })
+    const tile = page.getByTestId(/^slot-option-0-\d+$/).filter({ hasText: "Bern" })
+    await tile.click()
+
+    const row = page.getByTestId("slot-row-0")
+    await expect(row).toHaveText("SchweizBern")
+    const submit = page.getByTestId("slot-submit")
+    await expect(submit).toBeEnabled()
+    const activeFill = await submit.evaluate(el => getComputedStyle(el).backgroundColor)
+    await page.waitForTimeout(350) // Leave the double-tap window between the tile and the review.
+    await submit.click()
+    await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toMatchObject([
+      { data: { questionIndex: 0, answerText: "[0]" } },
+    ])
+
+    for (const control of [row, submit]) {
+      await expect(control).toBeDisabled()
+      await expect(control).toHaveCSS("opacity", "1")
+      expect(await textContrast(control)).toBeGreaterThanOrEqual(4.5)
+    }
+    const fill = await submit.evaluate(el => getComputedStyle(el).backgroundColor)
+    expect(fill).toMatch(/^rgb\(/)
+    expect(fill).not.toBe(activeFill)
+  })
+
   for (const { control, ...question } of [
     { type: "confidence", control: "confidence-option-medium" },
     { type: "type-answer", control: "type-answer-input" },
     { type: "mathematik", control: "mathematik-input" },
-    { type: "matching", control: "slot-select-0", matchItems: [{ label: "Schweiz", options: ["Bern", "Rom"] }] },
     { type: "sequencing", control: "sequencing-item-0", shuffledItems: [{ id: "1", label: "Eins" }, { id: "2", label: "Zwei" }] },
     { type: "sentence-builder", control: "sentence-chunk-0", shuffledChunks: ["Das", "passt"] },
   ]) {
@@ -2103,9 +2097,6 @@ for (const viewport of PLAYER_VIEWPORTS) {
 
       if (question.type === "confidence") {
         await page.getByTestId("confidence-option-high").click()
-      } else if (question.type === "matching") {
-        await field.selectOption("0")
-        await page.getByTestId("slot-submit").click()
       } else if (question.type === "sequencing" || question.type === "sentence-builder") {
         // A reconnect can show the locked word bank without the local draft.
         await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId: "game-1", alreadyAnswered: true })
@@ -3147,8 +3138,7 @@ test.describe("answer phase without overlaps", () => {
     const size = `${viewport.width}x${viewport.height}`
 
     test(`player picture is centred and every tile is in view at ${size}`, async ({ page }) => {
-      await openStage(page, viewport, { status: "PARTY", data: null })
-      await expect(page.getByTestId("waiting-room")).toBeVisible()
+      await openParty(page, viewport)
       await receive(page, EVENTS.GAME.STATUS, {
         name: "SELECT_ANSWER",
         data: {
@@ -3167,15 +3157,13 @@ test.describe("answer phase without overlaps", () => {
       expect(await overlaps({ picture, timer: page.getByRole("timer"), first: tiles.first() })).toEqual([])
       expect(await scrollOffset(tiles.first())).toBe(0)
       for (const part of [page.getByTestId("question-text"), picture, tiles]) expect(await hiddenEdges(part)).toEqual([])
-      // The confirmation must not push the picture aside.
+      // The tap must not push the picture aside.
       await tiles.first().click()
-      await expect(page.getByRole("status").filter({ hasText: deGame.sending })).toBeVisible()
-      await expect(page.getByTestId("answer-submitted")).toHaveCount(0)
+      await expect(tiles.first()).toBeDisabled()
       const [answer] = await sent(page, EVENTS.PLAYER.SELECTED_ANSWER) as { data: { clientMessageId: string } }[]
       await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
         accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
       })
-      await expect(page.getByTestId("answer-submitted")).toBeVisible()
       expect((await box(picture)).width).toBeCloseTo(width, 0)
     })
   }
@@ -3200,8 +3188,8 @@ test.describe("answer phase without overlaps", () => {
     test.describe(`drop-pin result at ${viewport.width}x${viewport.height}`, () => {
       test.use({ deviceScaleFactor: viewport === PHONE ? 2 : viewport.width < 640 ? 3 : 1 })
 
-      test("FC3 the full picture fits above the name bar", async ({ page }) => {
-        await openStage(page, viewport, { status: "PARTY", data: null })
+      test("FC3 the full picture is in view", async ({ page }) => {
+        await openParty(page, viewport)
         const { url: imageUrl } = fixtureImage(800, 600)
         await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_RESULT", data: {
           correct: true, message: "game:correct", points: 50, myPoints: 50, rank: 1, aheadOfMe: null,
@@ -3267,13 +3255,13 @@ test.describe("answer phase without overlaps", () => {
     await expect(page.getByTestId("answer-actions")).toBeHidden()
   })
 
-  for (const { name, event, status, testId } of [
-    { name: "pyramid", event: EVENTS.PLAYER.PYRAMID_STATUS, status: pyramidPlayerStatus, testId: "pyramid-player-status" },
+  for (const { name, event, status, band } of [
+    { name: "pyramid", event: EVENTS.PLAYER.PYRAMID_STATUS, status: { ...pyramidPlayerStatus, itemCounts: { skip: 1, pushDown: 1 } }, band: true },
     {
       name: "deep-sea",
       event: EVENTS.PLAYER.DEEP_SEA_STATUS,
       status: { gameId: "game-1", playerId: "client-0", rank: 1, score: 974, streak: 1, progress: 0.44 },
-      testId: "deep-sea-player-status",
+      band: false,
     },
     {
       name: "flower",
@@ -3282,31 +3270,25 @@ test.describe("answer phase without overlaps", () => {
         gameId: "game-1", revision: "1", questionIndex: 0, teamId: "blue", growthStage: 3, maxGrowthStage: 10,
         sunPoints: 1, activeEffects: [], victoryResolved: false, winnerTeamIds: [], isWinner: false,
       },
-      testId: "flower-battle-player-status",
+      band: true,
     },
   ]) {
-    test(`${name} player reaches status, tiles and the top bar at ${phoneSize}`, async ({ page }) => {
-      await openStage(page, PHONE, { status: "PARTY", data: null })
-      await expect(page.getByTestId("waiting-room")).toBeVisible()
+    test(`${name} player has team, question, tiles and items in view at ${phoneSize}`, async ({ page }) => {
+      await openParty(page, PHONE)
       await receive(page, event, status)
       await receive(page, EVENTS.GAME.UPDATE_QUESTION, { current: 1, total: 2 })
       await receive(page, EVENTS.GAME.STATUS, {
         name: "SELECT_ANSWER", data: { ...choiceQuestion, question: pictureQuestion.question },
       })
-      const hud = page.getByTestId(testId)
-      const scroller = page.locator("[aria-disabled=false]")
-      await expect(hud).toBeVisible()
-      await expect(page.getByTestId("answer-btn-3")).toBeVisible()
+      const last = page.getByTestId("answer-btn-3")
+      await expect(last).toBeVisible()
       await shoot(page, `modus-${name}-${phoneSize}`)
-      const bar = page.getByTestId("game-topbar")
-      await expect(bar).toContainText(/1 \/ 2/)
-      await expect(bar.getByRole("button")).toHaveCount(2)
-      await expect(bar).toBeInViewport({ ratio: 1 })
-      expect(await scrollOffset(hud)).toBe(0)
-      expect((await box(hud)).y).toBeGreaterThanOrEqual((await box(scroller)).y)
-      expect(await overlaps({ hud, heading: page.getByTestId("question-text"), timer: page.getByRole("timer") })).toEqual([])
-      await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
-      expect(await hiddenEdges(page.getByTestId("answer-btn-3"))).toEqual([])
+      for (const part of [page.getByText("Frage 1 von 2"), page.getByRole("button", { name: deGame.phone.sound.title }), last]) {
+        await expect(part).toBeInViewport({ ratio: 1 })
+      }
+      await expect(page.locator(".phone-board-band")).toHaveCount(band ? 1 : 0)
+      if (name === "pyramid") await expect(page.getByTestId("pyramid-item-btn-skip")).toBeInViewport({ ratio: 1 })
+      expect(await overlaps({ heading: page.getByTestId("question-text"), timer: page.getByRole("timer"), last })).toEqual([])
     })
   }
 })
@@ -3869,19 +3851,19 @@ test.describe("DP8 answer boards and tiles", () => {
     type: "choice", question: "Was ist die Hauptstadt der Schweiz?", answers: ["Basel", "Bern", "Genf", "Lugano"], time: 20,
   }
 
-  for (const [verdict, result] of [
-    [deGame.correct, { correct: true, points: 1000 }],
-    [deGame.partlyCorrect, { correct: false, points: 667 }],
-    [deGame.wrong, { correct: false, points: 0 }],
+  for (const [verdict, result, score] of [
+    [deGame.correct, { correct: true, points: 1000 }, "+1’000"],
+    [deGame.partlyCorrect, { correct: false, points: 667 }, "+667"],
+    [deGame.wrong, { correct: false, points: 0 }, ""],
   ] as const) {
     test(`the solo toast "${verdict}" covers neither the header nor the question`, async ({ page }) => {
       await openStage(page, PHONE, { status: "SOLO", data: soloQuestion, result })
       await expect(page.getByRole("status").filter({ hasText: verdict })).toHaveText(
-        result.points ? `${verdict} +${result.points}` : verdict,
+        score ? `${verdict} ${score}` : verdict,
       )
       const toast = page.getByTestId("solo-score-toast")
       await expect(toast.getByText(verdict, { exact: true })).toBeVisible()
-      if (result.points) await expect(toast).toContainText(`+${result.points}`)
+      if (score) await expect(toast).toContainText(score)
       await shoot(page, `solo-meldung-${result.points}-375x667`)
       const card = await box(toast)
       expect((await box(toast.getByText(verdict, { exact: true }))).height).toBeLessThan(30) // One line.

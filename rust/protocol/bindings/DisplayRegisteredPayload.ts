@@ -4,4 +4,4 @@
  * Payload for DISPLAY.REGISTERED (S2C): server confirms registration.
  * Carries the generated pairing code.
  */
-export type DisplayRegisteredPayload = { code: string, };
+export type DisplayRegisteredPayload = { code: string, kept?: boolean, };

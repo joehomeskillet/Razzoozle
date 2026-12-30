@@ -196,8 +196,8 @@ for (const viewport of [laptop, projector]) for (const screen of ["presenter", "
           expect(bronze! - silver!).toBeGreaterThan(0.02 * viewport.height)
         }
         if (count > 3) await expectRanking(page, count - 3, teams ? 1 : 8)
-        if (teams) for (const { points } of teamStandings) {
-          await expect(podium.getByText(String(points), { exact: true })).toBeInViewport({ ratio: 1 })
+        if (teams) for (const points of ["21’400", "18’230", "15’060", "11’890"]) {
+          await expect(podium.getByText(points, { exact: true })).toBeInViewport({ ratio: 1 })
         }
       })
     }

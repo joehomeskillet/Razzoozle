@@ -1,5 +1,5 @@
 import { createInstance, type i18n as I18nInstance } from "i18next"
-import { act, type ReactNode } from "react"
+import { act, StrictMode, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
@@ -421,13 +421,14 @@ afterEach(async () => {
   }
 })
 
-function mount(node: ReactNode) {
+function mount(node: ReactNode, strict = false) {
   const doc = document as unknown as DomDocument
   container = doc.createElement("div")
   doc.body.appendChild(container)
   root = createRoot(container as unknown as HTMLElement)
   act(() => {
-    root?.render(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
+    const app = <I18nextProvider i18n={i18n}>{node}</I18nextProvider>
+    root?.render(strict ? <StrictMode>{app}</StrictMode> : app)
   })
 }
 
@@ -440,15 +441,11 @@ it("keeps a linked PIN editable after a rejection and locks repeated submissions
   const digit = findNode(container!, (node) => node.getAttribute("data-testid") === "pin-input-digit-0")!
   expect(digit.value).toBe("0")
   expect(digit.getAttribute("aria-invalid")).toBe("true")
-  expect(container!.textContent).toContain(joinDe.join.unknown)
+  expect(container!.textContent).toContain(commonDe.phone.join.wrongPin)
   act(() => {
     reactHandler(digit, "onPaste")({ preventDefault: vi.fn(), clipboardData: { getData: () => "987 654" } })
   })
-  expect(container!.textContent).not.toContain(joinDe.join.unknown)
-  const form = findNode(container!, (node) => node.tagName === "FORM")!
-  const send = () => reactHandler(form, "onSubmit")({ preventDefault: vi.fn() })
-  act(send)
-  act(send)
+  expect(container!.textContent).not.toContain(commonDe.phone.join.wrongPin)
   expect(socketHarness.emit).toHaveBeenCalledTimes(2)
   expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.JOIN, "987654")
   act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.locked"))
@@ -632,6 +629,52 @@ describe("connection loss while joining", () => {
   const restore = () => act(() => socketHarness.setConnected(true))
   const byTestId = (id: string) => findNode(container!, (node) => node.getAttribute("data-testid") === id)!
 
+  it("sixth_digit_sends_once", () => {
+    mount(<PlayerAuthPage />)
+    expect(Boolean(findNode(container!, (node) => node.getAttribute("data-testid") === "join-submit"))).toBe(false)
+    drop()
+    for (const [i, digit] of Array.from("012345").entries()) {
+      act(() => reactHandler(byTestId(`pin-input-digit-${i}`), "onChange")({ target: { value: digit } }))
+    }
+    expect(socketHarness.emit).not.toHaveBeenCalled()
+    restore()
+    expect(socketHarness.emit.mock.calls).toEqual([[EVENTS.PLAYER.JOIN, "012345"]])
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound", { inviteCode: "012345" }))
+    expect(container!.textContent).toContain("Diese PIN gibt es nicht")
+    expect(container!.textContent).toContain("Schau nach vorn und tippe sie nochmals.")
+    expect(document.activeElement).toBe(byTestId("pin-input-digit-0"))
+    expect(byTestId("pin-input-digit-5").getAttribute("aria-invalid")).toBe("true")
+  })
+
+  it.each(["paste", "autofill"] as const)("complete PIN from %s sends once", (method) => {
+    mount(<PlayerAuthPage />)
+    const digit = byTestId("pin-input-digit-0")
+    act(() => method === "paste"
+      ? reactHandler(digit, "onPaste")({ preventDefault: vi.fn(), clipboardData: { getData: () => "012 345" } })
+      : reactHandler(digit, "onChange")({ target: { value: "012345" } }))
+    expect(socketHarness.emit.mock.calls).toEqual([[EVENTS.PLAYER.JOIN, "012345"]])
+  })
+
+  it("ignores an incomplete or nonnumeric PIN in a link", () => {
+    search.pin = "123x56"
+    mount(<PlayerAuthPage />)
+    expect(byTestId("pin-input-digit-0").value).toBe("")
+    expect(socketHarness.emit).not.toHaveBeenCalled()
+  })
+
+  it("times out an unanswered QR PIN in StrictMode without sending twice", () => {
+    vi.useFakeTimers()
+    try {
+      search.pin = "012345"
+      mount(<PlayerAuthPage />, true)
+      expect(socketHarness.emit).toHaveBeenCalledExactlyOnceWith(EVENTS.PLAYER.JOIN, "012345")
+      act(() => vi.advanceTimersByTime(8000))
+      expect(container!.textContent).toContain(GENERAL)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("keeps the name, holds back the login and allows an unconfirmed one again", () => {
     vi.useFakeTimers()
     try {
@@ -672,20 +715,19 @@ describe("connection loss while joining", () => {
     search.pin = "012345"
     mount(<PlayerAuthPage />)
     drop()
-    expect(byTestId("join-submit").textContent).toBe(commonDe.reconnecting)
+    expect(container!.textContent).toContain(commonDe.reconnecting)
     restore()
     expect(socketHarness.emit).toHaveBeenCalledTimes(2)
     expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.JOIN, "012345")
     act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound"))
 
+    drop()
     act(() => {
       reactHandler(byTestId("pin-input-digit-0"), "onPaste")({ preventDefault: vi.fn(), clipboardData: { getData: () => "987 654" } })
     })
-    drop()
-    const form = findNode(container!, (node) => node.tagName === "FORM")!
-    act(() => reactHandler(form, "onSubmit")({ preventDefault: vi.fn() }))
-    restore()
     expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+    restore()
+    expect(socketHarness.emit).toHaveBeenCalledTimes(3)
     expect(byTestId("pin-input-digit-0").value).toBe("9")
   })
 
@@ -736,7 +778,7 @@ describe("connection loss while joining", () => {
       })
       drop()
       restore()
-      expect(socketHarness.emit).toHaveBeenCalledTimes(1)
+      expect(socketHarness.emit).toHaveBeenCalledTimes(3)
       expect(byTestId("pin-input-digit-0").value).toBe("9")
     } finally {
       vi.useRealTimers()
@@ -745,10 +787,6 @@ describe("connection loss while joining", () => {
 
   const typePin = (value: string) => act(() => {
     reactHandler(byTestId("pin-input-digit-0"), "onPaste")({ preventDefault: vi.fn(), clipboardData: { getData: () => value } })
-  })
-  const submitPin = () => act(() => {
-    const form = findNode(container!, (node) => node.tagName === "FORM")!
-    reactHandler(form, "onSubmit")({ preventDefault: vi.fn() })
   })
   const linkedPinTimesOut = () => {
     search.pin = "012345"
@@ -762,8 +800,8 @@ describe("connection loss while joining", () => {
     vi.useFakeTimers()
     try {
       linkedPinTimesOut()
+      if (step === "typed") drop()
       typePin("987 654")
-      if (step === "sent") submitPin()
 
       linkedError()
       act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, linkedRoom))
@@ -772,8 +810,8 @@ describe("connection loss while joining", () => {
       expect(errorNode()).toBeNull()
       expect(toastError).not.toHaveBeenCalled()
 
-      if (step === "typed") submitPin()
-      expect(byTestId("join-submit").getAttribute("aria-busy")).toBe("true")
+      if (step === "typed") restore()
+      expect(container!.textContent).toContain(joinDe.join.checking)
       expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.JOIN, "987654")
       act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, { gameId: "typed-room", inviteCode: "987654" }))
       expect(usePlayerStore.getState().gameId).toBe("typed-room")
@@ -814,6 +852,20 @@ describe("connection loss while joining", () => {
 })
 
 describe("Username", () => {
+  it("shows the name prompt and preserves a duplicate name for editing", () => {
+    mount(<Username />)
+    expect(container!.textContent).toContain("Wie heisst du?")
+    expect(container!.textContent).toContain("Alle sehen diesen Namen.")
+    expect(inputNode().getAttribute("placeholder")).toBeNull()
+    expect(findNode(container!, (node) => node.getAttribute("data-testid") === "join-submit")?.textContent).toBe("Mitspielen")
+    typeName("Lena")
+    submit()
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName"))
+    expect(errorNode()?.textContent).toContain("Lena gibt es schon")
+    expect(errorNode()?.textContent).toContain("Häng etwas an, zum Beispiel Lena B.")
+    expect(inputNode().value).toBe("Lena")
+    expect(document.activeElement).toBe(inputNode())
+  })
   it("sends one login on repeated Enter and allows retry after a room response", () => {
     mount(<Username />)
     typeName("Mias")
@@ -883,7 +935,7 @@ describe("Username", () => {
     typeName("Mi")
     submit()
     expect(errorNode()).toBeNull()
-    expect(inputNode().getAttribute("aria-describedby")).toBeNull()
+    expect(inputNode().getAttribute("aria-describedby")).toBe("name-hint")
     expect(socketHarness.emit).toHaveBeenCalledWith(
       EVENTS.PLAYER.LOGIN,
       expect.objectContaining({
@@ -926,7 +978,7 @@ describe("Username", () => {
     act(() => {
       socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName")
     })
-    expectFieldError(DUPLICATE)
+    expectFieldError("Mias gibt es schonHäng etwas an, zum Beispiel Lena B.")
     expect(errorNode()?.textContent).not.toBe(REQUIRED)
 
     typeName("Mina")
@@ -947,13 +999,7 @@ describe("Username", () => {
 
     submit()
     act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName"))
-    expectFieldError(DUPLICATE)
-  })
-
-  it("uses the same join button as the class form", () => {
-    mount(<Username />)
-    const button = findNode(container!, (node) => node.getAttribute("data-testid") === "join-submit")
-    expect(button?.textContent).toBe(joinDe.classJoin.submit)
+    expectFieldError("Mias gibt es schonHäng etwas an, zum Beispiel Lena B.")
   })
 
   it("puts a general error after the identifier and a name error at the name", () => {
@@ -1392,6 +1438,7 @@ describe("PlayerAuthPage error messages", () => {
 describe("PlayerAuthPage game prefetch", () => {
   const files = ["/assets/game.js", "/assets/answers.js"]
   beforeEach(() => {
+    search.pin = "123456"
     fetchFile.mockClear()
     vi.stubGlobal("fetch", fetchFile)
     const manifest = document.createElement("script")

@@ -16,6 +16,7 @@ import QuestionEditorAnswers from "@razzoozle/web/features/quizz/components/Ques
 import QuestionEditorConfig from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig"
 import QuestionEditorMedia from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia"
 import QuestionEditorSentence from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorSentence"
+import QuestionEditorSlider from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorSlider"
 import QuestionEditorTitle from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorTitle"
 import {
   QuizzEditorProvider,
@@ -168,9 +169,9 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
         const nameInput = document.getElementById(NAME_INPUT_ID)
         nameInput?.scrollIntoView(scrollOptions)
         nameInput?.focus()
-      } else if (target === "settings") {
+      } else if (target === "settings" || (target === "answers" && isSlider)) {
         const input = document
-          .getElementById(SETTINGS_SECTION_ID)
+          .getElementById(target === "settings" ? SETTINGS_SECTION_ID : ANSWERS_SECTION_ID)
           ?.querySelector<HTMLElement>(`[name="${field}"]`)
         // Focus first and without its own scrolling, which would cut the smooth one short.
         input?.focus({ preventScroll: true })
@@ -310,6 +311,7 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
               </label>
               <Input
                 id={NAME_INPUT_ID}
+                data-issue-path="submittedBy"
                 value={submittedBy}
                 onChange={(e) => handleNameChange(e.target.value)}
                 placeholder={t("submit:form.namePlaceholder")}
@@ -344,40 +346,13 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
               <QuestionEditorTitle />
             </RevealSection>
 
-            {!isSlider && !isTypeAnswer && !isSentenceBuilder && (
-              <RevealSection
-                id={ANSWERS_SECTION_ID}
-                index={3}
-                label={t("submit:form.section.answers")}
-              >
-                {fieldError?.target === "answers" && editorError}
-                <div className="w-full overflow-hidden [&>div>div:nth-child(2)]:grid-cols-1 sm:max-xl:[&>div>div:nth-child(2)]:grid-cols-2">
-                  <QuestionEditorAnswers />
-                </div>
-              </RevealSection>
-            )}
-
-            {isTypeAnswer && (
-              <RevealSection
-                id={ANSWERS_SECTION_ID}
-                index={3}
-                label={t("submit:form.section.answers")}
-              >
-                {fieldError?.target === "answers" && editorError}
-                <QuestionEditorAcceptedAnswers />
-              </RevealSection>
-            )}
-
-            {isSentenceBuilder && (
-              <RevealSection
-                id={ANSWERS_SECTION_ID}
-                index={3}
-                label={t("submit:form.section.answers")}
-              >
-                {fieldError?.target === "answers" && editorError}
-                <QuestionEditorSentence />
-              </RevealSection>
-            )}
+            <RevealSection id={ANSWERS_SECTION_ID} index={3} label={t("submit:form.section.answers")}>
+              {!isSlider && fieldError?.target === "answers" && editorError}
+              {isSlider ? <QuestionEditorSlider issue={fieldError?.target === "answers" ? fieldError : undefined} />
+                : isTypeAnswer ? <QuestionEditorAcceptedAnswers />
+                : isSentenceBuilder ? <QuestionEditorSentence />
+                : <QuestionEditorAnswers />}
+            </RevealSection>
           </div>
 
           {/* Secondary column — media + settings (stable across type switches). */}

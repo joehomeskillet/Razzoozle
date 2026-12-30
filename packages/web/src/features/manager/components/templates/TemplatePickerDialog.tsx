@@ -9,6 +9,7 @@ import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import ListRow, { type ListRowAction } from "@razzoozle/web/features/manager/components/console/ListRow"
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
+import { rowListClass } from "@razzoozle/web/features/manager/components/console/rowStyles"
 import {
   createQuizFromTemplate,
   deleteTemplate,
@@ -24,6 +25,7 @@ import { useNavigate } from "@tanstack/react-router"
 
 export interface TemplatePickerDialogProps {
   open: boolean
+  hidden?: boolean
   reloadVersion?: number
   onOpenChange: (open: boolean) => void
   onRename: (template: TemplateMeta) => void
@@ -32,6 +34,7 @@ export interface TemplatePickerDialogProps {
 
 const TemplatePickerDialog = ({
   open,
+  hidden,
   reloadVersion,
   onOpenChange,
   onRename,
@@ -53,6 +56,7 @@ const TemplatePickerDialog = ({
   const [createError, setCreateError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const createLock = useRef(false)
+  const titleInputRef = useRef<HTMLInputElement>(null)
   const title = quizzValidator.shape.subject.safeParse(subject.trim())
 
   const loadTemplates = useCallback(async () => {
@@ -216,13 +220,18 @@ const TemplatePickerDialog = ({
   return (
     <>
       <DialogPanel
-        open={open}
+        open={open && !hidden && !templateToUse}
         onOpenChange={onOpenChange}
         titleId="template-picker-title"
         title={t("manager:templates.dialogTitle")}
-        maxWidth="lg"
+        size="xl"
+        footer={role === "admin" && !isLoading && !error && (
+          <Button variant="secondary" onClick={onCreate} data-testid="template-create-btn">
+            {t("manager:templates.create")}
+          </Button>
+        )}
       >
-        <div className="mt-6 space-y-4" data-testid="template-picker">
+        <div className="mt-4 space-y-4" data-testid="template-picker">
           {/* Search input */}
           {!isLoading && !error && templates.length > 0 && (
             <>
@@ -265,7 +274,7 @@ const TemplatePickerDialog = ({
           {/* Templates list */}
           {!emptyState && (
             <ul
-              className="console-scroll max-h-[50vh] space-y-2 overflow-y-auto"
+              className={`${rowListClass} grid gap-x-2 md:grid-cols-2`}
               ref={listMotion("templates", filteredTemplates.length)}
             >
               {filteredTemplates.map((template) => {
@@ -302,6 +311,7 @@ const TemplatePickerDialog = ({
                 return (
                   <li
                     key={template.id}
+                    className="min-w-0"
                     data-testid={`template-row-${template.id}`}
                   >
                     <ListRow
@@ -309,7 +319,6 @@ const TemplatePickerDialog = ({
                       bodyLabel={template.name}
                       onClick={template.canUse ? () => chooseTemplate(template)
                         : role === "admin" ? editAction.onClick : undefined}
-                      density="compact"
                       actions={template.canUse ? [
                         {
                           key: `template-use-${template.id}`,
@@ -345,27 +354,12 @@ const TemplatePickerDialog = ({
               })}
             </ul>
           )}
-
-          {/* Admin footer */}
-          {role === "admin" && !isLoading && !error && (
-            <div className="mt-6 flex justify-end border-t border-line pt-4">
-              <Button
-                variant="ghost"
-                onClick={onCreate}
-                data-testid="template-create-btn"
-              >
-                {t("manager:templates.create")}
-              </Button>
-            </div>
-          )}
         </div>
         {/* Keep clicks in the confirmation inside the picker's React tree for Radix. */}
         <AlertDialog
           open={deleteConfirmOpen}
           onOpenChange={setDeleteConfirmOpen}
-          title={t("manager:templates.deleteConfirm.title", {
-            defaultValue: "Template löschen",
-          })}
+          title={t("manager:templates.deleteConfirm.title")}
           description={t("manager:quizz.deleteConfirm", { name: templateToDelete?.name })}
           confirmLabel={t("common:delete", { defaultValue: "Löschen" })}
           onConfirm={handleConfirmDelete}
@@ -380,6 +374,11 @@ const TemplatePickerDialog = ({
         contentId="template-use-dialog"
         titleId="template-use-title"
         title={t("manager:templates.useTitle")}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          titleInputRef.current?.focus()
+          titleInputRef.current?.select()
+        }}
         footer={
           <>
             <Button variant="secondary" disabled={creating} onClick={() => setTemplateToUse(null)}>
@@ -408,6 +407,7 @@ const TemplatePickerDialog = ({
             {t("manager:templates.quizTitle")}
           </label>
           <Input
+            ref={titleInputRef}
             id="template-quiz-title"
             className="mt-1 w-full"
             value={subject}

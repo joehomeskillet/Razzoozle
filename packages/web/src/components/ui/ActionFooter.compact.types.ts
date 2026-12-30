@@ -51,7 +51,7 @@ export interface CompactIconBarAction {
   onClick: () => void
   /** Disabled state — bar keeps the slot visible but non-interactive. */
   disabled?: boolean
-  /** Accessible explanation announced when the action is disabled. */
+  /** Shown and announced while the action is disabled. Every locked button names one. */
   disabledReason?: string
   /**
    * Optional popup contract when this action opens a popover/dialog panel.

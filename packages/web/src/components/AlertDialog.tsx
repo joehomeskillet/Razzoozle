@@ -15,6 +15,8 @@ interface Props {
   cancelLabel?: string
   confirmVariant?: "primary" | "danger"
   onConfirm: () => void
+  /** A third way out, between Cancel and Confirm. */
+  extraAction?: { label: string; onClick: () => void }
   /** Keeps title and actions in place while the description scrolls. */
   size?: DialogSize
   /** Controlled open state. When provided, the dialog is driven by the caller. */
@@ -40,6 +42,7 @@ const AlertDialog = ({
   cancelLabel,
   confirmVariant = "danger",
   onConfirm,
+  extraAction,
   size,
   open: controlledOpen,
   onOpenChange,
@@ -105,14 +108,23 @@ const AlertDialog = ({
           <div
             className={clsx(
               size
-                ? "shrink-0 border-t border-hairline px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:*:grow max-sm:*:basis-32"
+                ? "shrink-0 border-t border-hairline px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
                 : "mt-6",
-              "flex flex-wrap justify-end gap-2",
+              "flex flex-wrap items-center justify-end gap-2",
+              "max-sm:flex-wrap-reverse max-sm:items-stretch max-sm:*:grow max-sm:*:basis-32 max-sm:*:whitespace-nowrap",
             )}
           >
             <RadixAlertDialog.Cancel asChild>
               <Button variant={gameTheme ? "stage" : "secondary"}>{cancelLabel ?? t("common:cancel")}</Button>
             </RadixAlertDialog.Cancel>
+
+            {extraAction && (
+              <RadixAlertDialog.Action asChild>
+                <Button variant="ghost" onClick={extraAction.onClick} disabled={!open}>
+                  {extraAction.label}
+                </Button>
+              </RadixAlertDialog.Action>
+            )}
 
             <RadixAlertDialog.Action asChild>
               {/* The button keeps the focus during the fade-out: Enter must not

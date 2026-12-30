@@ -141,7 +141,7 @@ describe("ConfigAI — Save button in action footer", () => {
 
   it("renders a level-one page title before the SETTINGS event arrives", () => {
     const html = renderAIEmpty()
-    expect(html).toMatch(/<h1\b[^>]*>manager:ai\.title<\/h1>/)
+    expect(html).toMatch(/<h1\b[^>]*>manager:tabs\.ki<\/h1>/)
     expect(html).not.toContain('data-testid="config-ai-save-btn"')
   })
 
@@ -177,6 +177,37 @@ describe("ConfigAI — Save button in action footer", () => {
     expect(groupLandmarkIdx).toBeGreaterThan(-1)
     // Verify Save button comes after the action-footer-compact wrapper
     expect(saveIdx).toBeGreaterThan(footerCompactIdx)
+  })
+
+  it("Lehrperson ohne Anbieter: kein Knopf, der nichts bewirkt", () => {
+    state.initialSettings = baseSettings
+    const html = renderToStaticMarkup(<ConfigAI onConfigureProfile={() => {}} />)
+    expect(html).toContain("manager:quizz.aiNeedsAdmin")
+    expect(html).not.toContain("<button")
+  })
+
+  it("KI-Fenster: Felder gestapelt, ohne Abschnitt und zweiten Titel", () => {
+    state.initialSettings = {
+      ...baseSettings,
+      text: { ...baseSettings.text, activeProvider: "openai" },
+    }
+    const html = renderToStaticMarkup(<ConfigAI onConfigureProfile={() => {}} />)
+    expect(html).toContain('id="ai-quiz-topic"')
+    expect(html).not.toContain("<section")
+    expect(html).not.toContain("manager:ai.generate.quizTitle")
+    expect(html).not.toContain("sm:grid-cols-")
+  })
+
+  it("KI-Seite: kein Zwischentitel über der gleichnamigen Zeile, keine Kachel um den Schlüssel", () => {
+    state.initialSettings = {
+      ...baseSettings,
+      text: { ...baseSettings.text, activeProvider: "openai" },
+    }
+    const html = renderToStaticMarkup(<ConfigAI />)
+    expect(html).toContain(">manager:ai.model</label>")
+    expect(html).not.toContain("<h3")
+    // The sunken SubGroup box; the footer tooltip uses the same surface.
+    expect(html).not.toContain("bg-surface-2 p-3")
   })
 
   it("avoids duplicate provider headings and duplicate quiz count numbers", () => {

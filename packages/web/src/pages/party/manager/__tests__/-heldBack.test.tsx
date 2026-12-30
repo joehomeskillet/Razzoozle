@@ -4,15 +4,16 @@ import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import {
-  button, cleanup, click, emit, emitted, fire, render, setupDom,
+  button, cleanup, click, emit, emitted, fire, hasText, render, setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { Route as HostRoute } from "@razzoozle/web/pages/party/manager/$gameId"
+import { validateConsoleSearch } from "@razzoozle/web/pages/manager/-configSearch"
 import { Route as AppRoot } from "@razzoozle/web/pages/__root"
 import {
   createBrowserHistory, createRootRoute, createRoute, createRouter, RouterProvider,
   type AnyRoute,
 } from "@tanstack/react-router"
-import { act, type ReactNode } from "react"
+import { act, cloneElement, type ReactElement, type ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => ({
@@ -26,7 +27,9 @@ vi.mock("react-i18next", async (original) => ({
 }))
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }))
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
-  default: ({ children }: { children?: ReactNode }) => children,
+  default: ({ children, toolbarAction }: { children?: ReactNode; toolbarAction?: ReactNode }) => (
+    <>{toolbarAction}{children}</>
+  ),
 }))
 vi.mock("@razzoozle/web/features/game/components/display/ExperienceDisplay", () => ({
   ExperienceDisplay: () => null,
@@ -40,12 +43,23 @@ vi.mock("@razzoozle/web/features/game/utils/presenterStates", async (original) =
     SHOW_PREPARED: () => null,
     SHOW_LEADERBOARD: () => null,
     PAUSED: () => null,
+    FINISHED: () => null,
+    SELECT_ANSWER: () => null,
+    SHOW_RESPONSES: () => null,
   },
 }))
 vi.mock("@radix-ui/react-alert-dialog", () => {
   type Props = { children?: ReactNode; open: boolean; onOpenChange: (open: boolean) => void }
   const Pass = ({ children }: { children?: ReactNode }) => children
   let close = () => {}
+  const Action = ({ children, disabled, onClick }: {
+    children: ReactElement<{ disabled?: boolean; onClick: () => void }>
+    disabled?: boolean
+    onClick?: () => void
+  }) => cloneElement(children, {
+    disabled,
+    onClick: () => { onClick?.(); close() },
+  })
 
   return {
     Root: ({ children, open, onOpenChange }: Props) => {
@@ -53,17 +67,18 @@ vi.mock("@radix-ui/react-alert-dialog", () => {
 
       return open ? children : null
     },
-    Portal: Pass, Overlay: () => null, Content: Pass, Title: Pass, Description: Pass, Cancel: Pass,
-    // Like Radix, the action also closes the dialog.
-    Action: ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
-      <button onClick={() => { onClick(); close() }}>{children}</button>
-    ),
+    Portal: Pass, Overlay: () => null, Content: Pass, Title: Pass, Description: Pass,
+    Cancel: Action, Action,
   }
 })
 
 const settle = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 10) }) })
-const confirm = (event: string) =>
-  act(async () => emit.mock.calls.find(([name]) => name === event)?.[2](null, true))
+const acknowledge = (event: string, answer: boolean | string | null, error: Error | null = null) =>
+  act(async () => {
+    const call = emit.mock.calls.find(([name]) => name === event)
+    expect(call, event).toBeDefined()
+    call?.[2](error, answer)
+  })
 
 /** A session history that, as in browsers, moves later and then reports it. */
 const installBrowserHistory = () => {
@@ -79,8 +94,9 @@ const installBrowserHistory = () => {
   }
   Object.assign(window, {
     location: {
-      origin: "http://localhost", search: "", hash: "",
-      get pathname() { return entries[index]?.href },
+      origin: "http://localhost", hash: "",
+      get pathname() { return new URL(entries[index].href, this.origin).pathname },
+      get search() { return new URL(entries[index].href, this.origin).search },
     },
     history: {
       get state() { return entries[index]?.state },
@@ -134,8 +150,14 @@ beforeEach(async () => {
   const host = (HostRoute as unknown as { update: (options: object) => AnyRoute }).update({
     id: "/party/manager/$gameId", path: "/party/manager/$gameId", getParentRoute: () => rootRoute,
   })
+  const consoleRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "manager/config/$tab",
+    validateSearch: validateConsoleSearch,
+    component: () => null,
+  })
   const router = createRouter({
-    routeTree: rootRoute.addChildren([page("start"), page("manager/config"), host]),
+    routeTree: rootRoute.addChildren([page("start"), page("manager/config"), consoleRoute, host]),
     history: createBrowserHistory({ window }),
     isServer: false,
   })
@@ -144,8 +166,6 @@ beforeEach(async () => {
   await settle()
   await act(async () => router.navigate({ to: "/party/manager/game-a" as string }))
   await settle()
-  await back()
-  expect(button("manager:exit.keepRunning")).toBeDefined()
 })
 afterEach(cleanup)
 
@@ -170,12 +190,13 @@ it("goes to the console, not to the page before the game", async () => {
   fire(EVENTS.GAME.STATUS, { name: STATUS.PAUSED, data: {} })
   expect(scene()).toEqual(["lobby", "stage"])
 
-  click(button("manager:exit.keepRunning"))
+  await back()
+  click(button("manager:after.keepRunning"))
   await settle()
 
   expect(emitted(EVENTS.MANAGER.LEAVE)).toEqual([{ detachGameId: "game-a" }])
   expect(path()).toBe("/party/manager/game-a")
-  await confirm(EVENTS.MANAGER.LEAVE)
+  await acknowledge(EVENTS.MANAGER.LEAVE, true)
   await settle()
   expect(path()).toBe("/manager/config")
   expect(scene()).toEqual(["work", "console"])
@@ -187,17 +208,54 @@ it("goes to the console, not to the page before the game", async () => {
   expect(path()).toBe("/party/manager/game-a")
 })
 
-it("stays in the game until the server has ended it, then goes to the console", async () => {
-  click(button("manager:exit.confirm"))
+it.each([
+  [STATUS.SHOW_RESPONSES, "result-a"],
+  [STATUS.SELECT_ANSWER, null],
+] as const)("ends from %s and asks for the saved result only after confirmation", async (status, resultId) => {
+  fire(EVENTS.GAME.STATUS, { name: status, data: {} })
+  await back()
+  expect(hasText("manager:after.exitTitle")).toBe(true)
+  expect(hasText("manager:after.exitText")).toBe(true)
+  click(button("manager:after.exit"))
   await settle()
   expect(emitted(EVENTS.MANAGER.END_GAME)).toEqual([{ gameId: "game-a" }])
-  expect(path()).toBe("/party/manager/game-a")
+  expect(emitted(EVENTS.MANAGER.GET_RESULT_ID)).toEqual([])
   expect(pages()).toEqual(["/start", "[/party/manager/game-a]"])
 
   fire(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-a")
   expect(path()).toBe("/party/manager/game-a")
-  await confirm(EVENTS.MANAGER.END_GAME)
+  await acknowledge(EVENTS.MANAGER.END_GAME, true)
+  expect(emitted(EVENTS.MANAGER.GET_RESULT_ID)).toEqual([{ gameId: "game-a" }])
+  expect(path()).toBe("/party/manager/game-a")
+  if (resultId) await back()
+  await acknowledge(EVENTS.MANAGER.GET_RESULT_ID, resultId)
   await settle()
-  expect(path()).toBe("/manager/config")
-  expect(pages()).toEqual(["/start", "/party/manager/game-a", "[/manager/config]"])
+  expect(pages()).toEqual([
+    "/start", "/party/manager/game-a", `[/manager/config/play?ended=${resultId ?? ""}]`,
+  ])
 })
+
+it.each(["before replay", "while ending"] as const)(
+  "replays once after a double click and Browser Back %s",
+  async (when) => {
+    fire(EVENTS.GAME.STATUS, { name: STATUS.FINISHED, data: { quizId: "quiz-a" } })
+    if (when === "before replay") {
+      await back()
+      click(button("common:cancel"))
+    }
+    const replay = button("manager:after.again")
+    click(replay)
+    click(replay)
+    await settle()
+    if (when === "while ending") await back()
+    expect(emitted(EVENTS.MANAGER.END_GAME)).toEqual([{ gameId: "game-a" }])
+    expect(path()).toBe("/party/manager/game-a")
+
+    fire(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-a")
+    expect(path()).toBe("/party/manager/game-a")
+    await acknowledge(EVENTS.MANAGER.END_GAME, true)
+    await settle()
+    expect(pages()).toEqual(["/start", "/party/manager/game-a", "[/manager/config/play?again=quiz-a]"])
+    expect(emitted(EVENTS.MANAGER.END_GAME)).toHaveLength(1)
+  },
+)

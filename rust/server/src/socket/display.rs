@@ -1,27 +1,30 @@
 //! DISPLAY.REGISTER / PAIR / PING / DISCONNECT — pairing and management of display sockets.
 
 use super::{HandlerCtx, SocketOps};
+use crate::db::users::hash_token;
 use crate::http::RATE_LIMITER;
 use crate::socket::status_emit;
-use crate::state::{socket_role, Game, GameRegistry};
+use crate::state::{socket_role, DisplayPairing, Game, GameRegistry};
 use lazy_static::lazy_static;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::{ExperienceMode, GameUpdateQuestion};
 use razzoozle_protocol::results_display::{
-    DisplayLobbyPlayer, DisplayLobbyPlayers, DisplayPairSuccessPayload,
+    DisplayLobbyPlayer, DisplayLobbyPlayers, DisplayPairSuccessPayload, DisplayRegisteredPayload,
 };
 use socketioxide::extract::{Data, SocketRef, TryData};
 use socketioxide::SocketIo;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::RwLock;
+use tokio::time::Instant;
 use tracing::{info, warn};
 
 const CODE_CHARS: &str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH: usize = 6;
 const CODE_TTL_MS: u64 = 600_000; // 10 minutes
+const KEPT_DISPLAY_TTL_MS: u64 = 43_200_000;
 const DISPLAY_DEFAULT_NAME: &str = "Beamer";
 const DISPLAY_NAME_MAX_LEN: usize = 50;
 // W2i — display staleness threshold (matches Node's DISPLAY_STALE_MS from packages/common/src/constants.ts)
@@ -32,6 +35,11 @@ fn get_now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
+}
+
+fn has_browser_id(client_id: &str) -> bool {
+    // The handshake uses "unknown" when the browser did not supply an ID.
+    !client_id.trim().is_empty() && client_id != "unknown"
 }
 
 fn generate_code() -> String {
@@ -85,9 +93,19 @@ struct DisplayRecord {
     status_route: DisplayStatusRoute,
 }
 
+struct KeptDisplay {
+    owner_user_id: i64,
+    manager_client_id: String,
+    pairing: DisplayPairing,
+    token_confirmed: bool,
+    registry: Weak<RwLock<GameRegistry>>,
+    expires_at: Instant,
+}
+
 pub(super) struct PairingRegistry {
     codes: HashMap<String, PairingCode>,
     displays: HashMap<String, DisplayRecord>,
+    kept: Vec<KeptDisplay>,
 }
 
 impl PairingRegistry {
@@ -95,6 +113,7 @@ impl PairingRegistry {
         Self {
             codes: HashMap::new(),
             displays: HashMap::new(),
+            kept: Vec::new(),
         }
     }
 
@@ -137,6 +156,12 @@ impl PairingRegistry {
     fn prune_stale_codes(&mut self, now: u64) {
         self.codes
             .retain(|_, pairing| now.saturating_sub(pairing.registered_at) <= CODE_TTL_MS);
+    }
+
+    fn prune_kept(&mut self) {
+        let now = Instant::now();
+        self.kept
+            .retain(|entry| entry.expires_at > now && entry.registry.strong_count() != 0);
     }
 
     fn register_display(
@@ -232,6 +257,7 @@ lazy_static! {
 pub fn sweep_pairing_and_displays() {
     let affected_games = if let Ok(mut registry) = PAIRING_REGISTRY.lock() {
         registry.sweep_stale_codes();
+        registry.prune_kept();
         registry.sweep_stale_displays()
     } else {
         tracing::error!("Failed to acquire PAIRING_REGISTRY lock for sweep");
@@ -241,6 +267,109 @@ pub fn sweep_pairing_and_displays() {
         if let Some(registry) = route.registry.upgrade() {
             broadcast_status(route.io, registry, game_id);
         }
+    }
+}
+
+/// The registry write lock keeps REGISTER out until removal is complete.
+pub(crate) fn keep_displays(game: &Game) {
+    let (Some(owner_user_id), Some(manager_client_id)) = (
+        game.owner_user_id,
+        game.manager_client_id
+            .as_ref()
+            .filter(|id| has_browser_id(id)),
+    ) else {
+        return;
+    };
+    let mut pairing = PAIRING_REGISTRY.lock().unwrap();
+    pairing.prune_kept();
+    let expires_at = Instant::now() + Duration::from_millis(KEPT_DISPLAY_TTL_MS);
+    let kept: Vec<_> = game
+        .display_pairings
+        .iter()
+        .filter_map(|known| {
+            if !has_browser_id(&known.client_id) {
+                return None;
+            }
+            let display = pairing.displays.get(&known.socket_id)?;
+            if display.game_id != game.game_id {
+                return None;
+            }
+            let socket = known
+                .socket_id
+                .parse()
+                .ok()
+                .and_then(|sid| display.status_route.io.get_socket(sid))?;
+            if !socket.connected() {
+                return None;
+            }
+            let mut known = known.clone();
+            known.name.clone_from(&display.name);
+            Some(KeptDisplay {
+                owner_user_id,
+                manager_client_id: manager_client_id.clone(),
+                pairing: known,
+                token_confirmed: false,
+                registry: display.status_route.registry.clone(),
+                expires_at,
+            })
+        })
+        .collect();
+    pairing.kept.extend(kept);
+}
+
+pub(super) fn attach_kept_displays(
+    game: &mut Game,
+    io: &SocketIo,
+    registry: &Arc<RwLock<GameRegistry>>,
+) {
+    let (Some(owner_user_id), Some(manager_client_id)) =
+        (game.owner_user_id, game.manager_client_id.as_ref())
+    else {
+        return;
+    };
+    let mut pairing = PAIRING_REGISTRY.lock().unwrap();
+    pairing.prune_kept();
+    let scope = Arc::downgrade(registry);
+    let kept: Vec<_> = pairing
+        .kept
+        .extract_if(.., |entry| {
+            entry.owner_user_id == owner_user_id
+                && entry.manager_client_id == *manager_client_id
+                && entry.registry.ptr_eq(&scope)
+        })
+        .collect();
+    let mut attached = false;
+    for mut entry in kept {
+        let known = &mut entry.pairing;
+        let socket = known
+            .socket_id
+            .parse()
+            .ok()
+            .and_then(|sid| io.get_socket(sid));
+        // Older displays clear their token on RESET and need to pair by code again.
+        if entry.token_confirmed
+            && socket.is_some_and(|socket| {
+                attach_display(
+                    &mut pairing,
+                    &socket,
+                    game,
+                    known.name.clone(),
+                    None,
+                    io,
+                    registry,
+                )
+                .is_ok()
+            })
+        {
+            attached = true;
+        } else {
+            // The next REGISTER can prove the pairing on a new socket.
+            known.socket_id.clear();
+        }
+        game.display_pairings.push(entry.pairing);
+    }
+    if attached {
+        broadcast_status(io.clone(), registry.clone(), game.game_id.clone());
     }
 }
 
@@ -260,28 +389,32 @@ fn broadcast_status(io: SocketIo, registry: Arc<RwLock<GameRegistry>>, game_id: 
             // Emit STATUS directly to the manager via get_socket (manager_socket_id is not auto-joined to its SID room)
             if let Ok(sid) = manager_socket_id.parse() {
                 if let Some(manager_socket) = io.get_socket(sid) {
-                    // Keep the snapshot and synchronous send ordered with pairing changes.
-                    let pairing = PAIRING_REGISTRY.lock().unwrap();
-                    let display_list: Vec<_> = pairing
-                        .get_displays_by_game(&game_id)
-                        .map(|d| {
-                            serde_json::json!({
-                                "socketId": d.socket_id,
-                                "name": d.name,
-                                "lastPingAt": d.last_ping_at / 1000,
-                            })
-                        })
-                        .collect();
-                    manager_socket
-                        .emit(
-                            constants::display::STATUS,
-                            &serde_json::json!({ "displays": display_list }),
-                        )
-                        .ok();
+                    emit_status(&manager_socket, &game_id);
                 }
             }
         }
     });
+}
+
+pub(super) fn emit_status(socket: &SocketRef, game_id: &str) {
+    // Keep the snapshot and synchronous send ordered with pairing changes.
+    let pairing = PAIRING_REGISTRY.lock().unwrap();
+    let displays: Vec<_> = pairing
+        .get_displays_by_game(game_id)
+        .map(|display| {
+            serde_json::json!({
+                "socketId": display.socket_id,
+                "name": display.name,
+                "lastPingAt": display.last_ping_at / 1000,
+            })
+        })
+        .collect();
+    socket
+        .emit(
+            constants::display::STATUS,
+            &serde_json::json!({ "displays": displays }),
+        )
+        .ok();
 }
 
 pub(super) fn on_disconnect(socket_id: &str, io: &SocketIo, registry: &Arc<RwLock<GameRegistry>>) {
@@ -543,6 +676,9 @@ fn attach_display(
     }
     socket.join([game_id.clone(), display_room]).ok();
     pairing.remove_socket_codes(&socket_id);
+    pairing
+        .kept
+        .retain(|entry| entry.pairing.socket_id != socket_id);
     pairing.register_display(socket_id, game_id.clone(), name, io, registry);
     emit_join_snapshot(socket, game, was_display_member);
     socket
@@ -554,6 +690,56 @@ fn attach_display(
             },
         )
         .ok();
+    Ok(())
+}
+
+fn reconnect_paired_display(
+    socket: &SocketRef,
+    game: &mut Game,
+    token: &str,
+    ctx: &HandlerCtx,
+) -> Result<(), &'static str> {
+    let known = game
+        .display_pairing_mut(token, &ctx.client_id)
+        .cloned()
+        .ok_or("errors:display.invalidCode")?;
+
+    let mut pairing = PAIRING_REGISTRY.lock().unwrap();
+    attach_display(
+        &mut pairing,
+        socket,
+        game,
+        known.name,
+        None,
+        &ctx.io,
+        &ctx.registry,
+    )?;
+    let game_id = &game.game_id;
+    let socket_id = socket.id.to_string();
+    if known.socket_id != socket_id {
+        // The server may not have noticed yet that the old one is gone.
+        if pairing
+            .displays
+            .get(&known.socket_id)
+            .is_some_and(|display| display.game_id == *game_id)
+        {
+            pairing.remove_display(&known.socket_id);
+        }
+        let previous = known
+            .socket_id
+            .parse()
+            .ok()
+            .and_then(|sid| ctx.io.get_socket(sid));
+        if let Some(previous) = previous {
+            previous
+                .leave([game_id.clone(), format!("display:{game_id}")])
+                .ok();
+        }
+    }
+    broadcast_status(ctx.io.clone(), ctx.registry.clone(), game_id.clone());
+    if let Some(known) = game.display_pairing_mut(token, &ctx.client_id) {
+        known.socket_id = socket_id;
+    }
     Ok(())
 }
 
@@ -628,26 +814,72 @@ fn emit_pair_error(socket: &SocketRef, error: &str) {
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::display::REGISTER, {
-        let client_id = ctx.client_id.clone();
+        let ctx = ctx.clone();
 
         move |socket: SocketRef, TryData(data): TryData<serde_json::Value>| {
-            let name = data
-                .as_ref()
-                .ok()
-                .and_then(|payload| payload.get("name"))
-                .and_then(|v| v.as_str())
-                .map(|s| clamp_name(Some(s)));
-            let mut pairing = PAIRING_REGISTRY.lock().unwrap();
-            if socket.connected() {
+            let ctx = ctx.clone();
+            async move {
+                let text = |key| data.as_ref().ok()?.get(key)?.as_str();
+                let name = text("name").map(|name| clamp_name(Some(name)));
+                let token = text("displayToken")
+                    .filter(|token| !token.is_empty() && has_browser_id(&ctx.client_id));
+                let token_hash = token.map(hash_token);
+                // Removal and creation hold the write lock across both registries.
+                let registry = match token {
+                    Some(_) => Some(ctx.registry.read().await),
+                    None => None,
+                };
+                if let (Some(registry), Some(token), Some(hash)) = (&registry, token, &token_hash) {
+                    for active in registry.get_all_games() {
+                        let Ok(mut game) = active.lock() else {
+                            continue;
+                        };
+                        if game
+                            .display_pairings
+                            .iter()
+                            .any(|known| known.matches(hash, &ctx.client_id))
+                        {
+                            if reconnect_paired_display(&socket, &mut game, token, &ctx).is_ok() {
+                                return;
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                let mut pairing = PAIRING_REGISTRY.lock().unwrap();
+                if !socket.connected() {
+                    return;
+                }
+                let socket_id = socket.id.to_string();
+                pairing.prune_kept();
+                let scope = Arc::downgrade(&ctx.registry);
+                let previous = token_hash.as_ref().and_then(|hash| {
+                    let entry = pairing.kept.iter_mut().find(|entry| {
+                        entry.registry.ptr_eq(&scope) && entry.pairing.matches(hash, &ctx.client_id)
+                    })?;
+                    socket_role::try_claim(&socket_id, socket_role::VerifiedRole::Display).ok()?;
+                    entry.token_confirmed = true;
+                    Some(std::mem::replace(
+                        &mut entry.pairing.socket_id,
+                        socket_id.clone(),
+                    ))
+                });
+                if let Some(previous) = &previous {
+                    pairing.remove_socket_codes(previous);
+                }
                 let mut code = generate_code();
                 while pairing.get_code(&code).is_some() {
                     code = generate_code();
                 }
-                pairing.register_code(code.clone(), socket.id.to_string(), client_id.clone(), name);
+                pairing.register_code(code.clone(), socket_id, ctx.client_id.clone(), name);
                 socket
                     .emit(
                         constants::display::REGISTERED,
-                        &serde_json::json!({ "code": code }),
+                        &DisplayRegisteredPayload {
+                            code,
+                            kept: previous.map(|_| true),
+                        },
                     )
                     .ok();
             }
@@ -771,9 +1003,9 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                     _ => None,
                 };
-                let game = game_ref.as_ref().map(|game| game.lock().unwrap());
+                let mut game = game_ref.as_ref().map(|game| game.lock().unwrap());
                 // Manual PIN entry has no game ID yet. A link or reconnect must match its expected game.
-                let game = game.as_ref().filter(|game| {
+                let game = game.as_mut().filter(|game| {
                     expected_game_id.is_none_or(|id| id.as_str() == Some(game.game_id.as_str()))
                 });
 
@@ -801,6 +1033,9 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     emit_pair_error(&socket, error);
                     return;
                 }
+                let socket_id = socket.id.to_string();
+                game.display_pairings
+                    .retain(|known| known.socket_id != socket_id);
                 broadcast_status(ctx.io.clone(), ctx.registry.clone(), game.game_id.clone());
             });
         }
@@ -823,48 +1058,11 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 };
                 let mut game = game_ref.lock().unwrap();
-                let Some(known) = game
-                    .display_pairing_mut(text("token"), &ctx.client_id)
-                    .map(|known| known.clone())
-                else {
-                    emit_pair_error(&socket, "errors:display.invalidCode");
-                    return;
-                };
-
-                let mut pairing = PAIRING_REGISTRY.lock().unwrap();
-                if let Err(error) = attach_display(
-                    &mut pairing,
-                    &socket,
-                    &game,
-                    known.name,
-                    None,
-                    &ctx.io,
-                    &ctx.registry,
-                ) {
+                if let Err(error) =
+                    reconnect_paired_display(&socket, &mut game, text("token"), &ctx)
+                {
                     emit_pair_error(&socket, error);
-                    return;
                 }
-                let socket_id = socket.id.to_string();
-                if known.socket_id != socket_id {
-                    // The server may not have noticed yet that the old one is gone.
-                    if pairing
-                        .displays
-                        .get(&known.socket_id)
-                        .is_some_and(|display| display.game_id == game_id)
-                    {
-                        pairing.remove_display(&known.socket_id);
-                    }
-                    let previous = known.socket_id.parse().ok();
-                    if let Some(previous) = previous.and_then(|sid| ctx.io.get_socket(sid)) {
-                        previous
-                            .leave([game_id.to_owned(), format!("display:{game_id}")])
-                            .ok();
-                    }
-                }
-                if let Some(known) = game.display_pairing_mut(text("token"), &ctx.client_id) {
-                    known.socket_id = socket_id;
-                }
-                broadcast_status(ctx.io.clone(), ctx.registry.clone(), game_id.to_owned());
             });
         }
     });
@@ -1162,6 +1360,73 @@ mod tests {
                 .await;
             wait_for(&self.clients[index], constants::display::PAIR_SUCCESS).await;
         }
+
+        async fn pair_by_code(&self, index: usize) -> String {
+            let client = &self.clients[index];
+            client
+                .emit(constants::display::REGISTER, json!({ "name": "Aula" }))
+                .await;
+            let registered = wait_for(client, constants::display::REGISTERED).await;
+            let code = &payload(&registered, constants::display::REGISTERED).unwrap()["code"];
+            self.clients[0]
+                .emit(
+                    constants::display::PAIR,
+                    json!({ "code": code, "gameId": self.game_id, "hostToken": self.host_token }),
+                )
+                .await;
+            let paired = wait_for(client, constants::display::PAIR_SUCCESS).await;
+            wait_for(&self.clients[0], constants::display::PAIR_SUCCESS).await;
+            payload(&paired, constants::display::PAIR_SUCCESS).unwrap()["displayToken"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+
+        async fn end_game(&self) {
+            crate::socket::manager::games_list::remove_game_and_reset(
+                &self.registry,
+                &self.io,
+                &self.game_id,
+            )
+            .await;
+        }
+
+        async fn create_next(&self, user_id: i64, client_id: &str) -> String {
+            super::super::game::register(
+                &self.sockets[0],
+                HandlerCtx {
+                    registry: self.registry.clone(),
+                    io: self.io.clone(),
+                    client_id: client_id.into(),
+                    db_pool: None,
+                    session_token: Some(super::super::p1_test_session(user_id, "user")),
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+            self.clients[0]
+                .emit(constants::game::CREATE, json!("quiz"))
+                .await;
+            let created = wait_for(&self.clients[0], constants::manager::GAME_CREATED).await;
+            payload(&created, constants::manager::GAME_CREATED).unwrap()["gameId"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+
+        async fn register_with_token(
+            &self,
+            index: usize,
+            token: &str,
+        ) -> Vec<(String, serde_json::Value)> {
+            self.clients[index]
+                .emit(
+                    constants::display::REGISTER,
+                    json!({ "displayToken": token }),
+                )
+                .await;
+            self.events_so_far(index).await
+        }
     }
 
     impl Drop for DisplayFixture {
@@ -1173,6 +1438,286 @@ mod tests {
             }
             self.server.abort();
         }
+    }
+
+    #[tokio::test]
+    async fn legacy_display_without_its_token_stays_on_the_pairing_screen() {
+        let fixture = DisplayFixture::new(3, false).await;
+        fixture.register_as(1, "legacy-beamer");
+        fixture.register_as(2, "legacy-beamer");
+        fixture.pair_by_code(1).await;
+        fixture.end_game().await;
+        fixture.clients[1]
+            .emit(constants::display::REGISTER, json!({ "name": "Aula" }))
+            .await;
+        let registered = wait_for(&fixture.clients[1], constants::display::REGISTERED).await;
+        let code = &payload(&registered, constants::display::REGISTERED).unwrap()["code"];
+        let next = fixture.create_next(1, "host-client").await;
+        assert!(payload(
+            &fixture.events_so_far(1).await,
+            constants::display::PAIR_SUCCESS,
+        )
+        .is_none());
+
+        let host_token = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&next)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .host_token
+            .clone();
+        fixture.clients[0]
+            .emit(
+                constants::display::PAIR,
+                json!({ "code": code, "gameId": next, "hostToken": host_token }),
+            )
+            .await;
+        let paired = wait_for(&fixture.clients[1], constants::display::PAIR_SUCCESS).await;
+        let pairing = payload(&paired, constants::display::PAIR_SUCCESS).unwrap();
+        assert_eq!(pairing["gameId"], next);
+        let token = pairing["displayToken"].as_str().unwrap();
+        fixture.sockets[1].clone().disconnect().unwrap();
+        let events = fixture.reconnect_display(2, &next, token).await;
+        assert_eq!(
+            payload(&events, constants::display::PAIR_SUCCESS),
+            Some(&json!({ "gameId": next }))
+        );
+    }
+
+    #[tokio::test]
+    async fn the_same_host_gets_the_display_back_without_a_code() {
+        let fixture = DisplayFixture::new(3, false).await;
+        let token_a = fixture.pair_by_code(1).await;
+        let token_b = fixture.pair_by_code(2).await;
+        fixture.end_game().await;
+        for (index, token) in [(1, &token_a), (2, &token_b)] {
+            let events = fixture.register_with_token(index, token).await;
+            assert!(payload(&events, constants::game::RESET).is_some());
+            assert_eq!(
+                payload(&events, constants::display::REGISTERED).unwrap()["kept"],
+                true
+            );
+        }
+        let next = fixture.create_next(1, "host-client").await;
+
+        for (index, token) in [(1, token_a), (2, token_b)] {
+            let events = fixture.events_so_far(index).await;
+            assert_eq!(
+                payload(&events, constants::display::PAIR_SUCCESS),
+                Some(&json!({ "gameId": next }))
+            );
+            let reconnected = fixture.reconnect_display(index, &next, &token).await;
+            assert!(payload(&reconnected, constants::display::PAIR_SUCCESS).is_some());
+        }
+    }
+
+    async fn foreign_host_does_not_get_the_display(user_id: i64, client_id: &str) {
+        let fixture = DisplayFixture::new(2, false).await;
+        let token = fixture.pair_by_code(1).await;
+        fixture.end_game().await;
+        fixture.register_with_token(1, &token).await;
+        let other = fixture.create_next(user_id, client_id).await;
+        assert!(payload(
+            &fixture.events_so_far(1).await,
+            constants::display::PAIR_SUCCESS
+        )
+        .is_none());
+
+        let rejected = fixture.reconnect_display(1, &other, &token).await;
+        assert!(payload(&rejected, constants::display::PAIR_ERROR).is_some());
+
+        let next = fixture.create_next(1, "host-client").await;
+        let events = fixture.events_so_far(1).await;
+        assert_eq!(
+            payload(&events, constants::display::PAIR_SUCCESS),
+            Some(&json!({ "gameId": next }))
+        );
+    }
+
+    #[tokio::test]
+    async fn another_account_on_the_same_browser_does_not() {
+        foreign_host_does_not_get_the_display(2, "host-client").await;
+    }
+
+    #[tokio::test]
+    async fn the_same_account_on_another_browser_does_not() {
+        foreign_host_does_not_get_the_display(1, "other-browser").await;
+    }
+
+    #[tokio::test]
+    async fn a_missing_browser_id_does_not_qualify_as_the_same_browser() {
+        let fixture = DisplayFixture::new(2, false).await;
+        let old_game = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        old_game.lock().unwrap().manager_client_id = Some("unknown".into());
+        let token = fixture.pair_by_code(1).await;
+        fixture.end_game().await;
+        let next = fixture.create_next(1, "unknown").await;
+        let events = fixture.reconnect_display(1, &next, &token).await;
+        assert!(payload(&events, constants::display::PAIR_SUCCESS).is_none());
+        assert!(payload(&events, constants::display::PAIR_ERROR).is_some());
+    }
+
+    #[tokio::test]
+    async fn reload_needs_token_and_client_id() {
+        let fixture = DisplayFixture::new(5, false).await;
+        fixture.register_as(1, "beamer-browser");
+        fixture.register_as(2, "other-browser");
+        fixture.register_as(3, "beamer-browser");
+        fixture.register_as(4, "beamer-browser");
+        let token = fixture.pair_by_code(1).await;
+        fixture.end_game().await;
+
+        for (index, presented, kept) in [
+            (2, token.as_str(), false),
+            (3, "wrong", false),
+            (4, token.as_str(), true),
+        ] {
+            let events = fixture.register_with_token(index, presented).await;
+            let registered = payload(&events, constants::display::REGISTERED).unwrap();
+            assert_eq!(registered["kept"].as_bool().unwrap_or(false), kept);
+            assert_eq!(registered["code"].as_str().unwrap().len(), CODE_LENGTH);
+            assert!(payload(&events, constants::display::PAIR_SUCCESS).is_none());
+        }
+
+        let next = fixture.create_next(1, "host-client").await;
+        let events = fixture.events_so_far(4).await;
+        assert_eq!(
+            payload(&events, constants::display::PAIR_SUCCESS),
+            Some(&json!({ "gameId": next }))
+        );
+        assert!(payload(
+            &fixture.events_so_far(1).await,
+            constants::display::PAIR_SUCCESS
+        )
+        .is_none());
+    }
+
+    #[tokio::test]
+    async fn kept_display_expires_after_twelve_hours() {
+        let fixture = DisplayFixture::new(2, false).await;
+        let token = fixture.pair_by_code(1).await;
+        let before_end = Instant::now();
+        fixture.end_game().await;
+        let after_end = Instant::now();
+        let waiting = fixture.register_with_token(1, &token).await;
+        assert_eq!(
+            payload(&waiting, constants::display::REGISTERED).unwrap()["kept"],
+            true
+        );
+
+        {
+            let mut pairing = PAIRING_REGISTRY.lock().unwrap();
+            let kept = pairing
+                .kept
+                .iter_mut()
+                .find(|entry| {
+                    entry
+                        .pairing
+                        .matches(&hash_token(&token), &fixture.sockets[1].id.to_string())
+                })
+                .unwrap();
+            let twelve_hours = Duration::from_secs(12 * 60 * 60);
+            assert!(
+                (before_end + twelve_hours..=after_end + twelve_hours).contains(&kept.expires_at)
+            );
+            kept.expires_at = Instant::now();
+        }
+        let next = fixture.create_next(1, "host-client").await;
+        let expired = fixture.register_with_token(1, &token).await;
+        assert!(payload(&expired, constants::display::PAIR_SUCCESS).is_none());
+        assert_ne!(
+            payload(&expired, constants::display::REGISTERED).unwrap()["kept"],
+            true
+        );
+        let refused = fixture.reconnect_display(1, &next, &token).await;
+        assert!(payload(&refused, constants::display::PAIR_ERROR).is_some());
+    }
+
+    #[tokio::test]
+    async fn display_reloaded_after_the_followup_game_was_created() {
+        let fixture = DisplayFixture::new(3, false).await;
+        fixture.register_as(1, "beamer-browser");
+        fixture.register_as(2, "beamer-browser");
+        let token = fixture.pair_by_code(1).await;
+        fixture.end_game().await;
+        fixture.sockets[1].clone().disconnect().unwrap();
+        let next = fixture.create_next(1, "host-client").await;
+
+        let events = fixture.register_with_token(2, &token).await;
+        assert_eq!(
+            payload(&events, constants::display::PAIR_SUCCESS),
+            Some(&json!({ "gameId": next }))
+        );
+        assert!(payload(&events, constants::display::REGISTERED).is_none());
+    }
+
+    #[tokio::test]
+    async fn display_disconnected_before_the_game_ended_is_not_kept() {
+        let fixture = DisplayFixture::new(3, false).await;
+        fixture.register_as(1, "beamer-browser");
+        fixture.register_as(2, "beamer-browser");
+        let token = fixture.pair_by_code(1).await;
+        fixture.sockets[1].clone().disconnect().unwrap();
+        fixture.end_game().await;
+        fixture.create_next(1, "host-client").await;
+
+        let events = fixture.register_with_token(2, &token).await;
+        assert!(payload(&events, constants::display::PAIR_SUCCESS).is_none());
+        assert_ne!(
+            payload(&events, constants::display::REGISTERED).unwrap()["kept"],
+            true
+        );
+    }
+
+    #[tokio::test]
+    async fn pin_display_is_not_kept() {
+        let fixture = DisplayFixture::new(4, false).await;
+        fixture.join_by_pin(1).await;
+        let token = fixture.pair_by_code(2).await;
+        fixture.pair_by_code(3).await;
+        fixture.join_by_pin(3).await;
+        fixture.end_game().await;
+        fixture.register_with_token(2, &token).await;
+        let next = fixture.create_next(1, "host-client").await;
+
+        for index in [1, 3] {
+            let pin_events = fixture.events_so_far(index).await;
+            assert!(payload(&pin_events, constants::game::RESET).is_some());
+            assert!(payload(&pin_events, constants::display::PAIR_SUCCESS).is_none());
+        }
+        let code_events = fixture.events_so_far(2).await;
+        assert_eq!(
+            payload(&code_events, constants::display::PAIR_SUCCESS),
+            Some(&json!({ "gameId": next }))
+        );
+    }
+
+    #[tokio::test]
+    async fn register_with_a_token_of_a_running_game_pairs_at_once() {
+        let fixture = DisplayFixture::new(3, false).await;
+        fixture.register_as(1, "beamer-browser");
+        fixture.register_as(2, "beamer-browser");
+        let token = fixture.pair_by_code(1).await;
+
+        let events = fixture.register_with_token(2, &token).await;
+        assert_eq!(
+            payload(&events, constants::display::PAIR_SUCCESS),
+            Some(&json!({ "gameId": fixture.game_id }))
+        );
+        assert!(payload(&events, constants::display::REGISTERED).is_none());
+        assert!(!fixture.sockets[1]
+            .rooms()
+            .unwrap()
+            .iter()
+            .any(|room| room.as_ref() == fixture.game_id));
     }
 
     #[test]
@@ -1549,6 +2094,7 @@ mod tests {
         // The kiosk with a satellite token comes back through manager:reconnect.
         status_emit::complete_manager_reconnect(&fixture.sockets[2], &game_ref, false, false);
         let kiosk = fixture.events_so_far(2).await;
+        assert!(payload(&kiosk, constants::display::STATUS).is_none());
         assert_eq!(
             payload(&kiosk, constants::display::PAUSED),
             Some(&expected(true))
@@ -2136,6 +2682,35 @@ mod tests {
             .execute(&pool)
             .await
             .expect("clean up test users and sessions");
+    }
+
+    #[tokio::test]
+    async fn returning_host_receives_one_current_display_list() {
+        let fixture = DisplayFixture::new(3, false).await;
+        fixture.join_by_pin(1).await;
+        let previous = wait_for(&fixture.clients[0], constants::display::STATUS).await;
+        let expected = payload(&previous, constants::display::STATUS).unwrap();
+        assert_eq!(
+            expected["displays"][0]["socketId"],
+            fixture.sockets[1].id.to_string()
+        );
+        let game_ref = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+
+        status_emit::complete_manager_reconnect(&fixture.sockets[2], &game_ref, true, true);
+
+        let events = fixture.events_so_far(2).await;
+        assert!(payload(&events, constants::manager::SUCCESS_RECONNECT).is_some());
+        let statuses: Vec<_> = events
+            .iter()
+            .filter(|(event, _)| event == constants::display::STATUS)
+            .map(|(_, data)| data)
+            .collect();
+        assert_eq!(statuses, [expected]);
     }
 
     #[tokio::test]

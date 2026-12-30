@@ -33,6 +33,11 @@ fn localized_game_keys_cover_server_values() {
             assert!(!text.is_empty() && text != key, "{lang}: {key}");
         };
 
+        // Flower Battle shares the same team names as every other mode.
+        assert!(
+            game["flowerBattle"].get("teams").is_none(),
+            "{lang}: duplicate team names"
+        );
         for team in TEAMS {
             require(&game, &format!("teams.{team}"));
         }

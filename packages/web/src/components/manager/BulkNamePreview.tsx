@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 
 interface BulkNamePreviewProps<T> {
   items: readonly T[]
-  getName: (item: T) => string
+  getName: (item: T) => ReactNode
   children: ReactNode
 }
 
@@ -36,8 +36,8 @@ export default function BulkNamePreview<T>({ items, getName, children }: BulkNam
         data-bulk-preview="true"
         className="console-scroll block max-h-40 overflow-y-auto break-words text-ink-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
       >
-        {names.join(", ")}
-        {remaining > 0 && ` ${t("manager:bulk.andNMore", { count: remaining })}`}
+        {names.map((name, index) => <span key={index} className="block">{name}</span>)}
+        {remaining > 0 && <span className="block">{t("manager:bulk.andNMore", { count: remaining })}</span>}
       </span>
       <span className="mt-4 block">{children}</span>
     </>

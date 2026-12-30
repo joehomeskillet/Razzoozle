@@ -1,4 +1,4 @@
-// The waiting room while the host balances the teams: real page, real Wait and
+// The waiting room while the host balances the teams: real page, real board and
 // real player store; the server is a fake socket.
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
@@ -12,7 +12,7 @@ import {
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import enGame from "@razzoozle/web/locales/en/game.json"
 import { createInstance } from "i18next"
-import type { ReactNode } from "react"
+import { act } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
 const i18n = createInstance()
@@ -45,9 +45,6 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ gameId: "game-a" }),
   useBlocker: () => ({ status: "idle" }),
 }))
-vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
-  default: ({ children }: { children?: ReactNode }) => <main>{children}</main>,
-}))
 vi.mock("@razzoozle/web/features/game/components/PluginRenderSlot", () => ({
   default: () => null,
 }))
@@ -62,7 +59,9 @@ const PlayerGamePage = Route.options.component!
 const liveRegion = () =>
   String(find((p) => p["aria-live"] === "polite" && p.className === "sr-only").children)
 
-afterEach(() => {
+afterEach(async () => {
+  // The large words fit again once the fonts are ready: let React finish before the DOM goes.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve)) })
   cleanup()
   usePlayerStore.getState().reset()
 })
@@ -74,10 +73,10 @@ it("announces a rebalanced team in the waiting-room live region", () => {
     setItem: () => {},
     removeItem: () => {},
   })
-  // Wait looks for the first avatar style; the DOM shim has no selectors.
-  const create = document.createElement.bind(document)
-  document.createElement = ((tag: string) =>
-    Object.assign(create(tag), { querySelector: () => null })) as typeof create
+  // The boards measure their large words. The DOM shim has no layout.
+  vi.stubGlobal("getComputedStyle", () => ({ width: "300", fontSize: "16", paddingLeft: "0", paddingRight: "0" }))
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} })
+  Object.assign(document, { fonts: { ready: Promise.resolve() } })
   usePlayerStore.getState().setPlayer({ username: "Ada" })
   render(<PlayerGamePage />)
 

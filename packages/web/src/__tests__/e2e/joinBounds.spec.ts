@@ -97,7 +97,6 @@ test.beforeAll(async () => {
             import { createMemoryHistory, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import { Route as Shell } from "@razzoozle/web/pages/__root"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-            import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
             import { Route as AuthLayout } from "@razzoozle/web/pages/(auth)/layout"
             import { Route as AuthIndex } from "@razzoozle/web/pages/(auth)/index"
             import { Route as DisplayPlay } from "@razzoozle/web/pages/display/play"
@@ -113,7 +112,6 @@ test.beforeAll(async () => {
             import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
             import i18n from "@razzoozle/web/i18n"
 
-            window.saveAnswer = () => useAnswerStore.getState().setAnswerSaved("game-1")
             window.applyWhiteAnswerText = () => applyTheme({ ...DEFAULT_THEME, answerTextColor: "white" })
             window.changeLanguage = (language) => i18n.changeLanguage(language)
             window.gameCopyReady = () => i18n.hasResourceBundle(i18n.language, "game")
@@ -193,6 +191,7 @@ const VIEWPORTS = [
   { width: 1366, height: 768 },
   { width: 1920, height: 1080 },
 ]
+const COMPACT_JOIN_VIEWPORTS = [{ width: 360, height: 640 }, { width: 844, height: 390 }]
 const TOUCH = 44
 const EMOJI_SET = [..."🐱🐶🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮"].map((emoji, i) => ({ emoji, label: `Tier ${i + 1}` }))
 
@@ -215,7 +214,7 @@ async function openPage(
     const url = route.request().url()
     if (url === `${FIXTURE_URL}api/emoji-pin-set`) return route.fulfill({ json: EMOJI_SET })
     if (url === `${FIXTURE_URL}api/quizz/long/solo`) {
-      return route.fulfill({ json: { subject: "Winterlandschaften und Berufsbildungszusammenarbeit: Flüsse, Seen, Pässe", studyAllowed: true, questions: [{ type: "choice", question: "Frage?", answers: ["Ja", "Nein"], time: 60, cooldown: 1 }] } })
+      return route.fulfill({ json: { subject: "Winterlandschaften und Berufsbildungszusammenarbeit: Flüsse, Seen, Pässe, Gletscher und die Geschichte der grossen Alpenbahnen", studyAllowed: true, questions: [{ type: "choice", question: "Frage?", answers: ["Ja", "Nein"], time: 60, cooldown: 1 }] } })
     }
     if (url === `${FIXTURE_URL}api/quizz/learn/solo`) {
       return route.fulfill({ json: { subject: "Schweizer Geografie: Flüsse, Seen, Pässe und Berge", studyAllowed: true, questions: [{ type: "choice", question: "Frage?", answers: ["Ja", "Nein"], time: 60, cooldown: 1 }] } })
@@ -252,7 +251,7 @@ for (const viewport of [PHONES[1], VIEWPORTS[3], VIEWPORTS[4]]) {
   test(`entry action labels are centred at ${size}`, async ({ page }) => {
     for (const language of ["de", "fr"]) {
       for (const [path, id] of [["/", "join-submit"], ["/manager", "login-submit"]]) {
-        await openPage(page, viewport, path, {}, undefined, language)
+        await openPage(page, viewport, path, {}, path === "/" ? { klassen: false } : undefined, language)
         const action = page.getByTestId(id)
         await expect(action).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
@@ -325,28 +324,43 @@ const contrast = (locator: Locator, kind: "text" | "outline" | "placeholder" = "
 
 const versionLink = (page: Page) => page.getByRole("link", { name: /Razzoozle - v/ })
 
-/** The version link stays below the scroll area, at the top and at the end. */
-async function expectFreeVersionLink(page: Page) {
-  const link = versionLink(page)
-  const scroller = link.locator(
-    'xpath=preceding-sibling::*[1]/descendant-or-self::*[contains(concat(" ", @class, " "), " overflow-y-auto ")][1]',
-  )
-  await expect(scroller).toHaveCSS("overflow-y", "auto")
-  for (const place of ["top", "end"]) {
-    await scroller.evaluate((el, end) => el.scrollTo(0, end ? el.scrollHeight : 0), place === "end")
-    const area = await box(scroller)
-    const rect = await box(link)
-    expect(rect.y, `link at the ${place}`).toBeGreaterThanOrEqual(area.bottom)
-    expect(rect.height).toBeGreaterThanOrEqual(TOUCH)
-    expect(rect.bottom).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0)
+for (const viewport of [{ width: 320, height: 568 }, ...VIEWPORTS, ...COMPACT_JOIN_VIEWPORTS]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const [language, common, joinCopy] of [["de", deCommon, deJoin], ["fr", frCommon, frJoin]] as const) {
+    test(`PIN retry after a timeout fits and restores focus at ${size} in ${language}`, async ({ page }) => {
+      const time = new Date("2026-12-01T12:00:00Z")
+      await page.clock.install({ time })
+      await page.clock.pauseAt(new Date(+time + 1_000))
+      await openPage(page, viewport, "/", {}, undefined, language)
+      const pin = page.getByTestId("pin-input")
+      const first = pin.getByRole("textbox").first()
+      await first.press("1")
+      await page.keyboard.type("23456")
+      await expect.poll(async () => (await emitted(page)).filter(event => event === EVENTS.PLAYER.JOIN)).toHaveLength(1)
+      const retry = page.getByRole("button", { name: common.offlinePage.action })
+      await page.clock.runFor(7_999)
+      await expect(retry).toHaveCount(0)
+      await page.clock.runFor(1)
+      await expect(page.getByRole("alert")).toHaveText(joinCopy.joinTimeout)
+      const bounds = await box(retry)
+      expect(bounds.width).toBeGreaterThanOrEqual(TOUCH)
+      expect(bounds.height).toBeGreaterThanOrEqual(TOUCH)
+      expect(bounds.x).toBeGreaterThanOrEqual(0)
+      expect(bounds.right).toBeLessThanOrEqual(viewport.width)
+      expect(bounds.y).toBeGreaterThanOrEqual((await box(pin)).bottom)
+      expect(bounds.bottom).toBeLessThanOrEqual(viewport.height)
+      await shoot(page, `pin-timeout-${size}-${language}`)
+      await retry.press("Enter")
+      await expect(first).toBeFocused()
+      await expect(retry).toHaveCount(0)
+      expect((await emitted(page)).filter(event => event === EVENTS.PLAYER.JOIN)).toHaveLength(2)
+    })
   }
-  await scroller.evaluate((el) => el.scrollTo(0, 0))
-  return scroller
 }
 
 for (const viewport of VIEWPORTS) {
   const size = `${viewport.width}x${viewport.height}`
-
   test(`PIN fields and links are touch targets at ${size}`, async ({ page }) => {
     await openPage(page, viewport, "/")
     const digits = page.getByTestId("pin-input").getByRole("textbox")
@@ -367,24 +381,44 @@ for (const viewport of VIEWPORTS) {
 
   test(`trophies are readable and free of the version link at ${size}`, async ({ page }) => {
     await openPage(page, viewport, "/trophies")
+    const copy = deGame.phone.trophies
     const back = page.getByRole("link", { name: deCommon.back })
-    const heading = page.getByRole("heading", { name: deJoin.achievements.gallery.title, level: 2 })
-    await expect(heading).toBeVisible()
-    await shoot(page, `trophaeen-gesperrt-${size}`)
+    const showOpen = page.getByRole("button", { name: copy.showOpen })
+    const empty = page.getByRole("heading", { name: copy.empty, level: 1 })
+    await expect(empty).toBeVisible()
+    await expect(page.getByText(copy.emptyHint)).toBeVisible()
+    await expect(versionLink(page)).toHaveCount(0)
     expect((await box(back)).height).toBeGreaterThanOrEqual(TOUCH)
-    expect((await box(heading)).x).toBe((await box(back)).x)
+    expect((await box(showOpen)).height).toBeGreaterThanOrEqual(TOUCH)
+    expect((await box(empty)).x).toBe((await box(back)).x)
 
-    const { name, desc } = deGame.achievements.first_correct
-    const cards = page.getByLabel(`, ${deGame.locked}`)
-    await expect(cards).toHaveCount(14)
-    await expect(cards.first()).toContainText(name)
-    await expect(cards.first()).toContainText(desc)
-    for (const text of await cards.locator('p, [role="img"] + span').all()) {
+    await showOpen.click()
+    const heading = page.getByRole("heading", { name: "Noch 13 kannst du holen", level: 1 })
+    await expect(heading).toBeFocused()
+    const list = page.getByRole("list")
+    const rows = list.getByRole("listitem")
+    await expect(rows).toHaveCount(13)
+    await expect(rows.getByText(deGame.achievements.first_correct.name, { exact: true })).toBeVisible()
+    await shoot(page, `trophaeen-gesperrt-${size}`)
+
+    const names = rows.getByText(/\S/)
+    await expect(names).toHaveCount(13)
+    for (const text of await names.all()) {
       expect(await contrast(text), (await text.textContent()) ?? "").toBeGreaterThanOrEqual(4.5)
-      expect(await text.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12)
+      expect(await text.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
       expect(await text.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
     }
-    await expectFreeVersionLink(page)
+    const scroller = list.locator("..")
+    const newGame = page.getByRole("link", { name: deGame.finalResults.newGame })
+    await expect(scroller).toHaveCSS("overflow-y", "auto")
+    const area = await box(scroller)
+    expect((await box(heading)).bottom).toBeLessThanOrEqual(area.y)
+    expect((await box(newGame)).y).toBeGreaterThanOrEqual(area.bottom)
+    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await expect(names.last()).toBeInViewport({ ratio: 1 })
+    await expect(heading).toBeInViewport({ ratio: 1 })
+    await expect(newGame).toBeInViewport({ ratio: 1 })
+    await expect(versionLink(page)).toHaveCount(0)
   })
 }
 
@@ -416,23 +450,26 @@ test("display PIN fields keep their size while filling", async ({ page }) => {
 })
 
 test("the unlock count is readable on every tier with white answer text", async ({ page }) => {
-  await openPage(page, PHONES[1], "/trophies", {
-    first_correct: 1,
-    speed_demon: 2,
-    first_responder: 3,
-    perfect_game: 10,
-  })
+  const achievements = [
+    ["first_correct", 1],
+    ["speed_demon", 2],
+    ["first_responder", 3],
+    ["perfect_game", 10],
+  ] as const
+  await openPage(page, PHONES[1], "/trophies", Object.fromEntries(achievements))
   await page.evaluate(() =>
     (window as unknown as { applyWhiteAnswerText: () => void }).applyWhiteAnswerText(),
   )
-  for (const count of ["×1", "×2", "×3", "×10"]) {
-    const badge = page.getByText(count, { exact: true })
-    expect(await contrast(badge), count).toBeGreaterThanOrEqual(4.5)
-    const card = badge.locator("..")
-    const disc = card.getByRole("img")
-    const surface = await card.evaluate((el) => getComputedStyle(el).backgroundColor)
-    await expect(disc).not.toHaveCSS("background-color", surface)
-    expect((await box(disc.locator("svg"))).width).toBeGreaterThanOrEqual(40)
+  await expect(page.getByRole("heading", { name: `${deGame.phone.trophies.collected} 4`, level: 1 })).toBeVisible()
+  const rows = page.getByRole("listitem")
+  await expect(rows).toHaveCount(4)
+  for (const [id, count] of achievements) {
+    const name = deGame.achievements[id].name
+    const row = rows.filter({ hasText: name })
+    const earned = row.getByText(`${count}-mal`, { exact: true })
+    await expect(earned).toBeInViewport({ ratio: 1 })
+    expect(await contrast(earned), name).toBeGreaterThanOrEqual(4.5)
+    expect(await earned.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
   }
   await shoot(page, "trophaeen-erreicht-390x844")
 })
@@ -470,7 +507,7 @@ for (const viewport of VIEWPORTS) {
       "font-variant-numeric",
       "tabular-nums slashed-zero",
     )
-    await expect.soft(page.getByText("10140", { exact: true })).toHaveCSS(
+    await expect.soft(page.getByText("10’140", { exact: true })).toHaveCSS(
       "font-variant-numeric",
       "tabular-nums slashed-zero",
     )
@@ -487,27 +524,20 @@ for (const viewport of VIEWPORTS) {
       expect(line.right).toBeLessThanOrEqual(viewport.width)
     }
 
-    const winners = names.slice(0, 3).map((name) => page.locator("p").getByText(name, { exact: true }).first())
-    for (const winner of winners) {
-      const lineHeight = await winner.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
-      const rect = await box(winner)
-      expect(rect.height).toBeGreaterThanOrEqual(lineHeight)
-      expect(await winner.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
-      expect(rect.bottom).toBeLessThanOrEqual((await box(winner.locator("xpath=following-sibling::*[1]"))).y)
+    // Every name is written out; points never lie on it.
+    for (const name of names) {
+      const label = page.locator("li").getByText(name, { exact: true })
+      const points = await box(label.locator("xpath=following-sibling::*[1]"))
+      const rect = await box(label)
+      expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      expect(rect.right <= points.x + 1 || rect.bottom <= points.y + 1).toBe(true)
     }
-    expect((await box(winners[0].locator("../.."))).height).toBeGreaterThanOrEqual(288)
 
-    const row = page.getByText(names[3], { exact: true }).locator("xpath=ancestor::*[contains(., '11116')][1]")
-    const style = (locator: Locator) =>
-      locator.evaluate((el) => {
-        const { backgroundColor, boxShadow } = getComputedStyle(el)
-        return { backgroundColor, boxShadow }
-      })
-    expect(await style(row)).toEqual({ backgroundColor: "rgb(255, 255, 255)", boxShadow: "none" })
-    expect((await style(winners[0].locator("xpath=following-sibling::*[1]"))).backgroundColor).not.toBe("rgb(255, 255, 255)")
-
-    const scroller = await expectFreeVersionLink(page)
-    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight / 3))
+    // The version link ends the board and rolls with it.
+    const link = versionLink(page)
+    await link.scrollIntoViewIfNeeded()
+    await expect(link).toBeInViewport({ ratio: 1 })
+    expect((await box(link)).height).toBeGreaterThanOrEqual(TOUCH)
     await shoot(page, `ergebnis-gescrollt-${size}`)
   })
 }
@@ -571,7 +601,8 @@ const receive = (page: Page, event: string, payload: unknown) =>
     receive: (name: string, payload: unknown) => number
   }).receive(name, data), [event, payload] as const)
 
-const replayPlayer = (page: Page, text: string) => receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
+const replayPlayer = (page: Page, text: string, alreadyAnswered = false) => receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
+  alreadyAnswered,
   gameId: "game-1",
   player: { username: "Mia", points: 0 },
   currentQuestion: { current: 1, total: 3 },
@@ -591,11 +622,10 @@ for (const viewport of PHONES) {
     const digits = page.getByTestId("pin-input").getByRole("textbox")
     await digits.first().click()
     await page.keyboard.type("123456")
-    await page.getByTestId("join-submit").click()
     await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.JOIN)
     await receive(page, EVENTS.GAME.SUCCESS_ROOM, { gameId: "game-1", inviteCode: "123456" })
     const name = page.getByTestId("username-input")
-    await expect(name).toHaveAttribute("placeholder", frJoin.usernamePlaceholder)
+    await expect(name).toHaveAccessibleName(frCommon.phone.join.name)
     await page.waitForFunction("window.requestedGameCopy")
     await name.fill("Mia")
     await name.press("Enter")
@@ -607,10 +637,10 @@ for (const viewport of PHONES) {
     await page.evaluate("window.releaseGameCopy()")
     await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.RECONNECT)
     await replayPlayer(page, "game:waitingForPlayers")
-    await expect(page.getByRole("status").filter({ hasText: frGame.waitingRoom.joined })).toHaveCount(1)
-    await expect(page.getByText(frGame.avatar.title, { exact: true })).toBeVisible()
+    await expect(page.getByRole("status").filter({ hasText: frGame.phone.lobby.soon })).toHaveCount(1)
+    await expect(page.getByRole("heading", { name: frGame.phone.lobby.joinedWord })).toBeVisible()
     await page.evaluate("window.changeLanguage('de')")
-    await expect(page.getByText(deGame.avatar.title, { exact: true })).toBeVisible()
+    await expect(page.getByRole("heading", { name: deGame.phone.lobby.joinedWord })).toBeVisible()
   })
 }
 
@@ -618,17 +648,17 @@ test("a direct game load and reconnect translate the restored game status", asyn
   await openPage(page, PHONES[0], "/party/game-1")
   await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.RECONNECT)
   await replayPlayer(page, "game:waitingForAnswers")
-  await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
+  await expect(page.getByRole("heading", { name: deGame.phone.lobby.look })).toBeVisible()
   await setConnected(page, false)
   await setConnected(page, true)
   await expect.poll(async () => (await emitted(page)).filter((event) => event === EVENTS.PLAYER.RECONNECT)).toHaveLength(2)
   await replayPlayer(page, "game:waitingForPlayers")
-  await expect(page.getByText(deGame.avatar.title, { exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: deGame.phone.lobby.joinedWord })).toBeVisible()
 
   await openPage(page, PHONES[0], "/party/game-1")
   await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.RECONNECT)
   await replayPlayer(page, "game:waitingForAnswers")
-  await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
+  await expect(page.getByRole("heading", { name: deGame.phone.lobby.look })).toBeVisible()
 })
 
 test("a lost connection keeps the typed PIN and holds back the join", async ({ page }) => {
@@ -639,15 +669,12 @@ test("a lost connection keeps the typed PIN and holds back the join", async ({ p
   await setConnected(page, false)
   await expect(digits.nth(3)).toHaveValue("4")
   await expect(digits.nth(4)).toBeFocused()
-  const submit = page.getByTestId("join-submit")
-  await expect(submit).toBeDisabled()
-  await expect(submit).toHaveText(deCommon.reconnecting)
+  await expect(page.getByRole("status").filter({ hasText: deCommon.reconnecting })).toBeVisible()
   await page.keyboard.type("56")
   await page.keyboard.press("Enter")
   expect(await emitted(page)).not.toContain(EVENTS.PLAYER.JOIN)
   await setConnected(page, true)
-  await submit.click()
-  expect(await emitted(page)).toContain(EVENTS.PLAYER.JOIN)
+  await expect.poll(async () => (await emitted(page)).filter(event => event === EVENTS.PLAYER.JOIN)).toHaveLength(1)
 })
 
 test("a lost connection keeps the name, the class list and the emoji PIN", async ({ page }) => {
@@ -672,16 +699,19 @@ test("a lost connection keeps the name, the class list and the emoji PIN", async
 })
 
 for (const [language, common] of Object.entries({ de: deCommon, en: enCommon, es: esCommon, fr: frCommon, it: itCommon, zh: zhCommon })) {
-  test(`the reconnecting button fits 320x568 in ${language}`, async ({ page }) => {
+  test(`the reconnecting message fits 320x568 in ${language}`, async ({ page }) => {
     const viewport = { width: 320, height: 568 }
     for (const room of [undefined, { klassen: false }, classRoom]) {
       await openPage(page, viewport, "/", {}, room, language)
       if (room === classRoom) await page.getByRole("option", { name: "Anna" }).click()
       await setConnected(page, false)
-      const button = page.getByRole("button", { name: common.reconnecting })
-      await expect(button).toBeDisabled()
-      expect(await overflow(button)).toBeLessThanOrEqual(0)
-      const { x, right } = await box(button)
+      const message = room
+        ? page.getByRole("button", { name: common.reconnecting })
+        : page.getByRole("status").filter({ hasText: common.reconnecting })
+      await expect(message).toBeVisible()
+      if (room) await expect(message).toBeDisabled()
+      expect(await overflow(message)).toBeLessThanOrEqual(0)
+      const { x, right } = await box(message)
       expect(x).toBeGreaterThanOrEqual(0)
       expect(right).toBeLessThanOrEqual(viewport.width)
     }
@@ -952,11 +982,13 @@ const ringContrast = (locator: Locator) => locator.evaluate((el) => {
 
 /** Every visible text, and the placeholder of every empty field. */
 async function expectReadable(page: Page, state: string) {
-  const elements = page.locator("body *")
+  // The landscape can leave the DOM when a field error appears.
+  const elements = page.locator(".entry *, .entry-languages *")
   const found = await elements.evaluateAll((nodes) => nodes.flatMap((node, index) => {
     const { width, height } = node.getBoundingClientRect()
     if (width <= 1 || height <= 1 || !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return []
     if (node instanceof HTMLInputElement) {
+      if (!node.value && !node.placeholder) return []
       // The active PIN field hides its dash.
       if (!node.value && getComputedStyle(node, "::placeholder").color === "rgba(0, 0, 0, 0)") return []
       return [{ index, kind: node.value ? "text" as const : "placeholder" as const, name: node.value || node.placeholder || node.name }]
@@ -993,21 +1025,27 @@ async function expectVisibleFocus(page: Page, state: string, count: number) {
 
 for (const viewport of [PHONES[1], VIEWPORTS[4], VIEWPORTS[5]]) {
   for (const { name, path, room, submit, fields } of [
-    { name: "PIN", path: "/", room: undefined, submit: "join-submit", fields: 6 },
+    { name: "PIN", path: "/", room: undefined, submit: undefined, fields: 6 },
     { name: "Name", path: "/", room: { klassen: false, requireIdentifier: true }, submit: "join-submit", fields: 2 },
     { name: "Anmeldung", path: "/manager", room: undefined, submit: "login-submit", fields: 2 },
   ]) {
     test(`Einstieg ist lesbar: ${name} at ${viewport.width}x${viewport.height}`, async ({ page }) => {
       const shot = `einstieg-${name.toLowerCase()}-${viewport.width}`
       await openPage(page, viewport, path, {}, room)
-      await expect(page.getByTestId(submit)).toBeVisible()
+      await expect(page.getByTestId(submit ?? "pin-input")).toBeVisible()
       await expect(page.locator("html")).toHaveAttribute("data-scene", "start")
       await expect(page.locator("html")).toHaveAttribute("data-surface", "phone")
       await expectReadable(page, name)
       await shoot(page, shot)
       await expectVisibleFocus(page, name, fields + 4)
 
-      await page.getByTestId(submit).click()
+      if (submit) {
+        await page.getByTestId(submit).click()
+      } else {
+        await page.getByTestId("pin-input-digit-0").pressSequentially("123456")
+        await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.JOIN)
+        await receive(page, EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound")
+      }
       await expect(page.getByRole("alert")).toBeVisible()
       await expectReadable(page, `${name} mit Fehler`)
       await shoot(page, `${shot}-fehler`)
@@ -1018,7 +1056,7 @@ for (const viewport of [PHONES[1], VIEWPORTS[4], VIEWPORTS[5]]) {
       await expect(chosen).toBeFocused()
       await expectReadable(page, `${name} mit Sprachmenü`)
       await shoot(page, `${shot}-sprache`)
-      for (const option of [chosen, page.getByRole("option", { name: deCommon.language.en })]) {
+      for (const option of [chosen, page.getByRole("option", { name: enCommon.language.en })]) {
         await expect(option).toBeFocused()
         await expect(option).toHaveCSS("outline-style", "solid")
         expect(await ringContrast(option)).toBeGreaterThanOrEqual(3)
@@ -1057,9 +1095,75 @@ test("the active PIN field has a wide bright ring on the dark ground", async ({ 
   await expect(active).toHaveCSS("outline-width", "5px")
   await expect(active).toHaveCSS("outline-color", "rgb(255, 229, 119)")
   await expect(other).toHaveCSS("background-color", "rgb(255, 255, 255)")
-  await expect(page.getByTestId("join-submit")).toHaveCSS("background-color", "rgb(255, 229, 119)")
+  await expect(page.getByTestId("join-submit")).toHaveCount(0)
 })
-// A020: the old phone views on the Tagwerk ground.
+
+for (const viewport of [PHONES[1]!, ...COMPACT_JOIN_VIEWPORTS]) {
+  const size = `${viewport.width}x${viewport.height}`
+  for (const [lang, common, game] of [["de", deCommon, deGame], ["fr", frCommon, frGame]] as const) {
+    test(`H010 join boards ${lang} ${size}`, async ({ page }) => {
+      const dir = process.env.H010_SHOTS_DIR
+      const capture = async (board: number, target: Locator) => {
+        await expect(target).toBeInViewport({ ratio: 1 })
+        if (dir) await page.screenshot({ path: join(dir, `${board}-${lang}-${size}.png`) })
+      }
+      await openPage(page, viewport, "/", {}, undefined, lang)
+      await page.emulateMedia({ reducedMotion: "no-preference" })
+      await page.evaluate(() => document.fonts.ready)
+      const pin = page.getByTestId("pin-input")
+      const first = page.getByTestId("pin-input-digit-0")
+      await expect(first).toHaveCSS("height", viewport.height >= 700 ? "88px" : "70px")
+      await expect(first).toHaveCSS("font-size", viewport.height >= 700 ? "58px" : "46px")
+      await capture(31, pin)
+      await first.pressSequentially("123")
+      const keyboardHeight = Math.max(260, viewport.height - 230)
+      await page.evaluate((height) => {
+        Object.defineProperty(window.visualViewport, "height", { configurable: true, value: height })
+        window.visualViewport!.dispatchEvent(new Event("resize"))
+      }, keyboardHeight)
+      await expect(page.locator("[data-pin-keyboard]")).toBeVisible()
+      await expect(page.getByTestId("pin-input-digit-3")).toBeFocused()
+      expect((await box(pin)).bottom).toBeLessThanOrEqual(keyboardHeight)
+      await capture(32, pin)
+      await page.evaluate(() => {
+        Reflect.deleteProperty(window.visualViewport!, "height")
+        window.visualViewport!.dispatchEvent(new Event("resize"))
+      })
+      await page.keyboard.type("456")
+      await expect.poll(() => emitted(page)).toContain(EVENTS.PLAYER.JOIN)
+      await receive(page, EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound")
+      const error = page.getByRole("alert")
+      await expect(error).toContainText(common.phone.join.wrongPin)
+      await expect(first).toBeFocused()
+      await capture(33, error)
+      await page.keyboard.type("987654")
+      const room = { gameId: "game-1", inviteCode: "987654" }
+      await receive(page, EVENTS.GAME.SUCCESS_ROOM, { ...room, joinBlocked: "full" })
+      const name = page.getByTestId("username-input")
+      const notice = game.phone.notices
+      const retry = page.getByRole("button", { name: notice.actions.retry })
+      await expect(name).toHaveCount(0)
+      await expect(page.getByRole("heading", { name: `${notice.full.lead} ${notice.full.word}` })).toBeVisible()
+      await capture(34, retry)
+      await retry.click()
+      await receive(page, EVENTS.GAME.SUCCESS_ROOM, { ...room, joinBlocked: "locked" })
+      await expect(page.getByRole("heading", { name: `${notice.locked.lead} ${notice.locked.word}` })).toBeVisible()
+      await capture(35, retry)
+      await retry.click()
+      await receive(page, EVENTS.GAME.SUCCESS_ROOM, room)
+      await expect(name).toHaveAccessibleName(common.phone.join.name)
+      await name.fill("Lena")
+      await capture(37, name)
+      await page.getByRole("button", { name: common.phone.join.play }).click()
+      await receive(page, EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName")
+      await expect(name).toHaveValue("Lena")
+      await expect(error).toContainText(common.phone.join.duplicateHint)
+      expect(await contrast(error.locator("span"))).toBeGreaterThanOrEqual(4.5)
+      await capture(38, error)
+    })
+  }
+}
+// A020: every phone view on its ground.
 const A020_PHONES = [PHONES[1]!, PHONES[0]!]
 
 /** Every visible text reaches 4.5:1 against what really lies behind it. */
@@ -1104,35 +1208,36 @@ for (const viewport of A020_PHONES) {
 
   test(`A020 waiting room, avatar and team choice are readable at ${size}`, async ({ page }) => {
     await openPlayer(page, viewport)
-    await expectViewReadable(page, "avatar", [deGame.avatar.title, "Mia"])
-    // The open choice needs the whole screen.
-    await expect(page.locator(".landscape")).toHaveCount(0)
-
-    await page.getByRole("button", { name: deGame.avatar.done }).click()
-    await expect(page.getByRole("heading", { name: deGame.waitingRoom.joined })).toBeVisible()
-    await expectViewReadable(page, "waiting", [deGame.waitingRoom.joined, deGame.waitingRoom.soon, deGame.avatar.change])
+    await expectViewReadable(page, "waiting", ["Mia", deGame.phone.lobby.joinedWord, deGame.phone.lobby.soon, deGame.avatar.change])
     await expectFreeLandscape(page, "waiting")
 
+    await page.getByRole("button", { name: deGame.avatar.change }).click()
+    await expect(page.getByRole("button", { name: deGame.avatar.done })).toBeVisible()
+    await expectViewReadable(page, "avatar", [deGame.avatar.done])
+    // The open choice needs the whole screen.
+    await expect(page.locator(".landscape")).toHaveCount(0)
+    await page.getByRole("button", { name: deGame.avatar.done }).click()
+
     await status(page, "WAIT", { text: "game:waitingForPlayers", teamMode: true })
-    await expectViewReadable(page, "teams", [deGame.teams.pick])
+    await expectViewReadable(page, "teams", [deGame.teams.chooseTeam, deGame.teams.red])
     await status(page, "WAIT", { text: "game:waitingForPlayers", teamMode: true, teamAssignment: "auto" })
     // The fixture socket has no id, so the roster row without one is the own player.
     await receive(page, EVENTS.PLAYER.UPDATE_LEADERBOARD, { leaderboard: [{ username: "Mia", points: 0, teamId: "red" }] })
-    await expect(page.getByTestId("assigned-team")).toBeVisible()
-    await expectViewReadable(page, "team-assigned", [deGame.waitingRoom.joined, deGame.teams.red])
+    await expect(page.locator(".phone-board-band")).toContainText(deGame.teams.red)
+    await expectViewReadable(page, "team-assigned", [deGame.phone.lobby.startsWord, deGame.teams.red])
   })
 
   test(`A020 pause and the wait after an answer are readable at ${size}`, async ({ page }) => {
     await openPlayer(page, viewport)
     await status(page, "PAUSED", {})
-    await expectViewReadable(page, "pause", [deGame.pause.paused, deGame.pause.resumeHint])
+    await expectViewReadable(page, "pause", [deGame.phone.notices.paused.word, deGame.phone.notices.paused.description])
     await expectFreeLandscape(page, "pause")
 
     await status(page, "WAIT", { text: "game:waitingForAnswers" })
-    await expectViewReadable(page, "wait-open", [deGame.waitingForAnswers])
-    await page.evaluate("window.saveAnswer()")
+    await expectViewReadable(page, "wait-open", [deGame.phone.lobby.look])
+    await replayPlayer(page, "game:waitingForAnswers", true)
     await expect(page.getByTestId("answer-submitted")).toBeVisible()
-    await expectViewReadable(page, "wait-saved", [deGame.hud.answerSaved, deGame.waitingForAnswers])
+    await expectViewReadable(page, "wait-saved", [deGame.phone.lobby.saved, deGame.phone.lobby.look])
   })
 
   test(`A020 verdict, end and closed room are readable at ${size}`, async ({ page }) => {
@@ -1143,19 +1248,22 @@ for (const viewport of A020_PHONES) {
         rank: 4, aheadOfMe: "Noah", streak: 1, correctAnswer: "Bern",
       })
       await expect(page.getByTestId("answer-result")).toBeVisible()
-      await expectViewReadable(page, correct ? "correct" : "wrong", [correct ? deGame.correct : deGame.wrong])
+      await expectViewReadable(page, correct ? "correct" : "wrong", [correct ? deGame.phone.result.right : deGame.phone.result.wrong])
     }
 
     const top = ["Lena", "Noah", "Mia"].map((username, i) => ({ id: username, username, points: 900 - i * 100 }))
-    await status(page, "FINISHED", { subject: "Schweizer Geografie", top, rank: 3, endScreen: "full" })
+    await status(page, "FINISHED", {
+      subject: "Schweizer Geografie", top, rank: 3, playerCount: 3, endScreen: "full",
+      recap: { myRecap: { accuracyPct: 50, achievements: [], correct: 1, fastestMs: 1300, peakStreak: 1, rank: 3, wrong: 1 } },
+    })
     await expect(page.getByTestId("player-finished-new-game")).toBeVisible()
-    await expectViewReadable(page, "finished", ["Schweizer Geografie", deGame.finalResults.newGame])
+    await expectViewReadable(page, "finished", [deGame.phone.finish.sticker, deGame.finalResults.newGame])
 
     // A finished game ignores the reset.
     await openPlayer(page, viewport)
     await receive(page, EVENTS.GAME.RESET, "errors:game.managerDisconnected")
-    await expect(page.getByRole("heading", { name: deGame.ended.byHost.title })).toBeVisible()
-    await expectViewReadable(page, "ended", [deGame.ended.byHost.title, deGame.ended.byHost.hint])
+    await expect(page.getByRole("heading", { name: deGame.phone.notices.ended.word })).toBeVisible()
+    await expectViewReadable(page, "ended", [deGame.phone.notices.ended.word, deGame.phone.notices.ended.description])
   })
 
   test(`A020 class name and emoji PIN are readable at ${size}`, async ({ page }) => {
@@ -1199,11 +1307,11 @@ for (const [viewport, fits] of [[VIEWPORTS[4]!, true], [PHONES[1]!, true], [PHON
 }
 
 for (const viewport of A020_PHONES) {
-  test(`A020 trophies, shared result and suggestion page are readable on the console ground at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-    for (const [name, path, expected] of [
-      ["trophies", "/trophies", [deJoin.achievements.gallery.title]],
-      ["shared", "/r/share-1", ["Winterland", "Maximiliane"]],
-      ["submit", "/submit", [deSubmit.form.title]],
+  test(`A020 trophies, shared result and suggestion page are readable on their ground at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    for (const [name, path, surface, expected] of [
+      ["trophies", "/trophies", "phone", [deGame.phone.trophies.empty]],
+      ["shared", "/r/share-1", "phone", ["Winterland", "Maximiliane"]],
+      ["submit", "/submit", "console", [deSubmit.form.title]],
     ] as const) {
       await openPage(page, viewport, path)
       if (name === "shared") {
@@ -1213,10 +1321,10 @@ for (const viewport of A020_PHONES) {
         )).toBe(1)
       }
       await expect(page.getByText(expected[0]!).filter({ visible: true }).first()).toBeVisible()
-      // The real shell: working surface, so no landscape behind it.
-      await expect(page.locator("html")).toHaveAttribute("data-surface", "console")
+      // The real shell: none of the three has the landscape behind it.
+      await expect(page.locator("html")).toHaveAttribute("data-surface", surface)
       await expect(page.locator(".landscape")).toHaveCount(0)
-      await expectViewReadable(page, `console-${name}`, [...expected])
+      await expectViewReadable(page, `ground-${name}`, [...expected])
     }
   })
 }

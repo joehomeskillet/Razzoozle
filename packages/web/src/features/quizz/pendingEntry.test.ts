@@ -3,6 +3,16 @@ import { adoptPendingEntry, isYoutubePage } from "./pendingEntry"
 
 const question = { question: "Q", cooldown: 5, time: 20 }
 
+it("counts visible characters in a pending sentence without changing the formula", () => {
+  const chunk = "😀".repeat(37) + "\\(\\frac{3}{4}\\)"
+  const entry = { ...question, type: "sentence-builder" as const, sentenceDraft: "Ist " + chunk }
+  const result = adoptPendingEntry(entry)
+  expect(result.issue).toBeUndefined()
+  expect(result.question).toMatchObject({ chunks: ["Ist", chunk] })
+  expect(adoptPendingEntry({ ...entry, sentenceDraft: entry.sentenceDraft + "!" }).issue?.message)
+    .toBe("errors:quizz.chunkTooLong")
+})
+
 describe("a typed media link", () => {
   it.each([
     ["https://www.youtube.com/watch?v=abc", true],

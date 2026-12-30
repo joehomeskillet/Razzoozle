@@ -1112,6 +1112,26 @@ describe("useSoloStore.submitAnswer check-answer transport failures", () => {
     })
   })
 
+  it.each([
+    ["an empty object", {}],
+    ["null", null],
+    ["no points", { correct: true }],
+    ["points that are no number", { correct: true, points: "500" }],
+    ["no verdict", { points: 500 }],
+  ])("stores nothing from a reply with %s", async (_what, body) => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json(body))
+      .mockResolvedValueOnce(Response.json({ correct: true, points: 500 })))
+    armStreak()
+
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })).toBe("retryable")
+    expect(useSoloStore.getState()).toMatchObject({
+      phase: "answering", streak: 4, totalPoints: 100, answers: [], lastResult: null,
+    })
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })).toBe("scored")
+    expect(useSoloStore.getState()).toMatchObject({ phase: "result", totalPoints: 600 })
+  })
+
   it.each([408, 429])("scores a right answer once after HTTP %i", async (status) => {
     vi.stubGlobal(
       "fetch",
@@ -1157,11 +1177,14 @@ describe("useSoloStore.submitAnswer check-answer transport failures", () => {
     expect(useSoloStore.getState()).toMatchObject({ phase: "question", answers: [] })
   })
 
-  it.each([400, 403, 404, 422])("never scores an answer the server refused with HTTP %i", async (status) => {
+  it.each([
+    [400, "refused"], [422, "refused"], [403, "retryable"], [404, "retryable"],
+  ])("never scores an answer the server refused with HTTP %i", async (status, outcome) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("refused", { status })))
     armStreak()
 
-    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })).toBe("retryable")
+    // Only 400 and 422 are about the entry itself: another one can go through.
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })).toBe(outcome)
     expect(useSoloStore.getState()).toMatchObject({
       phase: "answering", streak: 4, totalPoints: 100, answers: [], lastResult: null, error: null,
     })
@@ -1443,5 +1466,25 @@ describe("useSoloStore.loadQuiz sessionStorage resume", () => {
 
     expect(useSoloStore.getState().phase).toBe("question")
     expect(useSoloStore.getState().lastResult).toBeNull()
+  })
+})
+
+describe("useSoloStore streak trophies", () => {
+  it("five correct answers in a row unlock streak_5 and nothing else", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ correct: true, points: 100 })))
+    useSoloStore.setState({
+      quizzId: "quiz",
+      mode: "practice",
+      questions: ["1", "2", "3", "4", "5"].map(makeQuestion),
+    })
+    const unlocked: string[][] = []
+
+    for (let index = 0; index < 5; index++) {
+      useSoloStore.setState({ currentIndex: index, phase: "answering" })
+      await useSoloStore.getState().submitAnswer("quiz", { answerId: 0 })
+      unlocked.push(useSoloStore.getState().lastAchievements)
+    }
+
+    expect(unlocked[4]).toEqual(["streak_5"])
   })
 })

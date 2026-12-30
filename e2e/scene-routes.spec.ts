@@ -105,23 +105,24 @@ test("Szene folgt der Ansicht: Handy", async ({ page }) => {
   await expect(page.getByTestId("pin-input")).toBeVisible()
   await expectScene(page, "start", "phone", 1)
   await page.getByTestId("pin-input-digit-0").pressSequentially("123456")
-  await page.getByTestId("join-submit").click()
   const name = page.getByTestId("username-input")
   await expect(name).toBeVisible()
   await expectScene(page, "start", "phone", 1)
   await name.fill("Ada")
   await name.press("Enter")
   await expect(page.getByTestId("waiting-room")).toBeVisible()
-  // The open avatar choice takes the whole screen. "Done" makes room for the landscape.
+  await expectScene(page, "lobby", "phone", 1)
+  // The faces take the whole screen.
+  await page.getByRole("button", { name: "Avatar ändern", exact: true }).click()
   await expectScene(page, "lobby", "phone", 0)
-  await page.getByTestId("answer-actions").getByRole("button", { name: "Fertig" }).click()
+  await page.getByRole("button", { name: "Fertig", exact: true }).click()
   await expectScene(page, "lobby", "phone", 1)
 
   const answer = { question: "Welcher Planet hat Ringe?", answers: ["Mars", "Saturn"], type: "choice", time: 60, totalPlayer: 1 }
   for (const [status, data, scene, landscapes] of [
     ["SHOW_QUESTION", { question: answer.question, cooldown: 60 }, "question", 0],
     ["SELECT_ANSWER", answer, "question", 0],
-    ["WAIT", { text: "game:waitingForAnswers" }, "question", 0],
+    ["WAIT", { text: "game:waitingForAnswers" }, "lobby", 1],
     ["PAUSED", {}, "lobby", 1],
     ["SHOW_RESULT", { correct: true, message: "Correct", points: 500, myPoints: 500, rank: 1, aheadOfMe: null, playerCount: 1 }, "reveal", 0],
   ] as const) {
@@ -143,7 +144,7 @@ test("Szene folgt der Ansicht: Lehrperson, Beenden, Zurück-Taste und Neuladen",
 
   const openGame = async () => {
     await page.getByRole("navigation").getByText("Laufende Spiele", { exact: true }).click()
-    await page.getByRole("button", { name: "Übernehmen" }).click()
+    await page.getByRole("button", { name: "Weiterführen" }).click()
     await expect(page.getByTestId("game-pin")).toBeVisible()
     await expectScene(page, "lobby", "stage", 1)
   }
@@ -166,9 +167,10 @@ test("Szene folgt der Ansicht: Lehrperson, Beenden, Zurück-Taste und Neuladen",
   await expectScene(page, "podium", "stage", 1)
 
   const dialog = page.getByRole("alertdialog")
+  // A finished game ends without asking.
   await page.getByRole("button", { name: "Beenden", exact: true }).click()
-  await dialog.getByRole("button", { name: "Beenden", exact: true }).click()
   await expectConsole(page)
+  await expect(dialog).toHaveCount(0)
 
   await openGame()
   await page.goBack()

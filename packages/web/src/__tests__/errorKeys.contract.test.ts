@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
 import { expect, it } from "vitest"
-import type { ErrorVariant } from "../components/errorQuotes"
+import type { ErrorVariant } from "../components/ErrorPage"
 import i18n, { loadRouteTranslations } from "../i18n"
 
 // REQ-72: Socket payloads, validator messages and translation calls share
@@ -19,8 +19,6 @@ const variants = Object.keys({
   server: true,
   generic: true,
 } satisfies Record<ErrorVariant, true>)
-
-const quoteKeys = variants.map((variant) => `quotes.${variant}`)
 
 const templateKeys = new Map<string, string[]>([
   [`errors:\${variant}.title`, variants.map((variant) => `${variant}.title`)],
@@ -41,7 +39,7 @@ function* sourceFiles(directory: string): Generator<string> {
 }
 
 function scanErrorKeys() {
-  const keys = new Set([...quoteKeys, ...templateKeys.values()].flat())
+  const keys = new Set([...templateKeys.values()].flat())
   const templates = new Set<string>()
   const suffixed: { file: string; line: number; value: string }[] = []
 

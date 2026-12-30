@@ -74,6 +74,7 @@ export interface GardenPixiEnvironment {
 }
 
 export interface AttachGardenPixiOptions {
+  signal?: AbortSignal
   createApplication?: CreateGardenPixiApplication
   createScene?: CreateGardenScene
   background?: number
@@ -128,7 +129,7 @@ async function createDefaultApplication(
     resolution: options.resolution,
     autoDensity: options.autoDensity,
     antialias: options.antialias,
-    autoStart: true,
+    autoStart: false,
   })
   return app
 }
@@ -168,6 +169,8 @@ export async function attachGardenPixiApplication(
   options: AttachGardenPixiOptions = {},
   environment: GardenPixiEnvironment = createDefaultEnvironment(),
 ): Promise<AttachGardenPixiResult> {
+  const { signal } = options
+  if (signal?.aborted) throw signal.reason
   const createApplication =
     options.createApplication ?? createDefaultApplication
   const createScene = options.createScene ?? createDefaultGardenScene
@@ -242,6 +245,7 @@ export async function attachGardenPixiApplication(
   function cleanup(): void {
     if (cleanupRunning || cleanupComplete) return
     cleanupRunning = true
+    signal?.removeEventListener("abort", cleanup)
     try {
       runCleanupStep(() => app.ticker.stop())
       if (observingCanvas && resizeObserver) {
@@ -275,6 +279,9 @@ export async function attachGardenPixiApplication(
   }
 
   try {
+    if (signal?.aborted) throw signal.reason
+    signal?.addEventListener("abort", cleanup)
+    ;(app as { render?: () => void }).render?.()
     // Production path: load SVG textures BEFORE scene construction so layers
     // mount Sprites instead of procedural Graphics. Injected createScene
     // (unit tests) skips the network/Pixi Assets work unless loadAssets=true.
@@ -293,7 +300,11 @@ export async function attachGardenPixiApplication(
       let atmosphereTextures: GardenAtmosphereTextures | null = null
       let assetDiagnostics: GardenAssetDiagnostics | null = null
       try {
-        const loaded = await loadGardenSceneAssets(palette)
+        const loaded = await loadGardenSceneAssets(palette, signal)
+        if (signal?.aborted) {
+          loaded.release?.()
+          throw signal.reason
+        }
         releaseLoadedAssets = loaded.release
         layerAssets = loaded.layers
         plantHeads = loaded.plantHeads
@@ -315,6 +326,7 @@ export async function attachGardenPixiApplication(
           })
         }
       } catch (loadError) {
+        if (signal?.aborted) throw signal.reason
         const failed: GardenAssetDiagnostics = {
           requiredAliases: [...GARDEN_SCENE_REQUIRED_ALIASES],
           loadedAliases: [],
@@ -386,6 +398,8 @@ export async function attachGardenPixiApplication(
     if (options.quality === "low") (app.ticker as { maxFPS?: number }).maxFPS = 30
     if (prefersReducedMotion || environment.document.visibilityState === "hidden") {
       app.ticker.stop()
+    } else {
+      app.ticker.start()
     }
 
     options.onReady?.(app, scene)

@@ -134,59 +134,65 @@
       "empty": "No trophies yet. Most of them are won in live games. In solo you can earn some, for example for streaks of correct answers."
     },
     "first_correct": {
-      "name": "First Hit",
+      "name": "First correct answer",
       "desc": "Your very first correct answer in the game."
     },
     "participation": {
-      "name": "Full House",
+      "name": "All questions answered",
       "desc": "Answered every question — not a single one missed."
     },
     "lucky_guess": {
-      "name": "Lucky Guess",
+      "name": "Correct just before time ran out",
       "desc": "Got it right in the last second."
     },
     "speed_demon": {
-      "name": "Speed Demon",
+      "name": "Correct in 1 second",
+      "nameCustom": "Correct in {{value}} seconds",
+      "nameCustom_one": "Correct in {{value}} second",
       "desc": "Answered correctly in under one second."
     },
     "streak_3": {
-      "name": "Triple Streak",
+      "name": "3 correct in a row",
+      "nameCustom": "{{value}} correct in a row",
       "desc": "Three correct answers in a row."
     },
     "sharpshooter": {
-      "name": "Sharpshooter",
+      "name": "Almost exact estimate",
       "desc": "Solved a slider question with over 95% accuracy."
     },
     "climber": {
-      "name": "Climber",
+      "name": "Climbed 3 places",
+      "nameCustom": "Climbed {{value}} places",
+      "nameCustom_one": "Climbed {{value}} place",
       "desc": "Climbed three or more places in the ranking."
     },
     "first_responder": {
-      "name": "First Responder",
+      "name": "First correct answer of the round",
       "desc": "First to answer correctly in this round."
     },
     "streak_5": {
-      "name": "Five on Fire",
+      "name": "5 correct in a row",
+      "nameCustom": "{{value}} correct in a row",
       "desc": "Five correct answers in a row."
     },
     "underdog": {
-      "name": "Comeback Kid",
+      "name": "Made up a 2000-point gap",
+      "nameCustom": "Made up a {{value}}-point gap",
       "desc": "Overtook someone with a 2000-point lead."
     },
-    "perfect_round": {
-      "name": "Perfect Round",
-      "desc": "Answered five questions in a row correctly."
-    },
     "streak_10": {
-      "name": "Ten in a Row",
+      "name": "10 correct in a row",
+      "nameCustom": "{{value}} correct in a row",
       "desc": "Ten correct answers in a row — impressive."
     },
     "speedy_gonzales": {
-      "name": "Lightning Fast",
+      "name": "Correct in 0.4 seconds",
+      "nameCustom": "Correct in {{value}} seconds",
+      "nameCustom_one": "Correct in {{value}} second",
       "desc": "Answered correctly in under 0.4 seconds."
     },
     "perfect_game": {
-      "name": "Perfect Game",
+      "name": "Everything correct",
       "desc": "All questions answered correctly."
     }
   },
@@ -212,7 +218,6 @@
     "autoNext": "Auto-advance",
     "autoNextTitle": "Automatically advance to the next question",
     "finish": "See results",
-    "returnToEditor": "Back to the editor",
     "finishAssignment": "Finish assignment",
     "rank": "Rank {{rank}}",
     "replay": "Play again",
@@ -406,7 +411,7 @@
   },
   "study": {
     "assignmentOpen": "This quiz is part of an assignment. You can study here when the assignment ends.",
-    "gameLive": "A group is playing this quiz right now. You can study here when the game ends.",
+    "gameLive": "A group is playing this quiz right now.",
     "denied": "You can’t see the answers here right now. You can still play on your own.",
     "checkAgain": "Check again",
     "badge": "Study",
@@ -733,5 +738,337 @@
   },
   "stage": {
     "choices": "To choose from"
+  },
+  "phone": {
+    "study": {
+      "done": "Done",
+      "noVerdict": "There is no right or wrong answer here."
+    },
+    "board": {
+      "team": "Team {{team}}"
+    },
+    "sticker": {
+      "place": "{{name}}, place {{rank}}",
+      "points_one": "with {{points}} point",
+      "points_other": "with {{points}} points",
+      "ofPoints_one": "out of {{total}}, with {{points}} point",
+      "ofPoints_other": "out of {{total}}, with {{points}} points"
+    },
+    "pin": {
+      "hint": "Tap roughly where it is. Then the map zooms in.",
+      "none": "No pin yet",
+      "wholeMap": "Full map",
+      "submit": "Submit"
+    },
+    "microLesson": {
+      "title": "Study note",
+      "counter": "Study note, {{current}} of {{total}}",
+      "prev": "Back",
+      "next": "Next",
+      "done": "Done"
+    },
+    "typing": {
+      "submit": "Submit",
+      "moveSlider": "Move the slider",
+      "sliderUntouched": "Nothing selected yet",
+      "sliderDecrease": "Decrease",
+      "sliderIncrease": "Increase"
+    },
+    "notices": {
+      "late": {
+        "lead": "Your answer arrived",
+        "word": "too late.",
+        "description": "It doesn’t count. You can play again on the next question."
+      },
+      "otherTab": {
+        "lead": "You’re playing in another",
+        "word": "window.",
+        "description": "This window is just a copy."
+      },
+      "kicked": {
+        "lead": "You’re out of the",
+        "word": "game.",
+        "description": "You were removed from the game. Ask the host what happened."
+      },
+      "ended": {
+        "lead": "The game is",
+        "word": "over.",
+        "description": "The host ended the game."
+      },
+      "paused": {
+        "lead": "Short",
+        "word": "break.",
+        "description": "We’ll continue in a moment."
+      },
+      "full": {
+        "lead": "The game is",
+        "word": "full.",
+        "description": "Let the host know. You can join when a spot opens up."
+      },
+      "locked": {
+        "lead": "The lobby is",
+        "word": "closed.",
+        "description": "Let the host know so they can open it again."
+      },
+      "actions": {
+        "resume": "Play here",
+        "newPin": "Enter a new PIN",
+        "retry": "Try again",
+        "otherPin": "Different PIN"
+      },
+      "connection": {
+        "lost": "Connection lost",
+        "description": "We’re reconnecting you. The question is still running. You’ll keep your points.",
+        "restored": "You’re back.",
+        "canAnswer": "You’re back. You can still answer."
+      }
+    },
+    "trophies": {
+      "collected": "Your trophies",
+      "remaining_one": "You can still earn {{value}}",
+      "remaining_other": "You can still earn {{value}}",
+      "showOpen": "Still to earn",
+      "earned_one": "{{value}} time",
+      "earned_other": "{{value}} times",
+      "empty": "No trophies yet",
+      "emptyHint": "You earn most trophies by playing with others.",
+      "all": "You’ve earned",
+      "allEmphasis": "them all."
+    },
+    "question": {
+      "answeredCount": "{{current}} of {{total}}",
+      "answered_one": "has answered",
+      "answered_other": "have answered",
+      "several": "More than one is right.",
+      "chosen_zero": "Nothing chosen yet",
+      "chosen_one": "{{count}} chosen",
+      "chosen_other": "{{count}} chosen",
+      "submit": "Submit",
+      "confidence": {
+        "high": "Sure",
+        "medium": "So-so",
+        "low": "Unsure",
+        "unscored": "Not scored"
+      },
+      "double": "Counts double",
+      "practice": "Does not count"
+    },
+    "sound": {
+      "title": "Sound",
+      "vibration": "Vibration",
+      "noVibration": "Vibration does not work on this phone."
+    },
+    "steps": {
+      "pair": "Pair {{n}} of {{total}}",
+      "blank": "Gap {{n}} of {{total}}",
+      "word": "Word {{n}} of {{total}}",
+      "blankName": "Gap {{n}}",
+      "review": "Is everything right?",
+      "reviewHint": "Tap a line to change it.",
+      "done": "{{n}} of {{total}}",
+      "submit": "Submit",
+      "inOrder": "Tap them in order.",
+      "restart": "Start over",
+      "buildSentence": "Build the sentence",
+      "wordBack": "One word back"
+    },
+    "worlds": {
+      "standing": {
+        "title": "Team standing, place",
+        "ahead": "behind Team {{team}}",
+        "points": "{{points}} points"
+      },
+      "powerup": {
+        "title": "What do you need?",
+        "picked": "Chosen: {{name}}",
+        "fertilizer": "Your flower grows faster",
+        "sunbeam": "Your flower grows right away",
+        "umbrella_shield": "Protects you from the next attack",
+        "acid_rain": "Slows another team down",
+        "locust_swarm": "A team cannot grow for one round",
+        "names": {
+          "fertilizer": "Fertiliser",
+          "sunbeam": "Sunbeam",
+          "umbrella_shield": "Umbrella",
+          "acid_rain": "Acid rain",
+          "locust_swarm": "Locust swarm"
+        }
+      },
+      "target": {
+        "title": "Which team will it hit?",
+        "rain": "Acid rain slows the team down.",
+        "locust": "The team cannot grow for one round.",
+        "shielded": "Has an umbrella",
+        "recentlyAttacked": "Just attacked, unavailable"
+      },
+      "confidence": {
+        "title": "How sure are you?",
+        "high": {
+          "name": "Sure",
+          "note": "Climb far if you’re right. Fall far if you’re wrong."
+        },
+        "medium": {
+          "name": "Somewhat sure",
+          "note": "Climb if you’re right. Fall just as far if you’re wrong."
+        },
+        "low": {
+          "name": "Unsure",
+          "note": "You’re only risking a little."
+        }
+      },
+      "items": {
+        "joker": "You have 1 joker",
+        "jokers": "You have {{count}} jokers"
+      },
+      "result": {
+        "flower": "Your flower: {{step}} of {{max}}"
+      }
+    },
+    "finish": {
+      "podium": "{{name}}, place",
+      "podiumOf": "out of {{total}}, with {{score}} points",
+      "podiumScore": "with {{score}} points",
+      "youGot": "{{name}}, you got",
+      "points": "Points",
+      "position": "Place {{rank}} out of {{total}}",
+      "right_one": "out of {{total}} correct",
+      "right_other": "out of {{total}} correct",
+      "score": "{{score}} points",
+      "thanks": "{{name}}, thanks for",
+      "joined": "playing.",
+      "private": "Places are hidden today.",
+      "study": "See solutions",
+      "studyHint": "Take your time to look at the solutions.",
+      "studyCount_one": "Take your time to look at the solution.",
+      "studyCount_other": "Take your time to look at the {{total}} solutions.",
+      "solutions": "Solutions",
+      "sticker": "Sticker",
+      "details": "My result",
+      "detailsTitle": "Your result",
+      "rank": "Place",
+      "outOf": "{{value}} out of {{total}}",
+      "trophies": "Trophies",
+      "trophiesTitle_one": "{{name}}, your {{value}} trophy",
+      "trophiesTitle_other": "{{name}}, your {{value}} trophies",
+      "viewTrophies_one": "See {{value}} trophy",
+      "viewTrophies_other": "See {{value}} trophies",
+      "teamScoreRank": "{{name}}, {{score}} points, place {{rank}}",
+      "teamScore": "{{name}}, {{score}} points",
+      "ownTeam": "Your team {{team}}",
+      "wins": "{{team}} wins",
+      "tie": "{{teams}} win",
+      "flower": "Bloom {{value}}",
+      "step": "Step {{value}}",
+      "correct": "Correct"
+    },
+    "result": {
+      "right": "Correct",
+      "partial": "Partly correct",
+      "wrong": "Incorrect",
+      "missed": "No answer",
+      "late": "Your answer came too late.",
+      "ranOut": "Time was up.",
+      "solution": "The correct answer is",
+      "solutions": "The correct answers are",
+      "pairs": "Here are the correct pairs:",
+      "gaps": "Here are the words that fill the gaps:",
+      "words": "Here are the correct parts of speech:",
+      "pairsCount_one": "{{n}} of {{total}} pairs is correct. Here are the corrections:",
+      "pairsCount_other": "{{n}} of {{total}} pairs are correct. Here are the corrections:",
+      "gapsCount_one": "{{n}} of {{total}} gaps is correct. Here are the corrections:",
+      "gapsCount_other": "{{n}} of {{total}} gaps are correct. Here are the corrections:",
+      "wordsCount_one": "{{n}} of {{total}} words is correctly tagged. Here are the corrections:",
+      "wordsCount_other": "{{n}} of {{total}} words are correctly tagged. Here are the corrections:",
+      "order": "Here is the correct order:",
+      "sentence": "Here is how the sentence goes:",
+      "exact": "The exact answer is {{value}}.",
+      "valueWithUnit": "{{value}} {{unit}}",
+      "ownNumber": "Your answer was {{value}}.",
+      "ownText": "Your answer was “{{value}}”.",
+      "pinArea": "The answer is in the marked area",
+      "pinZones": "The answer is in the marked areas",
+      "yourPin": "The pin shows your answer.",
+      "group": "Here’s how the group voted",
+      "yourChoice": "your choice",
+      "wordCloud": "Word cloud",
+      "wordOnly": "Only you wrote {{value}}.",
+      "wordOthers_one": "{{n}} other person also wrote {{value}}.",
+      "wordOthers_other": "{{n}} others also wrote {{value}}.",
+      "frequent": "Most common: {{list}}.",
+      "wordAndCount": "{{text}} {{n}}",
+      "ideaCount": "Your idea is one of {{value}}",
+      "ideaSaved": "Your idea is in",
+      "look": "Look at the screen.",
+      "saved": "Answer submitted",
+      "answered_one": "{{current}} of {{total}} has answered",
+      "answered_other": "{{current}} of {{total}} have answered",
+      "number": "{{value}}",
+      "rank": "Place {{rank}}",
+      "rankUp": "Up from place {{from}} to {{to}}",
+      "jokers": "New · {{items}}",
+      "newTrophy": "{{name}} · New trophy",
+      "total_one": "{{n}} point",
+      "total_other": "{{n}} points",
+      "ahead": "behind {{name}}",
+      "swimAhead": "{{name}} is swimming ahead of you",
+      "swimFirst": "You’re in the lead.",
+      "flower": "Your flower: {{step}} of {{max}}",
+      "pyramid": "You’re on step {{step}} of {{max}}",
+      "earned_one": "plus {{n}} point",
+      "earned_other": "plus {{n}} points",
+      "spokenSolution": "the correct answer is {{value}}",
+      "spokenPin": "the answer is in the marked area",
+      "separator": ", ",
+      "stop": ".",
+      "zonePosition": "Solution {{x}}% from the left and {{y}}% from the top."
+    },
+    "lobby": {
+      "joinedLead": "{{name}}, you’re",
+      "joinedWord": "in.",
+      "soon": "It starts soon.",
+      "startsLead": "{{name}}, here it",
+      "startsWord": "goes.",
+      "withTeam": "On the team with {{names}}.",
+      "withTeamMore_one": "On the team with {{names}} and {{count}} other.",
+      "withTeamMore_other": "On the team with {{names}} and {{count}} others.",
+      "you": "You",
+      "teamRefused": "This game doesn’t have that team. Pick another one.",
+      "saved": "Answer sent",
+      "look": "Look forward."
+    },
+    "start": {
+      "questions_one": "{{count}} question",
+      "questions_other": "{{count}} questions",
+      "look": "Look forward."
+    },
+    "read": {
+      "title": "Read first",
+      "soon": "You can answer in a moment.",
+      "bonus": "This question counts double.",
+      "practice": "This question does not count.",
+      "look": "Look forward."
+    },
+    "avatar": {
+      "other": "Another",
+      "photo": "Your picture",
+      "face": "Avatar {{number}}"
+    },
+    "solo": {
+      "practiceHead": "Practice, question {{current}} of {{total}}",
+      "end": "Stop",
+      "sendAgain": "Send again",
+      "replay": "Play again",
+      "youGot": "You got",
+      "thanks": "Thanks for",
+      "right": "{{correct}} out of {{total}} correct",
+      "rightRank": "{{correct}} out of {{total}} correct, place {{rank}} on the leaderboard"
+    },
+    "leave": {
+      "lead": "Do you want to leave",
+      "word": "the game?",
+      "description": "You can come back here with the same PIN and the same name.",
+      "stay": "Keep playing",
+      "leave": "Leave"
+    }
   }
 }

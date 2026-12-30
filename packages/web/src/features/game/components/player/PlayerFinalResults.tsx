@@ -2,6 +2,7 @@ import type { ExperienceTransition } from "@razzoozle/common/types/game/experien
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
+import { gameNumberFormat } from "@razzoozle/web/features/game/utils/score"
 import clsx from "clsx"
 import { Trophy } from "lucide-react"
 import { motion } from "motion/react"
@@ -33,7 +34,9 @@ export default function PlayerFinalResults({
   endScreen = "full",
   ownRow,
 }: Props) {
-  const { t } = useTranslation("game", { useSuspense: false })
+  const { t, i18n } = useTranslation("game", { useSuspense: false })
+  const format = gameNumberFormat(i18n?.language)
+  const points = (count: number) => t("finalResults.points", { count, replace: { count: format(count) } })
   const reveal = useReveal()
 
   if (!projection.displayResults || projection.displayResults.length === 0) {
@@ -81,7 +84,7 @@ export default function PlayerFinalResults({
           </p>
           {ownRow && (
             <p className="text-lg font-bold tabular-nums">
-              {t("finalResults.points", { count: ownRow.points })}
+              {points(ownRow.points)}
             </p>
           )}
         </motion.div>
@@ -127,7 +130,7 @@ export default function PlayerFinalResults({
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{player.username}</p>
                 <p className="text-xs opacity-70">
-                  {t("finalResults.points", { count: player.points })}
+                  {points(player.points)}
                 </p>
               </div>
 

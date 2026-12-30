@@ -1,6 +1,6 @@
 import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import type { TFunction } from "i18next"
@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next"
 
 interface Props {
   question: QuestionWithId
+  incomplete?: boolean
 }
 
 /** The solution in one line. Where the answers are out of view, their letters say nothing. */
@@ -52,15 +53,10 @@ export const solutionLine = (question: Question, t: TFunction<"quizz">, letters 
   }
 }
 
-/** Compact answer key, using the editor's original slots even while some are empty. */
-export default function QuestionPreview({ question }: Props) {
+export default function QuestionPreview({ question, incomplete }: Props) {
   const { t } = useTranslation("quizz")
   const { type = "choice", media, hotspots = [] } = question
-  const points = isUnscoredQuestionType(type) ? "" : question.practice
-    ? t("quizz:question.config.pointsNone")
-    : question.bonus ? t("quizz:question.config.pointsDouble") : ""
-  const answer = solutionLine(question, t, true)
-  const summary = [
+  const summary = incomplete ? t("quizz:list.notReady") : [
     t(TYPE_META_BY_ID[type]?.labelKey ?? "quizz:type.unknown"),
     t("game:recap.myCard.seconds", { value: question.time }),
   ].join(" · ")
@@ -69,7 +65,7 @@ export default function QuestionPreview({ question }: Props) {
   const thumbnail = () => {
     if (media?.type !== "image" || !media.url) return null
     if (type !== "drop-pin") {
-      return <img src={media.url} alt="" className="size-10 rounded-lg object-cover" />
+      return <img src={media.url} alt="" draggable={false} className="size-8 rounded-lg object-cover" />
     }
 
     const pinSpace = question.hotspotSpace === "image" ? "image" : "frame"
@@ -88,12 +84,13 @@ export default function QuestionPreview({ question }: Props) {
     return (
       <div data-pin-space={pinSpace} className={pinSpace === "image"
         ? "relative w-fit"
-        : "relative aspect-video h-9 overflow-hidden rounded-lg bg-surface-2"}>
+        : "relative aspect-video w-8 overflow-hidden rounded-lg bg-surface-2"}>
         <img
           key={media.url}
           src={media.url}
           alt=""
-          className={pinSpace === "image" ? "max-h-10 max-w-16 rounded-lg" : "size-full object-contain"}
+          draggable={false}
+          className={pinSpace === "image" ? "max-h-8 max-w-8 rounded-lg" : "size-full object-contain"}
           onError={(e) => { e.currentTarget.style.display = "none" }}
         />
         {dots}
@@ -101,13 +98,18 @@ export default function QuestionPreview({ question }: Props) {
     )
   }
 
+  const picture = thumbnail()
   return (
-    <>
-      <div className="absolute top-1 right-2">{thumbnail()}</div>
-      <div className="flex min-w-0 pl-6 text-xs text-ink-muted tabular-nums" title={answer || undefined}>
-        <span className="truncate">{summary}{answer && <> · <span>{answer}</span></>}</span>
-        {points && <span className="shrink-0 whitespace-pre"> · {points}</span>}
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-semibold text-ink" style={{ fontSize: 15 }}>
+          {mathToPlain(question.question?.trim() ?? "") || t("quizz:list.newQuestion")}
+        </p>
+        <p className={`truncate tabular-nums ${incomplete ? "text-status-offline-text" : "text-ink-muted"}`} style={{ fontSize: 13 }}>
+          {summary}
+        </p>
       </div>
-    </>
+      {picture && <div className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-2">{picture}</div>}
+    </div>
   )
 }

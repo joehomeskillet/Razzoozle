@@ -7,17 +7,19 @@ import Button from "@razzoozle/web/components/Button"
 import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import Markdown from "@razzoozle/web/components/Markdown"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
-import { DropPinDisplay } from "@razzoozle/web/features/game/components/displays/DropPinDisplay"
-import { FillBlankDisplay } from "@razzoozle/web/features/game/components/displays/FillBlankDisplay"
-import { MatchingDisplay } from "@razzoozle/web/features/game/components/displays/MatchingDisplay"
-import { SequencingDisplay } from "@razzoozle/web/features/game/components/displays/SequencingDisplay"
 import SoloMessageCard from "@razzoozle/web/features/game/components/solo/SoloMessageCard"
-import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
+import { posLabel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
+import { Board } from "@razzoozle/web/features/game/phone/Board"
+import { OrderList } from "@razzoozle/web/features/game/phone/states/solutions/OrderList"
+import { PairList } from "@razzoozle/web/features/game/phone/states/solutions/PairList"
+import { PinSolution } from "@razzoozle/web/features/game/phone/states/solutions/PinSolution"
+import { SolutionBand } from "@razzoozle/web/features/game/phone/states/solutions/SolutionBand"
 import { fillBlankSpace } from "@razzoozle/web/features/game/utils/fill-blank-spacing"
+import { gameNumberFormat, gameValueFormat } from "@razzoozle/web/features/game/utils/score"
+import { useScene } from "@razzoozle/web/features/theme/scene"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { Check } from "lucide-react"
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 type StudyQuestion = Question & { explanation?: string }
@@ -28,7 +30,7 @@ const STUDY_REQUEST_TIMEOUT_MS = 10_000
 const StudyPage = () => {
   const { id } = useParams({ from: "/quizz/$id/study" })
   const navigate = useNavigate()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [subject, setSubject] = useState("")
   const [questions, setQuestions] = useState<StudyQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -117,7 +119,10 @@ const StudyPage = () => {
   }, [load, loading])
 
   useLayoutEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0
+    for (const selector of [".phone-board-fields", ".phone-board-below"]) {
+      const field = scrollRef.current?.querySelector<HTMLElement>(selector)
+      if (field) field.scrollTop = 0
+    }
   }, [index])
 
   const goTo = (next: number) => {
@@ -126,6 +131,7 @@ const StudyPage = () => {
     void load(true, true)
   }
 
+  useScene("work", "phone")
   if (loading) return <LoadingScreen text={t("common:connecting")} />
   const q = questions[index]
   const playSolo = () => void navigate({ to: "/quizz/$id/solo", params: { id } })
@@ -139,11 +145,11 @@ const StudyPage = () => {
         testId={error ? "study-error" : "study-empty"}
       >
         {error && (
-          <Button size="lg" onClick={() => void load()}>
+          <Button size="lg" className="phone-button" onClick={() => void load()}>
             {t(blocked ? "game:study.checkAgain" : "common:offlinePage.retry")}
           </Button>
         )}
-        <Button size="lg" variant="stage" onClick={offerSolo ? playSolo : () => void navigate({ to: "/" })}>
+        <Button size="lg" className="phone-button" variant="stage" onClick={offerSolo ? playSolo : () => void navigate({ to: "/" })}>
           {t(offerSolo ? "game:solo.play" : "common:home")}
         </Button>
       </SoloMessageCard>
@@ -151,6 +157,14 @@ const StudyPage = () => {
   }
 
   const unscored = isUnscoredQuestionType(q.type)
+  const isLesson = q.type === "micro-lesson"
+  const last = index === questions.length - 1
+  const language = i18n.resolvedLanguage ?? i18n.language
+  const format = gameNumberFormat(language)
+  const choices = unscored ? [] : [...new Set(q.solutions)].flatMap((i) => {
+    const text = q.answers?.[i]
+    return text ? [{ index: i, text }] : []
+  })
   const solution = (() => {
     if (unscored) return null
     switch (q.type) {
@@ -159,153 +173,125 @@ const StudyPage = () => {
           label, options[correctIndex],
         ])
         return pairs?.length && pairs.every(([, option]) => option)
-          ? <MatchingDisplay correctMatchPairs={pairs} />
+          ? <PairList pairs={pairs} />
           : null
       }
       case "fill-blank": {
         const options = q.slots?.map((slot) => slot.options[slot.correctIndex])
         if (!options?.length || !options.every(Boolean)) return null
-        if (!q.segments?.some((segment) => segment.trim())) return <FillBlankDisplay correctOptions={options} />
-        return (
-          <div className="rounded-lg bg-state-correct-soft p-3">
-            <p className="text-sm font-semibold">{t("game:study.correctAnswer")}</p>
-            <p className="mt-1 text-lg leading-relaxed">
-              {options.map((option, i) => (
-                <Fragment key={i}>
-                  {q.segments?.[i]}
-                  {fillBlankSpace(q.segments?.[i], "before")}
-                  <strong className="rounded-lg bg-state-correct box-decoration-clone px-1.5 py-0.5 text-state-correct-text">
-                    {option}
-                  </strong>
-                  {fillBlankSpace(q.segments?.[i + 1], "after")}
-                </Fragment>
-              ))}
-              {q.segments[options.length]}
-            </p>
-          </div>
-        )
+        // Older questions store the text around gaps without the adjoining spaces.
+        const segments = q.segments?.some((segment) => segment.trim()) ? q.segments.map((segment, i) =>
+          (i > 0 && !/^\s/.test(segment) ? fillBlankSpace(segment, "after") : "") + segment +
+          (i < options.length && !/\s$/.test(segment) ? fillBlankSpace(segment, "before") : ""),
+        ) : undefined
+        const pairs = options.map((option, i) => [t("game:phone.steps.blankName", { n: i + 1 }), option] as const)
+        return <PairList pairs={pairs} segments={segments} />
       }
-      case "sequencing":
-        return q.correctOrder?.length && q.items?.length
-          ? <SequencingDisplay correctOrder={q.correctOrder} items={q.items} />
+      case "sequencing": {
+        const items = q.correctOrder?.map((id) => q.items?.find((item) => item.id === id)?.label)
+        return items?.length && items.every((item) => item !== undefined)
+          ? <OrderList items={items} />
           : null
+      }
       case "wortarten": {
         const tokenPos = q.tokens?.flatMap((token, i) => {
           if (q.disabledTokens?.includes(i) || q.solutions?.[i] == null) return []
           const pos = q.posSet?.[q.solutions[i]]
-          return pos ? [{ token, pos }] : []
+          return pos ? [[token, posLabel(pos, t)] as const] : []
         })
-        return tokenPos?.length ? <AnswerRevealPanel variant="tokenPos" tokenPos={tokenPos} /> : null
+        return tokenPos?.length ? <PairList pairs={tokenPos} /> : null
       }
       case "drop-pin":
         return q.media?.url && q.hotspots?.length
-          ? <DropPinDisplay dropPin={{ imageUrl: q.media.url, hotspots: q.hotspots, hotspotSpace: q.hotspotSpace }} />
+          ? (
+            <div className="mx-auto max-w-64 [@media(max-height:479px)]:max-w-56 [@media(min-height:700px)]:max-w-none">
+              <PinSolution imageUrl={q.media.url} hotspots={q.hotspots} hotspotSpace={q.hotspotSpace} />
+            </div>
+          )
           : null
     }
-    if (q.acceptedAnswers?.length) return q.acceptedAnswers.join(" / ")
-    if (q.correct != null) return q.unit ? `${q.correct} ${q.unit}` : String(q.correct)
-    if (q.chunks?.length) return q.chunks.join(" ")
-    const answers = q.solutions?.flatMap((i) => q.answers?.[i] || [])
-    // Formatted one by one: joined first, signs of two answers could pair up.
-    return answers?.length
-      ? answers.map((answer, i) => <Fragment key={i}>{i > 0 && ", "}<Markdown>{answer}</Markdown></Fragment>)
-      : null
+    if (q.acceptedAnswers?.length) return <SolutionBand text={q.acceptedAnswers.join(" / ")} />
+    if (q.correct != null) {
+      const value = gameValueFormat(language)(q.correct)
+      return <SolutionBand text={`${value} ${q.unit ?? ""}`.trimEnd()} />
+    }
+    if (q.chunks?.length) return <SolutionBand text={q.chunks.join(" ")} />
+    return choices.length > 0 ? (
+      <div className="-mx-5 -mt-5 divide-y-2 divide-ink [@media(min-height:700px)]:-mt-6.5">
+        {choices.map(({ index, text }) => (
+          <div key={index} data-testid={`study-answer-${index}`}>
+            <SolutionBand text={text} index={index} />
+          </div>
+        ))}
+      </div>
+    ) : null
   })()
 
   return (
     <div
       ref={scrollRef}
-      className="mx-auto flex h-dvh max-w-2xl touch-pan-y touch-pinch-zoom flex-col gap-4 overflow-y-auto p-4 wrap-anywhere *:shrink-0"
-      style={{ "--game-fg": "var(--color-field-ink)", color: "var(--game-fg)" } as CSSProperties}
+      className="flex h-dvh touch-pan-y touch-pinch-zoom flex-col"
       data-testid="study-page"
     >
-      <header className="flex items-center justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium opacity-70">
-            {t("game:study.badge", { defaultValue: "Study" })}
-          </p>
-          <h1 className="max-w-full text-lg font-bold wrap-anywhere hyphens-auto">{subject}</h1>
-        </div>
-        <Button variant="stage" className="shrink-0" onClick={playSolo}>{t("game:solo.play")}</Button>
-      </header>
-
-      <p className="text-sm tabular-nums opacity-70" aria-live="polite" data-testid="study-progress">
-        {t("game:study.progress", {
-          defaultValue: "Question {{n}} of {{total}}",
-          n: index + 1,
-          total: questions.length,
-        })}
-      </p>
-
-      <section className="flex flex-col gap-4 rounded-theme border border-hairline bg-surface p-4 shadow-flat">
-        <h2 className="text-xl font-semibold" data-testid="study-question">
-          <Markdown>{q.question}</Markdown>
-        </h2>
-        {q.type === "wortarten" && q.sentence && (
-          <p className="text-lg"><Markdown>{q.sentence}</Markdown></p>
-        )}
-        {q.media?.url && !(q.type === "drop-pin" && solution) && (
-          <QuestionMedia media={q.media} />
-        )}
-        {!!q.answers?.length && (
-          <div className="flex flex-col gap-2">
-            {(q.type === "word-cloud" || q.type === "brainstorm") && (
-              <p className="text-sm font-semibold">{t("game:examples")}</p>
+      <Board
+        tone="empty"
+        above={<>
+          <div className="mb-auto space-y-3 [@media(max-height:479px)]:space-y-1">
+            <header className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-base font-semibold" aria-live="polite">
+                {t("game:study.badge")}{", "}
+                <span data-testid="study-progress">
+                  {t("game:study.progress", { n: format(index + 1), total: format(questions.length) })}
+                </span>
+              </p>
+              <Button variant="stage" onClick={playSolo}>{t("game:solo.play")}</Button>
+            </header>
+            {subject && <h1 className="text-base wrap-anywhere"><Markdown>{subject}</Markdown></h1>}
+            <h2 className="phone-question wrap-anywhere" data-testid="study-question">
+              <Markdown>{q.question}</Markdown>
+            </h2>
+            {q.type === "wortarten" && q.sentence && (
+              <p className="phone-text"><Markdown>{q.sentence}</Markdown></p>
             )}
-            <ul className="flex flex-col gap-2">
-              {q.answers.map((a, i) => {
-                const ok = !unscored && q.solutions?.includes(i)
-                return (
-                  <li
-                    key={i}
-                    className={`flex items-center gap-2 rounded-lg border border-hairline px-3 py-2 ${ok ? "bg-state-correct-soft" : ""}`}
-                    data-testid={`study-answer-${i}`}
-                  >
-                    {ok && (
-                      <>
-                        <Check className="size-5 shrink-0" aria-hidden />
-                        <span className="sr-only">{t("game:study.correctAnswer")}</span>
-                      </>
-                    )}
-                    <Markdown>{a}</Markdown>
-                  </li>
-                )
-              })}
-            </ul>
+            {q.media?.url && !(q.type === "drop-pin" && solution) && <QuestionMedia media={q.media} />}
           </div>
-        )}
-        {solution && (
-          <div data-testid="study-correct">
-            {typeof solution === "string" || Array.isArray(solution) ? (
-              <div className="rounded-lg bg-state-correct-soft p-3 text-sm">
-                <p className="font-semibold">{t("game:study.correctAnswer")}</p>
-                <p>{solution}</p>
-              </div>
-            ) : solution}
+          {(solution || (unscored && !isLesson)) && (
+            <p id="study-solution-label" className="phone-text mb-4 [@media(max-height:479px)]:mb-1">
+              {unscored ? t("game:phone.study.noVerdict")
+                : t(choices.length > 1 ? "game:phone.result.solutions" : "game:phone.result.solution")}
+            </p>
+          )}
+        </>}
+        below={<>
+          {solution && <div data-testid="study-correct" role="group" aria-labelledby="study-solution-label">{solution}</div>}
+          {isLesson && q.answers?.map((section, index) => (
+            <p key={index} className="phone-text mb-3 whitespace-pre-line wrap-anywhere"><Markdown>{section}</Markdown></p>
+          ))}
+          {q.explanation?.trim() && (
+            <p className="phone-text mt-3 wrap-anywhere"><Markdown>{q.explanation}</Markdown></p>
+          )}
+        </>}
+        bar={
+          <div className="flex w-full gap-2">
+            <Button
+              variant="stage"
+              aria-disabled={index === 0}
+              className="phone-button min-w-0 flex-1 aria-disabled:bg-surface-3 aria-disabled:text-ink-muted"
+              onClick={() => goTo(index - 1)}
+              data-testid="study-prev"
+            >
+              {t("game:study.prev")}
+            </Button>
+            <Button
+              className="phone-button min-w-0 flex-1"
+              onClick={last ? playSolo : () => goTo(index + 1)}
+              data-testid="study-next"
+            >
+              {t(last ? "game:phone.study.done" : "game:study.next")}
+            </Button>
           </div>
-        )}
-        {q.explanation?.trim() && <p className="text-sm text-ink-medium">{q.explanation}</p>}
-      </section>
-
-      <footer className="mt-auto flex gap-2">
-        <Button
-          variant="stage"
-          aria-disabled={index <= 0}
-          className="min-h-12 flex-1 aria-disabled:opacity-60"
-          onClick={() => goTo(index - 1)}
-          data-testid="study-prev"
-        >
-          {t("game:study.prev", { defaultValue: "Previous" })}
-        </Button>
-        <Button
-          aria-disabled={index >= questions.length - 1}
-          className="min-h-12 flex-1 aria-disabled:opacity-60"
-          onClick={() => goTo(index + 1)}
-          data-testid="study-next"
-        >
-          {t("game:study.next", { defaultValue: "Next" })}
-        </Button>
-      </footer>
+        }
+      />
     </div>
   )
 }

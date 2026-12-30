@@ -1,5 +1,5 @@
 // Unit tests for PyramidItemButtons (WP p0-add-items-skeleton + B4-B5: picker
-// wiring + D1 deny/rollback + D4 success toast).
+// wiring + D1 deny/rollback + D4 success feedback).
 //
 // Split into three halves:
 //   1) A pure phase predicate (no React, no stores) — covers the
@@ -10,9 +10,9 @@
 //      store/socket/i18n/toast dep and drives the button→picker flow (and
 //      the server ack/deny round-trip) through a probe harness + minimal
 //      DOM shim. Verifies push-down opens the picker, own team is filtered
-//      from candidates, selection emits with targetTeamId + success toast,
+//      from candidates, selection emits with targetTeamId + success feedback,
 //      skip applies immediately with no picker/toast, and a server deny
-//      rolls back inventory + shows the deny toast.
+//      rolls back inventory + shows the denial in the frame.
 //
 // The wrapper-half integration tests use the proven DOM shim pattern from
 // features/game/components/player/__tests__/TargetTeamVote.test.tsx
@@ -32,6 +32,7 @@ import gameFr from "@razzoozle/web/locales/fr/game.json"
 import gameIt from "@razzoozle/web/locales/it/game.json"
 import gameZh from "@razzoozle/web/locales/zh/game.json"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+import { usePhoneGame } from "@razzoozle/web/features/game/phone/phoneGame"
 import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import {
   isItemPhaseOpen,
@@ -639,6 +640,24 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     mounted.unmount()
   })
 
+  it.each([
+    ["en", "You have 1 joker", "You have 2 jokers"],
+    ["fr", "Tu as 1 joker", "Tu as 2 jokers"],
+    ["es", "Tienes 1 comodín", "Tienes 2 comodines"],
+  ])("inflects the number of jokers on the %s phone board", async (lang, singular, plural) => {
+    setupPyramidContext()
+    await i18n.changeLanguage(lang)
+    try {
+      for (const [count, label] of [[1, singular], [2, plural]] as const) {
+        countForMock.mockReturnValue(count)
+        const html = renderToStaticMarkup(createElement(PyramidItemButtons, { board: true, phase: "SELECT_ANSWER" }))
+        expect(html).toContain(`<p>${label}</p>`)
+      }
+    } finally {
+      await i18n.changeLanguage("en")
+    }
+  })
+
   it("does NOT render the picker overlay initially (showPicker=false)", () => {
     setupPyramidContext()
     const mounted = mountButtons({ phase: "SELECT_ANSWER" })
@@ -730,13 +749,15 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     mounted.unmount()
   })
 
-  it("shows the push-down success toast only once the server accepts", () => {
+  it("confirms push-down in the frame only once the server accepts", () => {
     setupPyramidContext()
+    usePhoneGame.getState().reset()
     const mounted = mountButtons({ phase: "SELECT_ANSWER" })
 
     mounted.click("pyramid-item-btn-push-down")
     mounted.click("pyramid-item-target-picker-option-green")
     expect(toastSuccessMock).not.toHaveBeenCalled()
+    expect(usePhoneGame.getState().feedback).toBeNull()
 
     act(() => {
       emitServerEvent(EVENTS.PLAYER.ITEM_RESULT, {
@@ -746,9 +767,8 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
       })
     })
 
-    expect(toastSuccessMock).toHaveBeenCalledTimes(1)
-    const message = toastSuccessMock.mock.calls[0]?.[0]
-    expect(message).toBe("Push down used!")
+    expect(toastSuccessMock).not.toHaveBeenCalled()
+    expect(usePhoneGame.getState().feedback).toEqual({ text: "Push down used!", error: false })
 
     mounted.unmount()
   })
@@ -812,13 +832,10 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
         expect(button.getAttribute("title")).not.toContain("pyramid.item")
       }
 
-      act(() => {
-        emitServerEvent(EVENTS.PLAYER.ITEM_RESULT, { accepted: false, itemId: "skip" })
-        emitServerEvent(EVENTS.PLAYER.ITEM_RESULT, { accepted: true, itemId: "push-down" })
-      })
-      for (const [toast, name] of [[toastErrorMock, skip], [toastSuccessMock, pushDown]] as const) {
-        expect(toast.mock.calls[0]?.[0]).toContain(name)
-        expect(toast.mock.calls[0]?.[0]).not.toContain("pyramid.item")
+      for (const [itemId, name] of [["skip", skip], ["push-down", pushDown]] as const) {
+        act(() => emitServerEvent(EVENTS.PLAYER.ITEM_RESULT, { accepted: itemId === "push-down", itemId }))
+        expect(usePhoneGame.getState().feedback?.text).toContain(name)
+        expect(usePhoneGame.getState().feedback?.text).not.toContain("pyramid.item")
       }
 
       mounted.unmount()
@@ -865,8 +882,9 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
   })
 })
 
-describe("D1 deny toast + inventory rollback", () => {
+describe("D1 denial feedback + inventory rollback", () => {
   beforeEach(() => {
+    usePhoneGame.getState().reset()
     setPlayerStoreState({
       player: null,
       gameId: null,
@@ -904,7 +922,7 @@ describe("D1 deny toast + inventory rollback", () => {
     vi.clearAllMocks()
   })
 
-  it("rolls back inventory and shows a deny toast when the server rejects the apply", () => {
+  it("rolls back inventory and shows a denial in the frame when the server rejects the apply", () => {
     setupPyramidContext()
     const mounted = mountButtons({ phase: "SELECT_ANSWER" })
 
@@ -919,8 +937,8 @@ describe("D1 deny toast + inventory rollback", () => {
     })
 
     expect(restoreMock).toHaveBeenCalledWith("game-1", "p-1", "skip")
-    expect(toastErrorMock).toHaveBeenCalledTimes(1)
-    expect(toastErrorMock.mock.calls[0]?.[0]).toBe("Skip did not work.")
+    expect(toastErrorMock).not.toHaveBeenCalled()
+    expect(usePhoneGame.getState().feedback).toEqual({ text: "Skip did not work.", error: true })
 
     mounted.unmount()
   })
@@ -939,6 +957,7 @@ describe("D1 deny toast + inventory rollback", () => {
     })
 
     expect(restoreMock).not.toHaveBeenCalled()
+    expect(usePhoneGame.getState().feedback).toBeNull()
     expect(toastErrorMock).not.toHaveBeenCalled()
     expect(toastSuccessMock).not.toHaveBeenCalled()
 

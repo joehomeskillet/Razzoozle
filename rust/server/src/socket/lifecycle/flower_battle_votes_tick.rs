@@ -61,15 +61,18 @@ pub async fn resolve_votes_before_reveal(
 /// Stop the visible countdown at 0 and move every player off the answer fields,
 /// like a submitted answer does. The target vote dialog stays on top of WAIT.
 pub(super) fn show_question_closed(io: &SocketIo, game: &Game, game_id: &str) {
-    io.to(game_id.to_string())
-        .emit(constants::game::COOLDOWN, &0)
-        .ok();
+    if game.selected_modes.time_limit_enabled() {
+        io.to(game_id.to_string())
+            .emit(constants::game::COOLDOWN, &0)
+            .ok();
+    }
     let wait_status = GameStatus::Wait(WaitData {
         text: "game:waitingForAnswers".to_string(),
         team_mode: None,
         team_assignment: None,
         team_count: game.selected_modes.team_count,
         team_id: None,
+        team_roster: None,
     });
     for player in game.players.iter().filter(|player| player.connected) {
         let Ok(socket_id) = player.id.parse() else {

@@ -10,7 +10,17 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import TrophyGallery from "@razzoozle/web/features/game/components/TrophyGallery"
+import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
 import { persistAchievements } from "@razzoozle/web/features/game/utils/achievementsStore"
+import {
+  cleanup,
+  findAll,
+  hasText,
+  render,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { act, createElement } from "react"
 
 const LS_KEY = "rahoot_achievements"
 
@@ -36,6 +46,51 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+vi.mock("react-i18next", async () =>
+  (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock,
+)
+
+it("retired_trophy_is_ignored", async () => {
+  const saved = JSON.stringify({ perfect_round: 3, streak_5: 1 })
+  store.set(LS_KEY, saved)
+  setupDom()
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")))
+  render(createElement(TrophyGallery))
+
+  const labels = findAll((p) => p.role === "group").map((p) => String(p["aria-label"]))
+
+  expect(labels).toHaveLength(13)
+  expect(labels.filter((label) => !label.endsWith("game:locked"))).toEqual([
+    "game:achievements.streak_5.name, 1×",
+  ])
+  expect(labels.join()).not.toContain("perfect_round")
+  expect(hasText("1 / 13")).toBe(true)
+  expect(store.get(LS_KEY)).toBe(saved)
+  // Let the failed fetch leave the meta cache before the next test.
+  await new Promise((resolve) => setTimeout(resolve))
+  cleanup()
+})
+
+it("counts only known trophies from an older server and names the set threshold", async () => {
+  store.set(LS_KEY, JSON.stringify({ perfect_round: 3, streak_3: 2 }))
+  setupDom()
+  const ids = [...Object.keys(ACHIEVEMENT_META), "perfect_round"]
+  const achievements = ids.map((id) => ({
+    id, enabled: true, name: null, description: null, threshold: id === "streak_3" ? 4 : null,
+  }))
+  vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ achievements })))
+  await act(async () => {
+    render(createElement(TrophyGallery))
+    await new Promise((resolve) => setTimeout(resolve))
+  })
+
+  expect(hasText("1 / 13")).toBe(true)
+  expect(findAll((p) => p.role === "group").map((p) => p["aria-label"])).toContain(
+    "game:achievements.streak_3.nameCustom 4, 2×",
+  )
+  cleanup()
 })
 
 describe("persistAchievements", () => {

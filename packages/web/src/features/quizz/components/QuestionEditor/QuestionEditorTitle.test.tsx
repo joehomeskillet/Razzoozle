@@ -245,7 +245,6 @@ const reactProps = (node: object) => {
   if (!key) throw new Error("rendered field has no React props")
   return Reflect.get(node, key) as {
     onKeyDown: (event: { key: string; preventDefault: () => void; nativeEvent: { isComposing: boolean } }) => void
-    onChange: (event: { target: { value: string } }) => void
   }
 }
 
@@ -289,7 +288,9 @@ describe("QuestionEditorTitle", () => {
     expect(firstField.focus).toHaveBeenCalledOnce()
 
     act(() => {
-      props.onChange({ target: { value: "Planeten\nund Monde" } })
+      const value = "Planeten\nund Monde"
+      Object.assign(field, { value, selectionStart: value.length, selectionEnd: value.length })
+      field.listenersMap.get("input")[0].fn({ inputType: "insertFromPaste" })
     })
     expect(seen.question).toBe("Planeten und Monde")
     expect(seen.question).not.toMatch(/[\r\n]/)

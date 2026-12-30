@@ -1,5 +1,7 @@
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import Button from "@razzoozle/web/components/Button"
 import Markdown from "@razzoozle/web/components/Markdown"
+import { RichText } from "@razzoozle/web/components/RichText"
 import clsx from "clsx"
 import { ChevronLeft, ChevronRight, CheckCircle } from "lucide-react"
 import { Fragment, useEffect, useRef, useState, type MouseEvent } from "react"
@@ -126,7 +128,7 @@ export function MicroLessonViewer({
       >
         {currentSlide.title && (
           <h3 className={clsx("font-bold text-field-ink", player ? "text-xl" : "text-stage-value")}>
-            {currentSlide.title}
+            <RichText text={currentSlide.title} />
           </h3>
         )}
 
@@ -135,7 +137,7 @@ export function MicroLessonViewer({
             {currentSlide.type === "image" && (
               <img
                 src={currentSlide.mediaUrl}
-                alt={currentSlide.title}
+                alt={mathToPlain(currentSlide.title)}
                 className="max-h-64 w-full object-contain"
               />
             )}

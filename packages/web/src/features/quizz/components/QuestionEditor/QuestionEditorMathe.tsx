@@ -126,6 +126,7 @@ const QuestionEditorMathe = () => {
             inputMode="decimal"
             className="w-full"
             data-testid="mathe-correct"
+            data-issue-path="correct"
             value={correctText}
             aria-invalid={correct.error != null}
             aria-describedby="mathe-correct-hint"
@@ -146,6 +147,7 @@ const QuestionEditorMathe = () => {
             inputMode="decimal"
             className="w-full"
             data-testid="mathe-tolerance"
+            data-issue-path="tolerance"
             value={toleranceText}
             aria-invalid={tolerance.error != null}
             aria-describedby="mathe-tolerance-hint"
@@ -168,6 +170,7 @@ const QuestionEditorMathe = () => {
             step={1}
             inputMode="numeric"
             data-testid="mathe-decimals"
+            data-issue-path="decimals"
             value={decimalsText}
             aria-invalid={decimals.error != null}
             aria-describedby="mathe-decimals-hint"

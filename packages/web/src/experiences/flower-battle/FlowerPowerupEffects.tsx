@@ -10,7 +10,6 @@ import {
   animate,
   motion,
   useMotionValue,
-  useReducedMotion,
 } from "motion/react"
 import useSound from "use-sound"
 
@@ -28,6 +27,7 @@ import {
 import { ANCHOR_POSITIONS, extractSvgInner, PLANT_VIEW, PLANT_VIEW_BOX } from "./flower-plant.constants"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
+import { useMotionMode, useMotionReduced, useSoundGain } from "@razzoozle/web/features/theme/preferences"
 
 const fertilizerInner = extractSvgInner(fertilizerSvg)
 const umbrellaInner = extractSvgInner(umbrellaSvg)
@@ -62,24 +62,28 @@ function SvgIcon({ html }: { html: string }) {
 /** Dünger: ≤12 grains; root opacity via useMotionValue. */
 export function FertilizerEffect({ playKey, reduced }: { playKey: number; reduced: boolean }) {
   const timing = getMotionTiming(reduced, "fertilizer")
-  const opacity = useMotionValue(0)
   const muted = useSoundStore((s) => s.muted)
+  const gain = useSoundGain()
+  const silent = muted || gain === 0
+  const motionOff = useMotionMode() === "off"
+  // Without motion the symbol just stands there.
+  const opacity = useMotionValue(motionOff ? 1 : 0)
   const fertilizerUrl = useSoundUrl("flowerFertilizer")
   const [playFertilizerSound, { sound, stop }] = useSound(fertilizerUrl, {
-    volume: 0.2,
-    soundEnabled: !muted,
+    volume: 0.2 * gain,
+    soundEnabled: !silent,
   })
 
   const played = useRef(0)
   useEffect(() => {
     if (played.current === playKey) return
-    if (playKey > 0 && !muted && !document.hidden && !sound) return
+    if (playKey > 0 && !silent && !document.hidden && !sound) return
     played.current = playKey
-    if (playKey > 0 && !muted && !document.hidden) playFertilizerSound()
+    if (playKey > 0 && !silent && !document.hidden) playFertilizerSound()
     return () => stop()
-  }, [playKey, playFertilizerSound, muted, sound, stop])
+  }, [playKey, playFertilizerSound, silent, sound, stop])
   useEffect(() => {
-    if (playKey <= 0) { opacity.set(0); return }
+    if (playKey <= 0 || motionOff) { opacity.set(playKey > 0 ? 1 : 0); return }
     const sequence = reduced
       ? animate(opacity, [1, 0], { duration: 0.1 })
       : animate(opacity, [0, 1, 1, 0], {
@@ -87,12 +91,12 @@ export function FertilizerEffect({ playKey, reduced }: { playKey: number; reduce
           times: [0, 0.2, 0.9, 1],
         })
     return () => sequence.stop()
-  }, [playKey, reduced, timing, opacity])
+  }, [playKey, reduced, motionOff, timing, opacity])
   if (playKey <= 0) return null
   return (
     <motion.g data-testid="flower-powerup-fertilizer-effect" style={{ opacity }} className="text-ink">
       <SvgIcon html={fertilizerInner} />
-      {!reduced && GRAIN_XY.slice(0, FERTILIZER_GRAIN_COUNT).map(([x, y], i) => (
+      {!reduced && !motionOff && GRAIN_XY.slice(0, FERTILIZER_GRAIN_COUNT).map(([x, y], i) => (
         <circle key={i} data-testid="flower-powerup-fertilizer-grain" cx={x} cy={y} r={1.6} className="fill-current" opacity={0.85} />
       ))}
     </motion.g>
@@ -110,19 +114,21 @@ export function SunbeamEffect({ reduced }: { reduced: boolean }) {
   const rays = [r0, r1, r2, r3, r4]
 
   const muted = useSoundStore((s) => s.muted)
+  const gain = useSoundGain()
+  const silent = muted || gain === 0
   const sunbeamUrl = useSoundUrl("flowerSunbeam")
   const [playSunbeamSound, { sound, stop }] = useSound(sunbeamUrl, {
-    volume: 0.2,
-    soundEnabled: !muted,
+    volume: 0.2 * gain,
+    soundEnabled: !silent,
   })
 
   const played = useRef(false)
   useEffect(() => {
-    if (played.current || (!muted && !document.hidden && !sound)) return
+    if (played.current || (!silent && !document.hidden && !sound)) return
     played.current = true
-    if (!muted && !document.hidden) playSunbeamSound()
+    if (!silent && !document.hidden) playSunbeamSound()
     return () => stop()
-  }, [playSunbeamSound, muted, sound, stop])
+  }, [playSunbeamSound, silent, sound, stop])
   useEffect(() => {
     if (reduced) {
       for (const ray of rays) ray.set(0)
@@ -205,19 +211,21 @@ export function AcidRainEffect({ reduced }: { reduced: boolean }) {
   const count = AcidCloudTiming.dropletCount
 
   const muted = useSoundStore((s) => s.muted)
+  const gain = useSoundGain()
+  const silent = muted || gain === 0
   const acidRainUrl = useSoundUrl("flowerAcidRain")
   const [playAcidRainSound, { sound, stop }] = useSound(acidRainUrl, {
-    volume: 0.2,
-    soundEnabled: !muted,
+    volume: 0.2 * gain,
+    soundEnabled: !silent,
   })
 
   const played = useRef(false)
   useEffect(() => {
-    if (played.current || (!muted && !document.hidden && !sound)) return
+    if (played.current || (!silent && !document.hidden && !sound)) return
     played.current = true
-    if (!muted && !document.hidden) playAcidRainSound()
+    if (!silent && !document.hidden) playAcidRainSound()
     return () => stop()
-  }, [playAcidRainSound, muted, sound, stop])
+  }, [playAcidRainSound, silent, sound, stop])
   useEffect(() => {
     if (reduced) {
       leafTilt.set(0)
@@ -268,7 +276,7 @@ export function FlowerPowerupEffects({
   staticMode = false,
   className = "",
 }: FlowerPowerupEffectsProps) {
-  const reduced = Boolean(useReducedMotion()) || staticMode
+  const reduced = useMotionReduced() || staticMode
   const labelId = useId()
   const { t } = useTranslation("game", { useSuspense: false })
   const playFertilizer = fertilizerPlayKey > 0

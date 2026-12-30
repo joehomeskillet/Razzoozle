@@ -79,12 +79,14 @@ export const CatalogQuestionForm = ({
       {/* `inert` plus disabled controls. Drop-pin zones are divs, so capture stops them too. */}
       <div
         inert={saving}
-        className="flex min-h-0 flex-1 flex-col bg-surface-2"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-2"
       >
         <fieldset
           disabled={locked}
           aria-disabled={locked || undefined}
-          className="m-0 flex min-h-0 min-w-0 flex-1 flex-col border-0 p-0"
+          // Only disables. As a flex box Chrome gives its child the full content
+          // height once the window has no fixed height, and the end is cut off.
+          className="contents"
           onPointerDownCapture={
             locked ? (event) => event.stopPropagation() : undefined
           }
@@ -142,33 +144,31 @@ export const CatalogQuestionForm = ({
                 <label className={fieldLabel}>
                   {t("manager:labels.assignLabel")}
                 </label>
-                <div className="rounded-theme border border-hairline bg-surface p-4 shadow-flat">
-                  <div className="flex flex-wrap gap-2">
-                    {labels.length === 0 ? (
-                      <p className="text-sm text-ink-subtle">
-                        {t("manager:labels.noLabels")}
-                      </p>
-                    ) : (
-                      labels.map((label) => {
-                        const isSelected = selectedLabelIds.includes(label.id)
-                        return (
-                          <Button
-                            key={label.id}
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={locked}
-                            aria-label={label.name}
-                            aria-pressed={isSelected}
-                            onClick={() => handleLabelToggle(label.id)}
-                            className={isSelected ? "ring-2 ring-brand-primary ring-offset-2" : undefined}
-                          >
-                            <LabelChip label={label} />
-                          </Button>
-                        )
-                      })
-                    )}
-                  </div>
+                <div className="flex flex-wrap gap-2">
+                  {labels.length === 0 ? (
+                    <p className="text-sm text-ink-subtle">
+                      {t("manager:labels.noLabels")}
+                    </p>
+                  ) : (
+                    labels.map((label) => {
+                      const isSelected = selectedLabelIds.includes(label.id)
+                      return (
+                        <Button
+                          key={label.id}
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={locked}
+                          aria-label={label.name}
+                          aria-pressed={isSelected}
+                          onClick={() => handleLabelToggle(label.id)}
+                          className={isSelected ? "ring-2 ring-brand-primary ring-offset-2" : undefined}
+                        >
+                          <LabelChip label={label} />
+                        </Button>
+                      )
+                    })
+                  )}
                 </div>
               </section>
             )}
@@ -176,16 +176,17 @@ export const CatalogQuestionForm = ({
         </fieldset>
       </div>
 
-      <footer className="flex shrink-0 justify-end gap-2 border-t border-line bg-surface px-4 py-3 sm:px-6">
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={onClose}
-          disabled={saving}
-        >
-          {t(readOnly ? "common:close" : "common:cancel")}
-        </Button>
-        {!readOnly && (
+      {/* Reading has one way out: the X in the header. */}
+      {!readOnly && (
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:items-stretch max-sm:*:grow max-sm:*:basis-32 sm:px-6 sm:pb-3">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onClose}
+            disabled={saving}
+          >
+            {t("common:cancel")}
+          </Button>
           <Button
             type="button"
             variant="primary"
@@ -195,8 +196,8 @@ export const CatalogQuestionForm = ({
           >
             {t("common:save")}
           </Button>
-        )}
-      </footer>
+        </footer>
+      )}
     </>
   )
 }

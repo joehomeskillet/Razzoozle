@@ -112,6 +112,7 @@ export interface PlayerAnswerRecord {
 }
 
 export type QuestionResult = Question & {
+  timeLimit?: boolean
   playerAnswers: PlayerAnswerRecord[]
 }
 
@@ -238,7 +239,7 @@ export interface ManagerRecap {
 // superlative THIS player won (if any) for the phone 1-card highlight.
 export interface PlayerRecap {
   myRecap: {
-    rank: number
+    rank?: number
     accuracyPct: number
     correct: number
     wrong: number
@@ -284,6 +285,8 @@ export interface GameSummary {
   started: boolean
   managerConnected: boolean
   createdAt: number
+  /** Whether the requester started it. An admin also gets the others. */
+  own?: boolean
 }
 
 // MANAGER.GAMES_DATA response payload (the full summary list).

@@ -720,7 +720,7 @@ async function runLiveCapture(config, stagingDir) {
       await heroPage.goto("/")
       await expect(heroPage.getByTestId("pin-input-digit-0")).toBeVisible({ timeout: 20_000 })
       await captureScreenshot(heroPage, heroTarget, stagingDir, browser, () =>
-        expect(heroPage.getByTestId("join-submit")).toBeVisible({ timeout: 10_000 }),
+        expect(heroPage.getByTestId("pin-input")).toBeVisible({ timeout: 10_000 }),
       )
       await heroContext.close()
       heroContext = null
@@ -734,9 +734,10 @@ async function runLiveCapture(config, stagingDir) {
       await liveGame.submitPlayerName(avatarPage, FICTIONAL_KIDS[0])
       const waitingRoom = avatarPage.getByTestId("waiting-room")
       await expect(waitingRoom).toBeVisible({ timeout: 20_000 })
+      await editor.button(avatarPage, "Avatar ändern").click()
       await expect(avatarPage.getByText("Dein Avatar", { exact: true })).toBeVisible()
-      await editor.button(avatarPage, "Roboter").click()
-      await waitForAvatarImageLoaded(waitingRoom.locator(`img[alt="${FICTIONAL_KIDS[0]}"]`))
+      await avatarPage.getByRole("group", { name: "Avatar wählen" }).getByRole("button").first().click()
+      await waitForAvatarImageLoaded(avatarPage.locator(`img[alt="${FICTIONAL_KIDS[0]}"]`).first())
       await captureScreenshot(avatarPage, avatarTarget, stagingDir, browser, () =>
         expect(editor.button(avatarPage, "Fertig")).toBeVisible(),
       )
@@ -753,8 +754,6 @@ async function runLiveCapture(config, stagingDir) {
       await liveGame.openPlayerJoin(phonePage, game.pin)
       await liveGame.submitPlayerName(phonePage, FICTIONAL_KIDS[1])
       await expect(phonePage.getByTestId("waiting-room")).toBeVisible({ timeout: 20_000 })
-      const phoneDone = editor.button(phonePage, "Fertig")
-      if (await phoneDone.isVisible()) await phoneDone.click()
       await expect(game.host.getByText(FICTIONAL_KIDS[1], { exact: true })).toBeVisible({
         timeout: 15_000,
       })
@@ -767,8 +766,6 @@ async function runLiveCapture(config, stagingDir) {
       await liveGame.openPlayerJoin(desktopPage, game.pin)
       await liveGame.submitPlayerName(desktopPage, FICTIONAL_KIDS[2])
       await expect(desktopPage.getByTestId("waiting-room")).toBeVisible({ timeout: 20_000 })
-      const desktopDone = editor.button(desktopPage, "Fertig")
-      if (await desktopDone.isVisible()) await desktopDone.click()
       await expect(game.host.getByText(FICTIONAL_KIDS[2], { exact: true })).toBeVisible({
         timeout: 15_000,
       })
@@ -810,12 +807,6 @@ async function runLiveCapture(config, stagingDir) {
       await expect(game.host.getByText(`1/${FICTIONAL_KIDS.length}`)).toBeVisible({
         timeout: 10_000,
       })
-      await expect(phonePage.getByText(`1/${FICTIONAL_KIDS.length}`)).toBeVisible({
-        timeout: 10_000,
-      })
-      await expect(desktopPage.getByText(`1/${FICTIONAL_KIDS.length}`)).toBeVisible({
-        timeout: 10_000,
-      })
 
       await captureScreenshot(game.host, presenterTarget, stagingDir, browser, () =>
         expect(resolveQuestion).toBeVisible(),
@@ -844,7 +835,7 @@ async function runLiveCapture(config, stagingDir) {
       timeout: 20_000,
     })
     await captureScreenshot(adminPage, adminTarget, stagingDir, browser, () =>
-      expect(adminPage.getByRole("heading", { name: "Vorschau", exact: true })).toBeVisible({ timeout: 20_000 }),
+      expect(adminPage.getByRole("region", { name: "Vorschau", exact: true })).toBeVisible({ timeout: 20_000 }),
     )
 
     await captureDeepSeaRace(browser, stagingDir)

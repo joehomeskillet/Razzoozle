@@ -5,4 +5,9 @@ import type { LeaderboardPlayer } from "./LeaderboardPlayer";
  * Leaderboard update payload.
  * Emitted on `player:updateLeaderboard`.
  */
-export type PlayerUpdateLeaderboard = { leaderboard: Array<LeaderboardPlayer>, };
+export type PlayerUpdateLeaderboard = { leaderboard: Array<LeaderboardPlayer>, 
+/**
+ * The team this phone asked for and did not get. Only in the answer to that
+ * phone: a roster without it can also be about someone else's choice.
+ */
+refusedTeam?: string, };

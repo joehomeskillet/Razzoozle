@@ -1,8 +1,8 @@
 /**
  * Single success gate for e2e/stagehand/snapshot-restore.spec.ts.
  * A fresh browser context rejoins only with the stored player token, on the
- * same seat, with the exact Q1 score in the host leaderboard and the player
- * footer, and with question 2 on screen.
+ * same seat, with the exact Q1 score in the host leaderboard and in the
+ * server's answer to the token, and with question 2 on screen.
  * Negative controls name which browser action the spec skipped. They do not
  * rewrite a successful observation into a failure:
  *   block-player-view — party route was not opened; the captured score must
@@ -42,8 +42,8 @@ export function displayedScoreMatches(pointsText, expectedScore) {
 }
 
 // The host next button is visible while the question is still open. A Q1
-// result counts only when the result screen is up and the footer shows the
-// points the server awarded. Zero, a missing number, or a bare next button
+// result counts only when the result screen is up and the server has named
+// the points it awarded. Zero, a missing number, or a bare next button
 // are not that result.
 export function confirmedQ1Score(pointsText, answerResultVisible) {
   if (answerResultVisible !== true) return null
@@ -52,8 +52,8 @@ export function confirmedQ1Score(pointsText, answerResultVisible) {
   return score
 }
 
-export function sameSeatFromFooter(nameText, username) {
-  return nameText === username
+export function sameSeat(name, username) {
+  return name === username
 }
 
 export function assertSnapshotRejoin(observation) {

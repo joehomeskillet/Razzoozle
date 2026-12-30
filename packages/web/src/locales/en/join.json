@@ -1,15 +1,11 @@
 {
   "join": {
-    "prompt": "Enter your game PIN",
-    "play": "Join game",
+    "prompt": "Enter the PIN",
     "checking": "Checking PIN…",
-    "incomplete": "Enter all six digits from the screen.",
-    "unknown": "PIN not found. Check all 6 digits.",
     "identifier": "Identifier (optional)",
     "identifierHint": "Only fill this in if you were given an ID."
   },
   "joinTimeout": "Could not join in time. Please try again",
-  "usernameLabel": "Nickname",
   "usernamePlaceholder": "Your name",
   "usernameRequired": "Please enter a name",
   "classJoin": {
@@ -465,7 +461,7 @@
     "notFound": "Game not found",
     "playerAlreadyConnected": "This device is already in the game. Enter the same name as before.",
     "serverBusy": "Server busy, please try again later",
-    "locked": "This game is locked — no new players can join.",
+    "locked": "The waiting room is locked. Newcomers can no longer join.",
     "invalidCredentials": "Name or PIN doesn’t match the class.",
     "alreadyJoined": "This name has already joined.",
     "duplicateName": "This name is already taken.",

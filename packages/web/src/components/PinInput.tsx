@@ -17,7 +17,7 @@ interface Props {
   className?: string
   placeholder?: string
   readOnly?: boolean
-  errorId?: string
+  describedBy?: string
   invalid?: boolean
   "data-testid"?: string
 }
@@ -30,7 +30,7 @@ const PinInput = ({
   className,
   placeholder,
   readOnly,
-  errorId,
+  describedBy,
   invalid,
   "data-testid": dataTestId,
 }: Props) => {
@@ -206,18 +206,12 @@ const PinInput = ({
           autoComplete={i === 0 ? "one-time-code" : "off"}
           aria-label={t("common:pinDigit", { number: i + 1 })}
           aria-invalid={invalid || undefined}
-          aria-describedby={errorId}
+          aria-describedby={describedBy}
           readOnly={readOnly}
           data-pin-digit={i}
           value={digit}
           onFocus={(e) => e.currentTarget.select?.()}
           onClick={(e) => e.currentTarget.select?.()}
-          onMouseDown={() => {
-            if (allSelected) setAllSelected(false)
-          }}
-          onTouchStart={() => {
-            if (allSelected) setAllSelected(false)
-          }}
           onChange={handleChange(i)}
           onInput={(e) => {
             if (readOnly) return

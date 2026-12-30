@@ -237,7 +237,8 @@ const items = (count: number) => {
 }
 const zone = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }
 
-// Removing is offered only above the minimum.
+// Removing is offered only above the minimum. A blank or a pair may lose its last wrong
+// answer: the solutions of the others serve as choices, and saving asks for one if it is alone.
 const removals: { type: string; least: Question; more: Question }[] = [
   {
     type: "type-answer",
@@ -252,12 +253,12 @@ const removals: { type: string; least: Question; more: Question }[] = [
   { type: "sequencing", least: items(2), more: items(3) },
   {
     type: "fill-blank",
-    least: { type: "fill-blank", slots: [slot(2)], segments: ["", ""] },
+    least: { type: "fill-blank", slots: [slot(1)], segments: ["", ""] },
     more: { type: "fill-blank", slots: [slot(3), slot(3)], segments: ["", "", ""] },
   },
   {
     type: "matching",
-    least: { type: "matching", leftItems: [{ label: "l", ...slot(2) }] },
+    least: { type: "matching", leftItems: [{ label: "l", ...slot(1) }] },
     more: { type: "matching", leftItems: [{ label: "l", ...slot(3) }, { label: "r", ...slot(3) }] },
   },
   {
@@ -277,6 +278,13 @@ for (const { type, least, more } of removals) {
     expect(active.length).toBeGreaterThan(0)
     for (const button of active) await expectRemoves(page, button)
     await shoot(page.locator("main"), `${type}-remove`)
+    if (type !== "fill-blank" && type !== "matching") return
+    // Down to the solutions, one click at a time.
+    for (let left = active.length; left > 0; left--) {
+      await expect(removers(page)).toHaveCount(left)
+      await removers(page).last().click()
+    }
+    await expect(removers(page)).toHaveCount(0)
   })
 
   test(`${type}: adding hovers with a neutral surface`, async ({ page }) => {
@@ -289,25 +297,6 @@ for (const { type, least, more } of removals) {
     await shoot(page.locator("main"), `${type}-add`)
   })
 }
-
-test("a full answer list offers no more adding", async ({ page }) => {
-  await openEditor(page, choice(4))
-  await expect(page.locator("main button:has(svg.lucide-plus)")).toHaveCount(0)
-})
-
-test("removing a tile stays quiet on its colour and readable", async ({ page }) => {
-  await openEditor(page, choice(2))
-  await expect(removers(page)).toHaveCount(0)
-  await openEditor(page, choice(4))
-  await expect(removers(page)).toHaveCount(4)
-  for (const button of await removers(page).all()) {
-    await expectNeutral(page, button)
-    expect(await contrast(button)).toBeGreaterThanOrEqual(4.5)
-    await page.mouse.move(0, 0)
-    expect(await contrast(button)).toBeGreaterThanOrEqual(4.5)
-  }
-  await shoot(page.locator("main"), "choice-remove")
-})
 
 for (const question of [items(3), { type: "sentence-builder", chunks: ["a", "b", "c"] }]) {
   test(`${question.type}: move buttons react only when they can move`, async ({ page }) => {
@@ -373,56 +362,67 @@ test("removing stays readable on the public form", async ({ page }) => {
   }
 })
 
-test("the correct-answer switch lifts its mark and keeps its surface", async ({ page }) => {
+test("the mark of an answer hovers and is chosen with its whole surface", async ({ page }) => {
   await openEditor(page, choice(2))
-  const toggle = page.locator("main button[aria-pressed]").nth(1)
-  const mark = toggle.locator("span")
-  for (const pressed of ["false", "true"]) {
-    await expect(toggle).toHaveAttribute("aria-pressed", pressed)
-    await expect(mark.locator("svg")).toHaveCount(pressed === "true" ? 1 : 0)
-    const { rest, over } = await hover(page, toggle, mark)
-    expect(over.boxShadow).not.toBe(rest.boxShadow)
-    expect(over).toEqual({ ...rest, boxShadow: over.boxShadow })
-    await shoot(page.locator("main"), `correct-${pressed}`)
-    await toggle.click()
-  }
+  const mark = page.getByRole("radio").nth(1)
+  const surface = mark.locator("..")
+  await expect(mark).not.toBeChecked()
+  await expectNeutral(page, surface)
+  await surface.click({ position: { x: 150, y: 8 } })
+  await expect(mark).toBeChecked()
+  // The chosen one already has that surface.
+  const { rest, over } = await hover(page, surface)
+  expect(over).toEqual(rest)
+  expect(await contrast(surface)).toBeGreaterThanOrEqual(4.5)
+  await shoot(page.locator("main"), "correct-true")
 })
 
-test("a slide reacts on its own surface, not under its action buttons", async ({ page }) => {
+test("a slide shows its actions on hover and keeps its own surface", async ({ page }) => {
   await open(page, [choice(2), choice(3)], { backgroundImage: DARK_BACKGROUND })
-  for (const slide of await page.locator("[id^=slide-][role=button]").all()) {
+  const slides = page.locator("[id^=slide-][role=button]")
+  await expect(slides).toHaveCount(2)
+  for (const [index, surface] of ["rgb(245, 248, 248)", "rgb(255, 255, 255)"].entries()) {
+    const slide = slides.nth(index)
+    const row = slide.locator("..")
+    const actions = row.getByRole("button", { name: `Actions for question ${index + 1}` })
     await expect(slide.locator("img")).toHaveCount(0)
     const number = slide.locator("span").first()
     await page.mouse.move(0, 0)
-    expect((await look(slide.locator(".."))).backgroundColor).toBe("rgb(255, 255, 255)")
+    // The surface marks the open question alone. Only its actions show without the mouse.
+    expect((await look(row)).backgroundColor).toBe(surface)
+    await expect(actions).toHaveCSS("opacity", index ? "0" : "1")
     expect(await contrast(number)).toBeGreaterThanOrEqual(4.5)
-    const { rest, over } = await hover(page, slide)
-    expect(over).toEqual({ ...rest, backgroundColor: "rgb(245, 248, 248)" })
-    expect(over.cursor).toBe("pointer")
+    const { rest, over } = await hover(page, slide, row)
+    expect(over).toEqual(rest)
+    expect((await look(slide)).cursor).toBe("pointer")
+    await expect(actions).toHaveCSS("opacity", "1")
     expect(await contrast(number)).toBeGreaterThanOrEqual(4.5)
-    await shoot(slide.locator(".."), "slide")
-    await slide.focus()
-    await slide.locator("..").getByRole("checkbox").hover()
-    expect(await look(slide)).toEqual(rest)
+    expect(await contrast(actions)).toBeGreaterThanOrEqual(4.5)
+    await shoot(row, "slide")
+    await actions.hover()
+    expect(await look(row)).toEqual(rest)
+    expect(await contrast(actions)).toBeGreaterThanOrEqual(4.5)
   }
 })
 
 test("a checked slide keeps its accent surface on hover", async ({ page }) => {
   await openEditor(page, choice(2), choice(3))
   const slide = page.locator("[id^=slide-][role=button]").last()
-  const checkbox = slide.locator("..").getByRole("checkbox")
-  const unselected = await look(slide)
-  await expect(checkbox).toBeHidden()
-  await slide.focus()
+  const row = slide.locator("..")
+  const checkbox = row.getByRole("checkbox")
+  const unselected = await look(row)
+  await expect(checkbox).toHaveCount(0)
+  await page.getByRole("button", { name: "Select several" }).click()
   await checkbox.click()
   await expect(checkbox).toBeChecked()
   await expect(slide).toHaveAttribute("aria-pressed", "true")
-  const { rest, over } = await hover(page, slide)
+  const { rest, over } = await hover(page, slide, row)
   expect(rest.backgroundColor).not.toBe(unselected.backgroundColor)
   expect(over).toEqual(rest)
+  expect(await contrast(slide.locator("span").first())).toBeGreaterThanOrEqual(4.5)
   await checkbox.click()
   await expect(checkbox).not.toBeChecked()
-  expect((await hover(page, slide)).over.backgroundColor).toBe("rgb(245, 248, 248)")
+  expect((await hover(page, slide, row)).over.backgroundColor).toBe(unselected.backgroundColor)
 })
 
 test("selects show the pointer unless locked", async ({ page }) => {
@@ -438,7 +438,7 @@ test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
   test("a tap leaves no hover colour behind", async ({ page }) => {
-    await openEditor(page, choice(2))
+    await openEditor(page, { type: "micro-lesson", answers: ["a", "b"] })
     const add = page.locator("main button:has(svg.lucide-plus)")
     const rest = await look(add)
     await add.tap()

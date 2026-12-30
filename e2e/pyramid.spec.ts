@@ -110,8 +110,8 @@ test.describe("Pyramid climb main flow (pyr-p6-d2)", () => {
         await finishExperienceGame(game)
         await expect(display.getByTestId("finale-container")).toBeVisible({ timeout: 15_000 })
         await expect(display.getByTestId("question-text")).toHaveCount(0)
-        await expect(player1.getByTestId("finale-container").getByText(PLAYER1, { exact: true })).toBeVisible()
-        await expect(player2.getByTestId("finale-container").getByText(PLAYER2, { exact: true })).toBeVisible()
+        await expect(player1.getByTestId("finale-container")).toContainText(PLAYER1)
+        await expect(player2.getByTestId("finale-container")).toContainText(PLAYER2)
       })
     } finally {
       await game.cleanup()

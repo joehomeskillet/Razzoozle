@@ -88,6 +88,30 @@ it("keeps the primary foreground readable at rest, on hover and when pressed", (
 })
 
 describe("a stored design", () => {
+  it("round-trips a design with a custom team color, sound and SVG logo, adding only the modes", async () => {
+    const { soundMode: _soundMode, motionMode: _motionMode, ...oldTheme } = DEFAULT_THEME
+    const saved = {
+      ...oldTheme,
+      teamColors: { ...oldTheme.teamColors, blue: "#123456" },
+      sounds: { ...oldTheme.sounds, answersMusic: "/media/sounds/custom.mp3" },
+      logo: "/theme/school.svg",
+    }
+    const parsed = await parseTheme(saved)
+    expect(JSON.parse(JSON.stringify(parsed))).toEqual({ ...saved, soundMode: "normal", motionMode: "normal" })
+  })
+
+  it("updates data-motion when the active design changes", async () => {
+    const dataset: DOMStringMap = {}
+    vi.stubGlobal("document", {
+      documentElement: { dataset, style: { setProperty: vi.fn() } },
+      getElementById: () => null,
+    })
+    for (const motionMode of ["off", "calm", "normal"] as const) {
+      const theme = await parseTheme({ ...DEFAULT_THEME, motionMode })
+      applyTheme(theme!)
+      expect(dataset.motion).toBe(motionMode)
+    }
+  })
   it("swaps old defaults for the bundled ones and keeps own values", async () => {
     await expect(parseTheme({ ...live, colorPrimary: "#7C3AED" })).resolves.toEqual(DEFAULT_THEME)
     await expect(parseTheme({ ...live, colorPrimary: "#AA0000", radius: 20, colorText: "#F5F3FF" }))

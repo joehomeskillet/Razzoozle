@@ -437,9 +437,11 @@ describe("display/play reconnect", () => {
   it("rejoins only by the PIN and confirmed game on a new socket", () => {
     store.token = "session"
     rememberPin()
+    session.setItem("display.token", "older-code-pairing")
     mount()
     connect()
     receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    expect(session.getItem("display.token")).toBeNull()
     disconnect()
     connect()
 
@@ -522,7 +524,7 @@ describe("display/play reconnect", () => {
     session.setItem("display.token", "expired")
     mount()
     connect()
-    receive(EVENTS.DISPLAY.PAIR_ERROR, "errors:game.notFound")
+    receive(EVENTS.DISPLAY.PAIR_ERROR, "errors:display.invalidCode")
     expect(session.getItem("display.token")).toBeNull()
     expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
       [EVENTS.MANAGER.RECONNECT, { gameId: "game-a", displayOnly: true }],
@@ -533,11 +535,54 @@ describe("display/play reconnect", () => {
     expect(allText(container)).toContain("display:pairingLost")
   })
 
-  it("forgets the token when the host ends the game", () => {
-    session.setItem("display.token", "secret")
+  it.each(["before", "after"])("keeps the token on RESET and enters the next game (%s the pairing page mounts)", (arrival) => {
+    act(() => root.render(createElement(RegisterPage)))
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a", displayToken: "beamer-token" })
+    navigate.mockClear()
+    socket.connected = true
     mount()
     receive(EVENTS.GAME.RESET, "errors:game.expired")
-    expect(session.getItem("display.token")).toBeNull()
+    expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/display", replace: true })
+    expect(session.getItem("display.token")).toBe("beamer-token")
+
+    const paired = { gameId: "game-b" }
+    if (arrival === "before") {
+      receive(EVENTS.DISPLAY.PAIR_SUCCESS, paired)
+      receive(EVENTS.DISPLAY.PAIR_ERROR, "errors:display.invalidCode")
+      expect(sent(EVENTS.DISPLAY.RECONNECT).map(([, data]) => data.gameId)).toEqual(["game-a"])
+    }
+    act(() => root.render(createElement(RegisterPage)))
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toEqual([
+      [EVENTS.DISPLAY.REGISTER, { name: "Beamer", displayToken: "beamer-token" }],
+    ])
+
+    if (arrival === "after") {
+      receive(EVENTS.DISPLAY.REGISTERED, { code: "ABC123", kept: true })
+      expect(allText(container)).toContain("display:kept")
+      expect(allText(container)).toContain("ABC123")
+      expect(allText(container)).not.toContain("Waiting for manager to pair")
+    }
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, paired)
+    expect(navigate).toHaveBeenLastCalledWith({ to: "/display/play", search: { gameId: "game-b" } })
+    expect(session.getItem("display.token")).toBe("beamer-token")
+  })
+
+  it.each(["reload", "missed RESET"])("uses REGISTER with the same token from the ended game's URL (%s)", (scenario) => {
+    session.setItem("display.token", "beamer-token")
+    socket.connected = true
+    mount()
+    if (scenario === "reload") {
+      receive(EVENTS.DISPLAY.PAIR_ERROR, "errors:game.notFound")
+    } else {
+      receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-b" })
+    }
+    expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/display", replace: true })
+    act(() => root.render(createElement(RegisterPage)))
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toEqual([
+      [EVENTS.DISPLAY.REGISTER, { name: "Beamer", displayToken: "beamer-token" }],
+    ])
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-b" })
+    expect(navigate).toHaveBeenLastCalledWith({ to: "/display/play", search: { gameId: "game-b" } })
   })
 
   it("replaces the pairing code before the server lets it expire", () => {

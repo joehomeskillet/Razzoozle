@@ -2,13 +2,15 @@
 // Tests: 3-player majority voting, monotonic progress tracking, question confidentiality.
 
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
-import { hostClickStartGame, playerJoin } from "./helpers/flower-battle"
+import { hostClickStartGame } from "./helpers/flower-battle"
 import {
   answerDeepSeaRound,
   deepSeaQuestions,
   openDeepSeaGame,
   advanceToNext,
+  joinDeepSea,
   readDeepSeaPlayerProgress,
+  readDeepSeaPlayerScore,
   assertQuestionTextAbsent,
   verifyDeepSeaDisplay,
 } from "./helpers/deep-sea"
@@ -43,9 +45,9 @@ test.describe("Deep-Sea success path with 3 players (WP-2)", () => {
         game = await openDeepSeaGame(host)
         const { pin } = game
 
-        await playerJoin(player1, pin, DEEP_P1)
-        await playerJoin(player2, pin, DEEP_P2)
-        await playerJoin(player3, pin, DEEP_P3)
+        await joinDeepSea(player1, pin, DEEP_P1)
+        await joinDeepSea(player2, pin, DEEP_P2)
+        await joinDeepSea(player3, pin, DEEP_P3)
       })
 
       await test.step("Start game and display", async () => {
@@ -65,15 +67,14 @@ test.describe("Deep-Sea success path with 3 players (WP-2)", () => {
 
       const progressValues = [await readDeepSeaPlayerProgress(player1)]
       let score = 0
-      const ownScore = player1.getByTestId("deep-sea-player-status-score-pill")
 
       await test.step("Loop: 6 rounds with majority correct answers", async () => {
         for (let round = 0; round < NUM_ROUNDS; round++) {
           const question = deepSeaQuestions[round]
           await answerDeepSeaRound(question, [player1, player2, player3], [player2])
 
-          await expect.poll(async () => Number(await ownScore.innerText())).toBeGreaterThan(score)
-          score = Number(await ownScore.innerText())
+          await expect.poll(() => readDeepSeaPlayerScore(player1)).toBeGreaterThan(score)
+          score = readDeepSeaPlayerScore(player1)
           const progress = await Promise.all([player1, player3].map(readDeepSeaPlayerProgress))
           progressValues.push(Math.max(...progress))
           await assertQuestionTextAbsent(display, [question.question])

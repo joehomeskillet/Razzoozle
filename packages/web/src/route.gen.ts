@@ -12,15 +12,16 @@ import { Route as rootRouteImport } from './pages/__root'
 import { Route as DisplayLayoutRouteImport } from './pages/display/layout'
 import { Route as authLayoutRouteImport } from './pages/(auth)/layout'
 import { Route as TrophiesIndexRouteImport } from './pages/trophies/index'
-import { Route as ThemePreviewIndexRouteImport } from './pages/theme-preview/index'
 import { Route as SubmitIndexRouteImport } from './pages/submit/index'
 import { Route as DisplayIndexRouteImport } from './pages/display/index'
 import { Route as authIndexRouteImport } from './pages/(auth)/index'
 import { Route as SatelliteGameIdRouteImport } from './pages/satellite/$gameId'
 import { Route as RIdRouteImport } from './pages/r/$id'
+import { Route as PartyEditorRouteImport } from './pages/party/editor'
 import { Route as PartyGameIdRouteImport } from './pages/party/$gameId'
 import { Route as ManagerConfigRouteImport } from './pages/manager/config'
 import { Route as DisplayPlayRouteImport } from './pages/display/play'
+import { Route as DisplayEditorRouteImport } from './pages/display/editor'
 import { Route as ManagerQuizzLayoutRouteImport } from './pages/manager/quizz/layout'
 import { Route as ManagerQuizzIndexRouteImport } from './pages/manager/quizz/index'
 import { Route as authManagerIndexRouteImport } from './pages/(auth)/manager/index'
@@ -45,11 +46,6 @@ const authLayoutRoute = authLayoutRouteImport.update({
 const TrophiesIndexRoute = TrophiesIndexRouteImport.update({
   id: '/trophies/',
   path: '/trophies/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ThemePreviewIndexRoute = ThemePreviewIndexRouteImport.update({
-  id: '/theme-preview/',
-  path: '/theme-preview/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SubmitIndexRoute = SubmitIndexRouteImport.update({
@@ -77,6 +73,11 @@ const RIdRoute = RIdRouteImport.update({
   path: '/r/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PartyEditorRoute = PartyEditorRouteImport.update({
+  id: '/party/editor',
+  path: '/party/editor',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PartyGameIdRoute = PartyGameIdRouteImport.update({
   id: '/party/$gameId',
   path: '/party/$gameId',
@@ -90,6 +91,11 @@ const ManagerConfigRoute = ManagerConfigRouteImport.update({
 const DisplayPlayRoute = DisplayPlayRouteImport.update({
   id: '/play',
   path: '/play',
+  getParentRoute: () => DisplayLayoutRoute,
+} as any)
+const DisplayEditorRoute = DisplayEditorRouteImport.update({
+  id: '/editor',
+  path: '/editor',
   getParentRoute: () => DisplayLayoutRoute,
 } as any)
 const ManagerQuizzLayoutRoute = ManagerQuizzLayoutRouteImport.update({
@@ -153,15 +159,16 @@ const QuizzIdAssignmentAssignmentIdRoute =
 export interface FileRoutesByFullPath {
   '/display': typeof DisplayLayoutRouteWithChildren
   '/manager/quizz': typeof ManagerQuizzLayoutRouteWithChildren
+  '/display/editor': typeof DisplayEditorRoute
   '/display/play': typeof DisplayPlayRoute
   '/manager/config': typeof ManagerConfigRouteWithChildren
   '/party/$gameId': typeof PartyGameIdRoute
+  '/party/editor': typeof PartyEditorRoute
   '/r/$id': typeof RIdRoute
   '/satellite/$gameId': typeof SatelliteGameIdRoute
   '/': typeof authIndexRoute
   '/display/': typeof DisplayIndexRoute
   '/submit/': typeof SubmitIndexRoute
-  '/theme-preview/': typeof ThemePreviewIndexRoute
   '/trophies/': typeof TrophiesIndexRoute
   '/manager/config/$tab': typeof ManagerConfigTabRoute
   '/manager/quizz/$quizzId': typeof ManagerQuizzQuizzIdRoute
@@ -175,15 +182,16 @@ export interface FileRoutesByFullPath {
   '/quizz/$id/assignment/$assignmentId': typeof QuizzIdAssignmentAssignmentIdRoute
 }
 export interface FileRoutesByTo {
+  '/display/editor': typeof DisplayEditorRoute
   '/display/play': typeof DisplayPlayRoute
   '/manager/config': typeof ManagerConfigRouteWithChildren
   '/party/$gameId': typeof PartyGameIdRoute
+  '/party/editor': typeof PartyEditorRoute
   '/r/$id': typeof RIdRoute
   '/satellite/$gameId': typeof SatelliteGameIdRoute
   '/': typeof authIndexRoute
   '/display': typeof DisplayIndexRoute
   '/submit': typeof SubmitIndexRoute
-  '/theme-preview': typeof ThemePreviewIndexRoute
   '/trophies': typeof TrophiesIndexRoute
   '/manager/config/$tab': typeof ManagerConfigTabRoute
   '/manager/quizz/$quizzId': typeof ManagerQuizzQuizzIdRoute
@@ -201,15 +209,16 @@ export interface FileRoutesById {
   '/(auth)': typeof authLayoutRouteWithChildren
   '/display': typeof DisplayLayoutRouteWithChildren
   '/manager/quizz': typeof ManagerQuizzLayoutRouteWithChildren
+  '/display/editor': typeof DisplayEditorRoute
   '/display/play': typeof DisplayPlayRoute
   '/manager/config': typeof ManagerConfigRouteWithChildren
   '/party/$gameId': typeof PartyGameIdRoute
+  '/party/editor': typeof PartyEditorRoute
   '/r/$id': typeof RIdRoute
   '/satellite/$gameId': typeof SatelliteGameIdRoute
   '/(auth)/': typeof authIndexRoute
   '/display/': typeof DisplayIndexRoute
   '/submit/': typeof SubmitIndexRoute
-  '/theme-preview/': typeof ThemePreviewIndexRoute
   '/trophies/': typeof TrophiesIndexRoute
   '/manager/config/$tab': typeof ManagerConfigTabRoute
   '/manager/quizz/$quizzId': typeof ManagerQuizzQuizzIdRoute
@@ -227,15 +236,16 @@ export interface FileRouteTypes {
   fullPaths:
     | '/display'
     | '/manager/quizz'
+    | '/display/editor'
     | '/display/play'
     | '/manager/config'
     | '/party/$gameId'
+    | '/party/editor'
     | '/r/$id'
     | '/satellite/$gameId'
     | '/'
     | '/display/'
     | '/submit/'
-    | '/theme-preview/'
     | '/trophies/'
     | '/manager/config/$tab'
     | '/manager/quizz/$quizzId'
@@ -249,15 +259,16 @@ export interface FileRouteTypes {
     | '/quizz/$id/assignment/$assignmentId'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/display/editor'
     | '/display/play'
     | '/manager/config'
     | '/party/$gameId'
+    | '/party/editor'
     | '/r/$id'
     | '/satellite/$gameId'
     | '/'
     | '/display'
     | '/submit'
-    | '/theme-preview'
     | '/trophies'
     | '/manager/config/$tab'
     | '/manager/quizz/$quizzId'
@@ -274,15 +285,16 @@ export interface FileRouteTypes {
     | '/(auth)'
     | '/display'
     | '/manager/quizz'
+    | '/display/editor'
     | '/display/play'
     | '/manager/config'
     | '/party/$gameId'
+    | '/party/editor'
     | '/r/$id'
     | '/satellite/$gameId'
     | '/(auth)/'
     | '/display/'
     | '/submit/'
-    | '/theme-preview/'
     | '/trophies/'
     | '/manager/config/$tab'
     | '/manager/quizz/$quizzId'
@@ -302,10 +314,10 @@ export interface RootRouteChildren {
   ManagerQuizzLayoutRoute: typeof ManagerQuizzLayoutRouteWithChildren
   ManagerConfigRoute: typeof ManagerConfigRouteWithChildren
   PartyGameIdRoute: typeof PartyGameIdRoute
+  PartyEditorRoute: typeof PartyEditorRoute
   RIdRoute: typeof RIdRoute
   SatelliteGameIdRoute: typeof SatelliteGameIdRoute
   SubmitIndexRoute: typeof SubmitIndexRoute
-  ThemePreviewIndexRoute: typeof ThemePreviewIndexRoute
   TrophiesIndexRoute: typeof TrophiesIndexRoute
   ManagerTemplateTemplateIdRoute: typeof ManagerTemplateTemplateIdRoute
   PartyManagerGameIdRoute: typeof PartyManagerGameIdRoute
@@ -336,13 +348,6 @@ declare module '@tanstack/react-router' {
       path: '/trophies'
       fullPath: '/trophies/'
       preLoaderRoute: typeof TrophiesIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/theme-preview/': {
-      id: '/theme-preview/'
-      path: '/theme-preview'
-      fullPath: '/theme-preview/'
-      preLoaderRoute: typeof ThemePreviewIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/submit/': {
@@ -380,6 +385,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/party/editor': {
+      id: '/party/editor'
+      path: '/party/editor'
+      fullPath: '/party/editor'
+      preLoaderRoute: typeof PartyEditorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/party/$gameId': {
       id: '/party/$gameId'
       path: '/party/$gameId'
@@ -399,6 +411,13 @@ declare module '@tanstack/react-router' {
       path: '/play'
       fullPath: '/display/play'
       preLoaderRoute: typeof DisplayPlayRouteImport
+      parentRoute: typeof DisplayLayoutRoute
+    }
+    '/display/editor': {
+      id: '/display/editor'
+      path: '/editor'
+      fullPath: '/display/editor'
+      preLoaderRoute: typeof DisplayEditorRouteImport
       parentRoute: typeof DisplayLayoutRoute
     }
     '/manager/quizz': {
@@ -496,11 +515,13 @@ const authLayoutRouteWithChildren = authLayoutRoute._addFileChildren(
 )
 
 interface DisplayLayoutRouteChildren {
+  DisplayEditorRoute: typeof DisplayEditorRoute
   DisplayPlayRoute: typeof DisplayPlayRoute
   DisplayIndexRoute: typeof DisplayIndexRoute
 }
 
 const DisplayLayoutRouteChildren: DisplayLayoutRouteChildren = {
+  DisplayEditorRoute: DisplayEditorRoute,
   DisplayPlayRoute: DisplayPlayRoute,
   DisplayIndexRoute: DisplayIndexRoute,
 }
@@ -540,10 +561,10 @@ const rootRouteChildren: RootRouteChildren = {
   ManagerQuizzLayoutRoute: ManagerQuizzLayoutRouteWithChildren,
   ManagerConfigRoute: ManagerConfigRouteWithChildren,
   PartyGameIdRoute: PartyGameIdRoute,
+  PartyEditorRoute: PartyEditorRoute,
   RIdRoute: RIdRoute,
   SatelliteGameIdRoute: SatelliteGameIdRoute,
   SubmitIndexRoute: SubmitIndexRoute,
-  ThemePreviewIndexRoute: ThemePreviewIndexRoute,
   TrophiesIndexRoute: TrophiesIndexRoute,
   ManagerTemplateTemplateIdRoute: ManagerTemplateTemplateIdRoute,
   PartyManagerGameIdRoute: PartyManagerGameIdRoute,

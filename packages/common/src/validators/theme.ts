@@ -34,6 +34,8 @@ export const themeValidator = z.object({
   // Absent in designs saved before 10.0. No default, or theme-legacy.ts could not
   // tell their old bundled colours from chosen ones.
   designVersion: z.number().int().optional(),
+  soundMode: z.enum(["off", "quiet", "normal"]).default("normal"),
+  motionMode: z.enum(["off", "calm", "normal"]).default("normal"),
   colorPrimary: hexColor,
   colorSecondary: hexColor,
   colorText: hexColor.default("#ffffff"),

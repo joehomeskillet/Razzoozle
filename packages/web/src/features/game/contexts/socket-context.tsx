@@ -11,6 +11,7 @@ import type {
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
+import { sceneListeners } from "@razzoozle/web/features/theme/apply"
 import React, {
   createContext,
   useCallback,
@@ -375,12 +376,19 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     const onWakePong = (data: { clientSendMonoMs: number }) => {
       if (wakePing && data?.clientSendMonoMs === wakePing.sentAt) clearWakePing()
     }
+    const onPhone = () => document.documentElement?.dataset?.surface === "phone"
+    const onSceneChange = () => {
+      if (!onPhone()) return
+      toast.dismiss(CONNECTION_TOAST_ID)
+      noticeShownRef.current = false
+    }
     const showLostNotice = () => {
       failedAttemptsRef.current += 1
 
       if (
         failedAttemptsRef.current < CONNECTION_NOTICE_THRESHOLD ||
-        noticeShownRef.current
+        noticeShownRef.current ||
+        onPhone()
       ) {
         return
       }
@@ -401,7 +409,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
 
       // Only celebrate recovery if we had actually flagged a loss; a normal
       // first connect should be silent.
-      if (noticeShownRef.current) {
+      if (noticeShownRef.current && !onPhone()) {
         toast.success(
           tRef.current("join:connection.restored", {
             defaultValue: "Verbindung wiederhergestellt",
@@ -437,6 +445,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     // threshold so a slow-to-recover link surfaces the notice even if the very
     // first connect_error was swallowed.
     socketClient.io.on("reconnect_attempt", showLostNotice)
+    sceneListeners.add(onSceneChange)
 
     // A suspended browser can still report the old transport as connected.
     const probeConnection = () => {
@@ -485,6 +494,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       socketClient.off(EVENTS.CLOCK.PONG, onWakePong)
       clearWakePing()
       socketClient.io.off("reconnect_attempt", showLostNotice)
+      sceneListeners.delete(onSceneChange)
       // Dismiss any lingering notice so it doesn't outlive this provider.
       toast.dismiss(CONNECTION_TOAST_ID)
       socketClient.disconnect()

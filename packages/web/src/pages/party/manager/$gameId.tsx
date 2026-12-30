@@ -25,8 +25,9 @@ import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
 import { MANAGER_SKIP_EVENTS } from "@razzoozle/web/features/game/utils/presenterStates"
 import { sceneFromExperience, sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
+import type { ConsoleSearch } from "@razzoozle/web/pages/manager/-configSearch"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent } from "react"
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -110,16 +111,24 @@ const AutoAdvance = ({ wait }: { wait: HostWait }) => {
 }
 
 const SESSION_CHECK_TIMEOUT_MS = 5_000
+// The server can wait up to five seconds for the result to be saved.
+const RESULT_ID_TIMEOUT_MS = 10_000
+
+type ConsoleTarget =
+  | { to: "/manager/config" }
+  | { to: "/manager/config/$tab"; params: { tab: "play" | "results" }; search: ConsoleSearch }
 
 const ManagerGamePage = () => {
   const navigate = useNavigate()
   const { gameId: gameIdParam } = useParams({ from: "/party/manager/$gameId" })
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { ready, sendCommand, sendNow } = useHostCommand()
   const { gameId, reset, setGameId, setAwaitingSync, terminalView } = useManagerStore()
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
+  const [exitingGame, setExitingGame] = useState<string | null>(null)
+  const exiting = exitingGame === gameIdParam
   const exitOpenerRef = useRef<HTMLElement | null>(null)
   const exitButtonRef = useRef<HTMLButtonElement>(null)
   const startButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -187,6 +196,29 @@ const ManagerGamePage = () => {
     },
   })
 
+  const isGameComplete = status?.name === STATUS.FINISHED
+  const getResultId = useCallback(() => new Promise<string | null>((resolve) => {
+    if (!socket.connected) {
+      resolve(null)
+      return
+    }
+    socket.timeout(RESULT_ID_TIMEOUT_MS).emit(
+      EVENTS.MANAGER.GET_RESULT_ID,
+      { gameId: gameIdParam },
+      (error, id) => resolve(error ? null : id ?? null),
+    )
+  }), [socket, gameIdParam])
+
+  const [result, setResult] = useState<{ gameId: string; id: string } | null>(null)
+  useEffect(() => {
+    if (!isGameComplete || !isConnected || gameId !== gameIdParam) return
+    let active = true
+    void getResultId().then((id) => {
+      if (active) setResult(id ? { gameId: gameIdParam, id } : null)
+    })
+    return () => { active = false }
+  }, [isGameComplete, isConnected, gameId, gameIdParam, getResultId])
+
   // Displays follow the card of the final awards. `ready` sends it again on a
   // new connection.
   const [shownRecap, setShownRecap] = useState<(RecapProgress & { gameId: string }) | null>(null)
@@ -238,63 +270,84 @@ const ManagerGamePage = () => {
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, checkSession)
 
   const backConfirmation = useBackConfirmation(Boolean(status))
+  const resetBack = backConfirmation.reset
+  const resetBackRef = useRef(resetBack)
+  const backRestorationRef = useRef<Promise<void> | null>(null)
+  useLayoutEffect(() => {
+    resetBackRef.current = resetBack
+  }, [resetBack])
 
-  // A held browser Back has already moved the history. Dismissing it steps
-  // forward again; a navigation before that step landed would be lost.
-  const afterHeldBack = (next: () => void) => {
-    if (backConfirmation.status !== "blocked") {
-      next()
-
-      return
-    }
-
-    window.addEventListener("popstate", next, { once: true })
-    backConfirmation.reset()
+  // Browser Back can be held before the click or while the server answers.
+  // Wait for the history entry to be restored before pushing the console.
+  const restoreHeldBack = () => {
+    if (backRestorationRef.current) return backRestorationRef.current
+    const resetHeldBack = resetBackRef.current
+    if (!resetHeldBack) return null
+    resetBackRef.current = undefined
+    const restoration = new Promise<void>((resolve) => {
+      window.addEventListener("popstate", () => resolve(), { once: true })
+    })
+    backRestorationRef.current = restoration
+    resetHeldBack()
+    void restoration.then(() => { backRestorationRef.current = null })
+    return restoration
   }
 
-  const leaveToConsole = () => {
+  const afterHeldBack = (next: () => void) => {
+    const restoration = restoreHeldBack()
+    if (restoration) void restoration.then(next)
+    else next()
+  }
+
+  const leaveToConsole = (target: ConsoleTarget = { to: "/manager/config" }) => {
     if (hasLeft()) return
     activeGameRef.current = null
-    navigate({ to: "/manager/config" })
+    void navigate(target)
     reset()
     setQuestionStates(null)
   }
 
-  const performExit = async (keepRunning = false) => {
+  const performExit = async ({
+    keepRunning = false,
+    to,
+  }: { keepRunning?: boolean; to?: () => Promise<ConsoleTarget> } = {}) => {
     if (exitPendingRef.current || hasLeft()) return false
     const exit = { ended: false }
     exitPendingRef.current = exit
+    setExitingGame(gameIdParam)
     setConfirmExit(false)
-    if (backConfirmation.status === "blocked") {
-      await new Promise<void>((resolve) => afterHeldBack(resolve))
-      if (hasLeft()) return false
-    }
+    const restoration = restoreHeldBack()
+    if (restoration) await restoration
+    if (hasLeft() || exitPendingRef.current !== exit) return false
 
     const gameEnded = () => exit.ended
     const done = keepRunning
       ? await sendNow(EVENTS.MANAGER.LEAVE, { detachGameId: gameIdParam }, gameEnded)
       : await sendNow(EVENTS.MANAGER.END_GAME, { gameId: gameIdParam }, gameEnded)
-    if (hasLeft()) return done
-    exitPendingRef.current = null
-    if (done) leaveToConsole()
-    if (done === null) checkSession()
+    if (hasLeft() || exitPendingRef.current !== exit) return done
+
+    if (done) {
+      const target = to ? await to() : undefined
+      if (!hasLeft() && exitPendingRef.current === exit) {
+        afterHeldBack(() => {
+          if (exitPendingRef.current === exit) leaveToConsole(target)
+        })
+      }
+    } else {
+      exitPendingRef.current = null
+      setExitingGame(null)
+      if (done === null) checkSession()
+    }
 
     return done
   }
 
-  const exitOpen = confirmExit || backConfirmation.status === "blocked"
+  const exitOpen = !exiting && (confirmExit || backConfirmation.status === "blocked")
 
   const handleExitDialogChange = (open: boolean) => {
     setConfirmExit(open)
-
     // Radix closes the dialog on the same click that already reset Back.
-    if (
-      !open &&
-      !exitPendingRef.current &&
-      backConfirmation.status === "blocked"
-    ) {
-      backConfirmation.reset()
-    }
+    if (!open && !exitPendingRef.current) restoreHeldBack()
   }
 
   const restoreManagerFocus = (opener: HTMLElement | null) => {
@@ -358,10 +411,10 @@ const ManagerGamePage = () => {
   // above the canvas via its own flex item, not via letterbox math.
   const isExperienceImmersive = false
 
-  // WP-FIN-SHELL: Im Finale wechselt der Button zwischen Ergebnis und Gesamtrangliste.
-  // STATUS kennt kein GAME_COMPLETE — der terminale Manager-Status heisst FINISHED.
-  const isGameComplete = status.name === STATUS.FINISHED
   const isInLeaderboard = terminalView === "recap_leaderboard"
+  const finished = status.name === STATUS.FINISHED ? status.data : undefined
+  const quizId = finished?.quizId
+  const resultId = isConnected && result?.gameId === gameIdParam ? result.id : null
 
   return (
     // WP-958D: this route mounts no display-kiosk-style ancestor (unlike
@@ -407,28 +460,60 @@ const ManagerGamePage = () => {
           <AutoAdvance wait={advance} />
         }
         exitButtonRef={exitButtonRef}
-        // Exit (LogOut) button opens the confirm dialog instead of leaving
-        // immediately; performExit runs after the host confirms.
         onBack={(event) => {
+          if (exitPendingRef.current) return
+          if (isGameComplete) {
+            void performExit()
+            return
+          }
           exitOpenerRef.current = event?.currentTarget ?? null
           setConfirmExit(true)
         }}
-        // WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
-        // Die Zielansicht bleibt bei Doppelklicks gleich. "Zurück" startet keine neue Animation.
         toolbarAction={
           isGameComplete && (
-            <Button
-              variant="stage"
-              size="sm"
-              className="min-h-11 focus-visible:outline-field-ink"
-              onClick={handleShowLeaderboard}
-            >
-              {isInLeaderboard
-                ? t("manager:backToFinale", { defaultValue: "Zurück" })
-                : t("manager:showLeaderboard", {
-                    defaultValue: "Rangliste",
+            <>
+              {quizId && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="min-w-0 max-sm:px-2"
+                  disabled={exiting}
+                  onClick={() => void performExit({
+                    to: async () => ({
+                      to: "/manager/config/$tab", params: { tab: "play" }, search: { again: quizId },
+                    }),
                   })}
-            </Button>
+                >
+                  {t("manager:after.again")}
+                </Button>
+              )}
+              {resultId && (
+                <Button
+                  variant="stage"
+                  size="sm"
+                  className="min-w-0 max-sm:px-2 focus-visible:outline-field-ink"
+                  disabled={exiting}
+                  onClick={() => void performExit({
+                    to: async () => ({
+                      to: "/manager/config/$tab", params: { tab: "results" }, search: { result: resultId },
+                    }),
+                  })}
+                >
+                  {t("manager:after.result")}
+                </Button>
+              )}
+              <Button
+                variant="stage"
+                size="sm"
+                className="min-h-11 focus-visible:outline-field-ink"
+                disabled={exiting}
+                onClick={handleShowLeaderboard}
+              >
+                {isInLeaderboard
+                  ? t("manager:backToFinale", { defaultValue: "Zurück" })
+                  : t(finished?.endScreen === "top3" ? "manager:after.top3" : "manager:after.allPlaces")}
+              </Button>
+            </>
           )
         }
         manager
@@ -490,15 +575,10 @@ const ManagerGamePage = () => {
             className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,37rem)] rounded-theme border border-hairline bg-surface p-6 text-field-ink shadow-flat"
           >
             <AlertDialog.Title className="text-lg font-semibold">
-              {t("manager:exit.title", {
-                defaultValue: "Spiel wirklich beenden?",
-              })}
+              {t("manager:after.exitTitle")}
             </AlertDialog.Title>
             <AlertDialog.Description className="mt-2 text-field-ink/70">
-              {t("manager:exit.description", {
-                defaultValue:
-                  "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
-              })}
+              {t("manager:after.exitText")}
             </AlertDialog.Description>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
               <Button
@@ -506,10 +586,10 @@ const ManagerGamePage = () => {
                 variant="stage"
                 disabled={!exitOpen}
                 onClick={() => {
-                  if (exitOpen) void performExit(true)
+                  if (exitOpen) void performExit({ keepRunning: true })
                 }}
               >
-                {t("manager:exit.keepRunning")}
+                {t("manager:after.keepRunning")}
               </Button>
               <AlertDialog.Cancel asChild>
                 <Button type="button" variant="stage">
@@ -522,11 +602,18 @@ const ManagerGamePage = () => {
                 // not end the game after Escape.
                 disabled={!exitOpen}
                 onClick={() => {
-                  if (exitOpen) void performExit()
+                  if (!exitOpen) return
+                  void performExit(isGameComplete ? {} : {
+                    to: async () => ({
+                      to: "/manager/config/$tab",
+                      params: { tab: "play" },
+                      search: { ended: (await getResultId()) ?? "" },
+                    }),
+                  })
                 }}
               >
                 <Button type="button" variant="danger" className="disabled:bg-button-danger!">
-                  {t("manager:exit.confirm", { defaultValue: "Beenden" })}
+                  {t("manager:after.exit")}
                 </Button>
               </AlertDialog.Action>
             </div>

@@ -163,6 +163,11 @@ pub struct PlayerReconnectInfo {
 #[serde(rename_all = "camelCase")]
 pub struct PlayerUpdateLeaderboard {
     pub leaderboard: Vec<LeaderboardPlayer>,
+    /// The team this phone asked for and did not get. Only in the answer to that
+    /// phone: a roster without it can also be about someone else's choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub refused_team: Option<String>,
 }
 
 /// Lobby roster row, sent to player sockets.

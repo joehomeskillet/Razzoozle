@@ -304,9 +304,10 @@ export default defineConfig({
         // The file name alone cannot tell whether Rolldown absorbed a vendor
         // module into a shared chunk. Record packages from the rendered modules.
         const packagePattern = /\/node_modules\/(pixi\.js|zod|katex|@hello-pangea\/dnd)\//u
-        const presenterPattern = /\/components\/states\/(?:Leaderboard|Podium|Responses|Room|RoundRecap)\.tsx$/u
+        const presenterPattern = /\/components\/(?:GameWrapper\/GameWrapper|states\/(?:Answers|Leaderboard|Podium|Responses|Result|Room|RoundRecap))\.tsx$/u
         const packages: Record<string, string[]> = {}
         const presenterFiles = new Set<string>()
+        const pyramidItemFiles = new Set<string>()
         const soloStoreFiles = new Set<string>()
         const chunkOf = new Map<string, string>()
         for (const chunk of Object.values(bundle)) {
@@ -318,6 +319,7 @@ export default defineConfig({
             const name = packagePattern.exec(id)?.[1]
             if (name) names.add(name)
             if (presenterPattern.test(id)) presenterFiles.add(chunk.fileName)
+            if (id.endsWith("/items/PyramidItemButtons.tsx")) pyramidItemFiles.add(chunk.fileName)
             if (id.endsWith("/features/game/stores/solo.ts")) soloStoreFiles.add(chunk.fileName)
           }
           if (names.size) packages[chunk.fileName] = [...names].sort()
@@ -349,7 +351,7 @@ export default defineConfig({
         this.emitFile({
           type: "asset",
           fileName: ".vite/join-vendors.json",
-          source: JSON.stringify({ packages, importers, presenterFiles: [...presenterFiles].sort(), soloStoreFiles: [...soloStoreFiles] }),
+          source: JSON.stringify({ packages, importers, presenterFiles: [...presenterFiles].sort(), soloStoreFiles: [...soloStoreFiles], pyramidItemFiles: [...pyramidItemFiles] }),
         })
       },
     },
@@ -431,6 +433,17 @@ export default defineConfig({
               includeDependenciesRecursively: false,
             },
             {
+              // Game feedback is shared across game routes and modes. The PIN form
+              // only needs the theme and transport from experience-core.
+              name: "game-feedback",
+              test(id) {
+                return /\/features\/(?:experience-kit\/feedback\/experienceFeedbackService|theme\/preferences)\.ts$/u.test(id) ||
+                  /\/features\/game\/(?:hooks\/useSceneAmbient|stores\/(?:haptics|sound)|utils\/(?:haptics|mediaPlayback|sfx|useSfx))\.ts$/u.test(id)
+              },
+              priority: 1,
+              includeDependenciesRecursively: false,
+            },
+            {
               // React DOM is shared with the router. Keep it out of the
               // editor's DnD chunk so the router cannot pull that chunk in.
               name: "vendor-dnd",
@@ -448,32 +461,19 @@ export default defineConfig({
                 // default chunker ties its fate to whichever mode chunk happens to
                 // reference it, which drags that mode's whole (multi-hundred-KB)
                 // lazy PixiJS bundle into the eager/modulepreload set (WP-899-B2).
-                // The three Display components (each already lazy via React.lazy in
-                // ExperienceDisplay.tsx) all pull the same ambient-sound hook, which
-                // in turn touches the theme/sound/haptics stores and the feedback
-                // service. Those stores are ALSO used by ordinary eager app UI, so
-                // (same reasoning as above) they must get their own stable chunk
-                // rather than being opportunistically homed inside whichever mode
-                // chunk references them first (WP-899-B2).
+                // The theme store stays shared with the eager UI.
                 if (
                   id.includes("/experiences/_core/") ||
                   id.includes("/experiences/shared/") ||
+                  id.endsWith("/flower-battle/growthStage.ts") ||
                   id.includes("/features/game/audience") ||
                   id.includes("/features/theme/store") ||
-                  id.includes("/features/game/stores/sound") ||
-                  id.includes("/features/game/stores/haptics") ||
-                  id.includes("/features/game/utils/haptics") ||
-                  id.includes(
-                    "/features/experience-kit/feedback/experienceFeedbackService",
-                  ) ||
-                  id.includes("/features/game/hooks/useSceneAmbient") ||
                   id.includes("/features/game/contexts/socket-context") ||
                   id.includes("/features/game/stores/lowLatency") ||
                   id.includes("/features/game/stores/manager") ||
                   id.includes("/features/game/utils/createStatus") ||
                   id.includes("/features/game/utils/monoNow") ||
                   id.includes("/features/game/utils/rank") ||
-                  id.includes("/features/game/utils/sfx") ||
                   id.includes("/features/game/utils/teams") ||
                   id.includes(
                     "/features/game/components/player/flower-battle.types",
@@ -537,6 +537,14 @@ export default defineConfig({
                   )
                 ) {
                   return "experience-flower-battle-icons"
+                }
+                // Keep the phone HUDs and their helpers independent of the stage renderer.
+                if (
+                  id.endsWith("/pyramid/PyramidPlayerStatus.tsx") ||
+                  id.endsWith("/flower-battle/FlowerBattlePlayerStatus.tsx") ||
+                  id.endsWith("/flower-battle/useEffectAfterglow.ts")
+                ) {
+                  return undefined
                 }
                 // Mode modules (Pyramid, DeepSea, FlowerBattle) are dynamically imported
                 // and should be routed to their own chunks — kept out of the eager bundle

@@ -14,7 +14,7 @@ const parseAnswer = (text?: string | null): unknown => {
   }
 }
 
-const parseDropPin = (text: PlayerAnswerRecord["answerText"]) => {
+export const parseDropPin = (text: PlayerAnswerRecord["answerText"]) => {
   const point = parseAnswer(text)
   if (typeof point !== "object" || !point || !("x" in point) || !("y" in point)) return undefined
 

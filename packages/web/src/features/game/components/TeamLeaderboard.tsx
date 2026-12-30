@@ -1,6 +1,7 @@
 import type { TeamStanding } from "@razzoozle/common/types/game"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { teamColor } from "@razzoozle/web/features/game/utils/teams"
+import { gameNumberFormat } from "@razzoozle/web/features/game/utils/score"
 import { AnimatePresence, motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
@@ -9,7 +10,8 @@ interface Props {
 }
 
 const TeamLeaderboard = ({ standings }: Props) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameNumberFormat(i18n?.language)
   const reveal = useReveal()
 
   if (standings.length === 0) {
@@ -91,7 +93,7 @@ const TeamLeaderboard = ({ standings }: Props) => {
                   <span
                     className={`block text-lg font-bold tabular-nums lg:text-stage-value lg:leading-[inherit] ${colors.text}`}
                   >
-                    {standing.points}
+                    {format(standing.points)}
                   </span>
                   {standing.growthStage != null && (
                     <span className={`block text-xs font-medium ${colors.text} lg:text-stage-label`}>

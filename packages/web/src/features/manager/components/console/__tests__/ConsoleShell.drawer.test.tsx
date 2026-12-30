@@ -266,6 +266,27 @@ describe("ConsoleShell portals", () => {
   })
 })
 
+it("is a work scene on the console surface while mounted", () => {
+  const container = doc.createElement("div")
+  const root = createRoot(container as unknown as HTMLElement)
+  const html = doc.createElement("html")
+  Object.assign(doc, { documentElement: html })
+  const attributes = () => ["data-scene", "data-surface"].map((name) => html.getAttribute(name))
+  const before = attributes()
+
+  act(() => root.render(shell()))
+  expect(attributes()).toEqual(["work", "console"])
+  act(() => root.unmount())
+  expect(attributes()).toEqual(before)
+})
+
+it("lists the drawer groups without framed boxes", () => {
+  const html = renderToStaticMarkup(shell())
+  const drawer = html.slice(html.indexOf('data-testid="drawer"'))
+  expect(drawer).toContain("manager:tabs.groups.operations")
+  expect(drawer).not.toMatch(/class="[^"]*\boutline-line\b/)
+})
+
 describe("ConsoleShell heading outline", () => {
   it.each([true, false])(
     "leaves the page title as the only h1 (desktop: %s)",

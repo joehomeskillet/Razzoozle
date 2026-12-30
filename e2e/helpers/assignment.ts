@@ -4,6 +4,7 @@ import { io, type Socket } from "socket.io-client"
 import { QUESTION_TYPES } from "../../packages/common/src/constants"
 import fixture from "../fixtures/all-types-quiz.json" with { type: "json" }
 import { login } from "./editor"
+import { pickOption } from "./flower-battle"
 
 // The isolated Rust server has no Caddy to strip /_rust from the socket path.
 async function directSocket(page: Page) {
@@ -37,26 +38,31 @@ questions.splice(1, 0, ...questions.splice(questions.findIndex((q) => q.type ===
 
 export async function answer(page: Page, q: (typeof questions)[number], retry: boolean) {
   const byId = (id: string) => page.getByTestId(id)
+  // The next step takes a tap only after the lock against double taps.
+  const tapStep = async (id: string) => {
+    await page.waitForTimeout(350)
+    await byId(id).click()
+  }
   switch (q.type) {
     case "choice":
     case "boolean":
     case "poll":
-      return byId(`solo-choice-tile-${q.type === "choice" && !retry ? 1 : 0}`).getByRole("button").click()
+      return byId(`solo-choice-tile-${q.type === "choice" && !retry ? 1 : 0}`).click()
     case "sequencing":
       for (const id of q.correctOrder!) {
         const label = q.items!.find((item) => item.id === id)!.label
-        await byId("solo-sequencing-bank").getByText(label, { exact: true }).click()
+        await page.locator('[data-testid^="solo-sequencing-bank-"]').getByText(label, { exact: true }).click()
       }
       return byId("solo-sequencing-submit").click()
     case "slider":
       await byId("solo-slider-input").fill("7")
       return byId("solo-slider-submit").click()
     case "multiple-select":
-      for (const i of q.solutions!) await byId(`solo-multiple-select-tile-${i}`).getByRole("button").click()
+      for (const i of q.solutions!) await byId(`solo-multiple-select-tile-${i}`).click()
       return byId("solo-multiple-select-submit").click()
     case "sentence-builder":
       for (const word of q.chunks!) {
-        await byId("solo-sentence-builder-bank").getByText(word, { exact: true }).click()
+        await page.locator('[data-testid^="solo-sentence-builder-bank-"][aria-pressed="false"]').getByText(word, { exact: true }).first().click()
       }
       return byId("solo-sentence-builder-submit").click()
     case "type-answer":
@@ -67,10 +73,9 @@ export async function answer(page: Page, q: (typeof questions)[number], retry: b
       return byId("mathematik-submit").click()
     case "wortarten":
       for (const [i, pos] of q.solutions!.entries()) {
-        await byId(`solo-wortarten-token-${i}`).click()
-        await byId(`solo-wortarten-pos-${i}-${q.posSet![pos]}`).click()
+        await tapStep(`solo-wortarten-pos-${i}-${q.posSet![pos]}`)
       }
-      return byId("solo-wortarten-submit").click()
+      return tapStep("solo-wortarten-submit")
     case "brainstorm":
     case "word-cloud":
       await byId(`${q.type}-input`).fill("Sonnenblume")
@@ -78,13 +83,14 @@ export async function answer(page: Page, q: (typeof questions)[number], retry: b
     case "confidence":
       return byId("confidence-option-high").click()
     case "micro-lesson":
-      return byId("microlesson-next").click()
+      return byId("solo-microlesson-next").click()
     case "fill-blank":
     case "matching":
       for (const [i, slot] of (q.slots ?? q.leftItems!).entries()) {
-        await byId(`solo-slot-select-${i}`).selectOption(String(slot.correctIndex))
+        await page.waitForTimeout(350)
+        await pickOption(page, i, slot.options[slot.correctIndex], "solo-")
       }
-      return byId("solo-slot-submit").click()
+      return tapStep("solo-slot-submit")
     case "drop-pin": {
       const image = byId("solo-hotspot-image")
       await expect.poll(() => image.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)

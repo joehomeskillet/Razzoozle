@@ -1,4 +1,3 @@
-import { THEME_TOKENS } from "@razzoozle/common/theme-tokens"
 import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
 import { createInstance } from "i18next"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -37,22 +36,49 @@ it("uses the German console terms in the game-mode screen", async () => {
   expect(html).not.toMatch(/Experience-Mod|Low-Latency/)
 })
 
+it("kein Text für die Lehrperson sagt Kinder, Schüler oder Spieler", async () => {
+  const flatten = (value: unknown, path: string): [string, string][] =>
+    typeof value === "string"
+      ? [[path, value]]
+      : Object.entries(value as object).flatMap(([key, child]) => flatten(child, `${path}.${key}`))
+  const texts = [
+    ...flatten((await import("../../../../../locales/de/manager.json")).default, "manager"),
+    ...flatten((await import("../../../../../locales/de/errors.json")).default, "errors"),
+  ]
+
+  expect(texts.filter(([, text]) => /(?<!\p{L})Kind(es)?(?!\p{L})|[Kk]inder|[Ss]chüler|[Ss]pieler(?!gebnis|eignis)/u.test(text))).toEqual([])
+})
+
+it("Schlussbild heisst Alle Plätze", async () => {
+  const i18n = await managerI18n("de")
+
+  expect(i18n.t("manager:gameMode.endScreenMode.full")).toBe("Alle Plätze")
+})
+
 it.each(["de", "en", "es", "fr", "it", "zh"])(
-  "has complete theme labels and consistent search placeholders in %s",
+  "die Texte entfallener Ansichten sind weg (%s)",
   async (language) => {
     const i18n = await managerI18n(language)
 
-    expect(i18n.t("manager:theme.preview.sampleAnswer", { label: "D" })).toContain("D")
-    expect(i18n.t("manager:theme.templates.deleteConfirm", { name: "Herbst" })).toContain("Herbst")
-    for (const key of ["importError", "readError"]) {
-      expect(i18n.exists(`manager:theme.templates.${key}`)).toBe(true)
+    for (const key of [
+      "theme.templates", "theme.tokens", "theme.animation", "theme.landscape", "theme.sounds", "theme.intro",
+      "selectQuizz.intro", "selectQuizz.modeSelector.teamModeHint", "quizz.intro", "result.intro", "media.intro", "exit",
+      "quizz.noResultsHint", "result.noResultsHint", "media.noResultsHint", "catalog.noResultsHint", "selectQuizz.chooseClass",
+    ]) {
+      expect(i18n.exists(`manager:${key}`, { returnObjects: true }), key).toBe(false)
     }
-    for (const key of ["teamsTiers", "statesMisc"]) {
-      expect(i18n.exists(`manager:theme.tokens.${key}.title`)).toBe(true)
+    // Still in use: the design preview, the CSS editor of the dev page and the note of the AI page.
+    for (const key of ["theme.preview.title", "theme.animatedBg.css.title", "theme.toast.saved", "ai.intro"]) {
+      expect(i18n.exists(`manager:${key}`), key).toBe(true)
     }
-    for (const token of THEME_TOKENS) {
-      expect(i18n.exists(`manager:theme.tokens.fields.${token.path}`)).toBe(true)
-    }
+  },
+)
+
+it.each(["de", "en", "es", "fr", "it", "zh"])(
+  "has consistent search placeholders in %s",
+  async (language) => {
+    const i18n = await managerI18n(language)
+
     const ellipsisEnding = language === "de" ? /\u00a0…$/u : /\S…$/u
     for (const section of ["result", "media", "users"]) {
       expect(i18n.t(`manager:${section}.searchPlaceholder`))

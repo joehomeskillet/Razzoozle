@@ -54,7 +54,7 @@ pub(crate) fn can_cast_pyramid_wager(player: &Player) -> bool {
 /// and every eligible team member has wagered. Skipping counts as completion
 /// and preserves the player's vote in their team's wager.
 pub(crate) fn maybe_advance_pyramid(game: &Game) {
-    if game.engine.phase != GamePhase::SelectAnswer {
+    if !game.selected_modes.time_limit_enabled() || game.engine.phase != GamePhase::SelectAnswer {
         return;
     }
 
@@ -271,6 +271,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                     team_assignment: None,
                                     team_count: game.selected_modes.team_count,
                                     team_id: None,
+                                    team_roster: None,
                                 }),
                             )
                             .ok();

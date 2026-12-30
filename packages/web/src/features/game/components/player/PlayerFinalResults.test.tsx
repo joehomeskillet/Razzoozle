@@ -179,11 +179,11 @@ describe("PlayerFinalResults", () => {
   it("pluralisiert Punkte über echte i18n", async () => {
     const html = await renderPlayer({
       displayResults: [
-        { username: "Alice", points: 500, rank: 1 },
+        { username: "Alice", points: 9840, rank: 1 },
         { username: "Bob", points: 1, rank: 2 },
       ],
     })
-    expect(html).toContain("500 Punkte")
+    expect(html).toContain("9’840 Punkte")
     expect(html).toContain("1 Punkt")
   })
 

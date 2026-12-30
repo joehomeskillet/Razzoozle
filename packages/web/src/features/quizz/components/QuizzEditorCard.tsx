@@ -1,66 +1,36 @@
-import type { DraggableProvidedDragHandleProps } from "@hello-pangea/dnd"
-import Button from "@razzoozle/web/components/Button"
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import { type QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import Button from "@razzoozle/web/components/Button"
+import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPreview"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 import clsx from "clsx"
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  BookmarkPlus,
-  Check,
-  CircleAlert,
-  Copy,
-  GripVertical,
-  Trash2,
-} from "lucide-react"
-import {
-  useRef,
-  useSyncExternalStore,
-  type KeyboardEvent,
-  type MouseEvent,
-} from "react"
+import { useState, type KeyboardEvent, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
-// Follow the same 768px breakpoint as the sidebar's drag direction.
-let desktopRail: MediaQueryList | undefined
-const getDesktopRail = () =>
-  (desktopRail ??= globalThis.matchMedia?.("(min-width: 768px)"))
-const getRailSnapshot = () => getDesktopRail()?.matches ?? true
-const subscribeToRail = (onChange: () => void) => {
-  const query = getDesktopRail()
-  query?.addEventListener("change", onChange)
-  return () => query?.removeEventListener("change", onChange)
-}
 
 /** DOM id of a slide's select button, used to move the focus there. */
 export const slideElementId = (questionId: string) => `slide-${questionId}`
 
-export const slideMoveElementId = (questionId: string, step: -1 | 1) =>
-  `${slideElementId(questionId)}-move-${step}`
+const menuItemClass = "flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm focus-visible:-outline-offset-2 data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:bg-surface-3"
 
 interface Props {
   question: QuestionWithId
   index: number
   isActive: boolean
+  tabStop: boolean
   canDelete: boolean
-  canMoveDown: boolean
-  /** True when this card is part of the multi-select set. */
-  selected?: boolean
-  /**
-   * Click on the card body. Receives the raw event so the sidebar can branch on
-   * Ctrl/Cmd (toggle) / Shift (range) vs. a plain click (single-select).
-   */
-  onClick: (_event: MouseEvent<HTMLDivElement>) => void
-  /** Toggle this card in/out of the selection (checkbox affordance). */
+  selectionMode: boolean
+  selected: boolean
+  onClick: (event: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) => void
+  onFocus: () => void
+  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
   onToggleSelect: () => void
   onDuplicate: () => void
   onDelete: () => void
-  onMove: (_step: -1 | 1) => void
-  /** Wires the library's pointer, touch and keyboard sensors to the handle. */
-  dragHandleProps?: DraggableProvidedDragHandleProps | null
-  incomplete?: boolean
+  onMove: () => void
+  instructionsId?: string
+  incomplete: boolean
   saving: boolean
   onSaveToCatalog: () => void
 }
@@ -69,223 +39,128 @@ const QuizzEditorCard = ({
   question,
   index,
   isActive,
+  tabStop,
   canDelete,
-  canMoveDown,
-  selected = false,
+  selectionMode,
+  selected,
   onClick,
+  onFocus,
+  onKeyDown,
   onToggleSelect,
   onDuplicate,
   onDelete,
   onMove,
-  dragHandleProps,
+  instructionsId,
   incomplete,
   saving,
   onSaveToCatalog,
 }: Props) => {
   const { t } = useTranslation("quizz")
-  const questionText = question.question?.trim() ?? ""
-  const questionCharacters = Array.from(questionText)
-  const questionStart = questionCharacters.length > 60
-    ? `${questionCharacters.slice(0, 60).join("").trimEnd()}…`
-    : questionText
-  const isVertical = useSyncExternalStore(subscribeToRail, getRailSnapshot, () => true)
-  const moveBackLabel = t(
-    isVertical ? "quizz:sequencing.moveUp" : "quizz:sequencing.moveLeft",
-  )
-  const moveForwardLabel = t(
-    isVertical ? "quizz:sequencing.moveDown" : "quizz:sequencing.moveRight",
-  )
-  const MoveBackIcon = isVertical ? ArrowUp : ArrowLeft
-  const MoveForwardIcon = isVertical ? ArrowDown : ArrowRight
-  const catalogLabel = t("manager:catalog.saveQuestionToCatalog", { index: index + 1 })
-  const descriptionId = `${slideElementId(question.id)}-description`
-  const activation = useRef<{ x: number; y: number; time: number } | null>(null)
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault()
-      onClick(e as unknown as MouseEvent<HTMLDivElement>)
-    }
-  }
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const id = slideElementId(question.id)
+  const descriptionId = `${id}-description`
+  const questionText = Array.from(mathToPlain(question.question?.trim() ?? ""))
+  const questionStart = questionText.length > 60
+    ? `${questionText.slice(0, 60).join("").trimEnd()}…`
+    : questionText.join("")
 
   return (
-    <div
-      className={clsx(
-        "group rounded-lg border bg-surface",
-        isActive ? "border-brand-primary outline-1 outline-brand-primary" : "border-hairline",
+    <div className={clsx(
+      "group flex h-13 select-none items-center rounded-theme border-l-3",
+      isActive ? "border-brand-primary bg-surface-2" : "border-transparent",
+      !isActive && (selected ? "bg-accent-tint" : "bg-surface"),
+    )}>
+      {selectionMode && (
+        <label className="grid size-11 shrink-0 cursor-pointer place-items-center">
+          <input
+            type="checkbox"
+            tabIndex={-1}
+            className="size-5 rounded border border-hairline text-brand-primary accent-brand-primary focus:ring-0 focus:ring-offset-0"
+            aria-label={t("quizz:selectSlideLabel", { index: index + 1 })}
+            checked={selected}
+            onChange={onToggleSelect}
+          />
+        </label>
       )}
-    >
       <div
-        id={slideElementId(question.id)}
+        id={id}
         role="button"
-        tabIndex={0}
+        tabIndex={tabStop ? 0 : -1}
         aria-current={isActive ? "true" : undefined}
-        aria-pressed={selected ? "true" : undefined}
+        aria-pressed={selectionMode ? selected : undefined}
         aria-label={t("quizz:slideLabel", { index: index + 1 })}
-        aria-describedby={descriptionId}
-        onClick={(event) => {
-          if (!isActive && !event.ctrlKey && !event.metaKey) {
-            activation.current = { x: event.clientX, y: event.clientY, time: event.timeStamp }
-          }
-          onClick(event)
-        }}
-        onMouseDown={(e) => {
-          // Moving the focus folds the actions of the last card. The list would then
-          // slide away under the pointer and the click of a multi-selection be lost.
-          if (e.ctrlKey || e.metaKey || e.shiftKey) e.preventDefault()
-        }}
-        onKeyDown={handleKeyDown}
-        className={clsx(
-          "relative flex h-17 cursor-pointer flex-col justify-center rounded-lg px-2 py-1 transition-colors duration-150",
-          selected ? "bg-accent-tint" : "hover:bg-surface-2",
-        )}
+        aria-describedby={instructionsId ? `${descriptionId} ${instructionsId}` : descriptionId}
+        onClick={onClick}
+        onFocus={onFocus}
+        onKeyDown={onKeyDown}
+        className="flex h-full min-w-0 flex-1 cursor-grab items-center gap-2 rounded-lg px-1 focus-visible:-outline-offset-2"
       >
-        <div id={descriptionId} className="flex flex-col gap-1">
-          <div className={clsx("flex gap-2 text-sm leading-5", question.media?.type === "image" && "pr-16")}>
-            <span className="relative w-4 shrink-0 text-center font-semibold text-ink-muted tabular-nums">
-              {index + 1}
-              {incomplete && <CircleAlert className="absolute left-0 top-5 size-4 text-status-offline-text" aria-hidden />}
-              {selected && !incomplete && <Check className="absolute left-0 top-5 size-4 text-primary-readable" aria-hidden />}
-            </span>
-            <p className="line-clamp-2 min-w-0 wrap-anywhere font-semibold text-ink hyphens-auto">
-              {questionText || t("quizz:question.placeholder")}
-            </p>
-          </div>
-          <QuestionPreview question={question} />
-          {incomplete && <span className="sr-only">{t("quizz:editor.incomplete")}</span>}
+        <span className="w-9 shrink-0 text-center text-xl font-semibold text-ink-muted tabular-nums md:max-lg:w-6">
+          {index + 1}
+        </span>
+        <div id={descriptionId} className="flex min-w-0 flex-1">
+          <QuestionPreview question={question} incomplete={incomplete} />
         </div>
       </div>
 
-      <div
-        className={clsx(
-          "items-center justify-between border-t border-line",
-          isActive ? "flex" : "hidden group-focus-within:flex",
-        )}
-        onClickCapture={(event) => {
-          // The toolbar can slide under a second tap, which may have a click count of one.
-          const first = activation.current
-          activation.current = null
-          if (
-            first && (event.detail > 1 || event.timeStamp - first.time < 500) &&
-            Math.hypot(event.clientX - first.x, event.clientY - first.y) < 20
-          ) {
-            event.preventDefault()
-            event.stopPropagation()
-          }
-        }}
-      >
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          {...dragHandleProps}
-          aria-label={t("quizz:reorderSlideLabel", { index: index + 1 })}
-          title={t("quizz:reorderSlideLabel", { index: index + 1 })}
-        >
-          <GripVertical aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          role="checkbox"
-          aria-checked={selected}
-          aria-label={t("quizz:selectSlideLabel", { index: index + 1 })}
-          title={t("quizz:selectSlideLabel", { index: index + 1 })}
-          onClick={onToggleSelect}
-        >
-          <span
-            aria-hidden
-            className={clsx(
-              "flex size-5 items-center justify-center rounded-lg border-2",
-              selected ? "border-brand-primary bg-brand-primary text-primary-contrast-text" : "border-ink-subtle",
-            )}
-          >
-            {selected && <Check className="size-4" />}
-          </span>
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          id={slideMoveElementId(question.id, -1)}
-          type="button"
-          disabled={index === 0}
-          onClick={() => onMove(-1)}
-          aria-label={moveBackLabel}
-          title={moveBackLabel}
-          aria-describedby={slideElementId(question.id)}
-        >
-          <MoveBackIcon aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          id={slideMoveElementId(question.id, 1)}
-          type="button"
-          disabled={!canMoveDown}
-          onClick={() => onMove(1)}
-          aria-label={moveForwardLabel}
-          title={moveForwardLabel}
-          aria-describedby={slideElementId(question.id)}
-        >
-          <MoveForwardIcon aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          onClick={onDuplicate}
-          aria-label={t("quizz:question.duplicateQuestion")}
-          title={t("quizz:question.duplicateQuestion")}
-          aria-describedby={slideElementId(question.id)}
-        >
-          <Copy aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          disabled={saving}
-          onClick={onSaveToCatalog}
-          aria-label={catalogLabel}
-          title={catalogLabel}
-        >
-          <BookmarkPlus aria-hidden />
-        </Button>
-        {canDelete ? (
-          <AlertDialog
-            trigger={
-              <Button
-                variant="danger"
-                size="icon"
-                type="button"
-                aria-label={t("quizz:question.deleteQuestion")}
-                title={t("quizz:question.deleteQuestion")}
-                aria-describedby={slideElementId(question.id)}
-              >
-                <Trash2 aria-hidden />
-              </Button>
-            }
-            title={t("quizz:question.deleteQuestion")}
-            description={questionStart
-              ? t("quizz:question.deleteQuestionConfirm", { index: index + 1, question: questionStart })
-              : t("quizz:question.deleteQuestionConfirmEmpty", { index: index + 1 })}
-            confirmLabel={t("common:delete")}
-            onConfirm={onDelete}
-          />
-        ) : (
+      <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger asChild>
           <Button
-            variant="danger"
-            size="icon"
-            type="button"
-            disabled
-            aria-label={t("quizz:question.deleteQuestion")}
-            title={t("quizz:editor.keepOneQuestion")}
+            variant="ghost"
+            size="sm"
+            tabIndex={tabStop ? 0 : -1}
+            aria-label={t("quizz:list.actionsFor", { index: index + 1 })}
+            className={clsx(
+              "shrink-0 self-end px-2 text-xs text-ink-muted md:max-lg:px-1",
+              !isActive && "pointer-fine:pointer-events-none pointer-fine:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 data-[state=open]:opacity-100",
+            )}
+            onFocus={onFocus}
           >
-            <Trash2 aria-hidden />
+            {t("quizz:list.actions")}
           </Button>
-        )}
-      </div>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="end"
+            sideOffset={4}
+            collisionPadding={8}
+            className="console-shell console-scroll z-60 max-h-(--radix-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-theme border border-hairline bg-surface p-1 shadow-flat"
+          >
+            <DropdownMenu.Item className={menuItemClass} disabled={!canDelete} onSelect={onMove}>
+              {t("quizz:list.move")}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={menuItemClass} onSelect={onDuplicate}>
+              {t("quizz:list.duplicate")}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={menuItemClass} disabled={saving} onSelect={onSaveToCatalog}>
+              {t("quizz:list.toCatalog")}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className={twMerge(menuItemClass, "text-status-offline-text data-highlighted:bg-status-offline-bg")}
+              disabled={!canDelete}
+              title={canDelete ? undefined : t("quizz:editor.keepOneQuestion")}
+              onSelect={() => setDeleteOpen(true)}
+            >
+              {t("quizz:list.remove")}
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+
+      <AlertDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={t("quizz:question.deleteQuestion")}
+        description={questionStart
+          ? t("quizz:question.deleteQuestionConfirm", { index: index + 1, question: questionStart })
+          : t("quizz:question.deleteQuestionConfirmEmpty", { index: index + 1 })}
+        confirmLabel={t("common:delete")}
+        onConfirm={onDelete}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          document.getElementById(id)?.focus()
+        }}
+      />
     </div>
   )
 }

@@ -3,12 +3,12 @@ import type { LucideIcon } from "lucide-react"
 import Button from "@razzoozle/web/components/Button"
 
 export interface EmptyStateProps {
-  icon: LucideIcon
-  /** Headline line (already translated). */
+  /** No longer drawn, like `hint`. The types stay until their callers are cleaned up. */
+  icon?: LucideIcon
+  /** The one sentence (already translated). */
   headline: string
-  /** One-line supporting hint. */
   hint?: string
-  /** Optional primary action. */
+  /** The one button that leads on. Never filled: the footer holds the page's primary action. */
   action?: {
     label: string
     onClick: () => void
@@ -17,35 +17,21 @@ export interface EmptyStateProps {
 }
 
 /**
- * The single empty-list placeholder (spec §4.6) — replaces the two-gray-`<p>`
- * empties scattered across tabs. Icon + headline + one-line hint + optional
- * primary action (reuses the shared `Button`). Centered, generous padding.
- * Presentational; all strings/handlers are passed in.
+ * The single empty-list placeholder (spec §4.6): one sentence and at most one
+ * button. Centered, generous padding. Presentational; all strings/handlers are
+ * passed in.
  */
-const EmptyState = ({
-  icon: Icon,
-  headline,
-  hint,
-  action,
-  className,
-}: EmptyStateProps) => (
+const EmptyState = ({ headline, action, className }: EmptyStateProps) => (
   <div
     className={clsx(
-      "flex flex-col items-center justify-center gap-3 rounded-theme px-6 py-10 text-center",
+      "flex flex-col items-center justify-center gap-3 px-6 py-10 text-center",
       className,
     )}
   >
-    <span
-      aria-hidden
-      className="flex size-14 items-center justify-center rounded-full bg-accent-tint text-accent-contrast"
-    >
-      <Icon className="size-7" strokeWidth={2} />
-    </span>
     <p className="text-base font-semibold wrap-anywhere hyphens-auto text-balance text-ink">{headline}</p>
-    {hint && <p className="max-w-sm text-sm text-ink-subtle">{hint}</p>}
     {action && (
       <Button
-        variant="primary"
+        variant="secondary"
         size="md"
         onClick={action.onClick}
         className="mt-1"

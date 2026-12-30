@@ -7,13 +7,20 @@ import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 // countdown (packages/web/.../states/Answers.tsx).
 export const remainingSecondsUntil = (
   deadlineMs: number,
-  offsetMs: number,
+  offsetMs: number | undefined,
 ): number => {
-  const serverNowEstimate = monoNow() + (offsetMs || 0)
+  if (!Number.isFinite(deadlineMs) || deadlineMs <= 0) return 0
+  if (offsetMs === undefined) return Infinity
+  const serverNowEstimate = monoNow() + offsetMs
   const remainingMs = deadlineMs - serverNowEstimate
   return Number.isFinite(remainingMs)
     ? Math.max(0, Math.ceil(remainingMs / 1000))
     : 0
+}
+
+/** An open offer replayed from a snapshot can have less than the full window left. */
+export function capVoteDeadline(expiresAt: number, localEnd: number, offsetMs: number | undefined): number {
+  return offsetMs === undefined ? localEnd : Math.min(localEnd, expiresAt - offsetMs)
 }
 
 /**

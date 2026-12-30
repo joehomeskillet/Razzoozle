@@ -123,22 +123,27 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       await expect(page.getByTestId("pin-input")).toBeVisible()
       await measure("PIN")
       await page.getByTestId("pin-input-digit-0").pressSequentially("123456")
-      await page.getByTestId("join-submit").click()
       const name = page.getByTestId("username-input")
       await expect(name).toBeVisible()
       await measure("name")
       await name.fill(player.username)
       await name.press("Enter")
       await expect(page.getByTestId("waiting-room")).toBeVisible()
-      await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible()
-      await measure("lobby and avatar")
-      await page.getByRole("button", { name: "Done", exact: true }).click()
+      // The faces open on a tap only.
+      await expect(page.getByRole("button", { name: "Done", exact: true })).toHaveCount(0)
+      await measure("lobby")
       expect(gameSocket).toBeDefined()
       emit(gameSocket!, "game:status", { name: "SHOW_QUESTION", data: { question, cooldown: 5 } })
       await expect(page.getByText(question, { exact: true })).toBeVisible()
       emit(gameSocket!, "game:status", { name: "SELECT_ANSWER", data: { question, answers, type: "choice", time: 60, totalPlayer: 1 } })
       await expect(page.getByRole("button", { name: /Saturn/u })).toBeVisible()
       await measure("first choice")
+      await page.getByRole("button", { name: /Saturn/u }).click()
+      await measure("first answer")
+      // player_loads_only_phone_views: the frame and the views of the stage stay off the phone.
+      const { presenterFiles } = JSON.parse(await readFile(new URL(".vite/join-vendors.json", dist), "utf8")) as { presenterFiles: string[] }
+      expect(presenterFiles.length, "The build names the files with the stage views").toBeGreaterThan(0)
+      expect([...executed].filter((file) => presenterFiles.includes(file)), "Stage views that ran on the phone").toEqual([])
       emit(gameSocket!, "game:status", { name: "SHOW_RESULT", data: {
         correct: true, message: "Correct", points: 500, myPoints: 500, rank: 1, aheadOfMe: null, playerCount: 1,
       } })

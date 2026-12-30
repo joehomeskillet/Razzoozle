@@ -113,6 +113,7 @@ pub struct GameState {
     pub old_leaderboard: Vec<Player>,
     pub last_round_results: Vec<RoundResult>,
     pub scoring_mode: ScoringMode,
+    time_limit: bool,
     pub clock_ms: i64,
     question_opened_at_ms: i64,
     /// Least response time of a new answer, see [`Self::reopen_answers`].
@@ -143,6 +144,7 @@ impl GameState {
             old_leaderboard: Vec::new(),
             last_round_results: Vec::new(),
             scoring_mode: ScoringMode::Speed,
+            time_limit: true,
             clock_ms: 0,
             question_opened_at_ms: 0,
             response_floor_ms: 0,
@@ -178,6 +180,10 @@ impl GameState {
 
     pub fn set_scoring_mode(&mut self, mode: ScoringMode) {
         self.scoring_mode = mode;
+    }
+
+    pub fn set_time_limit(&mut self, on: bool) {
+        self.time_limit = on;
     }
 
     pub fn set_team_mode(&mut self, _v: bool) {
@@ -397,6 +403,9 @@ impl GameState {
 
     /// Shortening the timer must not penalize an answer already accepted.
     pub fn scoring_seconds(&self, question_time: i32) -> i32 {
+        if !self.time_limit {
+            return i32::MAX;
+        }
         i64::from(question_time)
             .saturating_add(self.answer_time_adjustment_secs.max(0))
             .clamp(1, i64::from(i32::MAX)) as i32
@@ -410,13 +419,17 @@ impl GameState {
             });
         }
 
-        self.scoring_mode = scoring_mode;
+        self.scoring_mode = if self.time_limit {
+            scoring_mode
+        } else {
+            ScoringMode::Accuracy
+        };
         let question = self.current_question().clone();
         let scoring_secs = self.scoring_seconds(question.time);
 
         let scored = is_scored_question(&question);
 
-        let first_correct_id = if scored {
+        let first_correct_id = if scored && self.time_limit {
             self.answer_order
                 .iter()
                 .find(|client_id| {
@@ -457,7 +470,7 @@ impl GameState {
                     scoring_secs,
                     streak_before,
                     &question,
-                    scoring_mode,
+                    self.scoring_mode,
                 )
             } else {
                 0
@@ -517,6 +530,7 @@ impl GameState {
         self.questions_history
             .push(razzoozle_protocol::results_display::QuestionResult {
                 question: serde_json::to_value(&question).unwrap_or_else(|_| serde_json::json!({})),
+                time_limit: (!self.time_limit).then_some(false),
                 player_answers,
             });
 
@@ -554,8 +568,10 @@ impl GameState {
                 if result.answered {
                     stat.answered += 1;
                     // fastest_ms: fastest ANSWERED response (Node parity, not correct-only)
-                    if stat.fastest_ms.is_none()
-                        || result.response_time_ms < stat.fastest_ms.unwrap()
+                    if self.time_limit
+                        && stat
+                            .fastest_ms
+                            .is_none_or(|ms| result.response_time_ms < ms)
                     {
                         stat.fastest_ms = Some(result.response_time_ms);
                     }
@@ -639,11 +655,9 @@ impl GameState {
                             .unwrap_or(0.0)
                     },
                     streak_after: result.streak,
-                    response_time_ms: if result.answered {
-                        Some(result.response_time_ms)
-                    } else {
-                        None
-                    },
+                    answered: result.answered,
+                    response_time_ms: (result.answered && self.time_limit)
+                        .then_some(result.response_time_ms),
                     points_before: self
                         .last_round_rank_before
                         .get(&result.client_id)

@@ -1,5 +1,6 @@
 import { MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { QuestionMedia as QuestionMediaType } from "@razzoozle/common/types/game"
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import type { CSSProperties } from "react"
 
@@ -55,10 +56,11 @@ const QuestionMedia = ({
   const answeringDevice = isAnsweringDevice()
 
   if (media?.type === MEDIA_TYPES.IMAGE) {
+    const imageAlt = mathToPlain(alt)
     if (reserveImageSpace) {
       return (
         <img
-          alt={alt}
+          alt={imageAlt}
           src={media.url}
           className={`mx-auto w-full rounded-md object-contain lg:h-(--question-preview-height-lg) ${
             answeringDevice
@@ -74,11 +76,11 @@ const QuestionMedia = ({
       )
     }
     if (answeringDevice) {
-      return <img alt={alt} src={media.url} className={ANSWERING_MEDIA_CLASS} />
+      return <img alt={imageAlt} src={media.url} className={ANSWERING_MEDIA_CLASS} />
     }
     return (
       <img
-        alt={alt}
+        alt={imageAlt}
         src={media.url}
         className="max-h-60 w-auto rounded-md sm:max-h-100"
         style={{ maxHeight }}

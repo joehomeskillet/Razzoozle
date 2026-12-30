@@ -233,9 +233,8 @@ function verifyWorker({ entries, routes }, manifest) {
       assert.equal(entries.has(file), /\/rubik-latin-wght-/u.test(file), `Unexpected font precache for ${file}`);
     }
   }
-  for (const key of ['src/pages/manager/config.$tab.tsx?tsr-split=component', 'src/pages/theme-preview/index.tsx?tsr-split=component']) {
-    assert(!entries.has(manifest[key].file), `${key} must load on demand`);
-  }
+  const configPage = 'src/pages/manager/config.$tab.tsx?tsr-split=component';
+  assert(!entries.has(manifest[configPage].file), `${configPage} must load on demand`);
   for (const { file } of Object.values(manifest)) {
     if (/^assets\/(?:dicebear-|mode-|experience-pixi-|configurations-|QuizzEditorShell-)/u.test(file)) {
       assert(!entries.has(file), `${file} must load on demand`);
@@ -312,8 +311,21 @@ function verifyRichTextAssets({ entries }, manifest) {
 }
 
 function verifyPlayAssets({ entries }, manifest) {
-  const { presenterFiles, soloStoreFiles } = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
+  const { presenterFiles, soloStoreFiles, pyramidItemFiles, packages } = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
   const playerAssets = routeAssets(manifest, [...joinRoutes, 'src/pages/party/$gameId.tsx']);
+  const votes = [
+    'src/features/game/components/player/FlowerPowerupVote.tsx',
+    'src/features/game/components/player/TargetTeamVote.tsx',
+    'src/features/game/components/player/PyramidConfidenceSelector.tsx',
+  ];
+  for (const vote of votes) assert(manifest[vote], `Missing player vote: ${vote}`);
+  for (const file of [...playerAssets, ...routeAssets(manifest, votes)]) {
+    assert(!packages[file]?.includes('pixi.js') && !/^assets\/(?:experience-pixi-|mode-)/u.test(file),
+      `Player route or vote loads the stage renderer: ${file}`);
+  }
+  assert(pyramidItemFiles.length && pyramidItemFiles.every((file) => playerAssets.has(file)),
+    'Pyramid items must load with the player route');
+  console.log('✅ Pyramid items available on entry, player votes free of stage renderers');
   assert(presenterFiles.length > 0, 'Missing built presenter views');
   for (const file of presenterFiles) {
     assert(!playerAssets.has(file), `Presenter views must stay off the player path: ${file}`);

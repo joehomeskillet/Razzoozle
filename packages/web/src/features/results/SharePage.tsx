@@ -1,24 +1,28 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { SharedResult } from "@razzoozle/common/types/game"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
-import Background from "@razzoozle/web/components/Background"
+import Background, { Brand } from "@razzoozle/web/components/Background"
 import Button, { buttonClass } from "@razzoozle/web/components/Button"
 import Card from "@razzoozle/web/components/Card"
+import GithubIcon from "@razzoozle/web/components/GithubIcon"
 import Loader from "@razzoozle/web/components/Loader"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
 import TeamLeaderboard from "@razzoozle/web/features/game/components/TeamLeaderboard"
 import TrophySticker from "@razzoozle/web/features/game/components/TrophySticker"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { Board } from "@razzoozle/web/features/game/phone/Board"
+import { useScene } from "@razzoozle/web/features/theme/scene"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { safeHex } from "@razzoozle/web/features/game/utils/color"
 import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
+import { gameNumberFormat } from "@razzoozle/web/features/game/utils/score"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import { useNavigate } from "@tanstack/react-router"
 import clsx from "clsx"
 import { Share2, Sparkles } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useReducedMotion } from "motion/react"
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PropsWithChildren, type ReactNode } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -40,54 +44,6 @@ interface Props {
   id: string
 }
 
-const podiumHeights = ["90%", "75%", "60%"]
-
-// Left to right. The winner arrives last.
-const podiumColumns = [
-  { place: 1, delay: 0.35 },
-  { place: 0, delay: 0.6 },
-  { place: 2, delay: 0.15 },
-]
-
-const medalColor = [
-  {
-    background: "bg-tier-gold",
-    border: "border-tier-gold",
-    text: "text-field-ink",
-  },
-  {
-    background: "bg-tier-silver",
-    border: "border-tier-silver",
-    text: "text-field-ink",
-  },
-  {
-    background: "bg-tier-bronze",
-    border: "border-tier-bronze",
-    text: "text-surface",
-  },
-]
-
-const Medal = ({ rank }: { rank: number }) => {
-  const color = medalColor[rank - 1]
-
-  return (
-    <div
-      className={clsx(
-        "relative flex aspect-square size-14 items-center justify-center overflow-hidden rounded-full border-4 text-2xl font-extrabold drop-shadow-sm md:size-20 md:border-6 md:text-4xl",
-        color.background,
-        color.border,
-        color.text,
-      )}
-    >
-      <div className={clsx("pointer-events-none absolute inset-0 overflow-hidden rounded-full", rank === 3 && "hidden")}>
-        <div className="absolute top-[30%] left-1/2 h-6 w-[160%] -translate-x-1/2 -rotate-40 bg-surface opacity-60" />
-        <div className="absolute top-[70%] left-1/2 h-3 w-[160%] -translate-x-1/2 -rotate-40 bg-surface opacity-60" />
-      </div>
-      <p className="relative z-10">{rank}</p>
-    </div>
-  )
-}
-
 // ─── Winner sticker (opt-in, rank 1 only) ─────────────────────────────────────
 // Mirrors PlayerFinished's ShareStickerButton: an off-screen <TrophySticker/>
 // capture root + an opt-in button that snapshots it to PNG via useStickerExport.
@@ -96,10 +52,12 @@ const WinnerStickerButton = ({
   name,
   points,
   subject,
+  playerCount,
 }: {
   name: string
   points: number
   subject: string
+  playerCount: number
 }) => {
   const { t } = useTranslation()
   const theme = useThemeStore((s) => s.theme)
@@ -111,7 +69,7 @@ const WinnerStickerButton = ({
     if (!node) return
     try {
       const outcome = await exportSticker(node, {
-        backgroundColor: safeHex(theme.colorSecondary, DEFAULT_THEME.colorSecondary),
+        backgroundColor: safeHex(theme.accentColor, DEFAULT_THEME.accentColor),
       })
       toast.success(t(`game:recap.sticker.${outcome}`))
     } catch (err) {
@@ -147,9 +105,80 @@ const WinnerStickerButton = ({
           name={name}
           points={points}
           subject={subject}
+          playerCount={playerCount}
         />
       </div>
     </>
+  )
+}
+
+// The frame of the board: it owns the height and the safe areas and paints the ground.
+export const SharedFrame = ({
+  theme,
+  children,
+}: PropsWithChildren<{ theme: Parameters<typeof Brand>[0]["theme"] }>) => (
+  <section
+    className="relative flex h-dvh flex-col bg-(--scene-bg) pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-(--scene-fg)"
+    style={{ "--game-fg": "var(--scene-fg)" } as CSSProperties}
+  >
+    <h1 className="mx-auto flex h-14 w-40 shrink-0 items-center justify-center py-3 font-bold">
+      <Brand theme={theme} />
+    </h1>
+    {children}
+  </section>
+)
+
+// Names and points of everyone on one board: the best three stand on the edge.
+export const SharedBoard = ({
+  title,
+  dated,
+  players,
+  teams,
+  actions,
+}: {
+  title: string
+  dated: string
+  players: { username: string; points: number }[]
+  teams?: ReactNode
+  actions: ReactNode
+}) => {
+  const { i18n } = useTranslation()
+  const format = gameNumberFormat(i18n.language)
+  const ranks = competitionRanks(players)
+  const rows = (from: number, to?: number) => (
+    <ol className="phone-row flex w-full shrink-0 flex-col">
+      {players.slice(from, to).map((player, index) => (
+        <li key={player.username + index} className="flex min-h-11 flex-wrap items-center gap-x-3 border-t border-current/20 py-1.5">
+          <span className="min-w-8 shrink-0 tabular-nums slashed-zero">{ranks[from + index]}.</span>
+          <span className="min-w-16 flex-1 wrap-anywhere">{player.username}</span>
+          <span className="ml-auto shrink-0 tabular-nums slashed-zero">{format(player.points)}</span>
+        </li>
+      ))}
+    </ol>
+  )
+
+  return (
+    <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col">
+      <Board
+        tone="scene"
+        above={
+          <>
+            <header className="mb-auto">
+              <h2 className="phone-question wrap-anywhere hyphens-auto">{title}</h2>
+              <p className="phone-text mt-2">{dated}</p>
+            </header>
+            {teams}
+            {rows(0, 3)}
+          </>
+        }
+        below={
+          <div className="flex flex-col gap-3">
+            {players.length > 3 && rows(3)}
+            {actions}
+          </div>
+        }
+      />
+    </div>
   )
 }
 
@@ -167,6 +196,10 @@ const SharePage = ({ id }: Props) => {
   const result = loaded?.id === id ? loaded : null
   const notFound = !result && notFoundId === id
   const timedOut = timedOutId === id
+
+  // The ground of a finished game. Loading and errors keep theirs.
+  useScene(result ? "podium" : "work", "phone")
+  const theme = useThemeStore((s) => s.theme)
 
   // Post-game recap reveal — mirror the live Podium pattern: when the shared
   // result carries superlatives, play the RecapSequence overlay BEFORE the
@@ -294,138 +327,77 @@ const SharePage = ({ id }: Props) => {
   }
 
   const players = result.players ?? []
-  const ranks = competitionRanks(players)
-  const top3 = players.slice(0, 3)
-  const restPlayers = players.slice(3)
   const winner = players[0]
+  const recapPending = hasRecap && !!recap && !recapDone
 
   return (
-    <Background field="cream" align="top">
-      <div className="relative z-10 flex min-h-0 w-full flex-1 flex-col items-center">
-        {/* Older browsers can centre an overflowing recap despite `safe center`. */}
-        {hasRecap && recap && !recapDone && (
-          <div className="max-md:*:justify-start!" style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
-            <RecapSequence
-              superlatives={recap.superlatives}
-              onComplete={() => setRecapDone(true)}
-            />
-          </div>
-        )}
-
-        <div
-          className={clsx(
-            "z-10 flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center overflow-y-auto px-4 pt-6 pb-4 transition-opacity *:shrink-0 lg:pt-0",
-            { "invisible opacity-0": hasRecap && !recapDone },
-          )}
-        >
-          <header className="mb-8 w-full text-center lg:mb-4">
-            <h2 className="max-w-full text-3xl font-extrabold tracking-tight text-balance wrap-anywhere hyphens-auto md:text-4xl">
-              {result.subject}
-            </h2>
-            <p className="mt-2 text-sm text-field-ink/80">
-              {formattedDate
-                ? t("results:share.datedTitle", { date: formattedDate })
-                : t("results:share.title")}
-            </p>
-          </header>
-
-          {recap?.flowerBattleStandings && <TeamLeaderboard standings={recap.flowerBattleStandings} />}
-
-          <div className="flex w-full max-w-xl h-72 md:h-80 items-end justify-center gap-2 md:gap-4 px-2">
-            {podiumColumns.map(({ place, delay }) => {
-              const player = top3[place]
-              return (
-                player && (
-                  <motion.div
-                    key={place}
-                    initial={reducedMotion ? false : { opacity: 0, y: 80 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={
-                      reducedMotion
-                        ? undefined
-                        : { duration: 0.5, ease: "easeOut", delay }
-                    }
-                    className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
-                    style={{ height: podiumHeights[ranks[place] - 1] }}
-                  >
-                    <p className="line-clamp-2 max-w-full shrink-0 px-1 text-center text-sm font-bold wrap-anywhere md:text-base">
-                      {player.username}
-                    </p>
-                    <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-theme bg-brand-accent pt-4 pb-3 shadow-flat">
-                      <Medal rank={ranks[place]} />
-                      <p className="text-lg font-bold text-accent-contrast-text tabular-nums md:text-xl">
-                        {player.points}
-                      </p>
-                    </div>
-                  </motion.div>
-                )
-              )
-            })}
-          </div>
-
-          {restPlayers.length > 0 && (
-            <div className="mt-8 flex w-full max-w-xl flex-col gap-2 px-2">
-              {restPlayers.map((player, idx) => {
-                const displayRank = ranks[top3.length + idx]
-                return (
-                  <motion.div
-                    key={player.username + idx}
-                    initial={reducedMotion ? false : { opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={
-                      reducedMotion
-                        ? undefined
-                        : { duration: 0.3, delay: idx * 0.05 + 0.8 }
-                    }
-                    className="text-field-ink flex min-h-11 w-full items-center gap-4 rounded-theme border border-hairline bg-surface px-4 py-2 text-lg font-semibold"
-                  >
-                    <span className="min-w-10 shrink-0 font-bold tabular-nums slashed-zero">
-                      {displayRank}.
-                    </span>
-                    <span title={player.username} className="min-w-0 flex-1 truncate">
-                      {player.username}
-                    </span>
-                    <span className="shrink-0 font-bold tabular-nums slashed-zero">
-                      {player.points}
-                    </span>
-                  </motion.div>
-                )
-              })}
-            </div>
-          )}
-
-          <div className="mt-8 flex w-full max-w-xs flex-col gap-2">
-            <Button type="button" variant="stage" size="lg" onClick={handleShareClick}>
-              <Share2 aria-hidden />
-              {t(canShare ? "results:share.shareLink" : "results:share.copyLink")}
-            </Button>
-
-            {winner && (
-              <WinnerStickerButton
-                name={winner.username}
-                points={winner.points}
-                subject={result.subject}
-              />
-            )}
-
-            {/* ── Host-conversion CTA ── A stranger landing on /r/:id can spin up
-                their own game (primary) or self-host the project (quiet). */}
-            <a href="/" className={buttonClass("primary", "lg")}>
-              {t("results:share.playSelf")}
-            </a>
-
-            <a
-              href="https://github.com/joehomeskillet/Razzoozle"
-              target="_blank"
-              rel="noreferrer"
-              className="text-primary-readable inline-flex min-h-11 items-center self-center text-sm font-semibold underline-offset-4 hover:underline"
-            >
-              {t("results:share.hostYourOwn")}
-            </a>
-          </div>
+    <SharedFrame theme={theme}>
+      {recapPending ? (
+        // Older browsers can centre an overflowing recap despite `safe center`.
+        <div className="relative flex min-h-0 flex-1 flex-col items-center max-md:*:justify-start!">
+          <RecapSequence
+            superlatives={recap.superlatives}
+            onComplete={() => setRecapDone(true)}
+          />
         </div>
-      </div>
-    </Background>
+      ) : (
+        <SharedBoard
+          title={result.subject}
+          dated={
+            formattedDate
+              ? t("results:share.datedTitle", { date: formattedDate })
+              : t("results:share.title")
+          }
+          players={players}
+          teams={recap?.flowerBattleStandings && <TeamLeaderboard standings={recap.flowerBattleStandings} />}
+          actions={
+            <>
+              <Button type="button" variant="stage" size="lg" className="phone-button shrink-0" onClick={handleShareClick}>
+                <Share2 aria-hidden />
+                {t(canShare ? "results:share.shareLink" : "results:share.copyLink")}
+              </Button>
+
+              {winner && (
+                <WinnerStickerButton
+                  name={winner.username}
+                  points={winner.points}
+                  subject={result.subject}
+                  playerCount={players.length}
+                />
+              )}
+
+              {/* ── Host-conversion CTA ── A stranger landing on /r/:id can spin up
+                  their own game (primary) or self-host the project (quiet). */}
+              <a href="/" className={clsx(buttonClass("primary", "lg"), "phone-button shrink-0")}>
+                {t("results:share.playSelf")}
+              </a>
+
+              <a
+                href="https://github.com/joehomeskillet/Razzoozle"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center self-center text-base font-semibold underline underline-offset-4"
+              >
+                {t("results:share.hostYourOwn")}
+              </a>
+
+              {theme.showBranding && (
+                <a
+                  href="https://github.com/joehomeskillet/Razzoozle"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center gap-1.5 self-center text-base font-semibold"
+                >
+                  <GithubIcon size={16} />
+                  {/* oxlint-disable-next-line no-undef */}
+                  Razzoozle - v{__APP_VERSION__}
+                </a>
+              )}
+            </>
+          }
+        />
+      )}
+    </SharedFrame>
   )
 }
 

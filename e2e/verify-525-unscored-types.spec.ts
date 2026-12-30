@@ -1,5 +1,6 @@
 // e2e/verify-525-unscored-types.spec.ts
 import { test, expect, type Page } from "@playwright/test"
+import { addQuestion, questionField } from "./helpers/editor"
 
 const E2E_USER = process.env.E2E_USER ?? "admin"
 
@@ -65,13 +66,9 @@ async function selectType(page: Page, typeLabel: string) {
   await closeTypePicker(page)
 }
 
-async function fillQuestionText(page: Page, text: string) {
-  await page.getByLabel("Frage", { exact: true }).fill(text)
-}
-
 async function configureQuestion(page: Page, spec: TypeSpec) {
   await selectType(page, spec.typeLabel)
-  await fillQuestionText(page, spec.questionText)
+  await questionField(page).fill(spec.questionText)
   if (spec.type === "micro-lesson") {
     const removeLine = page.getByRole("button", { name: "Zeile entfernen" })
     const inputs = page.getByRole("textbox", { name: /^Merktext / })
@@ -97,7 +94,7 @@ async function assertQuestionMatches(page: Page, spec: TypeSpec) {
   await expect(selectedOption).toHaveAttribute("aria-selected", "true")
   await closeTypePicker(page)
 
-  await expect(page.getByLabel("Frage", { exact: true })).toHaveValue(spec.questionText)
+  await expect(questionField(page)).toHaveValue(spec.questionText)
   if (spec.lines) {
     for (const { label, text } of spec.lines) {
       await expect(page.getByRole("textbox", { name: label, exact: true })).toHaveValue(text)
@@ -163,7 +160,7 @@ test("WP-525: word-cloud / brainstorm / confidence / micro-lesson — create, sa
   })
 
   await test.step("invalid save focuses and describes the blank answer", async () => {
-    await fillQuestionText(page, "Fehlende Antwort")
+    await questionField(page).fill("Fehlende Antwort")
     const answerA = page.getByRole("textbox", { name: "Antwort A", exact: true })
     const answerB = page.getByRole("textbox", { name: "Antwort B", exact: true })
     await answerA.fill("Erste Antwort")
@@ -171,14 +168,15 @@ test("WP-525: word-cloud / brainstorm / confidence / micro-lesson — create, sa
     await expect(answerB).toBeFocused()
     await expect(answerB).toHaveAttribute("aria-invalid", "true")
     await expect(answerB).toHaveAccessibleDescription("Eine Antwort darf nicht leer sein")
-    await expect(answerB.locator("..").getByText("Eine Antwort darf nicht leer sein")).toBeVisible()
+    const answers = page.getByRole("group", { name: "Antworten", exact: true })
+    await expect(answers.getByText("Eine Antwort darf nicht leer sein")).toBeVisible()
     await answerA.clear()
   })
 
   await test.step("create one question per unscored type", async () => {
     await configureQuestion(page, specs[0])
     for (const spec of specs.slice(1)) {
-      await page.getByRole("button", { name: "Frage hinzufügen" }).click()
+      await addQuestion(page, spec.typeLabel)
       await configureQuestion(page, spec)
     }
   })

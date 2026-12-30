@@ -1,12 +1,13 @@
+import { mathToPlain, splitMath } from "@razzoozle/common/utils/mathText"
 import type { JSX } from "react"
 
-function typeset(target: HTMLSpanElement | null) {
+function typeset(target: HTMLSpanElement | null, raw?: string, largeFractions?: boolean) {
   if (!target) return
   const literal = target.textContent
   let current = true
   void import("./rich-text-katex")
     .then(({ renderFormula }) => {
-      if (current) renderFormula(literal.slice(2, -2), target)
+      if (current) renderFormula(raw ?? literal, target, largeFractions)
     })
     .catch(() => {
       // KaTeX clears its target before parsing, even when parsing fails.
@@ -17,17 +18,22 @@ function typeset(target: HTMLSpanElement | null) {
   }
 }
 
-export function RichText({ text }: { text: string }): JSX.Element {
-  // Count UTF-16 units (no Unicode flag) and bound the search after an unmatched opener.
-  const parts = text.split(/\\\((.{0,512}?)\\\)/s)
+interface Props {
+  text: string
+  plainFallback?: boolean
+  largeFractions?: boolean
+}
+
+export function RichText({ text, plainFallback, largeFractions }: Props): JSX.Element {
   return (
     <>
-      {parts.map((part, index) => {
-        if (index % 2 === 0) return part
-        const literal = "\\(" + part + "\\)"
-        if (!part.trim()) return literal
+      {splitMath(text).map((part, index) => {
+        if (part.kind === "text") return part.text
         // A changed formula needs a fresh node since KaTeX owns its children.
-        return <span key={index + literal} ref={typeset}>{literal}</span>
+        if (plainFallback) {
+          return <span key={index + part.raw} ref={node => typeset(node, part.raw, largeFractions)}>{mathToPlain(part.raw)}</span>
+        }
+        return <span key={index + part.raw} ref={typeset}>{part.raw}</span>
       })}
     </>
   )

@@ -40,9 +40,7 @@ test.use({
 })
 test.setTimeout(150_000)
 
-function personalResult(page: Page, title: string): Locator {
-  return page.getByText(title, { exact: true }).locator("..")
-}
+const finale = (page: Page): Locator => page.getByTestId("finale-container")
 
 // The podium keeps the winner's name transparent until its last reveal step.
 const winnerName = (page: Page) =>
@@ -69,8 +67,7 @@ async function walkThroughAwards(host: Page) {
   })
 }
 
-const place = /^\d+\. Platz$/
-const personalPoints = /^\d+ Pkt\.$/
+const place = /Platz \d/
 
 test("classic finale shows the podium, readable results and exit confirmation", async ({
   page: host,
@@ -109,63 +106,10 @@ test("classic finale shows the podium, readable results and exit confirmation", 
     const players = await Promise.all(
       phones.map((phone) => joinLivePlayer(browser, game, phone)),
     )
-    await playToEnd(game, [
-      players.map((page, index) => ({
-        page,
-        answer: index === 0 ? "Vier" : "Drei",
-      })),
-    ])
-
-    await test.step("The host walks through the awards with Weiter", () =>
-      walkThroughAwards(host))
-
-    await test.step("P2/P13: the host sees the classic podium", async () => {
-      await expect
-        .soft(podium, "Classic mode has a podium after the last question")
-        .toBeVisible({ timeout: 15_000 })
-      await expect
-        .soft(documentRoot, "The first podium entrance plays to completion")
-        .toHaveAttribute("data-podium-animationend", "1", { timeout: 15_000 })
-    })
-    const winner = winnerName(host)
-    await test.step("The podium reveals the winner", async () => {
-      await expect(winner).toHaveCSS("opacity", "1", { timeout: 15_000 })
-      await host.screenshot({ path: testInfo.outputPath("podium-host.png") })
-    })
-    await test.step("The beamer reveals the same winner by itself", async () => {
-      await expect(winnerName(beamer)).toHaveCSS("opacity", "1", {
-        timeout: 45_000,
-      })
-      await beamer.screenshot({ path: testInfo.outputPath("podium-beamer.png") })
-    })
-
-    for (const [index, player] of players.entries()) {
-      const { viewport } = phones[index]
-      await test.step(`P1/P15: rank and points fit on ${viewport.width}×${viewport.height}`, async () => {
-        const result = personalResult(player, game.title)
-        await expect(result).toBeVisible()
-        await expect
-          .soft(
-            result.getByText(place),
-            "Personal rank is in the initial viewport",
-          )
-          .toBeInViewport({ ratio: 1, timeout: 2_000 })
-        await expect
-          .soft(
-            result.getByText(personalPoints),
-            "Personal points are in the initial viewport",
-          )
-          .toBeInViewport({ ratio: 1, timeout: 2_000 })
-        await player.screenshot({
-          path: testInfo.outputPath(`endbild-${viewport.width}.png`),
-        })
-      })
-    }
-
-    await test.step("P16: Beenden opens the confirmation without a forced click", async () => {
+    await test.step("Beenden in a running game opens the confirmation", async () => {
       const exit = host.getByRole("button", { name: "Beenden", exact: true })
       const confirm = host.getByRole("alertdialog", {
-        name: "Spiel wirklich beenden?",
+        name: "Spiel beenden?",
       })
       await expect
         .soft(
@@ -208,12 +152,64 @@ test("classic finale shows the podium, readable results and exit confirmation", 
         sent.filter((message) => /"manager:(?:leave|endGame)"/.test(message)),
         "The host sends nothing that ends the game",
       ).toEqual([])
-      await expect(podium).toBeVisible()
+      await expect(host.getByTestId("game-pin")).toBeVisible()
     })
 
-    await test.step("P14: Rangliste lists rank, name and points instead of JSON", async () => {
+    await playToEnd(game, [
+      players.map((page, index) => ({
+        page,
+        answer: index === 0 ? "Vier" : "Drei",
+      })),
+    ])
+
+    await test.step("The host walks through the awards with Weiter", () =>
+      walkThroughAwards(host))
+
+    await test.step("P2/P13: the host sees the classic podium", async () => {
+      await expect
+        .soft(podium, "Classic mode has a podium after the last question")
+        .toBeVisible({ timeout: 15_000 })
+      await expect
+        .soft(documentRoot, "The first podium entrance plays to completion")
+        .toHaveAttribute("data-podium-animationend", "1", { timeout: 15_000 })
+    })
+    const winner = winnerName(host)
+    await test.step("The podium reveals the winner", async () => {
+      await expect(winner).toHaveCSS("opacity", "1", { timeout: 15_000 })
+      await host.screenshot({ path: testInfo.outputPath("podium-host.png") })
+    })
+    await test.step("The beamer reveals the same winner by itself", async () => {
+      await expect(winnerName(beamer)).toHaveCSS("opacity", "1", {
+        timeout: 45_000,
+      })
+      await beamer.screenshot({ path: testInfo.outputPath("podium-beamer.png") })
+    })
+
+    for (const [index, player] of players.entries()) {
+      const { viewport } = phones[index]
+      await test.step(`P1/P15: the own end of the game fits on ${viewport.width}×${viewport.height}`, async () => {
+        const { name } = phones[index]
+        // Without a single point nobody is told a place.
+        const heading = finale(player).getByRole("heading", {
+          name: index === 0 ? new RegExp(`^${name}, Platz 1$`) : new RegExp(`^${name}, (?:Platz [23]|schön, warst du dabei\\.)$`),
+        })
+        await expect(heading).toBeVisible()
+        await expect.soft(heading, "The own result is in the initial viewport").toBeInViewport({ ratio: 1, timeout: 2_000 })
+        if (index === 0) {
+          await expect
+            .soft(finale(player).getByText(/^von 3, mit [\d’]+ Punkten$/), "The points are in the initial viewport")
+            .toBeInViewport({ ratio: 1, timeout: 2_000 })
+        }
+        await expect.soft(player.getByTestId("player-finished-new-game")).toBeInViewport({ ratio: 1, timeout: 2_000 })
+        await player.screenshot({
+          path: testInfo.outputPath(`endbild-${viewport.width}.png`),
+        })
+      })
+    }
+
+    await test.step("P14: Alle Plätze lists rank, name and points instead of JSON", async () => {
       await host
-        .getByRole("button", { name: "Rangliste", exact: true })
+        .getByRole("button", { name: "Alle Plätze", exact: true })
         .click()
       await expect(
         host.getByRole("button", { name: "Zurück", exact: true }),
@@ -260,6 +256,18 @@ test("classic finale shows the podium, readable results and exit confirmation", 
         "1",
         { timeout: 1_500 },
       )
+    })
+
+    await test.step("P16: Beenden ends the finished game without a forced click or a question", async () => {
+      await host
+        .getByRole("button", { name: "Beenden", exact: true })
+        .click({ timeout: 4_000 })
+      await expect(host).toHaveURL(/\/manager\/config/)
+      await expect(host.getByRole("alertdialog")).toHaveCount(0)
+      expect(
+        sent.filter((message) => message.includes('"manager:endGame"')),
+        "The host ends the game once",
+      ).toHaveLength(1)
     })
   } finally {
     await game.cleanup()
@@ -332,7 +340,7 @@ test("a paired display shows the ranking between two questions, then the podium"
   }
 })
 
-test("Deep Sea finale gives each player's own standings row an opaque surface", async ({
+test("Deep Sea finale marks the winner's own row in the table with an opaque surface", async ({
   page: host,
   browser,
 }) => {
@@ -357,14 +365,14 @@ test("Deep Sea finale gives each player's own standings row an opaque surface", 
     await next.click({ timeout: 25_000 })
     game.finalAdvanceSent = true
 
-    for (const [index, player] of players.entries()) {
+    for (const player of players) await expect(finale(player)).toBeVisible({ timeout: 15_000 })
+    // Whoever has a place finds the table behind a button.
+    for (const [index, player] of players.slice(0, 1).entries()) {
       const { name, viewport } = phones[index]
       await test.step(`P5: own standings row at ${viewport.width}×${viewport.height}`, async () => {
-        const ownRow = player
-          .getByTestId("finale-container")
-          .getByText(name, { exact: true })
-          .locator("../..")
-        await expect(ownRow).toBeVisible({ timeout: 15_000 })
+        await finale(player).getByRole("button", { name: "Rangliste", exact: true }).click()
+        const ownRow = finale(player).locator('[aria-current="true"]')
+        await expect(ownRow).toContainText(name)
         await expect(ownRow).toHaveCSS("opacity", "1")
         const alpha = await ownRow.evaluate((row) => {
           const canvas = document.createElement("canvas")
@@ -397,9 +405,9 @@ test("private classic finale shows own results and hides other players", async (
         { page: nora, answer: "Drei" },
       ],
     ])
-    const result = personalResult(lena, game.title)
-    await expect(result.getByText(place)).toBeVisible({ timeout: 15_000 })
-    await expect(result.getByText(personalPoints)).toBeVisible()
+    await expect(finale(lena).getByText("Plätze werden heute nicht gezeigt.")).toBeVisible({ timeout: 15_000 })
+    await expect(finale(lena).getByRole("heading", { name: /^Lena, du hast 1$/ })).toBeVisible()
+    await expect(finale(lena).getByText(place), "A private finale shows no place").toHaveCount(0)
     await expect(
       lena.getByText("Nora", { exact: true }),
       "P17: a private finale hides other players",

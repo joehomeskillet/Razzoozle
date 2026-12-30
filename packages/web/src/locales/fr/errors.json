@@ -19,7 +19,7 @@
     "kickedByManager": "Tu as été exclu de la partie par le responsable",
     "managerAlreadyConnected": "Un manager est déjà connecté",
     "managerDisconnected": "Le manager s’est déconnecté",
-    "noPlayersConnected": "Aucun joueur connecté",
+    "noPlayersConnected": "Aucun élève connecté",
     "commandOutdated": "Action non exécutée : le jeu est déjà passé à autre chose.",
     "createLimit": "Tu as ouvert beaucoup de parties en peu de temps. Tu pourras ouvrir la prochaine dans {{minutes}} min.",
     "playerNotFound": "Partie ou joueur introuvable. Essaie de rejoindre à nouveau.",
@@ -70,39 +70,6 @@
     "description": "Une erreur inattendue s’est produite. Réessaie.",
     "title": "Une erreur est survenue"
   },
-  "quotes": {
-    "notFound": [
-      "Cette page est dans un autre château.",
-      "Page de Schrödinger : à la fois là et pas là.",
-      "Cette page s’est déconnectée et n’est jamais revenue.",
-      "404 — il n’y a ici que du vide et un peu de poussière cosmique.",
-      "On a cherché partout. Même derrière le canapé.",
-      "Cette page est partie en voyage pour se retrouver."
-    ],
-    "client": [
-      "Bad Request — PEBKAC, mais on t’aime bien quand même.",
-      "Problème de couche 8 détecté.",
-      "C’était syntaxiquement audacieux.",
-      "La requête était un peu à côté — ça arrive aux meilleurs.",
-      "Quelque chose a glissé entre la chaise et le clavier.",
-      "Presque juste. Mais pas tout à fait."
-    ],
-    "server": [
-      "Le serveur a pointé sa sortie un peu tôt.",
-      "As-tu essayé de l’éteindre et de le rallumer ?",
-      "Stack Overflow (le mauvais genre).",
-      "Les hamsters de la roue du serveur ont besoin d’une pause.",
-      "Kernel panic — le serveur compte d’abord jusqu’à dix.",
-      "Ce n’est pas toi, c’est nous. Vraiment."
-    ],
-    "generic": [
-      "Quelque chose a mal tourné — on ne sait pas trop quoi non plus.",
-      "Une erreur sauvage est apparue. Ce n’était pas très efficace.",
-      "Houston, on a un petit problème.",
-      "Un bug s’est glissé ici. On le balaie dehors.",
-      "Inattendu, mais pas inhabituel."
-    ]
-  },
   "quizz": {
     "conflict": "Ce quiz a été modifié. Recharge-le avant de continuer.",
     "invalidPayload": "Les données du quiz sont invalides.",
@@ -113,7 +80,7 @@
     "invalidMediaUrl": "L’URL du média doit être une URL valide",
     "mediaTypePending": "Choisis un type de média avant d’enregistrer.",
     "noQuestions": "Un quiz doit avoir au moins une question",
-    "notFound": "Quizz introuvable",
+    "notFound": "Quiz introuvable",
     "questionEmpty": "La question ne peut pas être vide",
     "invalidQuestionType": "Le type de question est invalide.",
     "subjectEmpty": "Le titre du quiz ne peut pas être vide",
@@ -208,7 +175,10 @@
     "invalidScrim": "L’opacité du voile doit être comprise entre 0 et 100.",
     "invalidLogo": "Le logo est invalide.",
     "invalidShowBranding": "Le paramètre d’affichage de la marque est invalide.",
-    "invalidBackgrounds": "Les paramètres d’arrière-plan sont invalides."
+    "invalidBackgrounds": "Les paramètres d’arrière-plan sont invalides.",
+    "invalidMode": "Le serveur ne connaît pas ce réglage.",
+    "logoTooLarge": "Le fichier est trop volumineux. Choisis une image jusqu’à 2 Mo.",
+    "imageTooManyPixels": "L’image est trop grande. Choisis une image de 4096 pixels maximum par côté."
   },
   "media": {
     "tooLarge": "L’image est trop volumineuse. Maximum 8 Mo.",

@@ -1,5 +1,12 @@
+import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question, QuizzWithId } from "@razzoozle/common/types/game"
-import type { VokabelDraft } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import {
+  BOOLEAN_LOCALE_LABELS,
+  buildTypePatch,
+  type QuestionTypeKey,
+  type VokabelDraft,
+} from "@razzoozle/web/features/quizz/questionTypeTransition"
+import i18n from "i18next"
 import {
   createContext,
   useCallback,
@@ -41,10 +48,11 @@ interface QuizzEditorContextType {
   currentIndex: number
   currentQuestion: QuestionWithId
   setCurrentIndex: (_index: number) => void
-  addQuestion: () => void
+  addQuestion: (type?: QuestionTypeKey) => void
+  applyToQuestions: (target: "all" | readonly string[], patch: QuestionSettings) => number
   isStartQuestion: boolean
-  restoreQuestions: (questions: Question[]) => void
-  undoKind?: "delete" | "deleteMany" | "type" | "move" | "duplicate"
+  restoreQuestions: (questions: Question[], currentIndex?: number) => void
+  undoKind?: "delete" | "deleteMany" | "type" | "move" | "duplicate" | "settings"
   /** Current position of the (first) question that undo() brings back. */
   undoIndex?: number
   undo: (scope?: "list") => void
@@ -93,9 +101,9 @@ interface QuizzEditorContextType {
   /**
    * Opaque snapshot of the state this render sees. Take it together with the
    * data being sent and hand it to markSaved() once the server confirms.
-   * Pass `questions` if the save itself changes them in the same step.
+   * Pass `questions` and `subject` if the save itself changes them in the same step.
    */
-  createSnapshot: (_questions?: QuestionWithId[]) => string
+  createSnapshot: (_questions?: QuestionWithId[], _subject?: string) => string
   /**
    * Re-baseline the dirty snapshot after a successful save. Pass the `snapshot`
    * taken when the request was sent: edits made while it was in flight then stay
@@ -163,6 +171,10 @@ const snapshotOf = (
     questions: questions.map(({ id: _id, ...rest }) => rest),
   })
 
+const settingKeys = ["time", "cooldown", "bonus", "practice"] as const
+type QuestionSettings = Partial<Pick<Question, (typeof settingKeys)[number]>>
+const scoringMode = ({ bonus, practice }: QuestionSettings) => practice ? "none" : bonus ? "double" : "normal"
+
 // Questions and selection change together, so they live in one state: every
 // operation computes both from the same latest list, never from a stale render.
 interface Deck {
@@ -176,6 +188,9 @@ interface Deck {
   previous?: {
     kind: "delete" | "type"
     entries: { index: number; question: QuestionWithId }[]
+  } | {
+    kind: "settings"
+    byId: Map<string, { before: QuestionSettings; after: QuestionSettings }>
   }
 }
 
@@ -241,7 +256,7 @@ const QuizzEditorState = ({
   )
 
   const createSnapshot = useCallback(
-    (list = questions) => snapshotOf(subject, themeId, list),
+    (list = questions, title = subject) => snapshotOf(title, themeId, list),
     [subject, themeId, questions],
   )
 
@@ -282,18 +297,63 @@ const QuizzEditorState = ({
     setDeck((prev) => ({ ...prev, currentIndex: index }))
   }, [])
 
-  const addQuestion = () => {
-    const fresh = defaultQuestion()
+  const addQuestion = (type?: QuestionTypeKey) => {
+    const defaults = defaultQuestion()
+    const labels = type === "boolean"
+      ? BOOLEAN_LOCALE_LABELS[(i18n.resolvedLanguage ?? i18n.language ?? "").split("-")[0]]
+      : undefined
+    const fresh = type ? {
+      ...defaults,
+      ...buildTypePatch(defaults, type, labels && { booleanAnswers: [labels.true, labels.false] }),
+    } : defaults
+
     setDeck((prev) => {
       const { questions: list } = prev
-      const at = clamp(prev.currentIndex, list.length - 1) + 1
-      const { cooldown, time } = list[at - 1]
-      return restructured(prev, [...list.slice(0, at), { ...fresh, cooldown, time }, ...list.slice(at)], at)
+      const current = clamp(prev.currentIndex, list.length - 1)
+      const { cooldown, time, bonus, practice, type: sourceType } = list[current]
+      const scoring = isUnscoredQuestionType(fresh.type) || isUnscoredQuestionType(sourceType) ? {} : { bonus, practice }
+      const added = { ...fresh, cooldown, time, ...scoring }
+      if (type && !quizzId && list.length === 1 && list[0] === startQuestion) {
+        return restructured(prev, [added], 0)
+      }
+      const at = current + 1
+      return restructured(prev, [...list.slice(0, at), added, ...list.slice(at)], at)
     })
   }
 
-  const restoreQuestions = (draft: Question[]) => {
-    if (draft.length) setDeck({ questions: draft.map(toQuestionWithId), currentIndex: 0 })
+  const applyToQuestions = (target: "all" | readonly string[], patch: QuestionSettings) => {
+    const ids = target === "all" ? null : new Set(target)
+    const changedKeys = (question: QuestionWithId) => {
+      if (ids && !ids.has(question.id)) return []
+      const scoringChanged = !isUnscoredQuestionType(question.type) &&
+        scoringMode(question) !== scoringMode({ ...question, ...patch })
+      return settingKeys.filter((key) =>
+        key === "bonus" || key === "practice"
+          ? scoringChanged
+          : Object.hasOwn(patch, key) && patch[key] !== question[key],
+      )
+    }
+    const count = questions.filter((question) => changedKeys(question).length > 0).length
+    if (!count) return 0
+
+    setDeck((prev) => {
+      const byId = new Map<string, { before: QuestionSettings; after: QuestionSettings }>()
+      const next = prev.questions.map((question) => {
+        const keys = changedKeys(question)
+        if (!keys.length) return question
+        const before = Object.fromEntries(keys.map((key) => [key, question[key]]))
+        const after = Object.fromEntries(keys.map((key) => [key, Object.hasOwn(patch, key) ? patch[key] : question[key]]))
+        byId.set(question.id, { before, after })
+        return { ...question, ...after }
+      })
+      if (!byId.size) return prev
+      return { questions: next, currentIndex: prev.currentIndex, previous: { kind: "settings", byId } }
+    })
+    return count
+  }
+
+  const restoreQuestions = (draft: Question[], index = 0) => {
+    if (draft.length) setDeck({ questions: draft.map(toQuestionWithId), currentIndex: clamp(index, draft.length - 1) })
   }
 
   const undo = (scope?: "list") => {
@@ -306,7 +366,20 @@ const QuizzEditorState = ({
         return restructured(prev, restored, from)
       }
       if (!prev.previous || (scope === "list" && prev.previous.kind === "type")) return prev
-      const { kind, entries } = prev.previous
+      const { kind } = prev.previous
+      if (kind === "settings") {
+        const { byId } = prev.previous
+        const restored = prev.questions.map((question) => {
+          const change = byId.get(question.id)
+          if (!change) return question
+          const sameScoring = scoringMode(question) === scoringMode(change.after)
+          const keys = settingKeys.filter((key) => Object.hasOwn(change.after, key) &&
+            (key === "bonus" || key === "practice" ? sameScoring : question[key] === change.after[key]))
+          return { ...question, ...Object.fromEntries(keys.map((key) => [key, change.before[key]])) }
+        })
+        return { questions: restored, currentIndex: prev.currentIndex }
+      }
+      const { entries } = prev.previous
       const restored = [...prev.questions]
       if (kind === "type") {
         const at = typeChangeIndex(prev)
@@ -445,6 +518,8 @@ const QuizzEditorState = ({
       const question = prev.questions[index]
       if (!question) return prev
       const next = { ...question, ...updates, id: question.id }
+      // Without the field, the answer counts roughly as before it existed.
+      if (next.precision === undefined) delete next.precision
       const changedType = (question.type ?? "choice") !== (next.type ?? "choice")
       return {
         ...prev,
@@ -494,10 +569,11 @@ const QuizzEditorState = ({
         currentQuestion,
         setCurrentIndex,
         addQuestion,
+        applyToQuestions,
         isStartQuestion: !quizzId && questions.length === 1 && currentQuestion === startQuestion,
         restoreQuestions,
-        undoKind: previous && previous.entries.length > 1 ? "deleteMany" : previous?.kind ?? listChange?.kind,
-        undoIndex: previous?.kind === "type" ? typeChangeIndex(deck) : previous?.entries[0].index ?? listChange?.to,
+        undoKind: previous?.kind === "delete" && previous.entries.length > 1 ? "deleteMany" : previous?.kind ?? listChange?.kind,
+        undoIndex: previous?.kind === "type" ? typeChangeIndex(deck) : previous?.kind === "delete" ? previous.entries[0].index : listChange?.to,
         undo,
         removeQuestion,
         removeQuestions,

@@ -112,19 +112,17 @@ vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({
   default: () => null,
 }))
 
-vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
-  default: ({ count, children }: { count: number; children: ReactNode }) => (
-    <div data-testid="catalog-bulk-toolbar" data-count={count}>
-      {children}
-      <button type="button" data-testid="catalog-clear-selection">
-        Clear
-      </button>
+vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({
+  SelectionBar: ({ selectedCount, actions }: {
+    selectedCount: number
+    actions: { key: string; label: string; testId?: string }[]
+  }) => selectedCount > 0 && (
+    <div data-testid="catalog-bulk-toolbar" data-count={selectedCount}>
+      {actions.map(({ key, label, testId }) => (
+        <button key={key} type="button" data-testid={testId}>{label}</button>
+      ))}
     </div>
   ),
-}))
-
-vi.mock("@razzoozle/web/components/manager/SelectAllControl", () => ({
-  default: () => null,
 }))
 
 vi.mock("@razzoozle/web/components/manager/RowSelectionControl", () => ({
@@ -222,7 +220,6 @@ describe("ConfigCatalog compact footer", () => {
 
     expect(html).toContain('data-testid="catalog-bulk-toolbar"')
     expect(html).toContain('data-count="2"')
-    expect(html).toContain('data-testid="catalog-clear-selection"')
     expect(html).toContain('data-testid="catalog-bulk-delete-btn"')
     expect(html).toContain("manager:bulk.deleteSelected")
     expect(html).not.toContain('data-action-key="delete"')
@@ -231,6 +228,7 @@ describe("ConfigCatalog compact footer", () => {
 
   it("uses labelled group semantics without legacy footer zones", () => {
     mocks.selectionActive = false
+    mocks.selectionCount = 0
     const html = render(<ConfigCatalog />)
     expect(html).not.toContain('role="toolbar"')
     expect(html).toContain('role="group"')

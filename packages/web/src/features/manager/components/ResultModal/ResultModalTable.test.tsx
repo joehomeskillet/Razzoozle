@@ -147,13 +147,7 @@ const trailingPoints = (row: string): string => {
 }
 
 const playerLabel = (row: string): string => {
-  const match = /Spieler \d+/.exec(row)
-
-  if (!match) {
-    throw new Error(`no player in row: ${row}`)
-  }
-
-  return match[0]
+  return row.split(" ")[0]
 }
 
 describe("ResultModalTable", () => {
@@ -208,8 +202,8 @@ describe("ResultModalTable", () => {
     answers.reverse()
 
     expect(bodyRows(await renderTable(result))).toEqual([
-      "Spieler 1 B B Falsch 1000",
-      "Spieler 2 A A Richtig 400",
+      "Mia B B Falsch 1000",
+      "Mia (2) A A Richtig 400",
     ])
   })
 
@@ -221,10 +215,29 @@ describe("ResultModalTable", () => {
     ])
 
     expect(bodyRows(await renderTable(result))).toEqual([
-      "Spieler 3 A A Richtig 0",
-      "— A A Richtig Nicht zuordenbar",
-      "— A A Richtig Nicht zuordenbar",
+      "Ada A A Richtig 0",
+      "Mia A A Richtig Nicht zuordenbar",
+      "Mia A A Richtig Nicht zuordenbar",
     ])
+  })
+
+  it("fehlende Antwort: kein Kreuz und kein Falsch, sondern «Keine Antwort»", async () => {
+    const result = makeResult([
+      { name: "Ada", points: 10 },
+      { name: "Bea", points: 0 },
+      { name: "Cleo", points: 0 },
+    ])
+    const [, bea, cleo] = result.questions[0].playerAnswers
+    bea.answerId = null
+    cleo.answerId = 1
+    const markup = await renderTable(result)
+
+    expect(bodyRows(markup)).toEqual([
+      "Ada A A Richtig 10",
+      "Bea — Keine Antwort 0",
+      "Cleo B B Falsch 0",
+    ])
+    expect(markup.match(/bg-status-offline-bg/g)).toHaveLength(1)
   })
 
   it("keeps the original order when two totals tie", async () => {
@@ -239,10 +252,10 @@ describe("ResultModalTable", () => {
     const rendered = bodyRows(await renderTable(result))
 
     expect(rendered.map(playerLabel)).toEqual([
-      "Spieler 3",
-      "Spieler 2",
-      "Spieler 4",
-      "Spieler 1",
+      "Cara",
+      "Bea",
+      "Dina",
+      "Ann",
     ])
     expect(rendered.map(trailingPoints)).toEqual(["900", "500", "500", "100"])
   })
@@ -254,7 +267,7 @@ describe("ResultModalTable", () => {
     const scrollerAt = markup.indexOf(scroller)
 
     expect(scroller).toContain('role="rowgroup"')
-    expect(scroller).toContain('aria-label="Spielertabelle"')
+    expect(scroller).toContain('aria-label="Lernendentabelle"')
     expect(scroller).toContain("overflow-x-auto")
     expect(scroller).toContain("console-scroll")
     // The head stays outside the scroller, otherwise it stops being sticky.

@@ -166,17 +166,16 @@ let doc: any
 const button = (key: string) =>
   find(doc.body, (n) => n.getAttribute("data-action-key") === key)
 
+const hintOf = (key: string) =>
+  find(
+    button(key),
+    (n) => n.nodeName === "SPAN" && n.getAttribute("aria-hidden") === "true",
+  )
+const isOpen = (key: string) =>
+  hintOf(key)?.getAttribute("class").split(/\s+/).includes("visible") ?? false
+
 /** Keys of all actions whose hint is currently shown. */
-const openHints = () =>
-  actions
-    .map(({ key }) => key)
-    .filter((key) => {
-      const hint = find(
-        button(key),
-        (n) => n.nodeName === "SPAN" && n.getAttribute("aria-hidden") === "true",
-      )
-      return hint.getAttribute("class").split(/\s+/).includes("visible")
-    })
+const openHints = () => actions.map(({ key }) => key).filter(isOpen)
 
 const tap = (target: any) => {
   fire(target, "pointerdown", { pointerType: "touch" })
@@ -213,6 +212,47 @@ describe("IconBarDock hints", () => {
   afterEach(() => {
     act(() => root.unmount())
     vi.unstubAllGlobals()
+  })
+
+  it("Hauptknopf zeigt keine Blase mit seinem eigenen Wort, Symbolknopf schon", () => {
+    act(() => root.render(
+      <IconBarDock
+        actions={[
+          { key: "options", iconName: "SlidersHorizontal", label: "Optionen", onClick },
+          { key: "start", iconName: "Play", intent: "primary", label: "Zum Warteraum", onClick },
+        ]}
+      />,
+    ))
+
+    fire(button("start"), "pointerover", { pointerType: "mouse" })
+    expect(hintOf("start") === null).toBe(true)
+    fire(button("start"), "pointerout", { pointerType: "mouse" })
+    moveFocus(null, button("start"))
+    expect(hintOf("start") === null).toBe(true)
+
+    moveFocus(button("start"), button("options"))
+    expect(isOpen("options")).toBe(true)
+    expect(hintOf("options").textContent).toBe("Optionen")
+  })
+
+  it("gesperrter Hauptknopf zeigt den Grund", () => {
+    act(() => root.render(
+      <IconBarDock
+        actions={[{
+          key: "start",
+          iconName: "Play",
+          intent: "primary",
+          label: "Zum Warteraum",
+          disabled: true,
+          disabledReason: REASON,
+          onClick,
+        }]}
+      />,
+    ))
+
+    tap(button("start"))
+    expect(isOpen("start")).toBe(true)
+    expect(hintOf("start").textContent).toBe(REASON)
   })
 
   it("opens the reason on tap without running the disabled action", () => {

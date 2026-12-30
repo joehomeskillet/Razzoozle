@@ -11,9 +11,11 @@
   "networkError": "网络错误",
   "bootFailure": "Razzoozle 加载失败。请重新加载页面。",
   "offlinePage": {
-    "title": "网络连接已断开",
-    "description": "网络恢复后，页面将自动重新加载。",
-    "retry": "重试"
+    "title": "你现在离线。",
+    "description": "恢复网络连接后即可继续。",
+    "retry": "重试",
+    "word": "离线。",
+    "action": "重试"
   },
   "cancel": "取消",
   "confirm": "确认",
@@ -48,5 +50,34 @@
   "restartRequired": "需要重启",
   "saving": "保存中…",
   "off": "关闭",
-  "on": "开启"
+  "on": "开启",
+  "phone": {
+    "notices": {
+      "notFound": {
+        "lead": "这个页面",
+        "word": "不存在。",
+        "description": "链接可能已失效，或输入有误。"
+      },
+      "crash": {
+        "lead": "这里出了",
+        "word": "点问题。",
+        "description": "请重新加载页面。你的积分会保留。"
+      },
+      "actions": {
+        "pin": "输入 PIN",
+        "reload": "重新加载"
+      }
+    },
+    "join": {
+      "pinHint": "PIN 码在前面的屏幕上。",
+      "wrongPin": "这个 PIN 码不存在",
+      "wrongPinHint": "看一看前面的屏幕，再输入一次。",
+      "namePrompt": "你叫什么名字？",
+      "nameHint": "所有人都能看到这个名字。",
+      "name": "名字",
+      "play": "加入游戏",
+      "duplicateName": "{{name}} 已被使用",
+      "duplicateHint": "在名字后面加点内容，例如 Lena B."
+    }
+  }
 }

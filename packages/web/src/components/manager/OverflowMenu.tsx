@@ -7,7 +7,7 @@ import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 
 export interface OverflowMenuProps {
-  actions: ListRowAction[]
+  actions: readonly ListRowAction[]
 }
 
 function positionMenu(
@@ -167,20 +167,20 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
         fallback?.consoleTheme && "console-shell",
       )}
     >
-      {actions.map(({ key, icon: Icon, label, onClick, disabled, title, destructive }) => (
+      {actions.map(({ key, icon: Icon, label, onClick, disabled, title, destructive, testId }) => (
         <button
           key={key}
           type="button"
           role="menuitem"
           tabIndex={-1}
           onClick={() => {
-            onClick()
+            onClick({ currentTarget: triggerRef.current })
             handleClose()
           }}
           disabled={disabled}
           aria-label={title ?? label}
           title={title ?? label}
-          data-testid={key}
+          data-testid={testId ?? key}
           className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary ${
             disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
           } ${

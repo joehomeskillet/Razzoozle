@@ -1,4 +1,4 @@
-import { hostPopover } from "./hostPopover"
+import { hostPopoverWide, placeHostPopover } from "./hostPopover"
 import { EVENTS } from "@razzoozle/common/constants"
 import {
   useEvent,
@@ -11,7 +11,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import clsx from "clsx"
 import { ExternalLink, MonitorCheck, ScreenShare } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -33,6 +33,7 @@ const DisplayControl = () => {
   const [paired, setPaired] = useState(false)
   const displayUrl = open ? `${window.location.origin}/display` : ""
   const panelRef = useRef<HTMLDivElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // Tracks the previous `open` value so focus is only restored to the trigger
@@ -70,6 +71,17 @@ const DisplayControl = () => {
       restoreFocusRef.current = true
     }
     wasOpenRef.current = open
+  }, [open])
+
+  // Re-measure after open and after a resize. The button sits in the centred
+  // toolbar row, so a 448px panel can leave the left edge around 640px.
+  useLayoutEffect(() => {
+    const panel = popoverRef.current
+    if (!open || !panel) return
+    const place = () => placeHostPopover(panel)
+    place()
+    window.addEventListener("resize", place)
+    return () => window.removeEventListener("resize", place)
   }, [open])
 
   // The PIN lives in memory only and the host's reconnect does not return it, so
@@ -202,6 +214,7 @@ const DisplayControl = () => {
 
       {open && (
         <div
+          ref={popoverRef}
           id="display-control-popover"
           role="dialog"
           tabIndex={-1}
@@ -211,72 +224,77 @@ const DisplayControl = () => {
             }
           }}
           aria-label={t("manager:satellite.title")}
-          className={hostPopover}
+          className={hostPopoverWide}
         >
           <p className="text-base font-semibold">{t("manager:satellite.title")}</p>
           <p className="mt-1 text-base leading-snug">
             {t("manager:satellite.howto")}
           </p>
-          <div className="mt-2 flex flex-col items-center gap-2">
-            <QRCode value={displayUrl} size={112} />
-            {/* Beside a long address there is no room for the button, it goes below. */}
-            <div className="flex w-full flex-wrap items-center justify-center gap-2">
-              <a
-                href={displayUrl}
-                target="_blank"
-                rel="noopener"
-                title={displayUrl}
-                className="min-w-0 text-base wrap-anywhere underline"
+          <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+            <QRCode value={displayUrl} size={112} className="shrink-0" />
+            <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+              {/* Beside a long address there is no room for the button, it goes below. */}
+              <div className="flex w-full flex-wrap items-center justify-center gap-2 sm:justify-start">
+                <a
+                  href={displayUrl}
+                  target="_blank"
+                  rel="noopener"
+                  title={displayUrl}
+                  className="min-w-0 text-base wrap-anywhere underline"
+                >
+                  {displayUrl.replace(/^https?:\/\//, "")}
+                </a>
+                <Button
+                  type="button"
+                  variant="stage"
+                  className="shrink-0"
+                  onClick={copyDisplayUrl}
+                >
+                  {t("common:copy")}
+                </Button>
+              </div>
+              <label
+                htmlFor="display-pair-code"
+                className="mt-3 mb-1 block text-base font-medium text-field-ink"
               >
-                {displayUrl.replace(/^https?:\/\//, "")}
-              </a>
-              <Button
-                type="button"
-                variant="stage"
-                className="shrink-0"
-                onClick={copyDisplayUrl}
-              >
-                {t("common:copy")}
-              </Button>
+                {t("manager:satellite.codeLabel")}
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id="display-pair-code"
+                  ref={inputRef}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && pair()}
+                  placeholder={t("manager:satellite.codePlaceholder")}
+                  maxLength={6}
+                  className="min-w-0 flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="primary"
+                  className={clsx("shrink-0", QUIET)}
+                  onClick={pair}
+                  disabled={!gameId || code.trim().length === 0}
+                >
+                  {t("manager:satellite.pair")}
+                </Button>
+              </div>
             </div>
-          </div>
-          <label
-            htmlFor="display-pair-code"
-            className="mt-4 mb-1 block text-base font-medium text-field-ink"
-          >
-            {t("manager:satellite.codeLabel")}
-          </label>
-          <div className="flex gap-2">
-            <Input
-              id="display-pair-code"
-              ref={inputRef}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && pair()}
-              placeholder={t("manager:satellite.codePlaceholder")}
-              maxLength={6}
-              className="min-w-0 flex-1"
-            />
-            <Button
-              type="button"
-              variant="primary"
-              className={clsx("shrink-0", QUIET)}
-              onClick={pair}
-              disabled={!gameId || code.trim().length === 0}
-            >
-              {t("manager:satellite.pair")}
-            </Button>
           </div>
           <Button
             type="button"
-            variant="primary"
-            className={clsx("mt-2 w-full", QUIET)}
+            variant="stage"
+            className={clsx("mt-3 w-full", QUIET)}
             onClick={openHere}
             disabled={!gameId || !inviteCode}
           >
             <ExternalLink aria-hidden />
             {t("manager:satellite.openHere")}
           </Button>
+          <p className="mt-2 text-base leading-snug text-ink-subtle">
+            {t("manager:satellite.kept")}
+          </p>
           {paired && (
             <p className="mt-2 flex items-center gap-1 text-base font-semibold text-status-online-text">
               <MonitorCheck className="size-4" />

@@ -186,6 +186,8 @@ function createElement(tag: string, owner: DomDocument): DomNode {
     },
     addEventListener() {},
     removeEventListener() {},
+    getBoundingClientRect: () => ({ bottom: 0 }),
+    querySelector: () => null,
     remove() {
       node.parentNode?.removeChild(node)
     },

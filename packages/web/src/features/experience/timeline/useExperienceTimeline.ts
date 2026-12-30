@@ -62,9 +62,9 @@ export function useExperienceTimeline(
           revision: current.revision,
         }
       })
+      if (snapshot.hasFinished) stop()
     }
 
-    tick()
     const intervalId = setInterval(tick, 250)
 
     const onVisibilityChange = () => {
@@ -80,12 +80,15 @@ export function useExperienceTimeline(
       document.addEventListener("visibilitychange", onVisibilityChange)
     }
 
-    return () => {
+    function stop() {
       clearInterval(intervalId)
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisibilityChange)
       }
     }
+
+    tick()
+    return stop
   }, [input, clockOffsetMs])
 
   return state.result

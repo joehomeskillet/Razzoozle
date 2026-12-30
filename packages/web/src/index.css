@@ -2,6 +2,9 @@
 @import "./tokens.generated.css";
 @plugin "@tailwindcss/forms";
 
+/* Unit assertions mention unused utilities. Keep browser fixtures in the scan. */
+@source not "./**/*.test.{ts,tsx}";
+
 /* Keep Tailwind's unguarded utility out of the Chrome 100 / iOS 16 bundle. */
 @source not inline("text-balance");
 @supports (text-wrap: balance) {
@@ -1000,6 +1003,9 @@ button:not(:disabled, [aria-disabled="true"]),
     }
   }
 }
+
+/* From here on the console header has room for the word next to the gear. */
+@custom-variant console-wide (@media (min-width: 1200px));
 
 /* Mobile stage grid when question media and HUD share a row (QuestionStage.tsx). */
 @utility grid-cols-stage-media {

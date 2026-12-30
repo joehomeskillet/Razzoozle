@@ -1,10 +1,11 @@
 {
   "fullscreen": "Fullscreen",
-  "enterCode": "Enter this code under “Display” in the Razzoozle console",
+  "enterCode": "Start a game, tap “Projector” at the top and enter this code",
   "registering": "Preparing display…",
   "waitingForManager": "Waiting for the teacher to enter the code…",
   "waitingForGame": "Waiting for the game to start…",
   "defaultName": "Display",
   "pairingLost": "The connection to the game was lost. Pair the display again.",
-  "pairAgain": "Pair again"
+  "pairAgain": "Pair again",
+  "kept": "Connected. Waiting for the next game…"
 }

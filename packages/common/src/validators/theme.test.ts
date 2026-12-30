@@ -61,6 +61,20 @@ describe("themeValidator", () => {
     const result = themeValidator.safeParse(invalidTheme)
     expect(result.success).toBe(false)
   })
+
+  it("adds normal modes to a complete saved theme and preserves its custom team color and sound", () => {
+    const { soundMode: _soundMode, motionMode: _motionMode, ...oldTheme } = themeDefault
+    const saved = {
+      ...oldTheme,
+      teamColors: { ...oldTheme.teamColors, blue: "#123456" },
+      sounds: { ...oldTheme.sounds, answersMusic: "/media/sounds/custom.mp3" },
+    }
+    expect(themeValidator.parse(saved)).toEqual({ ...saved, soundMode: "normal", motionMode: "normal" })
+  })
+
+  it.each(["soundMode", "motionMode"])("rejects an unknown %s", (field) => {
+    expect(themeValidator.safeParse({ ...DEFAULT_THEME, [field]: "unknown" }).success).toBe(false)
+  })
 })
 
   it("accepts new flower-battle sound slots in theme.sounds", () => {

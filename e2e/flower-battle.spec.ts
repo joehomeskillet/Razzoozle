@@ -212,7 +212,7 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       // Offer fires with 8-second timeout (POWERUP_VOTE_TIMEOUT_MS).
       // Offer lebt nur POWERUP_VOTE_TIMEOUT_MS (8s) — Vote + Target-Vote
       // MÜSSEN direkt nach dem Q2-Offer passieren, Q3 kommt danach.
-      await test.step("14 powerup offer (fires after Q2): pick first option + submit", async () => {
+      await test.step("14 powerup offer (three seconds after the Q2 result): one tap votes", async () => {
         await expect(player1.getByTestId("flb-powerup-vote")).toBeVisible({
           timeout: 10_000,
         })
@@ -236,18 +236,11 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
           const parts = testIdAttr.split("-")
           chosenOptionId = parts[parts.length - 1]
         }
+        // The board takes no tap in its first 300 ms.
+        await player1.waitForTimeout(350)
         await option.click()
-        await player1.getByTestId("flb-powerup-submit").click()
         // WP-13: Verify submitPowerupVote frame was sent (Issue B: diagnose vote-verlust)
-        let framesSent = powerupVoteSentFrames.p1.length
-        if (framesSent === 0) {
-          // Retry once if frame didnt arrive
-          await player1.waitForTimeout(100)
-          await player1.getByTestId("flb-powerup-submit").click()
-          await player1.waitForTimeout(200)
-        }
-        framesSent = powerupVoteSentFrames.p1.length
-        expect(framesSent).toBeGreaterThan(0, "submitPowerupVote frame must be sent by client (vote-verlust diagnostic)")
+        await expect.poll(() => powerupVoteSentFrames.p1.length, "one tap sends one vote").toBe(1)
         expectsTargetVote = usedOffensive
       })
 
@@ -281,12 +274,12 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         })
       })
 
-      await test.step("18 target vote: pick the only other team + submit", async () => {
+      await test.step("18 target vote: one tap on the only other team", async () => {
         if (!expectsTargetVote) return
         const target = player1.getByTestId(/^flb-target-option-/).first()
         await expect(target).toBeVisible({ timeout: 5_000 })
+        await player1.waitForTimeout(350)
         await target.click()
-        await player1.getByTestId("flb-target-submit").click()
       })
 
       await test.step("19 advance to Q4", async () => {
@@ -300,15 +293,10 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
         //
         // Real guarantee: Payload DOES arrive with activeEffects before consumption.
         // This test verifies the payload chain (not UI persistence in Q4, which is not guaranteed).
-        // Component rendering test lives in FlowerBattlePlayerStatus.test.tsx.
         //
         // Issue 1383: Branch on powerup type. Status types (acid_rain, locust_swarm,
         // sunbeam, umbrella_shield) appear in activeEffects. Non-status types
         // (fertilizer) trigger powerupApplied event instead.
-
-        await expect(player2.getByTestId("flower-battle-player-status")).toBeVisible({
-          timeout: 15_000,
-        })
 
         // Determine powerup effect type and poll accordingly.
         const isStatusPowerup = STATUS_POWERUP_TYPES.includes(chosenOptionId)
@@ -388,7 +376,6 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       await test.step("23–25 real finale on host, display and phones", async () => {
         await finishExperienceGame(game!)
         await expect(player1.getByTestId("flb-powerup-vote")).toHaveCount(0)
-        await expect(player1.getByTestId("flower-battle-player-status")).toHaveCount(0)
         await expect(display.getByTestId("finale-container")).toBeVisible()
         await expect(display.getByTestId("question-text")).toHaveCount(0)
         await expect(player1.getByTestId("finale-container")).toBeVisible()

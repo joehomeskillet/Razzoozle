@@ -1,4 +1,5 @@
 import { MEDIA_TYPES, QUESTION_TYPES, TYPE_ANSWER_MAX_CHARS } from "@razzoozle/common/constants"
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import { SLIDER_PRECISIONS } from "@razzoozle/common/utils/slider"
 import { z } from "zod"
 
@@ -45,6 +46,8 @@ const scalarLength = (value: string): number => {
   }
   return count
 }
+
+export const chunkFits = (value: string) => scalarLength(mathToPlain(value)) <= 40
 
 export const questionMediaValidator = z.object(
   {
@@ -234,7 +237,7 @@ const buildQuestionValidator = (strict: boolean) => {
         chunks: z
           .array(
             text("errors:quizz.chunkEmpty").refine(
-              (value) => scalarLength(value) <= 40,
+              (value) => (!strict && scalarLength(value) <= 40) || chunkFits(value),
               "errors:quizz.chunkTooLong",
             ),
             { error: "errors:quizz.tooFewChunks" },

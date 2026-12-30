@@ -23,6 +23,20 @@ import { useCallback, useEffect, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+const formatSince = (createdAt: unknown, locale: string): string | null => {
+  if (typeof createdAt !== "number" || !Number.isFinite(createdAt) || createdAt <= 0) {
+    return null
+  }
+  const date = new Date(createdAt)
+  if (Number.isNaN(date.getTime())) {
+    return null
+  }
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date)
+}
+
 // Running-Games console section: a read-only list of every live game, with an
 // End action (MANAGER.END_GAME — server verifies ownership) and a Take-over
 // action that routes the host into the existing /party/manager reconnect flow.
@@ -34,7 +48,8 @@ const RunningGamesSection = () => {
   const { setGameId, setInviteCode } = useManagerStore()
   const selectConsoleTab = useSelectConsoleTab()
   const navigate = useNavigate()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = i18n?.resolvedLanguage ?? i18n?.language ?? "de"
   const activeTab = useActiveConsoleTab()
   const [games, setGames] = useState<GameSummary[] | null>(null)
   // The game pending an End confirmation; drives the AlertDialog.
@@ -84,7 +99,6 @@ const RunningGamesSection = () => {
       <div className="shrink-0">
         <PageHeader
           title={t("manager:tabs.running")}
-          subtitle={t("manager:runningGames.description")}
           action={
             <Button
               variant="ghost"
@@ -114,54 +128,62 @@ const RunningGamesSection = () => {
         />
       ) : (
         <div className={rowListClass}>
-          {games.map((game) => (
-            <ListRow
-              key={game.gameId}
-              leading={<Radio className="size-5 shrink-0 text-ink-muted" aria-hidden />}
-              title={game.subject}
-              meta={
-                // Scannable state: PIN + player count stay text, the game
-                // phase and host presence become semantic status chips
-                // (shared StatusBadge, WCAG-AA token pairs) instead of
-                // blending into the gray meta line.
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="tabular-nums">
-                    {t("manager:runningGames.pin", { pin: game.inviteCode })}
-                    {" · "}
-                    {t("manager:runningGames.playerCount", {
-                      count: game.playerCount,
-                    })}
-                  </span>
-                  <StatusBadge status={game.started ? "online" : "pending"}>
-                    {game.started
-                      ? t("manager:runningGames.phase.running")
-                      : t("manager:runningGames.phase.lobby")}
-                  </StatusBadge>
-                  {!game.managerConnected && (
-                    <StatusBadge status="offline">
-                      {t("manager:runningGames.hostOffline")}
+          {games.map((game) => {
+            const since = formatSince(game.createdAt, locale)
+            return (
+              <ListRow
+                key={game.gameId}
+                title={game.subject}
+                meta={
+                  // Scannable state: PIN + player count stay text, the game
+                  // phase and host presence become semantic status chips
+                  // (shared StatusBadge, WCAG-AA token pairs) instead of
+                  // blending into the gray meta line.
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="tabular-nums">
+                      {t("manager:runningGames.pin", { pin: game.inviteCode })}
+                      {" · "}
+                      {t("manager:runningGames.playerCount", {
+                        count: game.playerCount,
+                      })}
+                    </span>
+                    <StatusBadge status={game.started ? "online" : "pending"}>
+                      {game.started
+                        ? t("manager:runningGames.phase.running")
+                        : t("manager:runningGames.phase.lobby")}
                     </StatusBadge>
-                  )}
-                </span>
-              }
-              actions={[
-                {
-                  key: "takeover",
-                  icon: LogIn,
-                  label: t("manager:runningGames.takeOver"),
-                  showLabel: true,
-                  onClick: handleTakeOver(game),
-                },
-                {
-                  key: "end",
-                  icon: CircleStop,
-                  label: t("manager:runningGames.end"),
-                  destructive: true,
-                  onClick: () => setPendingEnd(game),
-                },
-              ]}
-            />
-          ))}
+                    {since && (
+                      <span className="tabular-nums">
+                        {t("manager:runningGames.since", { time: since })}
+                      </span>
+                    )}
+                    {!game.managerConnected && (
+                      <StatusBadge status="offline">
+                        {t("manager:runningGames.hostOffline")}
+                      </StatusBadge>
+                    )}
+                  </span>
+                }
+                actions={[
+                  {
+                    key: "takeover",
+                    icon: LogIn,
+                    label: t("manager:runningGames.takeOver"),
+                    showLabel: true,
+                    onClick: handleTakeOver(game),
+                  },
+                  {
+                    key: "end",
+                    icon: CircleStop,
+                    label: t("manager:runningGames.end"),
+                    showLabel: true,
+                    destructive: true,
+                    onClick: () => setPendingEnd(game),
+                  },
+                ]}
+              />
+            )
+          })}
         </div>
       )}
 
@@ -172,7 +194,7 @@ const RunningGamesSection = () => {
             setPendingEnd(null)
           }
         }}
-        title={t("manager:runningGames.end")}
+        title={t("manager:runningGames.endTitle")}
         description={t("manager:runningGames.endConfirm", {
           name: pendingEnd?.subject ?? "",
         })}

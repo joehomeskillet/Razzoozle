@@ -564,15 +564,16 @@ const writeText = vi.fn(() => Promise.resolve())
 const detailDialog = vi.hoisted(() => ({ real: false }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("./testHarness")).socketContext)
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  ...(await import("./testHarness")).router,
+}))
 vi.mock("react-i18next", async () => (await import("./testHarness")).i18n)
 vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness")).toast }))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({ results }),
 }))
-vi.mock("@razzoozle/web/components/manager/SelectAllControl", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
-  default: ({ children }: { children: ReactNode }) => children,
-}))
+vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({ SelectionBar: () => null }))
 vi.mock("@razzoozle/web/components/DateInput", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/ResultModal", async (importOriginal) => {
@@ -606,7 +607,7 @@ vi.mock("motion/react", () => ({
 
 const deManager = JSON.parse(
   readFileSync(new URL("../../../../locales/de/manager.json", import.meta.url), "utf8"),
-) as { result: { share: Record<string, string> } }
+) as { resultView: Record<string, string> }
 
 const walk = (node: DomNode | null | undefined, visit: (node: DomNode) => void) => {
   if (!node) return
@@ -631,7 +632,7 @@ const body = () => document.body as unknown as DomNode
 const shareButton = (index = 0) => {
   const button = findAll(
     view,
-    (node) => attribute(node, "aria-label") === "manager:result.share.action",
+    (node) => attribute(node, "aria-label")?.startsWith("manager:result.share.action · ") ?? false,
   )[index]
   if (!button) throw new Error(`share button missing at index ${index}`)
   return button
@@ -695,10 +696,10 @@ afterEach(async () => {
 })
 
 it("keeps the public-result warning in German", () => {
-  expect(deManager.result.share).toMatchObject({
-    confirmTitle: "Ergebnis teilen?",
-    confirmDescription: "Alle mit diesem Link sehen Namen und Punkte, ohne Anmeldung.",
-    confirmAction: "Link kopieren",
+  expect(deManager.resultView).toMatchObject({
+    shareTitle: "Ergebnis mit Namen teilen?",
+    shareText: "Wer den Link hat, sieht alle Namen und Punkte, ohne Anmeldung.",
+    shareAction: "Link mit Namen kopieren",
   })
 })
 
@@ -706,8 +707,8 @@ it("copies nothing when sharing is cancelled and returns focus to the row action
   const button = await openShare()
 
   expect(writeText).not.toHaveBeenCalled()
-  expect(dialogs()[0]?.textContent).toContain("manager:result.share.confirmTitle")
-  expect(dialogs()[0]?.textContent).toContain("manager:result.share.confirmDescription")
+  expect(dialogs()[0]?.textContent).toContain("manager:resultView.shareTitle")
+  expect(dialogs()[0]?.textContent).toContain("manager:resultView.shareText")
 
   await click(dialogButton("common:cancel"))
   await settle()
@@ -721,7 +722,7 @@ it("copies nothing when sharing is cancelled and returns focus to the row action
 it("copies the public link once after confirmation and returns focus", async () => {
   const button = await openShare()
 
-  await click(dialogButton("manager:result.share.confirmAction"))
+  await click(dialogButton("manager:resultView.shareAction"))
   await settle()
 
   expect(dialogs()).toHaveLength(0)
@@ -765,6 +766,25 @@ it("returns focus to the opened result row on Escape, even when the click does n
   await settle()
 
   expect(details()).toHaveLength(0)
+  expect(document.activeElement === (button as unknown)).toBe(true)
+})
+
+it("shares the open result from its dialog, which stays open and gets the focus back", async () => {
+  detailDialog.real = true
+  vi.stubGlobal("HTMLInputElement", window.HTMLInputElement)
+  await click(openRowButton(1))
+  await reply(EVENTS.RESULTS.DATA, { ...results[1], players: [], questions: [] })
+  await settle()
+
+  const button = dialogButton("manager:resultView.share")
+  await click(button)
+  expect(dialogs()).toHaveLength(1)
+  await click(dialogButton("manager:resultView.shareAction"))
+  await settle()
+
+  expect(writeText).toHaveBeenCalledExactlyOnceWith("https://quiz.example/r/result-2")
+  expect(dialogs()).toHaveLength(0)
+  expect(findAll(body(), (node) => attribute(node, "role") === "dialog")).toHaveLength(1)
   expect(document.activeElement === (button as unknown)).toBe(true)
 })
 
@@ -838,10 +858,12 @@ it("shows the open reply when a discarded result is opened again, without a seco
 it("shows only the result opened last", async () => {
   await click(openRowButton(0))
   await click(openRowButton(1))
-  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1", "result-2"])
+  // One request at a time, so every reply has an owner.
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
 
   await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
   expect(resultModal()?.textContent ?? null).toBeNull()
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1", "result-2"])
   await reply(EVENTS.RESULTS.DATA, { id: "result-2" })
   expect(resultModal()?.textContent).toBe("result-2")
 })

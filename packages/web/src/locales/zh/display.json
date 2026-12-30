@@ -1,10 +1,11 @@
 {
   "fullscreen": "全屏",
-  "enterCode": "在 Razzoozle 控制台的“显示屏”中输入此代码",
+  "enterCode": "开始一场游戏，点按上方的“投影仪”，然后输入此代码",
   "registering": "正在准备显示…",
   "waitingForManager": "等待老师输入代码…",
   "waitingForGame": "等待游戏开始…",
   "defaultName": "显示屏",
   "pairingLost": "与游戏的连接已断开。请重新配对显示屏。",
-  "pairAgain": "重新配对"
+  "pairAgain": "重新配对",
+  "kept": "已连接。正在等待下一场游戏…"
 }

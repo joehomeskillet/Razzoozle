@@ -33,7 +33,6 @@ vi.mock("react-dom", async (original) => ({
 vi.mock("react-i18next", async () =>
   (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock)
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
-vi.mock("@razzoozle/web/components/errorQuotes", () => ({ pickQuote: () => "quote" }))
 vi.mock("@razzoozle/web/components/Background", () => ({
   default: ({ children }: { children?: ReactNode }) => children,
 }))

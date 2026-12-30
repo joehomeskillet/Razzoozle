@@ -1,3 +1,4 @@
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import type { AssignmentOutcome, AssignmentReport, AssignmentSummary } from "@razzoozle/common/validators/assignment"
 import { deadlineFields } from "@razzoozle/web/features/manager/utils/deadline"
 import { csvField } from "@razzoozle/web/features/manager/utils/resultExport"
@@ -56,7 +57,7 @@ export function buildAssignmentCsv({ assignment, questions, students }: Assignme
 
 export function assignmentFilename({ quizSubject, className }: AssignmentSummary, now = new Date()) {
   const slug = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "")
-  return `auftrag-${slug(quizSubject) || "quiz"}-${slug(className) || "klasse"}-${deadlineFields(now.getTime()).date}.csv`
+  return `auftrag-${slug(mathToPlain(quizSubject)) || "quiz"}-${slug(className) || "klasse"}-${deadlineFields(now.getTime()).date}.csv`
 }
 
 export function downloadAssignmentCsv(report: AssignmentReport, t: TFunction) {

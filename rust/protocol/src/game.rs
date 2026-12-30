@@ -69,6 +69,10 @@ pub struct CreateGamePayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub question_order_seed: Option<u64>,
+    /// Comes back in manager:gameCreated. Older clients send none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub request_id: Option<u32>,
 }
 
 /// Per-game mode selection snapshot (host's choices at game creation)
@@ -497,9 +501,11 @@ mod tests {
             }),
             class_id: Some(7),
             question_order_seed: None,
+            request_id: Some(3),
         };
         let json = serde_json::to_value(&payload).unwrap();
         assert_eq!(json["classId"], 7);
+        assert_eq!(json["requestId"], 3);
         assert_eq!(json["selectedModes"]["roundRecap"], true);
         let parsed: GameCreate = serde_json::from_value(json).unwrap();
         assert_eq!(parsed, GameCreate::CreatePayload(payload));
@@ -512,6 +518,7 @@ mod tests {
             selected_modes: None,
             class_id: None,
             question_order_seed: Some(42u64),
+            request_id: None,
         };
         let json = serde_json::to_value(&payload).unwrap();
         assert_eq!(json["questionOrderSeed"], 42u64);

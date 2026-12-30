@@ -48,6 +48,7 @@ import {
 } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+import { gameNumberFormat } from "../../utils/score"
 
 type PresenterLayout = "normal" | "experience-immersive"
 
@@ -118,7 +119,7 @@ const GameWrapper = ({
   // manager's persisted low-latency toggle (server config) via localStorage,
   // since GameWrapper renders outside the manager ConfigProvider. Default off.
   const [lowLatencyEnabled] = useState(getLowLatencyPref)
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // Players cannot answer again before the server has sent the current state.
   const [playerSynced, setPlayerSynced] = useState(true)
   // After the finale there is nothing left to answer, and the server may have closed the game.
@@ -897,7 +898,7 @@ const GameWrapper = ({
                   </p>
                   {!hidePlayerPoints && (
                     <div className="shrink-0 rounded-lg border border-hairline bg-surface px-3 py-1 text-lg text-field-ink tabular-nums">
-                      {player.points}
+                      {player.points != null && gameNumberFormat(i18n?.language)(player.points)}
                     </div>
                   )}
                 </div>

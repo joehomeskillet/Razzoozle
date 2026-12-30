@@ -49,6 +49,9 @@ vi.mock("motion/react", () => ({
 }))
 vi.mock("@razzoozle/web/features/theme/store", () => ({ useThemeStore: () => ({ theme: {} }) }))
 vi.mock("@razzoozle/web/components/LanguageSwitcher", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
+  default: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div>{children}</div> : null),
+}))
 vi.mock("@razzoozle/web/components/Loader", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/submission/QuestionMarksField", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/quizz/contexts/quizz-editor-context", async (importOriginal) => {
@@ -91,7 +94,7 @@ async function openForm(token?: string) {
   const root = await mount(<SubmitPage token={token} />)
   Object.assign(window, { setTimeout, clearTimeout })
   const buttonWith = (node: DomElement, label: string) =>
-    node.tagName === "BUTTON" && [...elements(node)].some((child) => props(child).children === label)
+    node.tagName === "BUTTON" && [...elements(node)].some((child) => [props(child).children].flat().includes(label))
   const button = (label: string) => props([...elements(root)].find((node) => buttonWith(node, label))!)
   const submit = () => props([...elements(root)].find((node) =>
     buttonWith(node, "submit:form.submitButton") || buttonWith(node, "submit:form.submitting") ||
@@ -111,10 +114,12 @@ async function openForm(token?: string) {
   const input = (placeholder: string) => [...elements(root)].find((node) =>
     node.tagName === "INPUT" && props(node).placeholder === placeholder,
   )
-  const fileInput = () => [...elements(root)].find((node) =>
-    node.tagName === "INPUT" && props(node).type === "file",
-  )!
-  return { button, submit, sentBodies, expire, field, fileInput, input, type, unconfirmed }
+  const chooseFile = async (file: File) => {
+    await act(async () => button("quizz:media.add").onClick())
+    const picker = [...elements(root)].find((node) => node.tagName === "INPUT" && props(node).type === "file")!
+    await act(async () => props(picker).onChange({ target: { files: [file], value: file.name } }))
+  }
+  return { button, submit, sentBodies, expire, field, chooseFile, input, type, unconfirmed }
 }
 
 it("locks the real sentence field and custom controls until the matching reply", async () => {
@@ -229,10 +234,10 @@ it("reuses the same id when an unchanged retry was rate limited", async () => {
 })
 
 it.each(["timeout", "success"])("sends an image uploaded during submission under a new id after %s", async (result) => {
-  const { submit, sentBodies, expire, field, fileInput } = await openForm()
+  const { submit, sentBodies, expire, field, chooseFile } = await openForm()
   vi.stubGlobal("FileReader", FakeFileReader)
   const file = new File(["AA=="], "quiz.png", { type: "image/png" })
-  await act(async () => props(fileInput()).onChange({ target: { files: [file], value: file.name } }))
+  await chooseFile(file)
   expect(sent(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE)).toHaveLength(1)
 
   await act(async () => submit().onClick())
@@ -263,7 +268,8 @@ it("keeps the URL being edited in the media field when a submission is confirmed
 
   const url = "https://example.com/quiz.png"
   const urlInput = () => input("quizz:question.mediaUrlPlaceholder")
-  await act(async () => button("quizz:question.media.more").onClick())
+  await act(async () => button("quizz:media.add").onClick())
+  await act(async () => button("quizz:media.link").onClick())
   await act(async () => props(urlInput()!).onChange({ target: { value: url } }))
   await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
   expect(urlInput()).toBeDefined()
@@ -277,14 +283,14 @@ it("keeps the URL being edited in the media field when a submission is confirmed
 })
 
 it("keeps the media upload alive when an earlier submission is confirmed", async () => {
-  const { submit, sentBodies, expire, field, fileInput } = await openForm()
+  const { submit, sentBodies, expire, field, chooseFile } = await openForm()
   await act(async () => submit().onClick())
   const [first] = sentBodies()
   await expire()
 
   vi.stubGlobal("FileReader", FakeFileReader)
   const file = new File(["AA=="], "quiz.png", { type: "image/png" })
-  await act(async () => props(fileInput()).onChange({ target: { files: [file], value: file.name } }))
+  await chooseFile(file)
   expect(sent(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE)).toHaveLength(1)
   await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
   expect(field("TEXTAREA")).toBeDefined()

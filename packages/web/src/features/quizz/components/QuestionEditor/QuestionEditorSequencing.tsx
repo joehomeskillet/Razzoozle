@@ -4,7 +4,7 @@ import { MAX_SEQUENCING_ITEMS } from "@razzoozle/web/features/quizz/pendingEntry
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
-import { AddButton, EditorCard, EntryInput, insertAt, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
+import { AddButton, EditorCard, insertAt, MathEntry, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
 
 const QuestionEditorSequencing = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
@@ -78,13 +78,14 @@ const QuestionEditorSequencing = () => {
         <div className="flex flex-col gap-2">
           {orderedItems.map((item) => (
             <div key={item.id} className="flex flex-wrap items-start gap-2">
-              <EntryInput
+              <MathEntry
                 path={["items", items.indexOf(item)]}
+                data-issue-path={`items.${items.indexOf(item)}.label`}
                 data-testid={`sequencing-item-${items.indexOf(item)}`}
                 className="basis-full sm:basis-0"
                 placeholder={t("quizz:sequencing.itemPlaceholder")}
-                value={item.label}
-                onChange={(e) => updateItemLabel(item.id, e.target.value)}
+                text={item.label}
+                onText={(label) => updateItemLabel(item.id, label)}
               />
               <Button
                 variant="ghost"
@@ -92,6 +93,7 @@ const QuestionEditorSequencing = () => {
                 onClick={() => moveItemUp(item.id)}
                 disabled={correctOrder.indexOf(item.id) === 0}
                 aria-label={t("quizz:sequencing.moveUp")}
+                data-issue-path={`correctOrder.${correctOrder.indexOf(item.id)}`}
               >
                 <ArrowUp aria-hidden />
               </Button>
@@ -101,6 +103,7 @@ const QuestionEditorSequencing = () => {
                 onClick={() => moveItemDown(item.id)}
                 disabled={correctOrder.indexOf(item.id) === correctOrder.length - 1}
                 aria-label={t("quizz:sequencing.moveDown")}
+                data-issue-path={`correctOrder.${correctOrder.indexOf(item.id)}`}
               >
                 <ArrowDown aria-hidden />
               </Button>
@@ -124,15 +127,15 @@ const QuestionEditorSequencing = () => {
         />
       )}
       <div className="flex flex-col gap-2">
-        <EntryInput
+        <MathEntry
           // Without any item, "too few" is about this field.
           path={items.length > 0 ? ["sequencingDraft"] : ["items"]}
           data-testid="sequencing-new-item"
           data-add-entry
-          value={newItemLabel}
-          onChange={(e) => updateQuestion(currentIndex, { sequencingDraft: e.target.value || undefined })}
+          text={newItemLabel}
+          onText={(text) => updateQuestion(currentIndex, { sequencingDraft: text || undefined })}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return
+            if (e.key !== "Enter") return
             e.preventDefault()
             addItem()
           }}

@@ -365,6 +365,8 @@ pub struct ManagerConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_ai_configured: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_ai_configured: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub klassen_enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_screen_modes: Option<String>,
@@ -421,6 +423,10 @@ pub struct ManagerGameCreated {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "2 | 3 | 4")]
     pub team_count: Option<u8>,
+    /// The game:create this answers, if the client numbered it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub request_id: Option<u32>,
 }
 
 pub type ManagerStatusUpdate = StatusUpdate;
@@ -501,6 +507,10 @@ pub struct GameSummary {
     pub started: bool,
     pub manager_connected: bool,
     pub created_at: i64,
+    /// Whether the requester started this game. An admin also gets the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub own: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

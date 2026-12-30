@@ -41,7 +41,7 @@ const DisplayRegisterPage = () => {
   const { t } = useTranslation()
   const { theme } = useThemeStore()
   const { appTitle } = theme
-  const [pairingCode, setPairingCode] = useState<string | null>(null)
+  const [registration, setRegistration] = useState<{ code: string; kept?: boolean } | null>(null)
   const registeredAt = useRef<number | null>(null)
 
   // Offline the page says so in its middle. The notice would say it again on top of the logo.
@@ -80,33 +80,25 @@ const DisplayRegisterPage = () => {
     const now = Date.now()
     if (registeredAt.current !== null && now - registeredAt.current < CODE_REFRESH_MS) return
     registeredAt.current = now
-    socket.emit(EVENTS.DISPLAY.REGISTER, { name: displayName })
+    const displayToken = window.sessionStorage.getItem(DISPLAY_TOKEN_STORAGE_KEY)
+    socket.emit(EVENTS.DISPLAY.REGISTER, {
+      name: displayName,
+      ...(displayToken ? { displayToken } : {}),
+    })
   }, [socket, displayName])
 
   useEvent("connect", refresh)
   useEvent("disconnect", () => {
     registeredAt.current = null
-    setPairingCode(null)
+    setRegistration(null)
   })
 
   // The server assigns this display a short pairing code to show on the beamer.
-  useEvent(EVENTS.DISPLAY.REGISTERED, ({ code }) => {
-    if (socket.connected && code) {
-      setPairingCode(code)
+  useEvent(EVENTS.DISPLAY.REGISTERED, (registered) => {
+    if (socket.connected && registered.code) {
+      setRegistration(registered)
     }
   })
-
-  // Also cover a socket that was already connected on mount and a sleeping display.
-  useEffect(() => {
-    if (!isConnected) return
-    refresh()
-    const id = setInterval(refresh, CODE_CHECK_MS)
-    document.addEventListener("visibilitychange", refresh)
-    return () => {
-      clearInterval(id)
-      document.removeEventListener("visibilitychange", refresh)
-    }
-  }, [isConnected, refresh])
 
   // Manager paired us to a game from their phone → render the game fullscreen.
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId, displayToken }) => {
@@ -138,8 +130,21 @@ const DisplayRegisterPage = () => {
     })
   })
 
+  // REGISTER may pair immediately, so subscribe to PAIR_SUCCESS before sending it.
+  useEffect(() => {
+    if (!isConnected) return
+    refresh()
+    const id = setInterval(refresh, CODE_CHECK_MS)
+    document.addEventListener("visibilitychange", refresh)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener("visibilitychange", refresh)
+    }
+  }, [isConnected, refresh])
+
   const joinUrl = `${window.location.origin}/manager`
-  const showsCode = isConnected && pairingCode !== null
+  const showsCode = isConnected && registration !== null
+  const kept = showsCode && registration?.kept === true
 
   return (
     <div className="flex h-full w-full flex-col items-center gap-[3vh] px-[5vw] py-[2vh] text-center text-scene-fg">
@@ -185,16 +190,18 @@ const DisplayRegisterPage = () => {
           {showsCode && (
             <div className="flex w-full flex-col items-center gap-[3vh]">
               <p className={`${LINE} font-medium`}>
-                {t("display:enterCode", {
-                  defaultValue: "Enter this code in the Razzoozle admin on your phone",
-                })}
+                {kept
+                  ? t("display:kept")
+                  : t("display:enterCode", {
+                      defaultValue: "Enter this code in the Razzoozle admin on your phone",
+                    })}
               </p>
 
               <div className="rounded-theme border border-hairline bg-surface px-[6vw] py-[4vh] shadow-flat">
                 {/* Six of the widest letters must fit the width of the screen.
                     The margin takes back the letter spacing after the last one. */}
                 <span className="-mr-[0.15em] font-display text-[min(14vh,10vw)] leading-none font-extrabold tracking-[0.15em] text-field-ink tabular-nums slashed-zero">
-                  {pairingCode}
+                  {registration.code}
                 </span>
               </div>
 
@@ -211,15 +218,17 @@ const DisplayRegisterPage = () => {
         </div>
       </div>
 
-      <p className={`flex shrink-0 items-center gap-[1.2vh] ${LINE} font-semibold`}>
-        <span className="relative flex h-[1.6vh] w-[1.6vh]">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/40" />
-          <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/40" />
-        </span>
-        {t("display:waitingForManager", {
-          defaultValue: "Waiting for manager to pair…",
-        })}
-      </p>
+      {!kept && (
+        <p className={`flex shrink-0 items-center gap-[1.2vh] ${LINE} font-semibold`}>
+          <span className="relative flex h-[1.6vh] w-[1.6vh]">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/40" />
+            <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/40" />
+          </span>
+          {t("display:waitingForManager", {
+            defaultValue: "Waiting for manager to pair…",
+          })}
+        </p>
+      )}
     </div>
   )
 }

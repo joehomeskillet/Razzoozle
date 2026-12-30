@@ -26,5 +26,9 @@ const EMPTY_ROW: RowState = {
   bonus: 0,
 }
 
+// Shared by the column header in ConfigAchievements and every line.
+const ROW_COLUMNS =
+  "lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_7rem_4.5rem]"
+
 export type { LocalState, RowState }
-export { EMPTY_ROW }
+export { EMPTY_ROW, ROW_COLUMNS }

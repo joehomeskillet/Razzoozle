@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises"
 import { extname } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
+import de from "../packages/web/src/locales/de/common.json" with { type: "json" }
 
 const origin = "https://boot-fixture.invalid"
 const dist = new URL("../packages/web/dist/", import.meta.url)
@@ -69,6 +70,8 @@ test("normaler Start zeigt bei reduzierter Bewegung keinen Notfalltext", async (
   expect(visibility).toBe("hidden")
   await page.addScriptTag({ type: "module", url: `${mainUrl}?resume` })
   await expect(page.getByTestId("pin-input-digit-0")).toBeVisible()
+  const loaded = await page.evaluate(() => performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname))
+  expect(loaded.filter(path => /\/(?:_?Board|PhoneNotice)-/.test(path))).toEqual([])
   await expect(page.getByText(german, { exact: true })).toHaveCount(0)
   await expect(page.getByText(english, { exact: true })).toHaveCount(0)
 })
@@ -104,10 +107,10 @@ test("die Startseite und das Manifest versionieren alle acht Marken-URLs", async
   ])
 })
 
-test("die Offline-Seite zeigt das Logo auf Eislicht", async ({ page }) => {
+test("die Offline-Seite zeigt das Logo auf der dunklen Tafel", async ({ page }) => {
   await page.goto(`${origin}/offline.html`)
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(207, 231, 240)")
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(12, 49, 73)")
   await expect(page.locator("svg .pupil")).toHaveCount(2)
   await expect(page.locator("svg .wort")).toHaveCount(1)
-  await expect(page.getByRole("button", { name: "Erneut versuchen" })).toBeVisible()
+  await expect(page.getByRole("button", { name: de.offlinePage.action })).toBeVisible()
 })

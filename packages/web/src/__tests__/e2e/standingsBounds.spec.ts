@@ -116,7 +116,7 @@ test.beforeAll(async () => {
 })
 
 const locales = { de, en, es, fr, it, zh }
-const wins = (lang: keyof typeof locales, id: "first_correct" | "perfect_round") =>
+const wins = (lang: keyof typeof locales, id: "first_correct" | "perfect_game") =>
   locales[lang].achievementBanner.wins.replace("{{trophy}}", locales[lang].achievements[id].name)
 
 const phone = { width: 375, height: 667 }
@@ -558,13 +558,13 @@ const trophyLine = (page: Page) => page.getByTestId("leaderboard-banner-slot").e
 for (const viewport of [laptop, projector]) for (const beamer of [false, true]) {
   test(`the trophies take turns in one line and move no row on ${beamer ? "beamer" : "host"} at ${viewport.width}`, async ({ page }) => {
     const people = players(24)
-    const leaderboard = people.map((p, i) => i === 0 ? { ...p, achievements: ["first_correct"] } : i === 1 ? { ...p, achievements: ["perfect_round"] } : p)
+    const leaderboard = people.map((p, i) => i === 0 ? { ...p, achievements: ["first_correct"] } : i === 1 ? { ...p, achievements: ["perfect_game"] } : p)
     const tops: number[][] = []
     const line = { sizes: [expect.any(Number), expect.any(Number)], cut: [], outside: false, gradients: 0 }
     await eachMoment(page, viewport, { leaderboard, oldLeaderboard: [...people.slice(3), ...people.slice(0, 3)], view: "top5" }, { beamer }, async () => {
       tops.push((await ranking(page)).rows.map(({ top }) => top))
     })
-    expect(await trophyLine(page)).toEqual({ ...line, text: `DZ-Béatrice ${wins("de", "perfect_round")}` })
+    expect(await trophyLine(page)).toEqual({ ...line, text: `DZ-Béatrice ${wins("de", "perfect_game")}` })
     await page.clock.runFor(3000)
     const last = await trophyLine(page)
     expect(last).toEqual({ ...line, text: `DZ-Alessandra ${wins("de", "first_correct")}` })
@@ -947,10 +947,10 @@ for (const viewport of [...small, projector]) {
     const teamStandings = teams.map(team => ({ ...team, points: team.points + 7 }))
     await openStage(page, viewport, envelope ? classicFinale(data, teamStandings) : { ...data, teamStandings }, { beamer: true })
     const podium = page.getByTestId("podium")
-    await expect(podium.getByText(String(teamStandings[3].points))).toBeVisible()
+    await expect(podium.getByText("23’507")).toBeVisible()
     await shoot(page, `r93j-podest-teams${envelope ? "-umschlag" : ""}-${viewport.height}`)
     for (const { points } of data.top.slice(0, 3)) await expectVisible(podium.getByText(String(points), { exact: true }))
-    for (const { points } of teamStandings) await expect(podium.getByText(String(points), { exact: true })).toBeInViewport({ ratio: 1 })
+    for (const points of ["25’007", "24’507", "24’007", "23’507"]) await expect(podium.getByText(points, { exact: true })).toBeInViewport({ ratio: 1 })
     const rows = podium.locator("[data-ranking-row]:visible")
     if (envelope) return expect(rows).toHaveCount(0)
     expect(await rows.count()).toBeGreaterThan(0)

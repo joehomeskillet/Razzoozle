@@ -51,7 +51,7 @@ it("loads_only_for_formula_and_keeps_source_on_error", async () => {
   expect(formulas()).toHaveLength(3)
   expect(nodes().some(node => node.tagName === "MATH")).toBe(false)
   expect(nodes().filter(node => node.tagName && node.getAttribute("role") === "math")
-    .map(node => node.getAttribute("aria-label"))).toEqual(["\\frac{1}{2}", "\\sqrt{9}", "x^2"])
+    .map(node => node.getAttribute("aria-label"))).toEqual(["1/2", "√9", "x²"])
   const invalid = "A \\(\\frac{1}\\)."
   render(invalid)
   await vi.dynamicImportSettled()

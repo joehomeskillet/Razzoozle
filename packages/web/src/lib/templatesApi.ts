@@ -10,11 +10,14 @@ export type TemplateMeta = {
   tags: string[]
   questionCount: number
   revision?: string
+  /** Last change in milliseconds since 1970; listing only. */
+  updatedAt?: number
 }
 
 /** Full template with questions, returned by GET /api/templates/:id */
 export type TemplateFull = TemplateMeta & {
   questions: Question[]
+  etag?: string
 }
 
 /** Body for POST /api/templates and PUT /api/templates/:id (without fromQuizId) */
@@ -98,7 +101,7 @@ export const getTemplate = async (id: string): Promise<TemplateFull> => {
   const revision = response.headers.get("ETag")
   if (revision) revisions.set(id, revision)
   else revisions.delete(id)
-  return template
+  return { ...template, etag: revision ?? undefined }
 }
 
 /**
@@ -126,8 +129,11 @@ export const createTemplate = async (
 export const updateTemplate = async (
   id: string,
   body: TemplateWriteBody,
-  revision = revisions.get(id),
+  revision: string | null | undefined = revisions.get(id),
 ): Promise<TemplateFull> => {
+  // An explicit null means the editor cannot prove which version it changed.
+  // An empty revision replaces whatever is stored, after the user agreed to that.
+  if (revision === null) throw new TemplateApiError("errors:quizz.conflict", "errors:quizz.conflict")
   const response = await fetchWithAuth(`/api/templates/${encodeURIComponent(id)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", ...(revision && { "If-Match": revision }) },
@@ -137,8 +143,8 @@ export const updateTemplate = async (
     await throwTemplateApiError(response, "Failed to update template")
   }
   const savedRevision = response.headers.get("ETag")
-  if (savedRevision && revisions.get(id) === revision) revisions.set(id, savedRevision)
-  return response.json()
+  if (savedRevision && (!revision || revisions.get(id) === revision)) revisions.set(id, savedRevision)
+  return { ...await response.json(), etag: savedRevision ?? undefined }
 }
 
 /**

@@ -51,8 +51,9 @@ export function ParticipantCapSetting({
       data-variant="compact"
     >
       <LabelRow
-        label={t("manager:cap.title", { defaultValue: "Teilnehmer-Limit" })}
+        label={t("manager:play.cap")}
         htmlFor={`${testIdPrefix}cap-select`}
+        layout="stacked"
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Select
@@ -78,7 +79,7 @@ export function ParticipantCapSetting({
             }}
           >
             <option value="unlimited">
-              {t("manager:cap.unlimited", { defaultValue: "Unbegrenzt" })}
+              {t("manager:play.capNone")}
             </option>
             <option value="25">25</option>
             <option value="50">50</option>

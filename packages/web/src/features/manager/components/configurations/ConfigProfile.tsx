@@ -10,21 +10,19 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
-import { providerStatusClass } from "@razzoozle/web/features/manager/components/configurations/ai/helpers"
 import {
   EmptyState,
   SectionCard,
-  SubGroup,
 } from "@razzoozle/web/features/manager/components/console"
 import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import Badge from "@razzoozle/web/components/manager/Badge"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { CheckCircle2, KeyRound, Lock, Trash2, XCircle } from "lucide-react"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -48,7 +46,6 @@ function requestKeyStatus(socket: ReturnType<typeof useSocket>["socket"], ...req
 const ConfigProfile = () => {
   const { t, i18n } = useTranslation()
   const { socket, isConnected } = useSocket()
-  const { username } = useManagerStore()
 
   const [providers, setProviders] = useState<AIProviderConfig[] | null>(null)
   const [keyStatus, setKeyStatus] = useState<Record<string, boolean> | null>(null)
@@ -56,7 +53,6 @@ const ConfigProfile = () => {
   const pendingKeyStatus = useRef<symbol | null>(null)
   const [keyInputs, setKeyInputs] = useState<Record<string, string>>({})
   const [keysUnavailable, setKeysUnavailable] = useState(false)
-  const keyAvailabilityHintId = useId()
   const [keyChangePending, setKeyChangePending] = useState(false)
   const pendingKeyChange = useRef<symbol | null>(null)
 
@@ -126,9 +122,6 @@ const ConfigProfile = () => {
 
   const keyControlsDisabled =
     !isConnected || keyStatus === null || keysUnavailable || keyChangePending
-  const keyControlsDescription = keysUnavailable
-    ? keyAvailabilityHintId
-    : undefined
   const keyInputFor = (providerId: string) =>
     Object.hasOwn(keyInputs, providerId) ? (keyInputs[providerId] ?? "") : ""
 
@@ -232,17 +225,14 @@ const ConfigProfile = () => {
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <PageHeader
-        title={`${t("manager:profile.welcome")}${username ? `, ${username}` : ""}`}
-        subtitle={t("manager:profile.intro")}
-      />
+      <PageHeader title={t("manager:tabs.profile")} />
 
       <SectionCard
         icon={<Lock className="size-5" aria-hidden />}
         title={t("manager:profile.changePassword.title")}
         description={t("manager:profile.changePassword.description")}
       >
-        <div className="space-y-4">
+        <div className="grid gap-4 lg:grid-cols-3">
           <div>
             <label
               htmlFor="current-password"
@@ -258,7 +248,7 @@ const ConfigProfile = () => {
               value={currentPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="mt-1 w-full sm:w-72"
+              className="mt-1 w-full"
             />
           </div>
 
@@ -278,7 +268,7 @@ const ConfigProfile = () => {
               value={newPassword}
               placeholder={t("manager:users.passwordPlaceholder")}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1 w-full sm:w-72"
+              className="mt-1 w-full"
             />
           </div>
 
@@ -298,7 +288,12 @@ const ConfigProfile = () => {
               value={confirmPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1 w-full sm:w-72"
+              onKeyDown={(e) => {
+                // The submit button lives in the footer, outside these fields.
+                if (e.key !== "Enter" || e.repeat || e.nativeEvent.isComposing) return
+                if (!isChangingPassword) void handleChangePassword()
+              }}
+              className="mt-1 w-full"
             />
           </div>
         </div>
@@ -307,7 +302,7 @@ const ConfigProfile = () => {
       <SectionCard
         icon={<KeyRound className="size-5" aria-hidden />}
         title={t("manager:profile.aiKeys.title")}
-        description={t("manager:profile.aiKeys.description")}
+        description={keysUnavailable ? undefined : t("manager:profile.aiKeys.description")}
       >
         {keyStatusFailed && (
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -326,15 +321,11 @@ const ConfigProfile = () => {
           </div>
         )}
         {keysUnavailable && (
-          <p
-            id={keyAvailabilityHintId}
-            role="status"
-            className="mb-3 text-sm text-ink"
-          >
+          <p role="status" className="text-sm text-ink">
             {t("manager:profile.aiKeys.unavailable")}
           </p>
         )}
-        {providers === null ? (
+        {keysUnavailable ? null : providers === null ? (
           <div className="flex flex-1 items-center justify-center py-8">
             <Loader className="h-16" />
           </div>
@@ -345,37 +336,27 @@ const ConfigProfile = () => {
             hint={t("manager:profile.aiKeys.empty")}
           />
         ) : (
-          <div className="flex flex-col gap-4">
+          <div className="divide-y divide-line">
             {providers.map((provider) => {
               const configured = keyStatus?.[provider.id] === true
               const input = keyInputFor(provider.id)
 
               return (
-                <SubGroup key={provider.id} className="space-y-4">
+                <div key={provider.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-ink">
                       {provider.label}
                     </span>
-                    <span
-                      className={providerStatusClass(configured)}
-                      role="img"
-                      aria-label={
-                        configured
-                          ? t("manager:profile.aiKeys.configured")
-                          : t("manager:profile.aiKeys.notConfigured")
-                      }
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        {configured ? (
-                          <CheckCircle2 className="size-3.5" aria-hidden />
-                        ) : (
-                          <XCircle className="size-3.5" aria-hidden />
-                        )}
-                        {configured
-                          ? t("manager:profile.aiKeys.configured")
-                          : t("manager:profile.aiKeys.notConfigured")}
-                      </span>
-                    </span>
+                    <Badge tone={configured ? "success" : "neutral"} className="gap-1">
+                      {configured ? (
+                        <CheckCircle2 className="size-3.5" aria-hidden />
+                      ) : (
+                        <XCircle className="size-3.5" aria-hidden />
+                      )}
+                      {configured
+                        ? t("manager:profile.aiKeys.configured")
+                        : t("manager:profile.aiKeys.notConfigured")}
+                    </Badge>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -391,7 +372,6 @@ const ConfigProfile = () => {
                       autoComplete="off"
                       variant="sm"
                       disabled={keyControlsDisabled}
-                      aria-describedby={keyControlsDescription}
                       value={input}
                       placeholder={t("manager:ai.apiKeyPlaceholder")}
                       onChange={(event) =>
@@ -407,7 +387,6 @@ const ConfigProfile = () => {
                       size="sm"
                       onClick={() => void changeKey(provider.id, input.trim())}
                       disabled={keyControlsDisabled || !input.trim()}
-                      aria-describedby={keyControlsDescription}
                     >
                       {t("manager:ai.saveKey")}
                     </Button>
@@ -419,7 +398,6 @@ const ConfigProfile = () => {
                             variant="secondary"
                             size="sm"
                             disabled={keyControlsDisabled}
-                            aria-describedby={keyControlsDescription}
                           >
                             <Trash2 aria-hidden />
                             {t("manager:profile.aiKeys.remove")}
@@ -433,7 +411,7 @@ const ConfigProfile = () => {
                       />
                     )}
                   </div>
-                </SubGroup>
+                </div>
               )
             })}
           </div>
@@ -467,6 +445,9 @@ const ConfigProfile = () => {
             label: t("manager:profile.changePassword.submit"),
             onClick: handleChangePassword,
             disabled: isChangingPassword || !currentPassword || !newPassword || !confirmPassword,
+            disabledReason: t(
+              isChangingPassword ? "manager:reasons.busy" : "manager:reasons.passwordFields",
+            ),
           },
         ]}
       />

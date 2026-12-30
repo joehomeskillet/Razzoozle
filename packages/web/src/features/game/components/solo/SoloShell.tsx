@@ -2,6 +2,7 @@ import clsx from "clsx"
 import React from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { useTranslation } from "react-i18next"
+import { gameNumberFormat } from "../../utils/score"
 import {
   DURATION,
   EASE,
@@ -50,7 +51,7 @@ const SoloShell = ({
   reserveToastSpace = false,
   variant,
 }: SoloShellProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   return (
     <section
@@ -112,7 +113,7 @@ const SoloShell = ({
                 : "shrink-0 rounded-lg bg-surface border border-hairline px-3 py-1 text-lg tabular-nums text-field-ink shadow-flat sm:order-last phone-sideways:order-last"
             }
           >
-            {totalPoints}
+            {gameNumberFormat(i18n?.language)(totalPoints)}
           </div>}
           {footerAction && <div className={clsx("w-full min-w-0", playerName !== undefined && "sm:w-auto phone-sideways:w-auto")}>{footerAction}</div>}
         </div>

@@ -170,7 +170,6 @@ it("anchors the recap to the result area below the wordmark", async () => {
     const [logo, content] = page.children.flat()
     expect(logo.type).toBe("h1")
     expect(content.props?.className?.split(" ")).toContain("relative")
-    expect(content.props.children).toHaveLength(2)
   } finally {
     cleanup()
   }
@@ -207,7 +206,7 @@ it("shows the Flower Battle team ranks alongside the individual podium", async (
   }
 })
 
-it("renders the same rank and podium height for a four-way tie in a legacy shared result", async () => {
+it("renders the same rank for a four-way tie in a legacy shared result", async () => {
   const result: SharedResult = {
     id: "share-1",
     subject: "Quiz",
@@ -226,11 +225,34 @@ it("renders the same rank and podium height for a four-way tie in a legacy share
     expect(primary.map(({ href }) => href)).toEqual(["/"])
     for (const { className } of primary) expect(className).toContain("text-primary-contrast-text")
 
-    expect(findAll(({ children }) => children === 1)).toHaveLength(3)
-    expect(hasText("1.")).toBe(true)
+    const places = findAll(({ children }) => Array.isArray(children) && children[1] === "." && typeof children[0] === "number")
+    expect(places.map(({ children }) => children[0])).toEqual([1, 1, 1, 1])
+  } finally {
+    cleanup()
+  }
+})
 
-    const columns = findAll((props) => props.style?.height?.endsWith?.("%"))
-    expect(columns.map((props) => props.style.height)).toEqual(["90%", "90%", "90%"])
+it("shared_page_keeps_names_and_points", async () => {
+  const names = ["Ada", "Bo", "Cy", "Di", "Eli"]
+  const result: SharedResult = {
+    id: "share-1",
+    subject: "Quiz",
+    date: "2026-12-25",
+    players: names.map((username, index) => ({ username, points: 1_000_000 - index, rank: index + 1 })),
+  }
+  setupDom()
+  try {
+    await renderDom(<SharePage id={result.id} />)
+    await fire(EVENTS.RESULTS.SHARED_DATA, result)
+
+    for (const name of names) expect(hasText(name)).toBe(true)
+    for (const score of ["1’000’000", "999’999", "999’998", "999’997", "999’996"]) {
+      expect(findAll(({ children }) => children === score)).toHaveLength(1)
+    }
+    expect(button("results:share.copyLink")).toBeTruthy()
+    expect(button("results:share.createSticker")).toBeTruthy()
+    expect(hasText("results:share.playSelf")).toBe(true)
+    expect(hasText("results:share.hostYourOwn")).toBe(true)
   } finally {
     cleanup()
   }

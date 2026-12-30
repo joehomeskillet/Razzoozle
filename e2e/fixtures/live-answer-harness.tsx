@@ -1,14 +1,18 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS, type CommonStatusDataMap, type ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
-import { PyramidPlayerStatus } from "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper/GameWrapper"
 import Answers from "@razzoozle/web/features/game/components/states/Answers"
 import Responses from "@razzoozle/web/features/game/components/states/Responses"
-import Result from "@razzoozle/web/features/game/components/states/Result"
 import { socketClient, SocketContext } from "@razzoozle/web/features/game/contexts/socket-context"
 import { PyramidItemButtons } from "@razzoozle/web/features/game/items/PyramidItemButtons"
+import { PhoneFrame } from "@razzoozle/web/features/game/phone/PhoneFrame"
+import { usePhoneGame } from "@razzoozle/web/features/game/phone/phoneGame"
+import { PhoneQuestion } from "@razzoozle/web/features/game/phone/states/PhoneQuestion"
+import { PhoneResult } from "@razzoozle/web/features/game/phone/states/PhoneResult"
+import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
 import { loadRouteTranslations } from "@razzoozle/web/i18n"
 import "@razzoozle/web/index.css"
@@ -20,8 +24,11 @@ type PresenterResult = ManagerStatusDataMap["SHOW_RESPONSES"]
 
 applyTheme(DEFAULT_THEME)
 usePlayerStore.setState({ gameId: "test", player: { username: "Player", points: 42 } })
+useQuestionStore.getState().setQuestionStates({ current: 1, total: 3 })
+usePhoneGame.setState({ synced: true })
 
 const submitted: unknown[] = []
+let view = 0
 Object.assign(socketClient, {
   connected: true,
   emit(event: string, payload: unknown) {
@@ -44,20 +51,31 @@ const routes: Record<string, string> = { player: "/party/test", presenter: "/par
 Object.assign(window, {
   submitted,
   async showLiveStatus(name: "SELECT_ANSWER" | "SHOW_RESULT" | "SHOW_RESPONSES", data: unknown, audience = "player", pyramid = false) {
-    const manager = audience !== "player"
     await loadRouteTranslations(routes[audience]!)
     usePlayerStore.setState({ pyramidPlayerStatus: pyramid ? pyramidStatus : null })
+    useAnswerStore.getState().reset()
+    view += 1
     root.render(
       <SocketContext.Provider value={connection}>
-        <GameWrapper statusName={name} manager={manager} managerKioskFullBleed={audience === "display"} controls={audience !== "display"}>
-          {pyramid && <>
-            <PyramidPlayerStatus playerStatus={pyramidStatus} />
-            <PyramidItemButtons phase={STATUS.SELECT_ANSWER} />
-          </>}
-          {name === STATUS.SELECT_ANSWER && <Answers data={data as Answer} />}
-          {name === STATUS.SHOW_RESULT && <Result audience="player" data={data as PlayerResult} />}
-          {name === STATUS.SHOW_RESPONSES && <Responses data={data as PresenterResult} />}
-        </GameWrapper>
+        {audience === "player" ? (
+          <PhoneFrame statusName={name} announcement="">
+            {name === STATUS.SELECT_ANSWER && (
+              <PhoneQuestion
+                key={view}
+                data={data as Answer}
+                withItems={pyramid
+                  ? question => <PyramidItemButtons board phase={STATUS.SELECT_ANSWER} renderQuestion={question} />
+                  : undefined}
+              />
+            )}
+            {name === STATUS.SHOW_RESULT && <PhoneResult key={view} questionNumber={1} data={data as PlayerResult} />}
+          </PhoneFrame>
+        ) : (
+          <GameWrapper statusName={name} manager managerKioskFullBleed={audience === "display"} controls={audience !== "display"}>
+            {name === STATUS.SELECT_ANSWER && <Answers data={data as Answer} />}
+            {name === STATUS.SHOW_RESPONSES && <Responses data={data as PresenterResult} />}
+          </GameWrapper>
+        )}
       </SocketContext.Provider>,
     )
   },

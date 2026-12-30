@@ -156,6 +156,7 @@ describe("attachPyramidPixiApplication asset wiring (pyw-1)", () => {
     )
 
     expect(mocks.loadAssets).toHaveBeenCalledTimes(1)
+    expect(result.app.ticker.start).toHaveBeenCalledOnce()
     expect(release).not.toHaveBeenCalled()
     result.dispose()
     expect(release).toHaveBeenCalledTimes(1)

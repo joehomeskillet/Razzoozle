@@ -381,9 +381,10 @@ test.describe("narrow class list", () => {
     })).toBe(true)
 
     await page.keyboard.press("Escape")
+    // The panel ends right below the trigger, whatever the height of a row.
     await trigger.evaluate((el) => {
       const panel = document.getElementById("clip")!
-      panel.scrollTop += el.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 2
+      panel.style.height = `${el.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + 2}px`
     })
     await expect(next).not.toBeInViewport()
     await page.keyboard.press("Enter")

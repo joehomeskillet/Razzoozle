@@ -5,19 +5,18 @@ import {
   popoverContentClass,
   popoverItemClass,
 } from "@razzoozle/web/components/manager/popover"
-import Button from "@razzoozle/web/components/Button"
+import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import LabelChip from "@razzoozle/web/components/labels/LabelChip"
 import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useLabelManager } from "../labels/useLabelManager"
-import { dialogActions, fieldLabel } from "../../console/formStyles"
+import { fieldLabel } from "../../console/formStyles"
 import { mediaDisplayName } from "./acceptedMedia"
-import * as Dialog from "@radix-ui/react-dialog"
 import * as Select from "@radix-ui/react-select"
-import { ImageOff, Info, Plus, X } from "lucide-react"
-import { useCallback, useMemo, useRef, useState } from "react"
+import { ImageOff, Plus } from "lucide-react"
+import { useCallback, useId, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 const formatDate = (iso: string, locale?: string) => {
@@ -56,16 +55,16 @@ const usageLabels = {
 
 interface MediaInfoDialogProps {
   item: MediaMeta
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  /** Controlled use has no Dialog.Trigger, so the caller returns focus. */
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** The dialog has no trigger of its own, so the caller returns focus. */
   onCloseAutoFocus?: (event: Event) => void
 }
 
 const MediaInfoDialog = ({
   item,
-  open: controlledOpen,
-  onOpenChange: onControlledOpenChange,
+  open,
+  onOpenChange,
   onCloseAutoFocus,
 }: MediaInfoDialogProps) => {
   const { t, i18n } = useTranslation()
@@ -78,16 +77,8 @@ const MediaInfoDialog = ({
   const { labels } = useLabelManager()
   const [selectedLabelId, setSelectedLabelId] = useState<string>("")
   const [localLabelIds, setLocalLabelIds] = useState<number[]>(item.labelIds ?? [])
-  const [internalOpen, setInternalOpen] = useState(false)
   const [imgError, setImgError] = useState(false)
-  const internalTriggerRef = useRef<HTMLButtonElement>(null)
-
-  // Support both controlled and uncontrolled modes
-  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen
-  const setOpen = onControlledOpenChange || setInternalOpen
-  const isControlled = controlledOpen !== undefined
-
-  const detailsLabel = t("manager:media.details")
+  const titleId = useId()
 
   const itemLabels = useMemo(
     () => localLabelIds
@@ -129,59 +120,27 @@ const MediaInfoDialog = ({
   }, [localLabelIds, socket, item.id])
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={setOpen}>
-      {/* Only render trigger if not controlled */}
-      {!isControlled && (
-        <Dialog.Trigger asChild>
-          <Button
-            ref={internalTriggerRef}
-            variant="ghost"
-            size="icon"
-            type="button"
-            aria-label={detailsLabel}
-            title={detailsLabel}
-            className="shrink-0"
-          >
-            <Info aria-hidden />
-          </Button>
-        </Dialog.Trigger>
-      )}
-      <Dialog.Portal>
-        <Dialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          onCloseAutoFocus={onCloseAutoFocus}
-          // Portaled out of .console-shell: re-pin the console tokens here.
-          className="console-shell console-scroll fixed dialog-center max-h-dvh overflow-y-auto data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-dialog max-w-md wrap-anywhere rounded-theme border border-hairline bg-surface p-6 shadow-flat"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <Dialog.Title className="min-w-0 text-lg font-semibold text-balance hyphens-auto text-ink">
-              {mediaDisplayName(item.filename)}
-            </Dialog.Title>
-            <Dialog.Close asChild>
-              <Button
-                data-dialog-close-button
-                variant="ghost"
-                size="icon"
-                className="-my-2 -mr-2 shrink-0"
-                aria-label={t("common:close")}
-              >
-                <X className="text-ink-muted" aria-hidden />
-              </Button>
-            </Dialog.Close>
-          </div>
-
-          {/* Media Preview Section */}
+    <DialogPanel
+      open={open}
+      onOpenChange={onOpenChange}
+      titleId={titleId}
+      title={mediaDisplayName(item.filename)}
+      size="l"
+      onCloseAutoFocus={onCloseAutoFocus}
+    >
+      {/* Picture left, details right. One column on a phone. */}
+      <div className="grid items-start gap-6 sm:grid-cols-2">
+        <div className="flex min-w-0 justify-center">
           {item.type === "audio" ? (
-            <audio controls src={item.url} className="mt-4 w-full" />
+            <audio controls src={item.url} className="w-full" />
           ) : item.type === "video" ? (
             <video
               controls
               src={item.url}
-              className="mt-4 max-h-96 w-full rounded-lg bg-surface-2"
+              className="max-h-96 w-full rounded-lg bg-surface-2"
             />
           ) : imgError ? (
-            <div className="mt-4 flex h-48 items-center justify-center rounded-lg bg-surface-2">
+            <div className="flex h-48 w-full items-center justify-center rounded-lg bg-surface-2">
               <ImageOff className="size-12 text-ink-faint" aria-hidden />
             </div>
           ) : (
@@ -189,12 +148,14 @@ const MediaInfoDialog = ({
               src={item.url}
               alt={mediaDisplayName(item.filename)}
               onError={() => setImgError(true)}
-              className="mt-4 max-h-96 max-w-full rounded-lg bg-surface-2 object-contain"
+              className="max-h-96 max-w-full rounded-lg bg-surface-2 object-contain"
             />
           )}
+        </div>
 
+        <div className="min-w-0">
           {/* Metadata Badges */}
-          <div className="mt-4 flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             {item.category !== "generated" && (
               <Badge>{t(`manager:media.category.${item.category}`)}</Badge>
             )}
@@ -298,17 +259,9 @@ const MediaInfoDialog = ({
               </div>
             </div>
           )}
-
-          <div className={dialogActions}>
-            <Dialog.Close asChild>
-              <Button variant="secondary">
-                {t("common:close")}
-              </Button>
-            </Dialog.Close>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </div>
+      </div>
+    </DialogPanel>
   )
 }
 

@@ -2,6 +2,8 @@ use super::*;
 use crate::socket::status_emit::broadcast_status_locked;
 use razzoozle_protocol::status::WaitData;
 
+const UNTIMED_WIRE_TIME: i32 = 3600;
+
 /// Builds a SELECT_ANSWER payload. `question_start_at_server_ms` is passed
 /// separately from `server_now_ms` (rather than always being "now") so this
 /// doubles as a resync builder: `manager:adjustTimer` (pacing.rs) re-emits this
@@ -75,8 +77,13 @@ pub(crate) fn broadcast_open_question(
     io: &SocketIo,
     game: &mut Game,
     game_id: &str,
-    select_data: SelectAnswerData,
+    mut select_data: SelectAnswerData,
 ) {
+    if !game.selected_modes.time_limit_enabled() {
+        select_data.time_limit = Some(false);
+        select_data.time = UNTIMED_WIRE_TIME;
+        select_data.answer_deadline_at_server_ms = None;
+    }
     let answered_socket_ids: Vec<String> = game
         .players
         .iter()
@@ -101,6 +108,7 @@ pub(crate) fn broadcast_open_question(
         team_assignment: None,
         team_count: game.selected_modes.team_count,
         team_id: None,
+        team_roster: None,
     });
     for socket_id in &answered_socket_ids {
         let Ok(sid) = socket_id.parse() else {

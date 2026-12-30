@@ -252,25 +252,30 @@ describe("IconBarButton", () => {
     expect(html).toContain("active:bg-danger-pressed")
   })
 
-  it.each([["primary"], ["danger"]] as const)(
-    "does not force icon ink hover color for %s intent while preserving tooltip",
-    (intent) => {
-      const html = render(<IconBarButton action={{ ...baseAction, intent }} />)
-      const expectedSurface =
-        intent === "primary" ? "bg-brand-primary" : "bg-status-offline-bg"
-      const expectedForeground =
-        intent === "primary" ? "text-primary-contrast-text" : "text-status-offline-text"
+  it("does not force icon ink hover color for danger intent while preserving tooltip", () => {
+    const html = render(<IconBarButton action={{ ...baseAction, intent: "danger" }} />)
 
-      expect(html).toContain(expectedSurface)
-      expect(html).toContain(expectedForeground)
-      expect(html).not.toContain("group-hover:text-ink")
-      expect(html).toContain("text-ink")
-      expect(html).toContain("bottom-full")
-      expect(html).toContain("mb-2")
-      expect(html).not.toContain("top-full")
-      expect(html).not.toContain("mt-2")
-    },
-  )
+    expect(html).toContain("bg-status-offline-bg")
+    expect(html).toContain("text-status-offline-text")
+    expect(html).not.toContain("group-hover:text-ink")
+    expect(html).toContain("text-ink")
+    expect(html).toContain("bottom-full")
+    expect(html).toContain("mb-2")
+    expect(html).not.toContain("top-full")
+    expect(html).not.toContain("mt-2")
+  })
+
+  it("shows no hint that repeats a visible label, on laptops too", () => {
+    expect(designedHint(render(<IconBarButton action={{ ...baseAction, intent: "primary" }} />))).toBe("")
+
+    const hintClasses = (action: CompactIconBarAction) =>
+      /class="([^"]*bottom-full[^"]*)"/.exec(render(<IconBarButton action={action} />))?.[1].split(" ")
+    const labelled = { ...baseAction, showLabelOnLaptop: true }
+    expect(hintClasses(labelled)).toContain("lg:hidden")
+    expect(hintClasses(baseAction)).not.toContain("lg:hidden")
+    expect(hintClasses({ ...labelled, disabled: true, disabledReason: "Zuerst ein Quiz auswählen" }))
+      .not.toContain("lg:hidden")
+  })
 
   it("uses contrast-correct white text and canonical focus for active toggles", () => {
     const html = render(

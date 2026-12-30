@@ -1,14 +1,13 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
-import { sliderNearestTarget, sliderToleranceRange } from "@razzoozle/common/utils/slider"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import Input from "@razzoozle/web/components/Input"
+import Button from "@razzoozle/web/components/Button"
 import Select from "@razzoozle/web/components/Select"
 import ConfigField from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigField"
 import ConfigNumberInput from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigNumberInput"
 import ConfigSection from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigSection"
 import QuestionEditorAIAssist from "@razzoozle/web/features/quizz/components/QuestionEditorAIAssist"
-import { QUESTION_TEXT_ID } from "@razzoozle/web/features/quizz/components/QuestionEditor/editorParts"
+import { Disclosure, QUESTION_TEXT_ID } from "@razzoozle/web/features/quizz/components/QuestionEditor/editorParts"
 import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
@@ -16,9 +15,11 @@ import {
   getClearedNonEmptyFields,
   isBlankQuestion,
 } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import useScreenSize from "@razzoozle/web/hooks/useScreenSize"
 import clsx from "clsx"
-import { useId, useRef, useState } from "react"
+import { useId, useRef, useState, type PropsWithChildren } from "react"
 import { useTranslation } from "react-i18next"
+import toast from "react-hot-toast"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 
 // Mirror the authoritative server bounds (packages/common quizz validator:
@@ -28,25 +29,6 @@ const COOLDOWN_MIN = 3
 const COOLDOWN_MAX = 15
 const TIME_MIN = 5
 const TIME_MAX = 120
-
-/**
- * Slider number while typing. Empty stays empty. Everything else is stored, also
- * the "0" on the way to 0.5: the hint and both validators judge the result.
- */
-export function parseSliderNumber(raw: string): number | undefined {
-  const value = raw.trim() === "" ? Number.NaN : Number(raw)
-  return Number.isFinite(value) ? value : undefined
-}
-
-const SLIDER_FIELDS: Array<{
-  field: "min" | "max" | "correct" | "step"
-  labelKey: string
-}> = [
-  { field: "min", labelKey: "quizz:slider.min" },
-  { field: "max", labelKey: "quizz:slider.max" },
-  { field: "correct", labelKey: "quizz:slider.correct" },
-  { field: "step", labelKey: "quizz:slider.step" },
-]
 
 /**
  * Map field names to user-friendly i18n labels for the confirmation dialog.
@@ -79,6 +61,20 @@ const FIELD_LABELS: Record<string, string> = {
   vokabel: "quizz:vokabel.wordList",
 }
 
+/** The right column of the editor. On a phone it folds out below the question. */
+const SettingsColumn = ({ children }: PropsWithChildren) => {
+  const { t } = useTranslation("quizz")
+  const { width } = useScreenSize()
+
+  return (
+    <aside className="console-scroll shrink-0 border-t border-line px-3 py-1 md:w-47.75 md:overflow-y-auto md:border-t-0 md:px-1 lg:w-62.5">
+      <Disclosure label={t("quizz:canvas.settings")} open={width >= 768} summaryClassName="md:hidden">
+        <div className="flex flex-col gap-3 pb-2">{children}</div>
+      </Disclosure>
+    </aside>
+  )
+}
+
 interface QuestionEditorConfigProps {
   excludeTypes?: QuestionTypeKey[]
   section?: "type" | "details"
@@ -87,13 +83,11 @@ interface QuestionEditorConfigProps {
 }
 
 const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorConfigProps) => {
-  const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
+  const { currentQuestion, currentIndex, updateQuestion, questions, isManager, applyToQuestions } = useQuizzEditor()
   const { t } = useTranslation("quizz")
-  const sliderErrorId = useId()
   const issueId = useId()
   const timingHelpId = `${issueId}-timing`
   const pointsId = useId()
-  const pointsHintId = `${pointsId}-hint`
 
   const [pendingChange, setPendingChange] = useState<{
     questionId: string
@@ -105,6 +99,10 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
   if (pendingChange && !pendingType) setPendingChange(null)
   const scoringDrafts = useRef(new Map<string, Pick<Question, "bonus" | "practice">>())
   const currentType = (currentQuestion.type ?? "choice") as QuestionTypeKey
+  const isMemo = currentType === "micro-lesson"
+  const canApplyAll = isManager && questions.length > 1
+  const { time, cooldown, bonus, practice } = currentQuestion
+  const scoring = { bonus: !practice && !!bonus, practice: !!practice }
   const typeOptions = {
     booleanAnswers: [
       t("boolean.true"),
@@ -115,6 +113,22 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
   const handleUpdateQuestion = (key: string) => (value: string | number) => {
     updateQuestion(currentIndex, { [key]: value })
   }
+
+  const applyAll = (label: string, patch: Parameters<typeof applyToQuestions>[1], count: number) => (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="self-start px-1 text-accent-contrast"
+      classNameContent="text-left"
+      onClick={() => {
+        if (applyToQuestions("all", patch)) toast.success(t("quizz:list.settingsApplied", { count }))
+        else toast(t("quizz:bulk.noChanges"))
+      }}
+    >
+      {label}
+    </Button>
+  )
 
   const applyTypeChange = (patch: Partial<Question>) => {
     const { id, type, bonus, practice } = currentQuestion
@@ -174,25 +188,6 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
     return t("quizz:typechange.fieldLossWarning", { fields: labels })
   }
 
-  const setNum =
-    (field: "min" | "max" | "correct" | "step") =>
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      updateQuestion(currentIndex, { [field]: parseSliderNumber(e.target.value) })
-    }
-
-  const setUnit = (e: React.ChangeEvent<HTMLInputElement>) =>
-    updateQuestion(currentIndex, { unit: e.target.value })
-
-  const { min, max, correct, step } = currentQuestion
-  const nearestTarget = min != null && max != null && correct != null
-    ? sliderNearestTarget(min, max, correct, step)
-    : undefined
-  const offGridHintId = `${sliderErrorId}-off-grid`
-  const acceptedRangeId = `${sliderErrorId}-accepted-range`
-  const acceptedRange = currentType === "slider" && min != null && max != null && correct != null
-    ? sliderToleranceRange(min, max, correct, step)
-    : undefined
-
   const issueProps = (field: string) => ({
     name: field,
     "aria-invalid": issue?.field === field || undefined,
@@ -229,139 +224,63 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
 
   if (section === "type") return typePicker
 
-  return (
-    <aside
-      className={clsx(
-        "flex flex-col gap-3",
-        !section &&
-          "console-scroll z-10 m-4 min-h-0 shrink-0 rounded-theme border border-hairline bg-surface p-4 shadow-flat sm:mx-6 xl:mx-4 xl:mt-6 xl:w-72 xl:overflow-y-auto",
-      )}
-    >
+  const sections = (
+    <>
       {typePicker && (
         <ConfigSection title={t("quizz:question.config.questionType")}>
           {typePicker}
         </ConfigSection>
       )}
 
-      {currentType === "slider" && (
-        <ConfigSection title={t("quizz:slider.title")}>
-          <div className="grid grid-cols-6 gap-x-2 gap-y-2">
-            {SLIDER_FIELDS.map(({ field, labelKey }) => {
-              const value = currentQuestion[field]
-              const stepError = field === "step" && (value ?? 1) <= 0
-              // Same limit as the validators: a number the answer protocol (f64) keeps exact.
-              const boundsError = Math.abs(value ?? 0) > Number.MAX_SAFE_INTEGER
-              const stepErrorId = `${sliderErrorId}-step`
-              const boundsErrorId = `${sliderErrorId}-${field}-bounds`
-              const ownErrors = clsx(stepError && stepErrorId, boundsError && boundsErrorId)
-              const offGrid = field === "correct" && nearestTarget !== undefined
-              const showRange = field === "correct" && acceptedRange
-
-              return (
-                <div key={field} className={clsx("flex min-w-0 flex-col gap-1", field === "min" || field === "max" ? "col-span-3" : "col-span-2")}>
-                  <label className="flex flex-1 flex-col justify-end gap-1">
-                    <span className="text-xs font-medium text-ink-muted">{t(labelKey)}</span>
-                    <Input
-                      type="number"
-                      step="any"
-                      value={value ?? ""}
-                      onChange={setNum(field)}
-                      className="w-full"
-                      {...issueProps(field)}
-                      {...(ownErrors && { "aria-invalid": true })}
-                      aria-describedby={clsx(
-                        ownErrors || issueProps(field)["aria-describedby"],
-                        offGrid && offGridHintId,
-                        showRange && acceptedRangeId,
-                      ) || undefined}
-                    />
-                  </label>
-                  {stepError && (
-                    <p id={stepErrorId} className="text-xs font-medium text-status-offline-text">
-                      {t("errors:quizz.sliderStepPositive")}
-                    </p>
-                  )}
-                  {boundsError && (
-                    <p id={boundsErrorId} className="text-xs font-medium text-status-offline-text">
-                      {t("errors:quizz.sliderBounds")}
-                    </p>
-                  )}
-                  {/* An error the field shows itself already reads the same. */}
-                  {!ownErrors && issueText(field)}
-                </div>
-              )
-            })}
-            <div className="col-span-2 flex min-w-0 flex-col gap-1">
-              <label className="flex flex-1 flex-col justify-end gap-1">
-                <span className="text-xs font-medium text-ink-muted">{t("quizz:slider.unit")}</span>
-                <Input
-                  value={currentQuestion.unit ?? ""}
-                  onChange={setUnit}
-                  placeholder={t("quizz:slider.unitPlaceholder")}
-                  className="w-full"
-                  {...issueProps("unit")}
-                />
-              </label>
-              {issueText("unit")}
-            </div>
-          </div>
-          {acceptedRange && (
-            <p id={acceptedRangeId} className="text-sm font-semibold text-ink">
-              {t("quizz:slider.acceptedRange", acceptedRange)}
-            </p>
-          )}
-          {nearestTarget !== undefined && (
-            <p
-              id={offGridHintId}
-              role="status"
-              className="w-full rounded-lg bg-status-pending-bg px-3 py-1.5 text-sm font-medium text-status-pending-text"
-            >
-              {t("quizz:slider.offGridHint", { value: nearestTarget })}
-            </p>
-          )}
-        </ConfigSection>
-      )}
-
       <ConfigSection title={t("quizz:question.config.timings")}>
-        <div className="grid grid-cols-2 items-end gap-2">
-          <ConfigField>
-            <ConfigField.Label
-              label={t("quizz:question.config.questionDisplay")}
-              unit={t("quizz:question.config.secondsRange", { min: COOLDOWN_MIN, max: COOLDOWN_MAX })}
-            />
-            {/* Keyed per question: an uncommitted entry must not reach the next slide.
-                The panel itself stays mounted, it holds drafts for all questions. */}
-            <ConfigNumberInput
-              key={currentQuestion.id}
-              value={currentQuestion.cooldown}
-              min={COOLDOWN_MIN}
-              max={COOLDOWN_MAX}
-              onChange={handleUpdateQuestion("cooldown")}
-              {...issueProps("cooldown")}
-              aria-describedby={clsx(timingHelpId, issueProps("cooldown")["aria-describedby"])}
-            />
-            {issueText("cooldown")}
-          </ConfigField>
+        <div className={clsx("grid gap-x-2 gap-y-1", !isMemo && "grid-cols-2")}>
+          {!isMemo && (
+            <ConfigField>
+              <ConfigField.Label
+                label={t("quizz:question.config.questionDisplay")}
+                unit={t("quizz:question.config.secondsRange", { min: COOLDOWN_MIN, max: COOLDOWN_MAX })}
+              />
+              {/* Keyed per question: an uncommitted entry must not reach the next slide.
+                  The panel itself stays mounted, it holds drafts for all questions. */}
+              <ConfigField.Control>
+                <ConfigNumberInput
+                  key={currentQuestion.id}
+                  value={cooldown}
+                  min={COOLDOWN_MIN}
+                  max={COOLDOWN_MAX}
+                  onChange={handleUpdateQuestion("cooldown")}
+                  {...issueProps("cooldown")}
+                  aria-describedby={clsx(timingHelpId, issueProps("cooldown")["aria-describedby"])}
+                />
+                {issueText("cooldown")}
+              </ConfigField.Control>
+            </ConfigField>
+          )}
 
           <ConfigField>
             <ConfigField.Label
-              label={t("quizz:question.config.answerTime")}
+              label={t(isMemo ? "quizz:question.config.displayTime" : "quizz:question.config.answerTime")}
               unit={t("quizz:question.config.secondsRange", { min: TIME_MIN, max: TIME_MAX })}
             />
-            <ConfigNumberInput
-              key={currentQuestion.id}
-              value={currentQuestion.time}
-              min={TIME_MIN}
-              max={TIME_MAX}
-              onChange={handleUpdateQuestion("time")}
-              {...issueProps("time")}
-            />
-            {issueText("time")}
+            <ConfigField.Control>
+              <ConfigNumberInput
+                key={currentQuestion.id}
+                value={time}
+                min={TIME_MIN}
+                max={TIME_MAX}
+                onChange={handleUpdateQuestion("time")}
+                {...issueProps("time")}
+              />
+              {issueText("time")}
+            </ConfigField.Control>
           </ConfigField>
         </div>
-        <p id={timingHelpId} className="text-xs text-ink-subtle">
-          {t("quizz:question.config.questionDisplayHint")}
-        </p>
+        {!isMemo && (
+          <p id={timingHelpId} className="text-xs text-ink-subtle">
+            {t("quizz:question.config.questionDisplayHint")}
+          </p>
+        )}
+        {canApplyAll && applyAll(t("quizz:bulk.applyTimes"), isMemo ? { time } : { time, cooldown }, questions.length)}
       </ConfigSection>
 
       {isUnscoredQuestionType(currentQuestion.type) ? (
@@ -373,8 +292,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
           <Select
             id={pointsId}
             className="w-full"
-            aria-describedby={pointsHintId}
-            value={currentQuestion.practice ? "none" : currentQuestion.bonus ? "double" : "normal"}
+            value={practice ? "none" : bonus ? "double" : "normal"}
             onChange={({ target }) => updateQuestion(currentIndex, {
               bonus: target.value === "double",
               practice: target.value === "none",
@@ -384,16 +302,18 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
             <option value="double">{t("quizz:question.config.pointsDouble")}</option>
             <option value="none">{t("quizz:question.config.pointsNone")}</option>
           </Select>
-          <p id={pointsHintId} className="text-xs text-ink-subtle">
-            {t("quizz:question.config.pointsHint")}
-          </p>
+          {canApplyAll && applyAll(t("quizz:bulk.applyPoints"), scoring, questions.filter((question) => !isUnscoredQuestionType(question.type)).length)}
         </ConfigSection>
       )}
 
       {/* AI-Assist Section */}
       <QuestionEditorAIAssist />
-    </aside>
+    </>
   )
+
+  return section
+    ? <aside className="flex flex-col gap-3">{sections}</aside>
+    : <SettingsColumn>{sections}</SettingsColumn>
 }
 
 export default QuestionEditorConfig

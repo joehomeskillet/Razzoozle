@@ -24,7 +24,7 @@
     "kickedByManager": "You have been kicked by the manager",
     "managerAlreadyConnected": "Manager already connected",
     "managerDisconnected": "Manager disconnected",
-    "noPlayersConnected": "No players connected",
+    "noPlayersConnected": "No students connected",
     "commandOutdated": "Not carried out: the game has already moved on.",
     "createLimit": "You have opened a lot of games in a short time. You can open the next one in {{minutes}} min.",
     "playerNotFound": "Game or player not found — please rejoin",
@@ -74,39 +74,6 @@
     "back": "Go back home",
     "description": "An unexpected error occurred. Please try again.",
     "title": "Something went wrong"
-  },
-  "quotes": {
-    "notFound": [
-      "This page is in another castle.",
-      "Schroedinger’s page: simultaneously here and not here.",
-      "This page logged out and never logged back in.",
-      "404 — just emptiness and a little cosmic dust over here.",
-      "We looked everywhere. Even behind the couch.",
-      "This page is on a journey to find itself."
-    ],
-    "client": [
-      "Bad Request — PEBKAC, but we still like you.",
-      "Layer 8 problem detected.",
-      "That was syntactically bold.",
-      "The request was a little off — happens to the best of us.",
-      "Something slipped between chair and keyboard.",
-      "Almost right. Just not quite."
-    ],
-    "server": [
-      "The server clocked out early.",
-      "Have you tried turning it off and on again?",
-      "Stack Overflow (the bad kind).",
-      "The hamsters in the server wheel need a break.",
-      "Kernel panic — the server is counting to ten first.",
-      "It’s not you, it’s us. Really."
-    ],
-    "generic": [
-      "Something went wrong — we’re not sure what either.",
-      "A wild error appeared. It wasn’t very effective.",
-      "Houston, we have a small problem.",
-      "A bug crept in here. We’re sweeping it out.",
-      "Unexpected, but not unfamiliar."
-    ]
   },
   "quizz": {
     "conflict": "This quiz has changed. Reload it before continuing.",
@@ -213,7 +180,10 @@
     "invalidScrim": "The overlay opacity must be between 0 and 100.",
     "invalidLogo": "The logo is invalid.",
     "invalidShowBranding": "The branding visibility setting is invalid.",
-    "invalidBackgrounds": "The background settings are invalid."
+    "invalidBackgrounds": "The background settings are invalid.",
+    "invalidMode": "The server does not know this setting.",
+    "logoTooLarge": "The file is too large. Choose an image up to 2 MB.",
+    "imageTooManyPixels": "The image is too large. Choose an image with at most 4096 pixels per side."
   },
   "media": {
     "tooLarge": "The image is too large. Maximum 8 MB.",

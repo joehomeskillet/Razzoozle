@@ -5,29 +5,33 @@ import { useEffect, useState } from "react"
  * ConfigMedia's useMediaSelection but decoupled from media/socket concerns.
  *
  * - Selection is a Set of caller-supplied ids (string or number).
- * - `allIds` is the currently visible/selectable id list: `toggleAll` selects
- *   exactly these ids, and a pruning effect drops ids that disappear (e.g.
- *   after a delete or list refresh) so the set can't accumulate stale entries.
+ * - `visibleIds` are the selectable rows the filter shows: "select all" only
+ *   adds or removes these.
+ * - `existingIds` are all selectable ids, filtered or not. Only an id missing
+ *   here, e.g. after a delete, leaves the selection.
  * - Anchor/Shift-click range selection is intentionally NOT here — that stays
  *   a per-feature concern (see ConfigMedia's useMediaSelection).
  */
-export function useEntitySelection<Id extends string | number>(allIds: Id[]) {
+export function useEntitySelection<Id extends string | number>(
+  visibleIds: Id[],
+  existingIds: Id[],
+) {
   const [selected, setSelected] = useState<Set<Id>>(new Set())
 
-  // Drop selected ids that no longer exist in `allIds` (e.g. after a delete
-  // or list refresh) so the selection set can't accumulate stale entries.
+  // Drop selected ids that no longer exist (e.g. after a delete or list
+  // refresh) so the selection set can't accumulate stale entries.
   useEffect(() => {
     setSelected((prev) => {
       if (prev.size === 0) {
         return prev
       }
 
-      const live = new Set(allIds)
+      const live = new Set(existingIds)
       const next = new Set([...prev].filter((id) => live.has(id)))
 
       return next.size === prev.size ? prev : next
     })
-  }, [allIds])
+  }, [existingIds])
 
   const isSelected = (id: Id) => selected.has(id)
 
@@ -45,13 +49,23 @@ export function useEntitySelection<Id extends string | number>(allIds: Id[]) {
     })
   }
 
-  // Every id in `allIds` selected → clear; otherwise select exactly `allIds`.
+  // Every visible id selected → drop these; otherwise add them. Selected ids
+  // behind the filter stay either way.
   const toggleAll = () => {
-    setSelected((prev) =>
-      allIds.length > 0 && allIds.every((id) => prev.has(id))
-        ? new Set<Id>()
-        : new Set(allIds),
-    )
+    setSelected((prev) => {
+      const next = new Set(prev)
+      const drop = visibleIds.every((id) => prev.has(id))
+
+      for (const id of visibleIds) {
+        if (drop) {
+          next.delete(id)
+        } else {
+          next.add(id)
+        }
+      }
+
+      return next
+    })
   }
 
   const clear = () => setSelected(new Set())
@@ -67,7 +81,7 @@ export function useEntitySelection<Id extends string | number>(allIds: Id[]) {
 
   const selectionActive = selected.size > 0
   const allSelected =
-    allIds.length > 0 && allIds.every((id) => selected.has(id))
+    visibleIds.length > 0 && visibleIds.every((id) => selected.has(id))
   const someSelected = selected.size > 0 && !allSelected
 
   return {
@@ -81,4 +95,19 @@ export function useEntitySelection<Id extends string | number>(allIds: Id[]) {
     toggle,
     toggleAll,
   }
+}
+
+/**
+ * What exists as far as this page knows, after a list arrived. The server sends
+ * own and shared entries as separate lists; only the complete one proves that
+ * an entry is gone.
+ */
+export const mergeKnown = <T extends { id: string }>(
+  known: T[],
+  list: T[],
+  complete: boolean,
+): T[] => {
+  if (complete) return list
+  const listed = new Set(list.map(({ id }) => id))
+  return [...list, ...known.filter(({ id }) => !listed.has(id))]
 }

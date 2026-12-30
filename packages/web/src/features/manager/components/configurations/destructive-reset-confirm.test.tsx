@@ -16,6 +16,7 @@ import {
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import BadgeRow from "./ConfigAchievements/BadgeRow"
 import ConfigAchievements from "./ConfigAchievements/ConfigAchievements"
 import ConfigSkeleton, { restoreResetFocus } from "./ConfigSkeleton"
 
@@ -89,6 +90,7 @@ const i18n = vi.hoisted(() => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: "de" },
     t: (key: string, options?: { defaultValue?: string }) => i18n.t(key, options),
   }),
 }))
@@ -225,7 +227,7 @@ describe("destructive resets wait for AlertDialog", () => {
   it("does not overwrite achievement config until the dialog is confirmed", () => {
     const render = mount(() => ConfigAchievements())
     let tree = render()
-    const title = "manager:achievementsConfig.resetTitle"
+    const title = "manager:trophies.resetTitle"
 
     expect(propsOf(tree, AlertDialog, (dialog) => dialog.title === title).open).toBe(false)
     propsOf(tree, ActionFooterCompact)
@@ -298,7 +300,7 @@ describe("destructive resets wait for AlertDialog", () => {
     propsOf(
       tree,
       AlertDialog,
-      (item) => item.title === "manager:achievementsConfig.resetTitle",
+      (item) => item.title === "manager:trophies.resetTitle",
     ).onConfirm()
 
     const sent = mocks.emitWithAck.mock.calls[0]?.[1] as unknown
@@ -389,16 +391,22 @@ describe("achievement reset dialog copy", () => {
 
     const render = mount(() => ConfigAchievements())
     let tree = render()
-    propsOf(tree, ActionFooterCompact)
-      .actions.find((action) => action.key === "achievements-reset")
-      ?.onClick()
-    tree = render()
-    expect(
-      propsOf(
+    const openDialog = () => {
+      propsOf(tree, ActionFooterCompact)
+        .actions.find((action) => action.key === "achievements-reset")
+        ?.onClick()
+      tree = render()
+      return propsOf(
         tree,
         AlertDialog,
-        (item) => item.title === "manager:achievementsConfig.resetTitle",
-      ).description,
-    ).toBe(german)
+        (item) => item.title === "manager:trophies.resetTitle",
+      )
+    }
+    expect(openDialog().description).toBe("manager:trophies.resetText")
+
+    // With unsaved edits the warning that they are lost has to stay.
+    propsOf(tree, BadgeRow).onChange("streak_3", { name: "Entwurf" })
+    tree = render()
+    expect(openDialog().description).toBe(german)
   })
 })

@@ -75,8 +75,8 @@ export const sliderTolerance = (q: {
 }
 
 /**
- * Accepted inclusive range `[min, max]` around `correct` for a slider question,
- * matching the tolerance in `rust/engine/src/eval.rs` and clamped to `[min, max]`.
+ * Accepted interval around `correct`. An explicit precision reports its
+ * first and last selectable values. Legacy questions keep the raw interval.
  */
 export const sliderToleranceRange = (
   min: number,
@@ -99,6 +99,39 @@ export const sliderToleranceRange = (
   }
 
   const tolerance = sliderTolerance({ min, max, correct, step, precision })
+  const lower = Math.max(min, correct - tolerance)
+  const upper = Math.min(max, correct + tolerance)
+
+  if (precision !== undefined) {
+    const gridStep = step ?? sliderDefaultStep(min, max)
+    const end = (max - min) / gridStep
+    const nextTick = Math.ceil(end)
+    const lastTick = sliderGridValue(min, gridStep, nextTick) <= max
+      ? nextTick
+      : Math.floor(end)
+
+    const endpoint = (limit: number, side: -1 | 1): number => {
+      // Try the outer tick first. The scorer accepts a small f64 margin, so
+      // a boundary such as 0.3 with step 0.1 can land on either side of it.
+      const position = (limit - min) / gridStep
+      // Beyond f64 tick indices the step is finer than the number can represent.
+      if (!Number.isFinite(position)) return limit
+      const tick = Math.min(side === -1 ? Math.floor(position) : Math.ceil(position), lastTick)
+      const value = sliderGridValue(min, gridStep, tick)
+      const margin = Math.min(
+        2 * Number.EPSILON * (Math.abs(value) + Math.abs(correct) + tolerance),
+        gridStep * 0.45,
+      )
+      return Math.abs(value - correct) <= tolerance + margin
+        ? value
+        : sliderGridValue(min, gridStep, tick - side)
+    }
+
+    const first = endpoint(lower, -1)
+    const last = endpoint(upper, 1)
+    return first <= last ? { min: first, max: last } : undefined
+  }
+
   const places = Math.min(
     100,
     Math.max(
@@ -114,7 +147,7 @@ export const sliderToleranceRange = (
   }
 
   return {
-    min: round(Math.max(min, correct - tolerance)),
-    max: round(Math.min(max, correct + tolerance)),
+    min: round(lower),
+    max: round(upper),
   }
 }

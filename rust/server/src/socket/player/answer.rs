@@ -139,6 +139,7 @@ fn send_answer_wait(socket: &SocketRef, game: &crate::state::Game, question_inde
             team_assignment: None,
             team_count: game.selected_modes.team_count,
             team_id: None,
+            team_roster: None,
         });
         socket.emit(constants::game::STATUS, &wait_status).ok();
     }
@@ -475,7 +476,8 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
 
                                 if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
                                     maybe_advance_pyramid(&game);
-                                } else if game.engine.phase == GamePhase::SelectAnswer
+                                } else if game.selected_modes.time_limit_enabled()
+                                    && game.engine.phase == GamePhase::SelectAnswer
                                     // Fire only if all players (including disconnected) have answered and we have at least 1 player
                                     && !game.players.is_empty()
                                     && game.completed_player_count() >= game.players.len()

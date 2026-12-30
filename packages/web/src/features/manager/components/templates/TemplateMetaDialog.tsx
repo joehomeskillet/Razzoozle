@@ -144,56 +144,81 @@ const TemplateMetaDialog = ({
       onOpenChange={onOpenChange}
       titleId={titleId}
       title={dialogTitle}
-      maxWidth="md"
-    >
-      <form
-        onSubmit={handleSubmit}
-        className="mt-6 space-y-4"
-        data-testid="template-meta-form"
-      >
-        {/* Name field */}
-        <div className="space-y-1">
-          <label htmlFor="template-name" className="block text-sm font-medium text-ink-muted">
-            {t("templates.form.name")}
-            <span className="text-brand-primary">*</span>
-          </label>
-          <Input
-            ref={nameInputRef}
-            id="template-name"
-            type="text"
-            value={form.name}
-            onChange={handleNameChange}
-            placeholder={t("templates.form.namePlaceholder")}
-            disabled={loading}
-            aria-invalid={!!errors.name}
-            aria-describedby={errors.name ? "template-name-error" : undefined}
-            className={errors.name ? "w-full border-status-offline-text" : "w-full"}
-          />
-          {errors.name && (
-            <p id="template-name-error" role="alert" className="text-xs text-status-offline-text">
-              {errors.name}
-            </p>
-          )}
-        </div>
-
-        {/* Category field */}
-        <div className="space-y-1">
-          <label htmlFor="template-category" className="block text-sm font-medium text-ink-muted">
-            {t("templates.form.category")}
-          </label>
-          <Select
-            id="template-category"
-            className="sm:w-72"
-            value={form.category}
-            onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
+      size="m"
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            onClick={() => onOpenChange(false)}
             disabled={loading}
           >
-            <option value="custom">{t("templates.categoryCustom")}</option>
-            <option value="language">{t("templates.categories.language")}</option>
-            <option value="science">{t("templates.categories.science")}</option>
-            <option value="history">{t("templates.categories.history")}</option>
-            <option value="math">{t("templates.categories.math")}</option>
-          </Select>
+            {t("common:cancel")}
+          </Button>
+          <Button
+            type="submit"
+            form="template-meta-form"
+            disabled={loading}
+            data-testid="template-save-btn"
+          >
+            {loading && <LoaderCircle aria-hidden className="size-4 animate-spin" />}
+            {isEditMode ? t("common:save") : t("templates.create")}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="template-meta-form"
+        onSubmit={handleSubmit}
+        className="mt-4 space-y-4"
+        data-testid="template-meta-form"
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          {/* Name field */}
+          <div className="space-y-1">
+            <label htmlFor="template-name" className="block text-sm font-medium text-ink-muted">
+              {t("templates.form.name")}
+              <span className="text-brand-primary">*</span>
+            </label>
+            <Input
+              ref={nameInputRef}
+              id="template-name"
+              type="text"
+              value={form.name}
+              onChange={handleNameChange}
+              placeholder={t("templates.form.namePlaceholder")}
+              disabled={loading}
+              aria-invalid={!!errors.name}
+              aria-describedby={errors.name ? "template-name-error" : undefined}
+              className={errors.name ? "w-full border-status-offline-text" : "w-full"}
+            />
+            {errors.name && (
+              <p id="template-name-error" role="alert" className="text-xs text-status-offline-text">
+                {errors.name}
+              </p>
+            )}
+          </div>
+
+          {/* Category field */}
+          <div className="space-y-1">
+            <label htmlFor="template-category" className="block text-sm font-medium text-ink-muted">
+              {t("templates.form.category")}
+            </label>
+            <Select
+              id="template-category"
+              className="sm:w-72 sm:max-w-full"
+              value={form.category}
+              onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
+              disabled={loading}
+            >
+              <option value="custom">{t("templates.categoryCustom")}</option>
+              <option value="language">{t("templates.categories.language")}</option>
+              <option value="science">{t("templates.categories.science")}</option>
+              <option value="history">{t("templates.categories.history")}</option>
+              <option value="math">{t("templates.categories.math")}</option>
+            </Select>
+          </div>
         </div>
 
         {/* Description field */}
@@ -235,27 +260,6 @@ const TemplateMetaDialog = ({
             {serverError}
           </div>
         )}
-
-        {/* Action buttons */}
-        <div className="flex flex-wrap justify-end gap-2 pt-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            onClick={() => onOpenChange(false)}
-            disabled={loading}
-          >
-            {t("common:cancel")}
-          </Button>
-          <Button
-            type="submit"
-            disabled={loading}
-            data-testid="template-save-btn"
-          >
-            {loading && <LoaderCircle aria-hidden className="size-4 animate-spin" />}
-            {isEditMode ? t("common:save") : t("templates.create")}
-          </Button>
-        </div>
       </form>
     </DialogPanel>
   )

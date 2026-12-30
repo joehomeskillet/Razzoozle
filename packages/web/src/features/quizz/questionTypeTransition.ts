@@ -229,8 +229,8 @@ function specificFields(
       if (max <= min) max = min + 1
       let step = numberOr(current.step, 1)
       if (step <= 0) step = 1
-      let correct = numberOr(current.correct, 50)
-      if (correct < min || correct > max) correct = min
+      const correct = typeof current.correct === "number" && Number.isFinite(current.correct)
+        && current.correct >= min && current.correct <= max ? current.correct : undefined
       return {
         type: "slider",
         min,

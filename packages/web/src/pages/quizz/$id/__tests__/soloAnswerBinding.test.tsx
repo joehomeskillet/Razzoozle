@@ -1,6 +1,7 @@
 import type { SoloQuestion } from "@razzoozle/common/types/game"
-import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
 import { SoloAutoAdvance } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
+import { loadAnswerField } from "@razzoozle/web/features/game/phone/answers/PhoneAnswers"
+import { PhoneSoloQuestion } from "@razzoozle/web/features/game/phone/solo/PhoneSoloQuestion"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import {
   createDomDocument,
@@ -9,56 +10,35 @@ import {
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import type { ComponentType } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { Route } from "../solo"
 
 // Real store, real answer view, real page. Only the network and the browser
 // shell are stubbed.
-vi.mock("use-sound", () => ({
-  default: () => [vi.fn(), { stop: vi.fn() }],
+vi.mock("@razzoozle/web/features/game/phone/FitText", () => ({
+  FitText: ({ text }: { text: string }) => <span>{text}</span>,
 }))
-
-// Draws on a canvas the DOM shim does not have.
-vi.mock("@razzoozle/web/features/game/utils/confetti", () => ({ fireCenterSalvo: vi.fn() }))
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "de" } }),
 }))
 
-let preview = false
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: { component: ComponentType }) => opts,
   useNavigate: () => vi.fn(),
   useParams: () => ({ id: "quiz" }),
-  useSearch: () => ({ preview }),
 }))
 
-// The DOM shim cannot host Radix's focus and scroll guards. Keep the mobile
-// picker and its handlers real, and mount its dialog content inline.
-vi.mock("@radix-ui/react-dialog", async () => {
-  const { createContext, cloneElement, useContext } = await import("react")
-  const CloseContext = createContext<() => void>(() => {})
-  return {
-    Root: ({ open, onOpenChange, children }: {
-      open: boolean
-      onOpenChange: (open: boolean) => void
-      children: React.ReactNode
-    }) => open && (
-      <CloseContext.Provider value={() => onOpenChange(false)}>{children}</CloseContext.Provider>
-    ),
-    Portal: ({ children }: { children: React.ReactNode }) => children,
-    Overlay: () => null,
-    Content: ({ children, "data-testid": testId }: {
-      children: React.ReactNode
-      "data-testid": string
-    }) => <div role="dialog" data-testid={testId}>{children}</div>,
-    Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-    Close: ({ children }: { children: React.ReactElement<{ onClick?: () => void }> }) =>
-      cloneElement(children, { onClick: useContext(CloseContext) }),
+const SoloPlayPage = (Route as unknown as { component: ComponentType }).component
+const SoloAnswers = ({ question }: { question: SoloQuestion }) =>
+  <PhoneSoloQuestion quizzId="quiz" question={question} footer={null} />
+
+// The fields come with their question. Here they are there from the start.
+beforeAll(async () => {
+  for (const type of ["choice", "type-answer", "wortarten", "fill-blank", "word-cloud", "brainstorm", "slider"] as const) {
+    await loadAnswerField(type)
   }
 })
-
-const SoloPlayPage = (Route as unknown as { component: ComponentType }).component
 
 const choice = (question: string) =>
   ({ question, type: "choice", time: 20, cooldown: 0, answers: ["Bern", "Basel"] }) as SoloQuestion
@@ -122,13 +102,6 @@ async function type(testId: string, value: string) {
   })
 }
 
-async function submitForm(testId: string) {
-  await flushAct(async () => {
-    ;(props(testId).onSubmit as (event: { preventDefault: () => void }) => void)({ preventDefault() {} })
-    await Promise.resolve()
-  })
-}
-
 function sentBodies() {
   return (fetchMock.mock.calls as [string, RequestInit][]).map(
     ([, init]) => JSON.parse(init.body as string) as Record<string, unknown>,
@@ -145,20 +118,7 @@ async function showQuestion(question: SoloQuestion) {
     answers: [],
   })
   await flushAct(() => {
-    root.render(<SoloAnswers quizzId="quiz" question={question} />)
-  })
-}
-
-function useMobileViewport(width: number, height: number) {
-  Object.assign(window, {
-    innerWidth: width,
-    innerHeight: height,
-    matchMedia: (query: string) => ({
-      matches: query === "(max-width: 767px), (max-height: 667px)" &&
-        (width <= 767 || height <= 667),
-      addEventListener() {},
-      removeEventListener() {},
-    }),
+    root.render(<SoloAnswers question={question} />)
   })
 }
 
@@ -166,7 +126,6 @@ beforeEach(() => {
   // Keep setTimeout real so flushAct can settle. The clock reads Date and setInterval.
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] })
   fetchMock.mockReset()
-  preview = false
   storage = new Map()
   const sessionStorage = {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -196,6 +155,8 @@ beforeEach(() => {
     })
   }
   Object.assign(document, {
+    // Never ready: there is no layout to measure again.
+    fonts: { ready: new Promise(() => {}) },
     elementFromPoint: () => null,
     createElementNS: (_namespace: string, tag: string) => document.createElement(tag),
     createTextNode(text: string) {
@@ -236,6 +197,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} })
   vi.stubGlobal("fetch", fetchMock)
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} })
   container = document.createElement("div")
   document.body.appendChild(container)
   root = createRoot(container as unknown as HTMLElement)
@@ -248,24 +210,19 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it.each([true, false])("only saves a ranked run (preview = %s)", async (isPreview) => {
-  preview = isPreview
+it("saves a finished run once", async () => {
   fetchMock.mockResolvedValueOnce(Response.json({
     subject: "Quiz", questions: [{ ...choice("Hauptstadt"), cooldown: 5 }],
   }))
     .mockResolvedValueOnce(Response.json({ correct: true, points: 900 }))
     .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
-  const close = vi.fn()
-  Object.assign(window, { close })
   const store = useSoloStore.getState
   await flushAct(() => root.render(<SoloPlayPage />))
 
-  expect(store().phase).toBe(preview ? "question" : "name")
+  expect(store().phase).toBe("name")
   await flushAct(() => {
-    if (!preview) {
-      store().setPlayerName("Anna")
-      store().startGame()
-    }
+    store().setPlayerName("Anna")
+    store().startGame()
     store().beginAnswering()
   })
   await flushAct(async () => {
@@ -275,25 +232,13 @@ it.each([true, false])("only saves a ranked run (preview = %s)", async (isPrevie
 
   expect(store().phase).toBe("finished")
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-    "/api/quizz/quiz/solo", "/api/quizz/quiz/check-answer",
-    ...(preview ? [] : ["/api/quizz/quiz/solo-score"]),
+    "/api/quizz/quiz/solo", "/api/quizz/quiz/check-answer", "/api/quizz/quiz/solo-score",
   ])
-  const returnLink = findElement(container, (node) => node.tagName.toLowerCase() === "a" &&
-    node.getAttribute("href") === "/manager/quizz/quiz")
-  expect(Boolean(queryTestId("solo-finished-leaderboard"))).toBe(!preview)
-  if (preview) {
-    expect(store().playerName).toBe("")
-    expect(storage.size).toBe(0)
-    expect(returnLink).toBeDefined()
-    ;(reactProps(returnLink!)!.onClick as () => void)()
-    expect(close).toHaveBeenCalledOnce()
-  } else {
-    expect(store().scoreSent).toBe(true)
-    expect(returnLink).toBeUndefined()
-  }
+  expect(queryTestId("solo-finished-restart")).toBeTruthy()
+  expect(store().scoreSent).toBe(true)
 })
 
-it.each(["ranked", "practice"] as const)("restores the %s dropdown order and submitted option", async (mode) => {
+it.each(["ranked", "practice"] as const)("restores the %s order of the choices and the submitted one", async (mode) => {
   const options = ["Bern", "Basel", "Genf", "Luzern"]
   const question: SoloQuestion = {
     question: "Hauptstadt", type: "fill-blank", time: 20, cooldown: 0,
@@ -302,24 +247,40 @@ it.each(["ranked", "practice"] as const)("restores the %s dropdown order and sub
   }
   useSoloStore.setState({ mode })
   await showQuestion(question)
-  const dropdown = () => queryTestId("solo-slot-select-0")!
-  const order = () => (dropdown().children as DomElement[]).slice(1)
-    .map((option) => reactProps(option)?.children)
+  type Part = { nodeValue?: string | null; children?: Part[] }
+  const textOf = (node: Part): string => (node.nodeValue ?? "") + (node.children ?? []).map(textOf).join("")
+  // Tile ids count the shown places, the words tell the order.
+  const order = () => {
+    const words: (string | null)[] = []
+    findElement(container, (node) => {
+      if (node.getAttribute("data-testid")?.startsWith("solo-slot-option-0-")) words.push(textOf(node as unknown as Part))
+      return false
+    })
+    return words
+  }
   const before = order()
+  expect(before).toHaveLength(4)
   expect(before).not.toEqual(options)
 
+  const reload = async () => {
+    await flushAct(() => root.render(null))
+    const store = useSoloStore.getState
+    store().reset({ keepProgress: true })
+    await store().loadQuiz("quiz", undefined, mode)
+    await flushAct(() => root.render(<SoloAnswers question={store().questions[0]!} />))
+  }
+  useSoloStore.setState({ answerEndsAt: Date.now() + 20_000 })
+  await reload()
+  expect(order()).toEqual(before)
+
   fetchMock.mockResolvedValueOnce(Response.json({ correct: true, points: 900 }))
-  await type("solo-slot-select-0", "0")
+  await click(`solo-slot-option-0-${before.indexOf("Bern")}`)
+  // The next tap counts only after the lock against double taps.
+  await new Promise((resolve) => setTimeout(resolve, 350))
   await click("solo-slot-submit")
   expect(sentBodies()).toEqual([{ questionIndex: 0, answerText: "[0]" }])
-
-  await flushAct(() => root.render(null))
-  const store = useSoloStore.getState
-  store().reset({ keepProgress: true })
-  await store().loadQuiz("quiz", undefined, mode)
-  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={store().questions[0]!} />))
-  expect(order()).toEqual(before)
-  expect(props("solo-slot-select-0")).toMatchObject({ value: 0, disabled: true })
+  await reload()
+  expect(props("solo-slot-row-0")).toMatchObject({ "data-mark": "right", disabled: true })
 })
 
 it.each(["ranked", "practice"] as const)("expires a %s question at its original deadline after a reload", async (mode) => {
@@ -333,12 +294,12 @@ it.each(["ranked", "practice"] as const)("expires a %s question at its original 
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(store().phase).toBe("answering")
   }
-  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={typed} />))
+  await flushAct(() => root.render(<SoloAnswers question={typed} />))
   await flushAct(() => root.render(null))
   vi.setSystemTime(Date.now() + 5_100)
   store().reset({ keepProgress: true })
   await store().loadQuiz("quiz", undefined, mode)
-  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={typed} />))
+  await flushAct(() => root.render(<SoloAnswers question={typed} />))
 
   expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/quizz/quiz/check-answer")
   expect(store()).toMatchObject({ phase: "result", answers: [{ questionIndex: 0, missed: true }] })
@@ -346,16 +307,16 @@ it.each(["ranked", "practice"] as const)("expires a %s question at its original 
 
 describe("Solo retry resends what was submitted", () => {
   it.each([
-    ["word-cloud", "word-cloud-input", "word-cloud-form"],
-    ["brainstorm", "brainstorm-input", "brainstorm-form"],
-  ])("keeps the %s text after a failed check", async (questionType, input, form) => {
+    ["word-cloud", "word-cloud-input", "word-cloud-submit"],
+    ["brainstorm", "brainstorm-input", "brainstorm-submit"],
+  ])("keeps the %s text after a failed check", async (questionType, input, button) => {
     fetchMock
       .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
       .mockResolvedValueOnce(Response.json({ correct: false, points: 0, poll: true }))
     await showQuestion({ question: "Idee", type: questionType, time: 20, cooldown: 0 } as SoloQuestion)
 
     await type(input, " Sonne ")
-    await submitForm(form)
+    await click(button)
     expect(String(props(input).value).trim()).toBe("Sonne")
     await click("solo-check-retry")
 
@@ -371,7 +332,7 @@ describe("Solo retry resends what was submitted", () => {
     await showQuestion({ question: "Idee", type: "word-cloud", time: 5, cooldown: 0 } as SoloQuestion)
 
     await type("word-cloud-input", "Sonne")
-    await submitForm("word-cloud-form")
+    await click("word-cloud-submit")
     await flushAct(async () => {
       await vi.advanceTimersByTimeAsync(5_000)
     })
@@ -405,22 +366,23 @@ describe("Solo retry resends what was submitted", () => {
     ])
   })
 
-  it.each(["", "Basel"])("retries the submitted answer while the draft is %j", async (draft) => {
+  it("lets the player change the answer before it is sent again", async () => {
     fetchMock.mockImplementation(async () => new Response("unavailable", { status: 503 }))
     await showQuestion(typed)
 
     await type("solo-type-answer-input", "Bern")
     await click("solo-type-answer-submit")
-    await type("solo-type-answer-input", draft)
-    expect(props("solo-check-retry").disabled).toBe(false)
+    expect(props("solo-check-retry").disabled).toBeFalsy()
+    await type("solo-type-answer-input", "Basel")
+    expect(queryTestId("solo-check-retry")).toBeUndefined()
+    await click("solo-type-answer-submit")
     await click("solo-check-retry")
-    expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Bern", "Bern"])
 
-    // The draft was never submitted, so the deadline keeps the submitted answer.
+    // The time runs out: what was sent last stays the answer.
     await flushAct(async () => {
       await vi.advanceTimersByTimeAsync(5_000)
     })
-    expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Bern", "Bern", "Bern"])
+    expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Bern", "Basel", "Basel", "Basel"])
   })
 
   it("keeps the graded text visible when retry succeeds before the deadline", async () => {
@@ -431,8 +393,6 @@ describe("Solo retry resends what was submitted", () => {
 
     await type("solo-type-answer-input", "Bern")
     await click("solo-type-answer-submit")
-    await type("solo-type-answer-input", "Basel")
-    const inputAfterFailure = props("solo-type-answer-input")
     await click("solo-check-retry")
 
     expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Bern", "Bern"])
@@ -440,8 +400,7 @@ describe("Solo retry resends what was submitted", () => {
       phase: "result",
       answers: [{ answerText: "Bern", correct: true }],
     })
-    expect(props("solo-type-answer-input").value).toBe("Bern")
-    expect(inputAfterFailure).toMatchObject({ value: "Bern", disabled: true })
+    expect(props("solo-type-answer-input")).toMatchObject({ value: "Bern", disabled: true })
   })
 
   // A failed check at 2.4 s restarts the clock interval, so its ticks fall on
@@ -491,69 +450,45 @@ describe("Solo retry resends what was submitted", () => {
   })
 })
 
-describe.each([[375, 667], [390, 844], [440, 956]])(
-  "Solo Wortarten sheet at %i × %i",
-  (width, height) => {
-    beforeEach(() => useMobileViewport(width, height))
+it.each([200, 503])("closes the steps at the deadline and leaves the action reachable after HTTP %i", async (status) => {
+  fetchMock.mockResolvedValueOnce(status === 200
+    ? Response.json({ correct: false, points: 0 })
+    : new Response("unavailable", { status }))
+  storage.set("razzoozle_solo_progress", JSON.stringify({
+    quizzId: "quiz",
+    mode: "ranked",
+    submissionId: "run-1",
+    subject: "Deutsch",
+    questions: [wortarten, choice("Hauptstadt")],
+    currentIndex: 0,
+    phase: "answering",
+    playerName: "Anna",
+    totalPoints: 0,
+    streak: 0,
+    answers: [],
+  }))
+  await flushAct(() => root.render(<SoloPlayPage />))
+  expect(props("solo-wortarten-pos-0-noun").disabled).toBe(false)
 
-    it.each([200, 503])("closes at the deadline and leaves the action reachable after HTTP %i", async (status) => {
-      fetchMock.mockResolvedValueOnce(status === 200
-        ? Response.json({ correct: false, points: 0 })
-        : new Response("unavailable", { status }))
-      storage.set("razzoozle_solo_progress", JSON.stringify({
-        quizzId: "quiz",
-        mode: "ranked",
-        submissionId: "run-1",
-        subject: "Deutsch",
-        questions: [wortarten, choice("Hauptstadt")],
-        currentIndex: 0,
-        phase: "answering",
-        playerName: "Anna",
-        totalPoints: 0,
-        streak: 0,
-        answers: [],
-      }))
-      await flushAct(() => root.render(<SoloPlayPage />))
-      await click("solo-wortarten-token-0")
-      expect(queryTestId("solo-wortarten-sheet")).toBeDefined()
+  await flushAct(async () => {
+    await vi.advanceTimersByTimeAsync(5_000)
+  })
 
-      await flushAct(async () => {
-        await vi.advanceTimersByTimeAsync(5_000)
-      })
-
-      expect(Boolean(queryTestId("solo-wortarten-sheet"))).toBe(false)
-      expect(props("solo-wortarten-token-0").disabled).toBe(true)
-      if (status === 503) {
-        fetchMock.mockResolvedValueOnce(Response.json({ correct: false, points: 0 }))
-        await click("solo-check-retry")
-        expect(sentBodies()).toHaveLength(2)
-      }
-      const next = findElement(
-        container,
-        (node) => reactProps(node)?.onClick === useSoloStore.getState().nextQuestion,
-      )
-      expect(next).toBeDefined()
-      await flushAct(() => (reactProps(next!)!.onClick as () => void)())
-      expect(useSoloStore.getState().currentIndex).toBe(1)
-    })
-
-    it("allows closing after the deadline even before the clock tick", async () => {
-      fetchMock.mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
-      await showQuestion(wortarten)
-      const started = Date.now()
-      await click("solo-wortarten-token-0")
-      const sheet = queryTestId("solo-wortarten-sheet")
-      expect(sheet).toBeDefined()
-      const close = findElement(sheet!, (node) => node.getAttribute("aria-label") === "common:close")
-      expect(close).toBeDefined()
-      vi.setSystemTime(started + 5_001)
-      await flushAct(() => (reactProps(close!)!.onClick as () => void)())
-
-      expect(Boolean(queryTestId("solo-wortarten-sheet"))).toBe(false)
-      expect(fetchMock).not.toHaveBeenCalled()
-    })
-  },
-)
+  if (status === 503) {
+    expect(props("solo-wortarten-pos-0-noun").disabled).toBe(true)
+    fetchMock.mockResolvedValueOnce(Response.json({ correct: false, points: 0 }))
+    await click("solo-check-retry")
+    expect(sentBodies()).toHaveLength(2)
+  }
+  expect(props("solo-wortarten-row-0").disabled).toBe(true)
+  const next = findElement(
+    container,
+    (node) => reactProps(node)?.onClick === useSoloStore.getState().nextQuestion,
+  )
+  expect(next).toBeDefined()
+  await flushAct(() => (reactProps(next!)!.onClick as () => void)())
+  expect(useSoloStore.getState().currentIndex).toBe(1)
+})
 
 describe("Solo answers stay with their question", () => {
   async function resumeInResult() {
@@ -562,7 +497,7 @@ describe("Solo answers stay with their question", () => {
       mode: "ranked",
       submissionId: "run-1",
       subject: "Schweiz",
-      questions: [choice("Hauptstadt"), choice("Am Rhein")],
+      questions: [choice("Hauptstadt"), { ...choice("Am Rhein"), cooldown: 5 }],
       currentIndex: 0,
       phase: "result",
       playerName: "Anna",
@@ -605,21 +540,21 @@ describe("Solo answers stay with their question", () => {
         reactProps(node)?.onClick === useSoloStore.getState().nextQuestion,
     )
     expect(next).toBeDefined()
+    const { onClick } = tileButton()
     await flushAct(() => {
       ;(reactProps(next!)!.onClick as () => void)()
     })
     expect(useSoloStore.getState()).toMatchObject({ phase: "question", currentIndex: 1 })
 
-    // The old tiles are still on screen during the exit.
+    // A tap that was already on its way to the old tile.
     await flushAct(async () => {
-      ;(tileButton().onClick as (() => void) | undefined)?.()
+      ;(onClick as () => void)()
       await Promise.resolve()
     })
 
     expect(fetchMock).not.toHaveBeenCalled()
     expect(useSoloStore.getState()).toMatchObject({ phase: "question", currentIndex: 1 })
     expect(useSoloStore.getState().answers).toHaveLength(1)
-    expect(tileButton().disabled).toBe(true)
   })
 })
 
@@ -657,12 +592,12 @@ describe("Solo slider expiry", () => {
     expect(sentBodies()).toEqual([{ questionIndex: 0, answerId: 30 }])
   })
 
-  it("still allows confirming the midpoint explicitly without moving the slider", async () => {
-    fetchMock.mockResolvedValueOnce(Response.json({ correct: true, points: 1000 }))
+  it("cannot send a slider that was not moved", async () => {
     await showQuestion(sliderQuestion)
 
+    expect(props("solo-slider-submit").disabled).toBe(true)
     await click("solo-slider-submit")
 
-    expect(sentBodies()).toEqual([{ questionIndex: 0, answerId: 25 }])
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

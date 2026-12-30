@@ -156,6 +156,7 @@ pub mod manager {
     pub const LIST_GAMES: &str = "manager:listGames";
     pub const GAMES_DATA: &str = "manager:gamesData";
     pub const END_GAME: &str = "manager:endGame";
+    pub const GET_RESULT_ID: &str = "manager:getResultId";
     pub const PLUGIN_CONFIG: &str = "manager:pluginConfig";
     pub const PLUGIN_INSTALL: &str = "manager:pluginInstall";
     pub const PLUGIN_REMOVE: &str = "manager:pluginRemove";

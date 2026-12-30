@@ -1,10 +1,11 @@
 {
   "fullscreen": "Plein écran",
-  "enterCode": "Saisis ce code sous « Affichage » dans la console Razzoozle",
+  "enterCode": "Lance une partie, touche « Projecteur » en haut et saisis ce code",
   "registering": "Préparation de l’affichage…",
   "waitingForManager": "En attente du code saisi par l’enseignant…",
   "waitingForGame": "En attente du début de la partie…",
   "defaultName": "Écran",
   "pairingLost": "La connexion au jeu a été coupée. Couple l’affichage à nouveau.",
-  "pairAgain": "Coupler à nouveau"
+  "pairAgain": "Coupler à nouveau",
+  "kept": "Connecté. En attente de la prochaine partie…"
 }

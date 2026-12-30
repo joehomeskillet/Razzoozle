@@ -1,16 +1,14 @@
-import type { QuestionMediaType } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
 import { Disclosure } from "@razzoozle/web/features/quizz/components/QuestionEditor/editorParts"
-import { Pencil, Trash2, Upload } from "lucide-react"
+import { ImagePlus, Pencil, Trash2 } from "lucide-react"
 import type { Dispatch, SetStateAction } from "react"
 import { useTranslation } from "react-i18next"
 
 interface MediaEditPanelProps {
   /** A media request is running, possibly for another question. */
   busy?: boolean
-  mediaType: QuestionMediaType
   canEditImage: boolean
   editPrompt: string
   setEditPrompt: Dispatch<SetStateAction<string>>
@@ -18,12 +16,13 @@ interface MediaEditPanelProps {
   handleEdit: () => void
   handleRemoveMedia: () => void
   uploading: boolean
-  handleUploadClick: () => void
+  handleReplace: () => void
+  /** Words of the host for the replace button. */
+  replaceLabel?: string
 }
 
 const MediaEditPanel = ({
   busy = false,
-  mediaType,
   canEditImage,
   editPrompt,
   setEditPrompt,
@@ -31,7 +30,8 @@ const MediaEditPanel = ({
   handleEdit,
   handleRemoveMedia,
   uploading,
-  handleUploadClick,
+  handleReplace,
+  replaceLabel,
 }: MediaEditPanelProps) => {
   const { t } = useTranslation("quizz")
 
@@ -39,12 +39,14 @@ const MediaEditPanel = ({
     <div className="flex min-w-48 flex-1 flex-col items-start gap-2">
       <div className="flex flex-wrap gap-2">
         <Button
+          id="media-picker-trigger"
           variant="secondary"
           size="sm"
           data-testid="media-upload"
+          data-issue-path="media"
           className="aria-invalid:border-status-offline-text"
-          onClick={handleUploadClick}
-          disabled={busy || uploading || editing}
+          onClick={handleReplace}
+          disabled={uploading || editing}
           aria-busy={uploading}
         >
           {uploading ? (
@@ -52,12 +54,12 @@ const MediaEditPanel = ({
               <Loader className="size-5" />
             </span>
           ) : (
-            <Upload aria-hidden="true" />
+            <ImagePlus aria-hidden="true" />
           )}
           <p>
             {uploading
               ? t("quizz:question.media.uploading")
-              : t(mediaType === "image" ? "quizz:question.media.replaceImage" : "quizz:question.media.uploadButton")}
+              : replaceLabel ?? t("quizz:media.replace")}
           </p>
         </Button>
         <Button
@@ -67,7 +69,7 @@ const MediaEditPanel = ({
           disabled={uploading || editing}
         >
           <Trash2 aria-hidden="true" />
-          <p>{t(mediaType === "image" ? "quizz:question.media.removeImage" : "quizz:question.media.removeMedia")}</p>
+          <p>{t("quizz:media.remove")}</p>
         </Button>
       </div>
       {/*

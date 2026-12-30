@@ -1,0 +1,25 @@
+/* Keep CSS utilities and inline transitions subject to the active game design. */
+html[data-motion="off"]:not([data-surface="console"]) :not(.animate-spin):not(.animate-loader),
+html[data-motion="off"]:not([data-surface="console"]) :not(.animate-spin):not(.animate-loader)::before,
+html[data-motion="off"]:not([data-surface="console"]) :not(.animate-spin):not(.animate-loader)::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-motion="calm"]:not([data-surface="console"]) :not(.animate-spin):not(.animate-loader),
+html[data-motion="calm"]:not([data-surface="console"]) :not(.animate-spin):not(.animate-loader)::before,
+html[data-motion="calm"]:not([data-surface="console"]) :not(.animate-spin):not(.animate-loader)::after {
+  animation: none !important;
+  scroll-behavior: auto !important;
+  transition-property: opacity, color, background-color, border-color, outline-color, text-decoration-color, fill, stroke !important;
+  transition-delay: 0s !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="calm"]:not([data-surface="console"]) :not(.animate-spin):not(.animate-loader),
+  html[data-motion="calm"]:not([data-surface="console"]) :not(.animate-spin):not(.animate-loader)::before,
+  html[data-motion="calm"]:not([data-surface="console"]) :not(.animate-spin):not(.animate-loader)::after {
+    transition-duration: min(var(--tw-duration, 200ms), 200ms) !important;
+  }
+}

@@ -8,10 +8,11 @@ import Button from "@razzoozle/web/components/Button"
 import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import { SoloResultAutoAdvance } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
 import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
-import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
-import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
 import SoloMessageCard from "@razzoozle/web/features/game/components/solo/SoloMessageCard"
 import NameScreen from "@razzoozle/web/features/game/components/solo/SoloNameScreen"
+import { Board } from "@razzoozle/web/features/game/phone/Board"
+import { PhoneSoloFrame } from "@razzoozle/web/features/game/phone/solo/PhoneSoloFrame"
+import { PhoneSoloQuestion } from "@razzoozle/web/features/game/phone/solo/PhoneSoloQuestion"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
 
@@ -24,7 +25,6 @@ const PracticePage = () => {
     questions,
     currentIndex,
     subject,
-    playerName,
     autoAdvance,
     toggleAutoAdvance,
     error,
@@ -68,12 +68,11 @@ const PracticePage = () => {
   }
   if (phase === "loading" || phase === "idle") return <LoadingScreen text={t("common:connecting")} />
 
-  const banner = t("game:practice.banner")
   if (phase === "name") {
     return (
       <NameScreen
         subject={subject}
-        hint={banner}
+        hint={t("game:practice.banner")}
         onStart={(name) => {
           setPlayerName(name)
           startGame()
@@ -82,75 +81,70 @@ const PracticePage = () => {
     )
   }
 
-  return (
-    <SoloShell
-      variant="solo"
-      playerName={playerName || "—"}
-      phaseKey={currentIndex}
-      questionCurrent={currentIndex + 1}
-      questionTotal={questions.length}
-      footerAction={assignmentOpen ? (
-        <div className="flex items-center gap-2">
-          <p role="alert" className="text-sm font-semibold">{t(error)}</p>
-          {phase !== "finished" && <Button variant="stage" onClick={goHome}>{t("common:home")}</Button>}
-        </div>
-      ) : phase !== "finished" && (
-        <SoloFooterControls
-          visible={phase === "result"}
-          autoAdvance={autoAdvance}
-          toggleAutoAdvance={toggleAutoAdvance}
-          nextQuestion={nextQuestion}
-          currentIndex={currentIndex}
-          questions={questions}
+  if (phase === "finished") {
+    return (
+      <PhoneSoloFrame>
+        <Board
+          tone="main"
+          edge={56}
+          testId="practice-finished"
+          above={<h1 className="phone-word pb-4">{t("game:practice.finished")}</h1>}
+          below={
+            <>
+              <p className="phone-text">{t("game:practice.notRanked")}</p>
+              {assignmentOpen && <p role="alert" className="phone-text mt-3 font-bold">{t(error)}</p>}
+              <div className="mt-auto flex flex-col gap-1 pt-4">
+                <Button
+                  variant="stage"
+                  className="phone-button"
+                  onClick={() => {
+                    finishedRef.current = false
+                    reset()
+                    load()
+                  }}
+                >
+                  {t("game:phone.solo.replay")}
+                </Button>
+                <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={goHome}>
+                  {t("common:home")}
+                </button>
+              </div>
+            </>
+          }
         />
-      )}
-    >
-      <div
-        className="shrink-0 bg-status-pending-bg px-3 py-2 text-center text-sm text-status-pending-text"
-        data-testid="practice-banner"
-      >
-        {banner}
-      </div>
-      {(phase === "question" || phase === "answering" || phase === "result") &&
-        questions[currentIndex] && (
-          <SoloAnswers
-            key={currentIndex}
-            question={questions[currentIndex]!}
-            quizzId={id}
+      </PhoneSoloFrame>
+    )
+  }
+
+  const question = questions[currentIndex]
+  if (!question) return null
+
+  return (
+    <PhoneSoloFrame current={currentIndex + 1} total={questions.length} label="game:phone.solo.practiceHead">
+      <PhoneSoloQuestion
+        key={currentIndex}
+        question={question}
+        quizzId={id}
+        notice={assignmentOpen ? (
+          <>
+            <p role="alert" className="min-w-0 flex-1 basis-40">{t(error)}</p>
+            <Button className="phone-button" variant="stage" onClick={goHome}>{t("common:home")}</Button>
+          </>
+        ) : undefined}
+        footer={(
+          <SoloFooterControls
+            visible={phase === "result"}
+            autoAdvance={autoAdvance}
+            toggleAutoAdvance={toggleAutoAdvance}
+            nextQuestion={nextQuestion}
+            currentIndex={currentIndex}
+            questions={questions}
+            onEnd={goHome}
           />
         )}
-      {phase === "finished" && (
-        <div
-          className="flex flex-col items-center gap-4 p-6"
-          data-testid="practice-finished"
-        >
-          <p className="text-lg font-semibold text-scene-fg">
-            {t("game:practice.finished", {
-              defaultValue: "Practice complete",
-            })}
-          </p>
-          <p className="text-sm text-scene-fg-muted">
-            {t("game:practice.notRanked", {
-              defaultValue: "Not ranked — practice only",
-            })}
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button
-              size="lg"
-              onClick={() => {
-                finishedRef.current = false
-                reset()
-                load()
-              }}
-            >
-              {t("game:solo.replay")}
-            </Button>
-            <Button size="lg" variant="stage" onClick={goHome}>{t("common:home")}</Button>
-          </div>
-        </div>
-      )}
+      />
       {phase === "result" && autoAdvance && <SoloResultAutoAdvance />}
-    </SoloShell>
+    </PhoneSoloFrame>
   )
 }
 

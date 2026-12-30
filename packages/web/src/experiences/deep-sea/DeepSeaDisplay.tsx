@@ -87,6 +87,7 @@ const attachTrench: ExperienceAttachFn<
     canvas,
     {
       ...inject,
+      signal: opts.signal,
       quality: inject?.quality ?? opts.quality,
       onReady: (handle, nextScene) => {
         inject?.onReady?.(handle, nextScene)

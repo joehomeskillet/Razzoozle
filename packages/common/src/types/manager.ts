@@ -69,6 +69,8 @@ export interface ManagerConfig {
   // Klassen-Modus in per-game settings. Optional for back-compat.
   klassenEnabled?: boolean
   textAiConfigured?: boolean
+  // An image provider is active. Absent from older servers → no AI pictures.
+  imageAiConfigured?: boolean
   // Persisted end-screen display modes (CSV: "full", "top3", "private" in any combination).
   // Optional for back-compat; absent in old payloads → defaults to "full,top3,private".
   endScreenModes?: string

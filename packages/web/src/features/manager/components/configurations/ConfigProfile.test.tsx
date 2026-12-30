@@ -2,8 +2,9 @@ import { EVENTS } from "@razzoozle/common/constants"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
+import Badge from "@razzoozle/web/components/manager/Badge"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
-import type { ChangeEvent, ComponentProps, EffectCallback, ElementType, ReactNode } from "react"
+import type { ChangeEvent, ComponentProps, EffectCallback, ElementType, KeyboardEvent, ReactNode } from "react"
 import { Children, isValidElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import toast from "react-hot-toast"
@@ -165,8 +166,8 @@ const confirmRemoval = () => removeDialog()?.onConfirm()
 const configuredStatus = () =>
   findProps(
     profile(),
-    "span",
-    (props) => props.role === "img" && props["aria-label"] === "manager:profile.aiKeys.configured",
+    Badge,
+    (props) => Children.toArray(props.children).includes("manager:profile.aiKeys.configured"),
   )
 
 function typeKey() {
@@ -181,7 +182,17 @@ describe("ConfigProfile personal AI keys", () => {
     mocks.requests = []
   })
 
-  it("shows why the fields are disabled and avoids an error toast when keys are unavailable", async () => {
+  it("Schlüssel nicht nutzbar: kein Eingabefeld", async () => {
+    mountProfile()
+    await ack(EVENTS.USER.GET_AI_KEY_STATUS, { error: "errors:ai.userKeysUnavailable" })
+
+    expect(findProps(profile(), Input, (props) => String(props.id).startsWith("profile-ai-key-")))
+      .toBeUndefined()
+    expect(findProps(profile(), "p", (props) => props.children === "manager:profile.aiKeys.unavailable"))
+      .toBeDefined()
+  })
+
+  it("shows why the fields are gone and avoids an error toast when keys become unavailable", async () => {
     mountProfile()
     await ack(EVENTS.USER.GET_AI_KEY_STATUS, { status: { external: true } })
     confirmRemoval()
@@ -197,10 +208,9 @@ describe("ConfigProfile personal AI keys", () => {
         props.role === "status" &&
         props.children === "manager:profile.aiKeys.unavailable",
     )
-    expect(hint?.id).toBeTruthy()
+    expect(hint).toBeDefined()
     for (const control of [keyInput(), saveButton(), removeButton()]) {
-      expect(control?.disabled).toBe(true)
-      expect(control?.["aria-describedby"]).toBe(hint?.id)
+      expect(control).toBeUndefined()
     }
     expect(toast.error).not.toHaveBeenCalled()
   })
@@ -409,6 +419,33 @@ describe("ConfigProfile password change", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it("Enter im letzten Passwortfeld speichert", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    mountProfile()
+    for (const [id, value] of [
+      ["current-password", "x"],
+      ["new-password", "abcdef"],
+      ["confirm-password", "abcdef"],
+    ] as const) {
+      passwordInput(id)?.onChange?.({
+        target: { value },
+      } as ChangeEvent<HTMLInputElement>)
+    }
+
+    passwordInput("confirm-password")?.onKeyDown?.({
+      key: "Enter",
+      repeat: false,
+      nativeEvent: { isComposing: false },
+    } as KeyboardEvent<HTMLInputElement>)
+    await flushReply()
+
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      "/api/profile/change-password",
+      expect.objectContaining({ method: "POST" }),
+    )
   })
 
   it("enforces minLength=6 on new and confirm password fields without restricting currentPassword", () => {

@@ -16,18 +16,29 @@ export interface NavItemProps
   orientation?: "vertical" | "horizontal"
 }
 
-// Override the ghost button hover fill on the gear and profile too.
+// Full ink belongs to the current entry alone, so hover only adds a light surface.
+const restState = "text-ink-medium hover:bg-surface-2"
+
+/** Drawer entries: a neutral surface marks the current destination. */
 export const navItemState = (active: boolean) =>
+  active ? "console-nav-current bg-surface-4 text-ink hover:bg-surface-4" : restState
+
+/**
+ * Header entries (tabs, profile, gear): ink and a yellow bar on the header's
+ * bottom edge, 7px below the centred 44px control. Overrides the ghost button
+ * hover fill.
+ */
+export const headerItemState = (active: boolean) =>
   active
-    ? "console-nav-current bg-surface-4 text-ink hover:bg-surface-4"
-    : "text-ink-medium hover:bg-transparent not-disabled:not-aria-disabled:hover:text-ink"
+    ? "console-nav-current relative text-ink hover:bg-transparent after:absolute after:inset-x-2.5 after:-bottom-1.75 after:h-1 after:bg-brand-accent"
+    : restState
 
 /**
  * A single console-nav entry. Used by `ConsoleShell` inside a roving
  * `role="tablist"` — so it is a `role="tab"` and the parent owns arrow-key focus
  * management (this component only reflects state + fires onClick).
  *
- * Only the current destination gets a neutral surface. Hover darkens the ink.
+ * The current destination is marked per orientation.
  * Presentational only; all strings are passed in.
  */
 const NavItem = ({
@@ -56,8 +67,9 @@ const NavItem = ({
         "focus-visible:outline-brand-primary focus-visible:outline-2 focus-visible:-outline-offset-2",
         isVertical
           ? "w-full px-3 py-2.5 text-left"
-          : "shrink-0 flex-col justify-center px-2.5 py-2 sm:flex-row",
-        navItemState(active),
+          : // Tighter below lg, where all six tabs share a row with the actions.
+            "shrink-0 flex-col justify-center px-1 py-2 sm:flex-row lg:px-2.5",
+        isVertical ? navItemState(active) : headerItemState(active),
         className,
       )}
       {...buttonProps}

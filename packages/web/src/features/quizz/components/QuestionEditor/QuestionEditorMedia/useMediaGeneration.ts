@@ -1,13 +1,17 @@
 import { EVENTS, MEDIA_UPLOAD_MAX_BYTES } from "@razzoozle/common/constants"
 import type { QuestionMedia } from "@razzoozle/common/types/game"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { isAcceptedManagerMedia } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/acceptedMedia"
 import { MEDIA_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/useMediaUpload"
 import { UPLOAD_TIMEOUT_MS } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
-import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { useEffect, useRef, useState, type ChangeEvent } from "react"
+import { useQuizzEditor, type QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { MAX_PICTURE_EDGE, shrinkImage } from "@razzoozle/web/features/quizz/shrinkImage"
+import { createElement, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
@@ -20,11 +24,16 @@ interface PendingOp {
   questionId: string
   /** Prefix used to find the authenticated upload in the media list. */
   uploadId?: string
+  /** What the reply attaches. */
+  mediaType: "image" | "audio"
   /** Input for an enhancement, cleared if the author edits it before the reply. */
   enhanceInput?: string
   /** Media present on the question when the request started. */
   media: QuestionMedia | undefined
 }
+
+/** What Safari and Firefox call WAV. The server knows only audio/wav. */
+const OTHER_WAV = /^audio\/(?:x-wav|wave|vnd\.wave)$/
 
 const sameMedia = (a: QuestionMedia | undefined, b: QuestionMedia | undefined) =>
   a === b || (a !== undefined && b !== undefined && a.type === b.type && a.url === b.url)
@@ -32,11 +41,46 @@ const sameMedia = (a: QuestionMedia | undefined, b: QuestionMedia | undefined) =
 export const useMediaGeneration = () => {
   const { questions, updateQuestionById, currentQuestion, isManager } =
     useQuizzEditor()
+  const hasImageAi = useManagerStore((state) => state.config?.imageAiConfigured === true)
+  const aiAvailable = isManager && hasImageAi
   const { socket, isConnected } = useSocket()
   const questionId = currentQuestion.id
   const questionMedia = currentQuestion.media
   const { t } = useTranslation()
   const [aiPrompt, setAiPromptValue] = useState("")
+  const [replacements, setReplacements] = useState<{
+    key: string; id: string; previous?: QuestionMedia; media: QuestionMedia
+  }[]>([])
+  const [replacement] = replacements
+  const replacementTarget = replacement && questions.find((q) => q.id === replacement.id)
+  const askingAboutZones = !!(replacement && replacementTarget?.type === "drop-pin" &&
+    sameMedia(replacement.previous, replacementTarget.media))
+
+  useEffect(() => {
+    if (!replacement || askingAboutZones) return
+    toast.error(t(replacementTarget ? "quizz:question.media.targetChanged" : "quizz:question.media.targetGone"))
+    setReplacements(queue => queue[0] === replacement ? queue.slice(1) : queue)
+  }, [askingAboutZones, replacement, replacementTarget, t])
+
+  const setMedia = (media?: QuestionMedia, target: QuestionWithId = currentQuestion) => {
+    if (target.type === "drop-pin" && media?.type === "image" &&
+        target.media?.url !== media.url && target.hotspots?.length) {
+      const entry = { key: uuid(), id: target.id, previous: target.media, media }
+      setReplacements(queue => [...queue, entry])
+      return
+    }
+    updateQuestionById(target.id, { media, mediaUrlDraft: undefined })
+  }
+
+  const replaceImage = (keepZones: boolean) => {
+    if (replacement && askingAboutZones) {
+      updateQuestionById(replacement.id, {
+        media: replacement.media,
+        mediaUrlDraft: undefined,
+        ...(!keepZones && { hotspots: [], hotspotSpace: "image" }),
+      })
+    }
+  }
 
   // Only one media request runs at a time. Public media replies carry no
   // request id and share IMAGE_ERROR.
@@ -44,7 +88,11 @@ export const useMediaGeneration = () => {
   const pendingRef = useRef<PendingOp | null>(null)
   const [pending, setPending] = useState<PendingOp | null>(null)
 
-  const start = (kind: MediaOp, uploadId?: string): PendingOp | null => {
+  const start = (
+    kind: MediaOp,
+    uploadId?: string,
+    mediaType: PendingOp["mediaType"] = "image",
+  ): PendingOp | null => {
     if (pendingRef.current) {
       return null
     }
@@ -53,6 +101,7 @@ export const useMediaGeneration = () => {
       kind,
       questionId,
       uploadId,
+      mediaType,
       media: questionMedia ? { ...questionMedia } : undefined,
     }
     pendingRef.current = op
@@ -77,7 +126,7 @@ export const useMediaGeneration = () => {
     }
   }
 
-  const applyImage = (kinds: MediaOp[], url: string) => {
+  const applyMedia = (kinds: MediaOp[], url: string) => {
     const op = pendingRef.current
 
     if (!op || !kinds.includes(op.kind)) {
@@ -99,7 +148,14 @@ export const useMediaGeneration = () => {
       return
     }
 
-    updateQuestionById(op.questionId, { media: { type: "image", url }, mediaUrlDraft: undefined })
+    // Its type may have changed since the file was chosen.
+    if (op.mediaType === "audio" && target.type === "drop-pin") {
+      toast.error(t("errors:media.invalidDataUrl"))
+
+      return
+    }
+
+    setMedia({ type: op.mediaType, url }, target)
 
     if (op.questionId === questionId) {
       setEditPrompt("")
@@ -107,9 +163,6 @@ export const useMediaGeneration = () => {
       setEnhancedPrompt(null)
     }
   }
-
-  // The public form and manager editor share the file picker.
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // #23 prompt-enhance preview: server rewrites the rough idea via the active
   // text provider; the preview shows a possible rewrite.
@@ -158,7 +211,7 @@ export const useMediaGeneration = () => {
 
   // IMAGE_GENERATED is shared by AI-generate AND img2img-edit (same {url}).
   useEvent(EVENTS.MANAGER.IMAGE_GENERATED, ({ url }) => {
-    applyImage(["generate", "edit"], url)
+    applyMedia(["generate", "edit"], url)
   })
 
   // IMAGE_ERROR is the shared error channel for AI-generate, img2img-edit,
@@ -169,11 +222,11 @@ export const useMediaGeneration = () => {
   })
 
   useEvent(EVENTS.MANAGER.UPLOAD_IMAGE_SUCCESS, ({ url }) => {
-    if (!pendingRef.current?.uploadId) applyImage(["upload"], url)
+    if (!pendingRef.current?.uploadId) applyMedia(["upload"], url)
   })
 
   useEvent(EVENTS.MEDIA.UPLOAD_SUCCESS, (data) => {
-    const uploadId = pendingRef.current?.uploadId
+    const { uploadId, mediaType } = pendingRef.current ?? {}
     if (!uploadId) return
 
     if (!data?.url) {
@@ -181,22 +234,22 @@ export const useMediaGeneration = () => {
       // global assets. A list request without a scope includes the new private
       // image and preserves the filter.
       socket.emit(EVENTS.MEDIA.LIST)
-    } else if (data.url.startsWith(`/media/questions/${uploadId}-`)) {
-      applyImage(["upload"], data.url)
+    } else if (data.url.startsWith(`/media/${mediaType === "audio" ? "audio" : "questions"}/${uploadId}-`)) {
+      applyMedia(["upload"], data.url)
     }
   })
 
   useEvent(EVENTS.MEDIA.DATA, (assets) => {
-    const uploadId = pendingRef.current?.uploadId
+    const { uploadId, mediaType } = pendingRef.current ?? {}
     if (!uploadId) return
 
     const asset = assets.find(
       ({ filename, category, type }) =>
-        category === "questions" &&
-        type === "image" &&
+        category === (mediaType === "audio" ? "audio" : "questions") &&
+        type === mediaType &&
         filename.startsWith(`${uploadId}-`),
     )
-    if (asset) applyImage(["upload"], asset.url)
+    if (asset) applyMedia(["upload"], asset.url)
   })
 
   useEvent(EVENTS.MEDIA.ERROR, (message) => {
@@ -240,82 +293,86 @@ export const useMediaGeneration = () => {
     socket.emit(EVENTS.MANAGER.GENERATE_IMAGE, { prompt })
   }
 
-  // Check the size before reading the file. The server validates and converts
-  // the image to WebP for both upload paths.
-  const handleUploadClick = () => {
-    if (pendingRef.current) {
-      return
-    }
+  // The public form takes pictures only, and so does a place in a picture.
+  const imageOnly = !isManager || currentQuestion.type === "drop-pin"
 
-    fileInputRef.current?.click()
-  }
+  const upload = async (given: File) => {
+    const wav = OTHER_WAV.test(given.type)
+    const file = wav ? new File([given], given.name, { type: "audio/wav" }) : given
+    const isImage = file.type.startsWith("image/")
 
-  const handleFile = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-
-    // Allow re-selecting the same file later by clearing the input value.
-    e.target.value = ""
-
-    if (!file) {
-      return
-    }
-
-    if (file.size > MEDIA_UPLOAD_MAX_BYTES) {
-      toast.error(
-        t("errors:media.tooLarge", {
-          defaultValue: "Das Bild ist zu gross. Maximal 8 MB.",
-        }),
-      )
+    if (!isAcceptedManagerMedia(file.type) || (imageOnly && !isImage)) {
+      toast.error(t(imageOnly ? "errors:media.invalidDataUrl" : "quizz:media.wrongType"))
 
       return
     }
 
     const uploadId = isManager ? uuid() : undefined
-    const op = start("upload", uploadId)
+    const op = start("upload", uploadId, isImage ? "image" : "audio")
 
     if (!op) {
       return
     }
 
-    try {
-      const reader = new FileReader()
+    const picture = isImage ? await shrinkImage(file) : undefined
+    const ready = picture?.file ?? file
 
-      reader.onload = () => {
-        const result = reader.result
-
-        // The connection dropped while reading: the lock is already released.
-        if (pendingRef.current !== op) {
-          return
-        }
-
-        if (typeof result !== "string" || !result.startsWith("data:image/")) {
-          finish()
-          toast.error(t("errors:media.invalidDataUrl"))
-        } else if (uploadId) {
-          // The library acknowledges without a URL and preserves the beginning
-          // of the filename. Cap the original name to stay within its byte limit.
-          const name = Array.from(file.name).slice(0, 40).join("")
-          socket.emit(EVENTS.MEDIA.UPLOAD, {
-            filename: `${uploadId}-${name}`,
-            dataUrl: result,
-            category: "questions",
-          })
-        } else {
-          socket.emit(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE, {
-            filename: file.name,
-            dataUrl: result,
-          })
-        }
-      }
-
-      reader.onerror = () => {
-        if (pendingRef.current === op) finish()
-      }
-
-      reader.readAsDataURL(file)
-    } catch {
-      finish()
+    // The connection dropped in the meantime: the lock is already released.
+    if (pendingRef.current !== op) {
+      return
     }
+
+    const tooManyPixels = !!picture && Math.max(picture.width, picture.height) > MAX_PICTURE_EDGE
+
+    if (tooManyPixels || ready.size > MEDIA_UPLOAD_MAX_BYTES) {
+      finish()
+      toast.error(isImage ? t("quizz:media.unreadable") : t("manager:media.tooLarge", { name: file.name }))
+
+      return
+    }
+
+    if (picture?.shrunk) {
+      toast.success(t("quizz:media.shrunk", { width: picture.width, height: picture.height }))
+    }
+
+    const reader = new FileReader()
+
+    reader.onload = () => {
+      const dataUrl = reader.result
+
+      // The connection dropped while reading. A data URL is always a string.
+      if (pendingRef.current !== op || typeof dataUrl !== "string") {
+        return
+      }
+
+      if (uploadId) {
+        // The library acknowledges without a URL and preserves the beginning
+        // of the filename. Cap the original name to stay within its byte limit.
+        const name = Array.from(ready.name).slice(0, 40).join("")
+        socket.emit(EVENTS.MEDIA.UPLOAD, {
+          filename: `${uploadId}-${name}`,
+          dataUrl,
+          // The server files a sound under "audio" by itself.
+          ...(isImage && { category: "questions" as const }),
+        })
+      } else {
+        socket.emit(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE, {
+          filename: ready.name,
+          dataUrl,
+        })
+      }
+    }
+
+    reader.onerror = () => {
+      if (pendingRef.current === op) finish()
+    }
+
+    reader.readAsDataURL(ready)
+  }
+
+  /** Attaches a picture or sound from this device to the question that is open now. */
+  const uploadFile = (file: File): void => {
+    void upload(file)
   }
 
   // #23 enhance preview: ask the server to rewrite the current AI prompt. Rides
@@ -348,6 +405,7 @@ export const useMediaGeneration = () => {
   // baseUrl as errors:media.invalidUrl), so don't offer the affordance for
   // external https:// image URLs that would only fail server-side.
   const canEditImage =
+    aiAvailable &&
     questionMedia?.type === "image" &&
     !!questionMedia.url &&
     questionMedia.url.startsWith("/media/")
@@ -358,7 +416,32 @@ export const useMediaGeneration = () => {
     pending?.kind === kind && pending.questionId === questionId
 
   return {
-    fileInputRef,
+    setMedia,
+    replacementDialog: createElement(AlertDialog, {
+      key: replacement?.key,
+      open: askingAboutZones,
+      onOpenChange: (open) => {
+        if (!open) setReplacements(queue => queue[0] === replacement ? queue.slice(1) : queue)
+      },
+      title: t("quizz:dropPin.replaceImageTitle"),
+      description: t("quizz:dropPin.replaceImageDescription", { question: replacementTarget?.question }),
+      confirmLabel: t("quizz:dropPin.resetZones"),
+      onConfirm: () => replaceImage(false),
+      extraAction: { label: t("quizz:dropPin.keepZones"), onClick: () => replaceImage(true) },
+      onCloseAutoFocus: (event) => {
+        if (document.querySelector('[role="alertdialog"][data-state="open"]')) {
+          event.preventDefault()
+          return
+        }
+        const trigger = document.getElementById("media-picker-trigger")
+        if (trigger) {
+          event.preventDefault()
+          trigger.focus()
+        }
+      },
+    }),
+    /** An image provider is set up, and this is not the public page. */
+    aiAvailable,
     aiPrompt,
     setAiPrompt,
     busy: pending !== null,
@@ -372,8 +455,7 @@ export const useMediaGeneration = () => {
     canEditImage,
     moveRequest,
     handleGenerate,
-    handleUploadClick,
-    handleFile,
+    uploadFile,
     handleEnhance,
     handleEdit,
   }

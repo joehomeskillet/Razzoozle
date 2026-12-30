@@ -2,7 +2,8 @@
 // utility such as a field-ink background at 5% opacity falls back to the solid colour.
 import { paint } from "@razzoozle/web/__tests__/legacyPaint"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
-import SoloLeaderboard from "@razzoozle/web/features/game/components/SoloLeaderboard"
+import { PhoneSoloFinish } from "@razzoozle/web/features/game/phone/solo/PhoneSoloFinish"
+import { FinishRanking } from "@razzoozle/web/features/game/phone/states/FinishRanking"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import { contrastRatio } from "@razzoozle/web/features/manager/components/console/contrast"
 import { DropPinReveal } from "@razzoozle/web/features/game/components/stage/DropPinReveal"
@@ -42,19 +43,31 @@ const finished = {
   },
 } as unknown as CommonStatusDataMap["FINISHED"]
 
-it("keeps the solo score readable", async () => {
-  const score = classOf(
-    <SoloLeaderboard
-      leaderboard={[{ playerName: "Ada", score: 980, answeredAt: "2026-12-25" }] as never}
-      playerName="Ada"
-      totalPoints={980}
-    />,
-    /<span[^>]*>980</,
+it("keeps the solo score and its button readable", async () => {
+  const finish = (
+    <PhoneSoloFinish
+      playerName="Ada" points={980} onReplay={() => {}} leaderboard={[]}
+      answers={[{ questionIndex: 0, correct: true, points: 980, achievements: [] }]}
+    />
   )
-  const { color, "background-color": background } = await paint(score)
-  expect(color).toBe("var(--color-field-ink)")
-  expect(background).toBeTruthy()
-  expect(background).not.toBe(color)
+  // The score has the colours of its field, and nothing between the two changes them.
+  const [, field, between] = /<div class="phone-board-above" style="([^"]*)">([\s\S]*?)980/.exec(renderToStaticMarkup(finish)) ?? []
+  expect(field).toBe("--field-bg:var(--color-primary);--field-fg:var(--primary-contrast-text)")
+  const classes = [...between.matchAll(/class="([^"]*)"/g)].map(([, names]) => names)
+  expect(classes).not.toHaveLength(0)
+  expect(await paint(classes.join(" "))).toEqual({})
+
+  const again = await paint(classOf(finish, /<button[^>]*data-testid="solo-finished-restart"[^>]*>/), true)
+  expect(contrastRatio(again.color, again["background-color"])).toBeGreaterThanOrEqual(4.5)
+})
+
+it("keeps the own row of the solo leaderboard readable", async () => {
+  const own = { username: "Ada", points: 980, rank: 1 }
+  const row = await paint(classOf(<FinishRanking rows={[own]} own={own} format={String} />, /<li[^>]*aria-current[^>]*>/))
+  expect(row).toMatchObject({
+    "background-color": "var(--color-primary)",
+    color: "var(--primary-contrast-text)",
+  })
 })
 
 it("keeps the names of earlier trophies readable", async () => {

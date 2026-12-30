@@ -222,7 +222,7 @@ for (const viewport of [phone, largePhone, maxPhone, tablet, desktop]) {
       await page.getByTestId("play-options-btn").click()
       const panel = page.getByTestId("play-options-panel")
       // With the class list on, its row joins the longest labels.
-      await panel.locator('input[name="play-klassen-mode"][value="on"]').check()
+      await panel.getByTestId("play-klassen-mode").locator('input[value="on"]').locator("..").click()
       await expect(panel.getByTestId("class-select")).toBeVisible()
       await shoot(page, `options-${lang}`)
 
@@ -283,7 +283,7 @@ test("renames the same template twice in the open picker", async ({ page }) => {
     await row.getByRole("button", { name: "Weitere Optionen" }).click()
     await page.getByTestId("template-rename-geography").click()
     await page.locator("#template-name").fill(name)
-    await page.getByTestId("template-meta-form").getByRole("button", { name: "Speichern" }).click()
+    await page.getByTestId("template-save-btn").click()
     await expect.poll(() => api.attempts.length).toBe(name === "Geografie Schweiz" ? 1 : 2)
   }
   expect(api.attempts).toEqual(['"revision-1"', '"revision-2"'])
@@ -316,8 +316,9 @@ test("a second tab editing the same template shows a conflict and keeps the firs
   const conflict = second.getByRole("alertdialog", { name: "Vorlage wurde zwischenzeitlich geändert" })
   await expect(conflict).toBeVisible()
   await expect(second.locator("#quizz-subject-input")).toHaveValue("Zweiter Stand")
-  await conflict.getByRole("button", { name: "Neu laden" }).click()
+  await conflict.getByRole("button", { name: "Anderen Stand ansehen" }).click()
   await expect(second.locator("#quizz-subject-input")).toHaveValue("Erster Stand")
+  await expect(second.getByRole("button", { name: "Wiederherstellen" })).toBeVisible()
   await expect(second.locator("#question-text")).toHaveValue(saved.questions[0].question)
   expect(api.read()).toEqual(saved)
 })

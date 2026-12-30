@@ -1,101 +1,77 @@
-import type { QuestionMediaType } from "@razzoozle/common/types/game"
 import type { QuestionMedia as Media } from "@razzoozle/common/types/game"
+import Button from "@razzoozle/web/components/Button"
+import Loader from "@razzoozle/web/components/Loader"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
-import MediaPickerModal from "@razzoozle/web/features/quizz/components/MediaPickerModal"
+import { MediaDialog } from "@razzoozle/web/features/quizz/components/MediaDialog"
 import MediaEditPanel from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/MediaEditPanel"
-import MediaEmptyCard from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/MediaEmptyCard"
 import { useMediaGeneration } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/useMediaGeneration"
+import { EditorFeedbackContext } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { isYoutubePage, mediaUrlProblem } from "@razzoozle/web/features/quizz/pendingEntry"
+import { adoptPendingEntry, isYoutubePage } from "@razzoozle/web/features/quizz/pendingEntry"
 import clsx from "clsx"
-import { ImageOff } from "lucide-react"
-import { useRef, useState, type ChangeEvent } from "react"
+import { ImageOff, ImagePlus } from "lucide-react"
+import { useContext, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface QuestionEditorMediaViewProps {
   generation: ReturnType<typeof useMediaGeneration>
 }
 
-/** The media card. Its parent holds the requests, so they outlive the card. */
+/** The media line. Its parent holds the requests, so they outlive the line. */
 export const QuestionEditorMediaView = ({
   generation,
 }: QuestionEditorMediaViewProps) => {
-  const { updateQuestion, currentIndex, currentQuestion, isManager } =
-    useQuizzEditor()
+  const { currentQuestion, isManager } = useQuizzEditor()
+  const { issue } = useContext(EditorFeedbackContext)
   const questionMedia = currentQuestion.media
   const { t } = useTranslation()
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const mediaUrl = currentQuestion.mediaUrlDraft ?? questionMedia?.url ?? ""
-  const [urlError, setUrlError] = useState<{ questionId: string; url: string; message: string }>()
-  const urlInputRef = useRef<HTMLInputElement>(null)
+  const hintId = useId()
+  const imageOnly = currentQuestion.type === "drop-pin"
   // The medium that did not load. Any change makes a new object and retries.
   const [failedMedia, setFailedMedia] = useState<Media>()
   const loadFailed = !!questionMedia && failedMedia === questionMedia
 
-  const {
-    fileInputRef,
-    aiPrompt,
-    setAiPrompt,
-    busy,
-    generating,
-    uploading,
-    enhancedPrompt,
-    enhancing,
-    editPrompt,
-    setEditPrompt,
-    editing,
-    canEditImage,
-    handleGenerate,
-    handleUploadClick,
-    handleFile,
-    handleEnhance,
-    handleEdit,
-  } = generation
-
-  const handleSelectFromLibrary = (url: string) => {
-    updateQuestion(currentIndex, { media: { type: "image", url }, mediaUrlDraft: undefined })
-    setUrlError(undefined)
+  // The dialog belongs to one question and its medium. A picture that arrives closes it.
+  const [openFor, setOpenFor] = useState<{ questionId: string; media?: Media } | null>(null)
+  if (openFor && (openFor.questionId !== currentQuestion.id || openFor.media !== questionMedia)) {
+    setOpenFor(null)
   }
+  const setOpen = (open: boolean) =>
+    setOpenFor(open ? { questionId: currentQuestion.id, media: questionMedia } : null)
 
-  const hadnleChangeMediaType = (type: QuestionMediaType) => () => {
-    const url = mediaUrl.trim()
-    const message = mediaUrlProblem(url)
+  const { setMedia, uploading, generating, enhancing } = generation
+  const working = uploading || generating || enhancing
 
-    if (message) {
-      setUrlError({ questionId: currentQuestion.id, url: mediaUrl, message })
-      urlInputRef.current?.focus()
-
-      return
-    }
-
-    updateQuestion(currentIndex, { media: { type, url }, mediaUrlDraft: undefined })
-    setUrlError(undefined)
-  }
-
-  const handleRemoveMedia = () => {
-    if (!questionMedia) {
-      return
-    }
-
-    updateQuestion(currentIndex, { media: undefined, mediaUrlDraft: undefined })
-    setUrlError(undefined)
-  }
-
-  const handleChangeMedia = (e: ChangeEvent<HTMLInputElement>) => {
-    const url = e.target.value
-    updateQuestion(currentIndex, { mediaUrlDraft: url === (questionMedia?.url ?? "") ? undefined : url })
-    setUrlError(undefined)
-  }
+  // A restored draft can hold a link without a type. Say here what a save would say.
+  const pending = !openFor && currentQuestion.mediaUrlDraft !== undefined
+    ? adoptPendingEntry(currentQuestion).issue
+    : undefined
+  const problem =
+    (issue?.path[0] === "media" ? issue.message : undefined) ??
+    (pending?.path[0] === "media" ? t(pending.message) : undefined)
+  // In the editor the line sits inside the card of the zones and is its first step.
+  const inPictureCard = imageOnly && isManager
+  // Video and sound offer nothing to draw on. They stay stored until a picture replaces them.
+  const firstStep = inPictureCard &&
+    (!questionMedia || questionMedia.type === "video" || questionMedia.type === "audio")
+  // The card of the zones says what to do; here only a failed save adds to it.
+  const hint = problem ?? (inPictureCard
+    ? undefined
+    : imageOnly
+      ? t("errors:quizz.dropPinMediaRequired")
+      : isManager ? t("quizz:media.hint") : undefined)
 
   // The zones are drawn on the picture itself, so it is not shown a second time.
-  const shownBelow = currentQuestion.type === "drop-pin" && questionMedia?.type === "image"
+  const shownBelow = imageOnly && questionMedia?.type === "image"
 
   return (
-    <div className="relative z-10 flex flex-wrap items-center gap-4 p-4">
-      {questionMedia?.type && !shownBelow && (
+    <div className={clsx("relative z-10 flex flex-wrap items-center gap-4", !inPictureCard && "p-4")}>
+      {questionMedia?.type && !shownBelow && !firstStep && (
         <div
           // A player has no width of its own.
-          className={clsx("min-w-0 max-w-full sm:max-w-3/5", questionMedia.type === "audio" && "w-full sm:w-80")}
+          className={clsx("min-w-0 max-w-full xl:max-w-3/5", questionMedia.type === "audio" && "w-full sm:w-80")}
+          // Let go again over the canvas, the preview would count as a new file.
+          onDragStart={(event) => event.preventDefault()}
         >
           {loadFailed ? (
             <div
@@ -122,69 +98,91 @@ export const QuestionEditorMediaView = ({
         </div>
       )}
 
-      {/* Hidden, public file input shared by the upload button below. */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleFile}
-      />
-
-      {!questionMedia?.type && (
-        <MediaEmptyCard
-          key={`${currentQuestion.id}:${currentQuestion.type}`}
-          mediaUrl={mediaUrl}
-          urlError={urlError?.questionId === currentQuestion.id && urlError.url === mediaUrl ? urlError.message : undefined}
-          imageRequired={currentQuestion.type === "drop-pin"}
-          urlInputRef={urlInputRef}
-          isManager={isManager}
-          busy={busy}
-          uploading={uploading}
-          generating={generating}
-          enhancing={enhancing}
-          aiPrompt={aiPrompt}
-          setAiPrompt={setAiPrompt}
-          enhancedPrompt={enhancedPrompt}
-          setPickerOpen={setPickerOpen}
-          handleChangeMedia={handleChangeMedia}
-          hadnleChangeMediaType={hadnleChangeMediaType}
-          handleUploadClick={handleUploadClick}
-          handleRemoveLegacyMedia={questionMedia ? handleRemoveMedia : undefined}
-          handleEnhance={handleEnhance}
-          handleGenerate={handleGenerate}
-        />
+      {(firstStep || !questionMedia?.type) && (
+        <div className={clsx("flex w-full gap-x-4 gap-y-2", firstStep ? "flex-col" : "flex-wrap items-center")}>
+          <Button
+            id="media-picker-trigger"
+            variant="secondary"
+            size="sm"
+            data-testid="media-upload"
+            data-issue-path="media"
+            data-field-message={hint ? hintId : undefined}
+            className={clsx(
+              "aria-invalid:border-status-offline-text",
+              firstStep && "min-h-24 sm:min-h-40 w-full border-2 border-dashed border-ink-subtle bg-surface-2",
+            )}
+            onClick={() => setOpen(true)}
+            // A file dropped here goes on to the canvas behind, which uploads it. The
+            // focus comes along, so it can move on to the drawing when the picture is there.
+            onDrop={firstStep ? (event) => event.currentTarget.focus() : undefined}
+            disabled={uploading}
+            aria-busy={working || undefined}
+          >
+            {working ? (
+              <span aria-hidden="true">
+                <Loader className="size-5" />
+              </span>
+            ) : (
+              <ImagePlus aria-hidden />
+            )}
+            <p>
+              {t(uploading
+                ? "quizz:question.media.uploading"
+                : imageOnly ? "quizz:dropPin.choose" : "quizz:media.add")}
+            </p>
+          </Button>
+          {hint && (
+            <p
+              id={hintId}
+              role={issue?.path[0] === "media" ? "alert" : undefined}
+              className={clsx(
+                "min-w-0 text-sm",
+                !firstStep && "flex-1 basis-40",
+                problem ? "font-medium text-status-offline-text" : "text-ink-subtle",
+              )}
+            >
+              {hint}
+            </p>
+          )}
+          {((!firstStep && questionMedia) || currentQuestion.mediaUrlDraft?.trim()) && (
+            <Button variant="secondary" size="sm" onClick={() => setMedia()} disabled={uploading}>
+              {t("quizz:media.remove")}
+            </Button>
+          )}
+        </div>
       )}
 
-      {questionMedia?.type && (
+      {questionMedia?.type && !firstStep && (
         <MediaEditPanel
           key={currentQuestion.id}
-          busy={busy}
-          mediaType={questionMedia.type}
-          canEditImage={canEditImage}
-          editPrompt={editPrompt}
-          setEditPrompt={setEditPrompt}
-          editing={editing}
-          handleEdit={handleEdit}
-          handleRemoveMedia={handleRemoveMedia}
+          busy={generation.busy}
+          canEditImage={generation.canEditImage}
+          editPrompt={generation.editPrompt}
+          setEditPrompt={generation.setEditPrompt}
+          editing={generation.editing}
+          handleEdit={generation.handleEdit}
+          handleRemoveMedia={() => setMedia()}
           uploading={uploading}
-          handleUploadClick={handleUploadClick}
+          handleReplace={() => setOpen(true)}
+          replaceLabel={inPictureCard ? t("quizz:dropPin.change") : undefined}
         />
       )}
 
-      {isManager && (
-        <MediaPickerModal
-          open={pickerOpen}
-          onClose={() => setPickerOpen(false)}
-          onSelect={handleSelectFromLibrary}
-        />
-      )}
+      <MediaDialog
+        open={openFor !== null}
+        onOpenChange={setOpen}
+        imageOnly={imageOnly}
+        onPick={setMedia}
+        onFile={generation.uploadFile}
+        generation={generation}
+      />
     </div>
   )
 }
 
-const QuestionEditorMedia = () => (
-  <QuestionEditorMediaView generation={useMediaGeneration()} />
-)
+const QuestionEditorMedia = () => {
+  const generation = useMediaGeneration()
+  return <><QuestionEditorMediaView generation={generation} />{generation.replacementDialog}</>
+}
 
 export default QuestionEditorMedia

@@ -994,6 +994,42 @@
     }
   },
   {
+    "name": "sentence-builder formula chunk with 40 visible characters",
+    "valid": true,
+    "question": {
+      "question": "Build a sentence",
+      "type": "sentence-builder",
+      "chunks": ["123456789012345678901234567890123456😀\\(\\frac{3}{4}\\)", "\\(\\sqrt{x+1} \\cdot 10^{-3} \\le \\pi\\)\\(\\unknown\\)"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sentence-builder formula chunk with 41 visible characters",
+    "valid": false,
+    "expectedError": "errors:quizz.chunkTooLong",
+    "question": {
+      "question": "Build a sentence",
+      "type": "sentence-builder",
+      "chunks": ["12345678901234567890123456789012345678\\(\\frac{3}{4}\\)", "ok"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sentence-builder legacy formula expanding beyond 40 stays readable",
+    "valid": false,
+    "readable": true,
+    "expectedError": "errors:quizz.chunkTooLong",
+    "question": {
+      "question": "Build a sentence",
+      "type": "sentence-builder",
+      "chunks": ["12345678901234567890123456789\\(x^^^^^a\\)", "ok"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
     "name": "sentence-builder 41 emoji chunk rejected",
     "valid": false,
     "expectedError": "errors:quizz.chunkTooLong",

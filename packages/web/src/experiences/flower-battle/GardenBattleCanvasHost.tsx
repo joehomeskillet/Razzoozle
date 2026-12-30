@@ -172,6 +172,7 @@ const attachGarden: ExperienceAttachFn<
     canvas,
     {
       ...inject,
+      signal: opts.signal,
       // Forward the resolved quality tier (V3 QUALITY): an injected
       // test quality still wins, but production callers previously had
       // no quality on the wire at all (inject is undefined outside

@@ -384,7 +384,8 @@ async fn submit_bot_answer(
 
     if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
         maybe_advance_pyramid(&game);
-    } else if game.engine.phase == GamePhase::SelectAnswer
+    } else if game.selected_modes.time_limit_enabled()
+        && game.engine.phase == GamePhase::SelectAnswer
         && !game.players.is_empty()
         && game.engine.current_answers.len() >= game.players.len()
     {
@@ -412,7 +413,12 @@ mod tests {
 
     #[tokio::test]
     async fn pyramid_last_bot_answer_waits_for_the_human_wager() {
-        for human_voted in [false, true] {
+        for (mode, timed, human_voted, advances) in [
+            (ExperienceMode::PyramidClimb, true, false, false),
+            (ExperienceMode::PyramidClimb, true, true, true),
+            (ExperienceMode::PyramidClimb, false, true, false),
+            (ExperienceMode::Classic, false, false, false),
+        ] {
             let mut game = Game::new(
                 "game".into(),
                 "ABCD".into(),
@@ -425,7 +431,8 @@ mod tests {
                     theme_id: None,
                 },
             );
-            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            game.selected_modes.experience_mode = Some(mode);
+            game.selected_modes.time_limit = Some(timed);
             game.add_player("ada-socket".into(), "ada".into(), "Ada".into(), None)
                 .unwrap();
             game.add_player("bot-socket".into(), "bot".into(), "Bot".into(), None)
@@ -465,7 +472,7 @@ mod tests {
                 tokio::time::timeout(Duration::ZERO, abort.notified())
                     .await
                     .is_ok(),
-                human_voted
+                advances
             );
         }
     }

@@ -1,15 +1,11 @@
 {
   "join": {
-    "prompt": "Inserisci il PIN di gioco",
-    "play": "Gioca",
+    "prompt": "Inserisci il PIN",
     "checking": "Verifica del PIN…",
-    "incomplete": "Inserisci tutte e sei le cifre sullo schermo.",
-    "unknown": "PIN non trovato. Controlla le 6 cifre.",
     "identifier": "Identificatore (facoltativo)",
     "identifierHint": "Compila solo se hai ricevuto un codice."
   },
   "joinTimeout": "Impossibile entrare in tempo. Riprova",
-  "usernameLabel": "Soprannome",
   "usernamePlaceholder": "Il tuo nome",
   "usernameRequired": "Inserisci un nome",
   "classJoin": {
@@ -465,7 +461,7 @@
     "notFound": "Partita non trovata",
     "playerAlreadyConnected": "Questo dispositivo è già nella partita. Inserisci lo stesso nome di prima.",
     "serverBusy": "Server occupato, riprova più tardi",
-    "locked": "Questa partita è bloccata — non possono unirsi nuovi giocatori.",
+    "locked": "La sala d’attesa è bloccata. Chi è nuovo non può più entrare.",
     "invalidCredentials": "Il nome o il PIN non corrispondono alla classe.",
     "alreadyJoined": "Questo nome si è già unito.",
     "duplicateName": "Questo nome è già in uso.",

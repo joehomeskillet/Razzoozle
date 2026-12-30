@@ -1,5 +1,4 @@
 import type { Question } from "@razzoozle/common/types/game"
-import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
   cleanup,
   editor,
@@ -12,10 +11,9 @@ import {
 import quizzDe from "@razzoozle/web/locales/de/quizz.json"
 import { createInstance, type i18n as I18n } from "i18next"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
 import QuestionEditorDropPin from "./QuestionEditorDropPin"
-import QuestionPreview from "../QuestionPreview"
+import { solutionLine } from "../QuestionPreview"
 
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
 vi.mock(
@@ -130,36 +128,11 @@ describe("Abgelehnte Bildzone", () => {
   })
 })
 
-describe("Vorschau Zone", () => {
-  const preview = async (count: number) => {
-    const i18n = await german()
-    const hotspots = Array.from({ length: count }, () => ({
-      x: 0.1,
-      y: 0.1,
-      w: 0.2,
-      h: 0.2,
-    }))
-    const current = {
-      id: "q1",
-      question: "Wo?",
-      cooldown: 5,
-      time: 20,
-      type: "drop-pin",
-      media: { url: "https://example.test/bild.webp", type: "image" },
-      hotspotSpace: "image",
-      hotspots,
-    } as QuestionWithId
-    return renderToStaticMarkup(
-      <I18nextProvider i18n={i18n}>
-        <QuestionPreview question={current} />
-      </I18nextProvider>,
-    )
-  }
-
+describe("Lösung im Katalog", () => {
   it("nennt eine Zone und mehrere Zonen", async () => {
-    const one = await preview(1)
-    const many = await preview(2)
-    expect(one).toContain(">1 Zone<")
-    expect(many).toContain(">2 Zonen<")
+    const i18n = await german()
+    const t = i18n.getFixedT("de", "quizz")
+    expect(solutionLine(question({ hotspots: [zone] }), t)).toBe("1 Trefferbereich")
+    expect(solutionLine(question({ hotspots: [zone, zone] }), t)).toBe("2 Trefferbereiche")
   })
 })

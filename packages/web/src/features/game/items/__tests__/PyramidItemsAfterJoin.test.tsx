@@ -62,17 +62,8 @@ vi.mock("@tanstack/react-router", () => ({
   useBlocker: () => ({ status: "idle" }),
 }))
 
-vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
-  default: ({ children }: { children?: React.ReactNode }) => <main>{children}</main>,
-}))
-
 vi.mock("@razzoozle/web/features/game/components/PluginRenderSlot", () => ({
   default: () => null,
-}))
-
-vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
-  ...(await original<object>()),
-  GAME_STATE_COMPONENTS: { SELECT_ANSWER: () => <p>answers</p> },
 }))
 
 const render = () => {
@@ -105,18 +96,20 @@ afterEach(() => {
   useItemRegistryStore.setState({ inventories: new Map() })
 })
 
-it("shows usable item buttons at SELECT_ANSWER after a plain join", async () => {
+it("shows the items that are left at SELECT_ANSWER after a plain join", () => {
   usePlayerStore.getState().join("game-a")
   render()
 
   receive(EVENTS.PLAYER.PYRAMID_STATUS, status)
-  receive(EVENTS.GAME.STATUS, { name: STATUS.SELECT_ANSWER, data: {} })
-
-  await vi.waitFor(() => {
-    const html = render()
-    expect(html).toMatch(/pyramid-item-btn-skip"[^>]*data-count="2" data-enabled="true"/)
-    expect(html).toMatch(/pyramid-item-btn-push-down"[^>]*data-count="0" data-enabled="false"/)
+  receive(EVENTS.GAME.STATUS, {
+    name: STATUS.SELECT_ANSWER, data: { question: "Welcher See?", answers: ["A", "B"], time: 20, totalPlayer: 1 },
   })
+
+  // At once with the question, also while its answer field still loads.
+  const html = render()
+  expect(html).toContain("Welcher See?")
+  expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*data-testid="pyramid-item-btn-skip"/)
+  expect(html).not.toContain("pyramid-item-btn-push-down")
 })
 
 it("notifies nobody when another team's answer leaves the own status unchanged", () => {

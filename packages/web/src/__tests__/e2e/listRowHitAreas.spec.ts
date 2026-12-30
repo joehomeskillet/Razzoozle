@@ -7,12 +7,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
-import { BarChart3, Share2, Trash2 } from "lucide-react"
+import { Share2, Trash2 } from "lucide-react"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { createServer } from "vite"
+import { build, createServer } from "vite"
+
+import deManager from "../../locales/de/manager.json" with { type: "json" }
 
 const WEB_ROOT = fileURLToPath(new URL("../../../", import.meta.url))
 
@@ -60,12 +62,10 @@ test.beforeAll(async () => {
           onChange: () => {},
           ariaLabel: `Auswahl: ${title}`,
         }),
-        leading: createElement(BarChart3, { className: "size-5 shrink-0" }),
         title,
         meta: "24. Dez. 2026 · 10:15 · 21 Spieler",
         onClick: () => {},
         bodyLabel: `Öffnen: ${title}`,
-        density: "compact",
         actions: [
           { key: "share", icon: Share2, label: "Teilen", onClick: () => {} },
           { key: "delete", icon: Trash2, label: "Löschen", onClick: () => {} },
@@ -74,7 +74,7 @@ test.beforeAll(async () => {
     const rows = renderToStaticMarkup(
       createElement(
         "main",
-        { className: "console-shell m-2 p-4 sm:m-3 sm:p-6" }, // ConsoleShell.tsx insets
+        { className: "console-shell p-4 sm:p-6" }, // ConsoleShell.tsx insets
         createElement(SearchField, { id: "search", value: "", onChange: () => {}, placeholder: "Suche" }),
         createElement(
           "div",
@@ -163,7 +163,217 @@ for (const width of [320, 375, 390, 440, 640]) {
       }
       // Proves the wrapped case is really covered.
       const [, body, share] = boxes
-      if (width <= 375) expect(share.top).toBeGreaterThanOrEqual(body.bottom)
+      if (width <= 320) expect(share.top).toBeGreaterThanOrEqual(body.bottom)
       if (width >= 640) expect(share.top).toBeLessThan(body.bottom)
     }  })
 }
+
+// The real results page in a client bundle: hover, focus and the first tick need React.
+test.describe("results page", () => {
+  const FIXTURE = "https://results-list-fixture.invalid/"
+  const ENTRY = "results-list-fixture"
+  let js = ""
+  let css = ""
+
+  test.beforeAll(async () => {
+    test.setTimeout(180_000)
+    const bundle = await build({
+      root: WEB_ROOT,
+      configFile: false,
+      envDir: false,
+      logLevel: "error",
+      resolve: {
+        alias: {
+          "@razzoozle/web/features/game/contexts/socket-context": ENTRY,
+          "@razzoozle/web": join(WEB_ROOT, "src"),
+          "@razzoozle/common": join(WEB_ROOT, "../common/src"),
+        },
+      },
+      plugins: [
+        tailwindcss(),
+        {
+          name: ENTRY,
+          enforce: "pre",
+          resolveId(id) {
+            if (id === ENTRY) return `\0${ENTRY}`
+          },
+          load(id) {
+            if (id !== `\0${ENTRY}`) return
+            return `
+              import "@razzoozle/web/index.css"
+              import { createElement as h } from "react"
+              import { createRoot } from "react-dom/client"
+              import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+              import ConfigResults from "@razzoozle/web/features/manager/components/configurations/ConfigResults"
+              import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
+              import { SelectConsoleTabProvider } from "@razzoozle/web/features/manager/contexts/select-console-tab"
+              import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
+
+              const noop = () => {}
+              const socket = { connected: true, emit: noop, on: noop, off: noop }
+              export const getClientId = () => "fixture"
+              export const useSocket = () => ({ socket, isConnected: true })
+              export const useEvent = noop
+
+              await i18n.changeLanguage("de")
+              await loadRouteTranslations("/manager/config/results")
+              const results = ["Mathe", "Kinderquiz Tiere im Wasser und am Meer mit Bonusfragen", "Mathe"].map((subject, index) =>
+                ({ id: String(index), subject, date: index === 2 ? "2026-12-24T14:30:00" : "2026-12-24T10:15:00", playerCount: 21 }))
+              // The open result is part of the address.
+              const rootRoute = createRootRoute()
+              const router = createRouter({
+                routeTree: rootRoute.addChildren([
+                  createRoute({ getParentRoute: () => rootRoute, path: "/manager/config/$tab", component: ConfigResults }),
+                ]),
+                history: createMemoryHistory({ initialEntries: ["/manager/config/results"] }),
+              })
+              createRoot(document.getElementById("root")).render(
+                h("main", { className: "console-shell flex h-svh flex-col overflow-y-auto p-4" },
+                  h(ConfigProvider, { data: { quizz: [], results, submissions: [], klassenEnabled: false } },
+                    h(SelectConsoleTabProvider, { onSelect: noop }, h(RouterProvider, { router })))))
+            `
+          },
+        },
+      ],
+      build: {
+        write: false,
+        assetsInlineLimit: Infinity,
+        target: ["chrome100", "ios16.0"],
+        rolldownOptions: { input: ENTRY, output: { codeSplitting: false } },
+      },
+    })
+    if (!("output" in bundle)) throw new Error("Expected a single bundle")
+    for (const file of bundle.output) {
+      if (file.type === "chunk") js += file.code
+      else if (file.fileName.endsWith(".css")) css += String(file.source)
+    }
+  })
+
+  const open = async (page: Page, width: number) => {
+    await page.setViewportSize({ width, height: 768 })
+    await page.route("**/*", (route) => route.request().url() === FIXTURE
+      ? route.fulfill({
+          contentType: "text/html",
+          body: '<!doctype html><meta name="viewport" content="width=device-width"><div id="root"></div>',
+        })
+      : route.abort())
+    await page.goto(FIXTURE)
+    await page.addStyleTag({ content: css })
+    await page.addScriptTag({ type: "module", content: js })
+    await expect(page.getByTestId("result-select-0")).toBeVisible()
+    await settle(page)
+  }
+  const settle = (page: Page) => page.evaluate(() =>
+    Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {}))))
+  const token = (target: Locator, name: string) => target.evaluate((el, variable) => {
+    const probe = el.appendChild(document.createElement("i"))
+    probe.style.color = `var(${variable})`
+    const { color } = getComputedStyle(probe)
+    probe.remove()
+    return color
+  }, name)
+
+  test("same quiz, different times: each action and the delete question identify the run", async ({ page }) => {
+    await open(page, 390)
+    for (const time of ["10:15", "14:30"]) {
+      const name = `Mathe · Donnerstag, 24. Dezember 2026, ${time}`
+      await expect(page.getByRole("button", { name: `Ergebnis für «${name}» öffnen` })).toHaveCount(1)
+      await expect(page.getByRole("button", { name: `Link teilen · ${name}` })).toHaveCount(1)
+      const remove = page.getByRole("button", { name: `Ergebnis löschen · ${name}` })
+      await remove.press("Enter")
+      await expect(page.getByRole("alertdialog")).toHaveAccessibleDescription(deManager.result.deleteConfirm.replace("{{name}}", name))
+      await page.keyboard.press("Escape")
+      await expect(remove).toBeFocused()
+    }
+  })
+
+  test("delete is a quiet icon that turns red on hover and keyboard focus", async ({ page }) => {
+    await open(page, 1366)
+    const remove = page.getByRole("button", { name: deManager.result.delete }).first()
+    const box = await remove.boundingBox()
+    const share = await page.getByRole("button", { name: deManager.result.share.action }).first().boundingBox()
+    // Last in the row, 44px, right after sharing.
+    expect(box).toMatchObject({ y: share!.y, width: 44, height: 44 })
+    expect(box!.x).toBeGreaterThan(share!.x)
+
+    const quiet = async () => {
+      await expect(remove).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+      await expect(remove).toHaveCSS("color", await token(remove, "--ink-muted"))
+    }
+    const red = async () => {
+      await expect(remove).toHaveCSS("background-color", await token(remove, "--status-offline-bg"))
+      await expect(remove).toHaveCSS("color", await token(remove, "--status-offline-text"))
+      expect(await remove.boundingBox()).toEqual(box)
+    }
+    await quiet()
+    await remove.hover()
+    await red()
+    await page.mouse.move(0, 0)
+    await quiet()
+    await page.getByRole("button", { name: deManager.result.share.action }).first().focus()
+    await page.keyboard.press("Tab")
+    await expect(remove).toBeFocused()
+    await red()
+  })
+
+  for (const width of [390, 1366]) {
+    test(`the first tick leaves the first row in place at ${width}px`, async ({ page }) => {
+      await open(page, width)
+      const tick = page.getByTestId("result-select-0")
+      const row = tick.locator("xpath=ancestor::label/../..")
+      const title = row.getByText("Mathe", { exact: true })
+      const before = { row: await row.boundingBox(), title: await title.boundingBox() }
+      await tick.check()
+      await settle(page)
+      expect({ row: await row.boundingBox(), title: await title.boundingBox() }).toEqual(before)
+
+      const bar = page.getByTestId("results-bulk-toolbar")
+      const barBox = (await bar.boundingBox())!
+      expect(barBox.height).toBe(44)
+      expect(before.row!.y - barBox.y - barBox.height).toBe(2)
+      expect(before.row!.height).toBeGreaterThanOrEqual(56)
+      // One line: nothing leaves the bar, and the ticks stand in one column.
+      expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
+      const all = (await page.locator("#results-select-all").boundingBox())!
+      expect(all.x).toBe((await tick.boundingBox())!.x)
+
+      // Ice blue with an ink bar of 4px on the left edge.
+      await expect(row).toHaveCSS("background-color", await row.evaluate((el) => {
+        const probe = el.appendChild(document.createElement("i"))
+        probe.style.backgroundColor = "var(--accent-tint)"
+        const { backgroundColor } = getComputedStyle(probe)
+        probe.remove()
+        return backgroundColor
+      }))
+      expect(await row.evaluate((el) => {
+        const { left, width: size, backgroundColor } = getComputedStyle(el, "::before")
+        return [left, size, backgroundColor]
+      })).toEqual(["0px", "4px", await token(row, "--ink")])
+
+      // Clearing moves the focus to the tick box, whose name never changes.
+      await bar.getByRole("button", { name: deManager.bulk.clearSelection }).click()
+      await expect(page.getByRole("checkbox", { name: deManager.bulk.selectAll, exact: true })).toBeFocused()
+      await expect(page.getByRole("toolbar")).toHaveCount(0)
+      expect(await row.boundingBox()).toEqual(before.row)
+      expect((await bar.boundingBox())!.height).toBe(44)
+    })
+  }
+
+  test("rows form one surface with a line above, between and below", async ({ page }) => {
+    await open(page, 1366)
+    const rows = page.locator("[data-testid^=result-select-]").locator("xpath=ancestor::label/../..")
+    await expect(rows).toHaveCount(3)
+    const boxes = await rows.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()))
+    for (const [index, box] of boxes.entries()) {
+      expect(box.height).toBe(56)
+      if (index > 0) expect(box.top - boxes[index - 1].bottom).toBe(1)
+    }
+    const list = rows.first().locator("xpath=../..")
+    await expect(list).toHaveCSS("border-top-width", "1px")
+    for (const row of await rows.all()) {
+      await expect(row).toHaveCSS("border-radius", "0px")
+      await expect(row).toHaveCSS("outline-style", "none")
+      await expect(row.locator("..")).toHaveCSS("border-bottom-width", "1px")
+    }
+  })
+})

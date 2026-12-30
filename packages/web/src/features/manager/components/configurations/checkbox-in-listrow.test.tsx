@@ -4,7 +4,7 @@
 // 1. Checkbox placement (inside label, not wrapper-wrapped)
 // 2. Selection-slot label geometry (size-11, cursor-pointer)
 // 3. Selected state styling (rowSelectedState classes applied)
-// 4. StudentList leading icon order (checkbox → icon → name)
+// 4. StudentList order (checkbox → name)
 // 5. Class expansion (footer/meta contained within same row shell)
 // 6. Absence of selection slot when onToggleSelect is undefined
 //
@@ -20,7 +20,7 @@ import commonDe from "@razzoozle/web/locales/de/common.json"
 
 import ClassList from "./klassen/ClassList"
 import StudentList from "./schueler/StudentList"
-import { rowSelectedState } from "../console/rowStyles"
+import { rowSelectedState, rowShellPadding } from "../console/rowStyles"
 
 const renderWithI18n = async (component: React.ReactNode) => {
   const i18n = createInstance()
@@ -145,7 +145,7 @@ describe("ClassList — Checkbox-in-ListRow", () => {
     expect(markup).not.toContain('data-testid="class-select-')
   })
 
-  it("renders card shell with flex-col and correct rowStyles base classes", async () => {
+  it("renders the row shell with flex-col and correct rowStyles base classes", async () => {
     const classes = [
       {
         id: 5,
@@ -174,10 +174,10 @@ describe("ClassList — Checkbox-in-ListRow", () => {
       />,
     )
 
-    // Verify the card uses flex flex-col layout from ListRow
+    // Verify the row uses flex flex-col layout from ListRow
     expect(markup).toContain("flex flex-col")
     // Verify row shell classes are applied
-    expect(markup).toContain("rounded-theme")
+    expect(markup).toContain(rowShellPadding)
     expect(markup).toContain("transition-colors")
   })
 
@@ -205,10 +205,8 @@ describe("ClassList — Checkbox-in-ListRow", () => {
     // With the refactor, the card div uses flex-col from ListRow, not items-start.
     // Verify that there is no standalone "items-start" class pair near a card shell.
     // (This is more of a sanity check; the current structure should show flex-col instead.)
-    const cardMatch = /flex flex-col[^>]*rounded-theme/.exec(
-      markup,
-    )
-    expect(cardMatch).not.toBeNull()
+    expect(markup).toContain(`flex flex-col transition-colors ${rowShellPadding}`)
+    expect(markup).not.toContain("items-start")
   })
 })
 

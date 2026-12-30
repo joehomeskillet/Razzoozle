@@ -109,8 +109,8 @@ const expectOpaqueDialogChrome = (
   expect(overlayTag).toContain("bg-overlay")
   expect(markup).not.toContain("backdrop-blur")
   expect(markup).toContain(`id="${titleId}"`)
-  expect(markup).toContain(iconClass)
-  expect(markup).toContain('aria-hidden="true"')
+  // Kein Titelsymbol: es sagt nichts, was der Titel nicht sagt.
+  expect(markup).not.toContain(iconClass)
   expect(markup).toContain('aria-label="common:close"')
 }
 
@@ -136,6 +136,21 @@ describe("manager user dialog chrome", () => {
     )
     expect(markup).toContain("manager:users.resetPasswordTitle")
     expect(markup).toContain(">alice<")
+  })
+
+  it("Anlegen: Stufe M, Name und Passwort nebeneinander, Knöpfe in der Fusszeile", () => {
+    const markup = renderCreateUserDialog()
+    const dialogTag = /<section[^>]*role="dialog"[^>]*>/.exec(markup)?.[0]
+
+    expect(dialogTag).toContain("dialog-sized dialog-m")
+    expect(markup).toMatch(
+      /<div class="grid gap-4 sm:grid-cols-2"><div><label[^>]*for="create-user-username"[\s\S]*?<\/div><div><label[^>]*for="create-user-password"/,
+    )
+    const formId = /<form[^>]*id="([^"]+)"/.exec(markup)?.[1]
+    expect(formId).toBeDefined()
+    // Ausserhalb des Formulars stehend, muss "Anlegen" es trotzdem absenden.
+    expect(markup.indexOf("</form>")).toBeLessThan(markup.indexOf('type="submit"'))
+    expect(markup).toMatch(new RegExp(`<button[^>]*type="submit"[^>]*form="${formId}"`))
   })
 
   it("keeps Create User labels, autocomplete, role options and form actions", () => {

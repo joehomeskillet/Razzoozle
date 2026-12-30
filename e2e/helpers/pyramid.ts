@@ -4,10 +4,13 @@
 
 import { expect, type Page } from "@playwright/test"
 
+/** One tap sends the vote. The board takes none in its first 300 ms, so that a double tap on the answer does not vote. */
 export async function submitPyramidConfidence(players: readonly Page[]) {
   await Promise.all(players.map(async (player) => {
-    await player.getByTestId("pyramid-confidence-medium").click()
-    await player.getByTestId("pyramid-confidence-submit").click()
+    const vote = player.getByTestId("pyramid-confidence-medium")
+    await expect(vote).toBeVisible()
+    await player.waitForTimeout(350)
+    await vote.click()
   }))
 }
 

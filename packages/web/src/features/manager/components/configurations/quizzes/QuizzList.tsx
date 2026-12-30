@@ -20,6 +20,7 @@ import {
   Copy,
   Download,
   ListChecks,
+  Play,
   Plus,
   SearchX,
   SquarePen,
@@ -27,11 +28,16 @@ import {
 } from "lucide-react"
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useTranslation } from "react-i18next"
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { EVENTS } from "@razzoozle/common/constants"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { listDrafts } from "@razzoozle/web/features/quizz/drafts"
+import { formatDay, formatMoment } from "@razzoozle/web/utils/formatWhen"
 
+import { rowListClass } from "../../console/rowStyles"
+import { formatDraftDate, useDraftRevision } from "./QuizzDrafts"
 import type { useQuizzManager } from "./useQuizzManager"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 
@@ -185,6 +191,7 @@ type QuizzListProps = Pick<
   | "setPendingDuplicate"
   | "setShowArchived"
 > & {
+  archiveRef: Ref<HTMLElement>
   selected: Set<string>
   toggleSelect: (id: string) => void
   labels: Label[]
@@ -195,6 +202,7 @@ const QuizzList = ({
   hasMatches,
   activeQuizz,
   archivedQuizz,
+  archiveRef,
   selected,
   showArchived,
   navigate,
@@ -207,9 +215,14 @@ const QuizzList = ({
   setShowArchived,
   labels,
 }: QuizzListProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { socket } = useSocket()
   const { klassenEnabled } = useConfig()
+  const username = useManagerStore((state) => state.username ?? null)
+  useDraftRevision()
+  const draftsByQuiz = new Map(
+    listDrafts(username).flatMap((item) => (item.quizzId ? [[item.quizzId, item.draft]] : [])),
+  )
   const narrow = useNarrowList()
   const [assigningLabelTo, setAssigningLabelTo] = useState<string | null>(null)
 
@@ -241,6 +254,16 @@ const QuizzList = ({
     overflowWide: ListRowAction[]
     overflowNarrow: ListRowAction[]
   } => {
+    const play: ListRowAction = {
+      key: "play",
+      icon: Play,
+      label: t("manager:quizList.play"),
+      onClick: () => void navigate({
+        to: "/manager/config/$tab",
+        params: { tab: "play" },
+        search: { again: q.id },
+      }),
+    }
     // Short visible menu text. The full name stays on `title`, which the menu
     // and the icon button use as the accessible name. A title without spaces
     // would otherwise widen the right-anchored menu past a 390px viewport.
@@ -276,6 +299,7 @@ const QuizzList = ({
     ]
     return {
       visible: [
+        { ...play, showLabel: true, className: "max-sm:hidden" },
         {
           key: "edit",
           icon: SquarePen,
@@ -286,7 +310,7 @@ const QuizzList = ({
         { ...duplicate, className: "max-sm:hidden" },
       ],
       overflowWide,
-      overflowNarrow: [duplicate, ...overflowWide],
+      overflowNarrow: [play, duplicate, ...overflowWide],
     }
   }
 
@@ -338,9 +362,35 @@ const QuizzList = ({
     }
   }
 
-  const questionCountMeta = (count: number | null | undefined) => (
-    <span>{t("manager:catalog.count", { count: count ?? 0 })}</span>
-  )
+  const quizMeta = ({ id, questionCount, updatedAt, archived }: QuizzMeta) => {
+    const locale = i18n?.language || "de"
+    const day = updatedAt && formatDay(updatedAt, locale)
+    const serverSavedAt = updatedAt ? Date.parse(updatedAt) : Number.NaN
+    const draft = draftsByQuiz.get(id)
+    const newerDraft = draft && (!Number.isFinite(serverSavedAt) || draft.savedAt > serverSavedAt)
+      ? draft
+      : undefined
+    const draftDate = newerDraft ? formatDraftDate(newerDraft.savedAt, locale) : ""
+    // Meta: question count OR "Archiviert" status (no opacity dimmer)
+    const count = archived && questionCount == null
+      ? t("manager:quizz.archived")
+      : t("manager:catalog.count", { count: questionCount ?? 0 })
+    return (
+      <span>
+        {count}
+        {day && (
+          <span title={formatMoment(updatedAt, locale)}>
+            {" · "}{t("manager:quizList.edited", { day })}
+          </span>
+        )}
+        {newerDraft && draftDate && (
+          <span title={formatMoment(newerDraft.savedAt, locale)}>
+            {" · "}{t("quizz:draft.newer", { date: draftDate })}
+          </span>
+        )}
+      </span>
+    )
+  }
   return quizz.length === 0 ? (
     <div className="flex min-h-0 flex-1 flex-col justify-center">
       <EmptyState
@@ -359,119 +409,116 @@ const QuizzList = ({
     <EmptyState
       icon={SearchX}
       headline={t("manager:quizz.noResults")}
-      hint={t("manager:quizz.noResultsHint")}
     />
   ) : (
-    <div
-      className="-mx-0.5 min-h-0 flex-1 space-y-3 p-0.5"
-      ref={listMotion("quiz", activeQuizz.length)}
-    >
-      {activeQuizz.map((q) => {
-        const assignedLabels = getLabelMap(q)
-        const availableLabels = labels.filter(
-          (l: Label) => !assignedLabels.some((al: Label) => al.id === l.id),
-        )
-        const { visible, overflowWide, overflowNarrow } = buildActiveActions(q)
+    <div className="min-h-0 flex-1">
+      {activeQuizz.length > 0 && (
+        <div className={rowListClass} ref={listMotion("quiz", activeQuizz.length)}>
+          {activeQuizz.map((q) => {
+            const assignedLabels = getLabelMap(q)
+            const availableLabels = labels.filter(
+              (l: Label) => !assignedLabels.some((al: Label) => al.id === l.id),
+            )
+            const { visible, overflowWide, overflowNarrow } = buildActiveActions(q)
 
-        return (
-          <div key={q.id}>
-            <ListRow
-              selected={selected.has(q.id)}
-              selection={
-                <RowSelectionControl
-                  checked={selected.has(q.id)}
-                  onChange={() => toggleSelect(q.id)}
-                  ariaLabel={t("manager:quizz.selectQuiz", { name: q.subject })}
-                />
-              }
-              leading={
-                <ListChecks className="size-5 shrink-0 text-ink-muted" />
-              }
-              title={q.subject}
-              bodyLabel={q.subject}
-              onClick={() => openEditor(q.id)}
-              meta={questionCountMeta(q.questionCount)}
-              actions={visible}
-              overflow={
-                <FocusRestore compact={narrow}>
-                  <OverflowMenu
-                    key={narrow ? "narrow" : "wide"}
-                    actions={narrow ? overflowNarrow : overflowWide}
-                  />
-                </FocusRestore>
-              }
-              footer={
-                klassenEnabled &&
-                (assignedLabels.length > 0 || availableLabels.length > 0) ? (
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-6">
-                    {assignedLabels.map((label: Label) => (
-                      <LabelChip
-                        key={label.id}
-                        label={label}
-                        onRemove={() => {
-                          const newLabelIds = (q.labelIds ?? []).filter(
-                            (id: number) => id !== label.id,
-                          )
-                          handleLabelAssign(q.id, newLabelIds)
-                        }}
+            return (
+              <div key={q.id}>
+                <ListRow
+                  selected={selected.has(q.id)}
+                  selection={
+                    <RowSelectionControl
+                      checked={selected.has(q.id)}
+                      onChange={() => toggleSelect(q.id)}
+                      ariaLabel={t("manager:quizz.selectQuiz", { name: q.subject })}
+                    />
+                  }
+                  title={q.subject}
+                  bodyLabel={q.subject}
+                  onClick={() => openEditor(q.id)}
+                  meta={quizMeta(q)}
+                  actions={visible}
+                  overflow={
+                    <FocusRestore compact={narrow}>
+                      <OverflowMenu
+                        key={narrow ? "narrow" : "wide"}
+                        actions={narrow ? overflowNarrow : overflowWide}
                       />
-                    ))}
-
-                    {availableLabels.length > 0 && (
-                      <Select.Root
-                        value={assigningLabelTo === q.id ? "" : ""}
-                        onValueChange={(val: string) => {
-                          const newLabelIds = [
-                            ...(q.labelIds ?? []),
-                            Number(val),
-                          ]
-                          handleLabelAssign(q.id, newLabelIds)
-                        }}
-                      >
-                        <Select.Trigger
-                          aria-label={t("manager:labels.assignLabel")}
-                          onPointerDown={(e) => e.stopPropagation()}
-                          className={assignTriggerClass}
-                        >
-                          <Plus className="size-3" />
-                          <Select.Value
-                            placeholder={t("manager:labels.assignTitle")}
+                    </FocusRestore>
+                  }
+                  footer={
+                    klassenEnabled &&
+                    (assignedLabels.length > 0 || availableLabels.length > 0) ? (
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-6">
+                        {assignedLabels.map((label: Label) => (
+                          <LabelChip
+                            key={label.id}
+                            label={label}
+                            onRemove={() => {
+                              const newLabelIds = (q.labelIds ?? []).filter(
+                                (id: number) => id !== label.id,
+                              )
+                              handleLabelAssign(q.id, newLabelIds)
+                            }}
                           />
-                        </Select.Trigger>
-                        <Select.Portal>
-                          <Select.Content
-                            position="popper"
-                            sideOffset={4}
-                            onCloseAutoFocus={(e) => e.preventDefault()}
-                            className={`z-50 min-w-32 overflow-hidden ${popoverContentClass}`}
+                        ))}
+
+                        {availableLabels.length > 0 && (
+                          <Select.Root
+                            value={assigningLabelTo === q.id ? "" : ""}
+                            onValueChange={(val: string) => {
+                              const newLabelIds = [
+                                ...(q.labelIds ?? []),
+                                Number(val),
+                              ]
+                              handleLabelAssign(q.id, newLabelIds)
+                            }}
                           >
-                            <Select.Viewport className="p-1">
-                              {availableLabels.map((label: Label) => (
-                                <Select.Item
-                                  key={label.id}
-                                  value={String(label.id)}
-                                  className={popoverItemClass}
-                                >
-                                  <Select.ItemText>
-                                    {label.name}
-                                  </Select.ItemText>
-                                </Select.Item>
-                              ))}
-                            </Select.Viewport>
-                          </Select.Content>
-                        </Select.Portal>
-                      </Select.Root>
-                    )}
-                  </div>
-                ) : undefined
-              }
-            />
-          </div>
-        )
-      })}
+                            <Select.Trigger
+                              aria-label={t("manager:labels.assignLabel")}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              className={assignTriggerClass}
+                            >
+                              <Plus className="size-3" />
+                              <Select.Value
+                                placeholder={t("manager:labels.assignTitle")}
+                              />
+                            </Select.Trigger>
+                            <Select.Portal>
+                              <Select.Content
+                                position="popper"
+                                sideOffset={4}
+                                onCloseAutoFocus={(e) => e.preventDefault()}
+                                className={`z-50 min-w-32 overflow-hidden ${popoverContentClass}`}
+                              >
+                                <Select.Viewport className="p-1">
+                                  {availableLabels.map((label: Label) => (
+                                    <Select.Item
+                                      key={label.id}
+                                      value={String(label.id)}
+                                      className={popoverItemClass}
+                                    >
+                                      <Select.ItemText>
+                                        {label.name}
+                                      </Select.ItemText>
+                                    </Select.Item>
+                                  ))}
+                                </Select.Viewport>
+                              </Select.Content>
+                            </Select.Portal>
+                          </Select.Root>
+                        )}
+                      </div>
+                    ) : undefined
+                  }
+                />
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       {archivedQuizz.length > 0 && (
-        <div className="space-y-3 pt-3">
+        <section ref={archiveRef} tabIndex={-1} aria-label={t("manager:quizz.archivedSection")} className="space-y-3 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-ink-muted">
@@ -496,45 +543,38 @@ const QuizzList = ({
             </Button>
           </div>
 
-          {showArchived &&
-            archivedQuizz.map((q) => {
-              const { visible, overflowWide, overflowNarrow } =
-                buildArchivedActions(q)
-              // Meta: question count OR "Archiviert" status (no opacity dimmer)
-              const archivedMeta =
-                q.questionCount != null ? (
-                  questionCountMeta(q.questionCount)
-                ) : (
-                  <span>{t("manager:quizz.archived")}</span>
-                )
+          {showArchived && (
+            <div className={rowListClass}>
+              {archivedQuizz.map((q) => {
+                const { visible, overflowWide, overflowNarrow } =
+                  buildArchivedActions(q)
 
-              return (
-                <div key={q.id}>
-                  <ListRow
-                    selection={
-                      <span aria-hidden className="block size-11 shrink-0" />
-                    }
-                    leading={
-                      <ListChecks className="size-5 shrink-0 text-ink-muted" />
-                    }
-                    title={q.subject}
-                    bodyLabel={q.subject}
-                    onClick={() => openEditor(q.id)}
-                    meta={archivedMeta}
-                    actions={visible}
-                    overflow={
-                <FocusRestore compact={narrow}>
-                  <OverflowMenu
-                    key={narrow ? "narrow" : "wide"}
-                    actions={narrow ? overflowNarrow : overflowWide}
-                  />
-                </FocusRestore>
-              }
-                  />
-                </div>
-              )
-            })}
-        </div>
+                return (
+                  <div key={q.id}>
+                    <ListRow
+                      selection={
+                        <span aria-hidden className="block size-11 shrink-0" />
+                      }
+                      title={q.subject}
+                      bodyLabel={q.subject}
+                      onClick={() => openEditor(q.id)}
+                      meta={quizMeta(q)}
+                      actions={visible}
+                      overflow={
+                  <FocusRestore compact={narrow}>
+                    <OverflowMenu
+                      key={narrow ? "narrow" : "wide"}
+                      actions={narrow ? overflowNarrow : overflowWide}
+                    />
+                  </FocusRestore>
+                }
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </section>
       )}
     </div>
   )

@@ -66,13 +66,26 @@ test.beforeAll(async () => {
         },
         load(id) {
           if (id === `\0${SOCKET}`) return `
+            import { useEffect } from "react"
             const noop = () => {}
-            const socket = { id: "socket-0", connected: true, sendBuffer: [], emit: noop, on: noop, off: noop, timeout: () => ({ emit: noop }) }
+            const errors = new Set()
+            const emit = (event) => {
+              if (event === "player:join") queueMicrotask(() => {
+                errors.forEach(callback => callback("errors:game.notFound"))
+              })
+            }
+            const socket = { id: "socket-0", connected: true, sendBuffer: [], emit, on: noop, off: noop, timeout: () => ({ emit: noop }) }
             export const socketClient = socket
             export const SocketProvider = ({ children }) => children
             export const getClientId = () => "client-0"
             export const useSocket = () => ({ socket, isConnected: true, clientId: "client-0", connect: noop })
-            export const useEvent = noop
+            export function useEvent(event, callback) {
+              useEffect(() => {
+                if (event !== "game:errorMessage") return
+                errors.add(callback)
+                return () => errors.delete(callback)
+              }, [event, callback])
+            }
             export const useClockSync = noop
           `
           if (id !== `\0${ENTRY}`) return
@@ -412,16 +425,21 @@ for (const [viewport, height] of PHONE_HEIGHTS) {
     await expect(page.getByTestId("pin-input")).toBeVisible()
     await expectFree(page, height)
     await shoot(page, `start-${size}`)
-    await openPage(page, viewport, "/", { room: { klassen: false, requireIdentifier: true } })
+    await openPage(page, viewport, "/", { room: { klassen: false } })
     await expect(page.getByTestId("username-input")).toBeVisible()
     await expectFree(page, height)
     await shoot(page, `name-${size}`)
+
+    await openPage(page, viewport, "/", { room: { klassen: false, requireIdentifier: true } })
+    await expect(page.locator("#identifier")).toBeVisible()
+    if (viewport.height === 667) await noLandscape(page)
+    else await expectFree(page, height)
   })
 
   test(`errors, the open keyboard, a long class list and the login have no landscape at ${size}`, async ({ page }) => {
     await openPage(page, viewport, "/")
     await expect(landscape(page)).toHaveCount(1)
-    await page.getByTestId("join-submit").click()
+    await page.getByTestId("pin-input-digit-0").pressSequentially("123456")
     await expect(page.getByRole("alert")).toBeVisible()
     await noLandscape(page)
     await shoot(page, `start-fehler-${size}`)
@@ -458,7 +476,7 @@ for (const [viewport, height] of PHONE_HEIGHTS) {
 }
 
 const ENTRIES = [
-  { name: "start", path: "/", action: "join-submit" },
+  { name: "start", path: "/", action: "pin-input-digit-0" },
   { name: "name", path: "/", action: "join-submit", room: { klassen: false, requireIdentifier: true } },
   { name: "anmeldung", path: "/manager", action: "login-submit" },
 ]
@@ -482,7 +500,8 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 108
           expect(Math.abs(picture!.y + picture!.height - footer!.y)).toBeLessThanOrEqual(1)
           await shoot(page, `${name}-${size}`)
         }
-        await page.getByTestId(action).click()
+        if (name === "start") await page.getByTestId(action).pressSequentially("123456")
+        else await page.getByTestId(action).click()
         await expect(page.getByRole("alert")).toBeVisible()
         await expectFree(page, height)
         expect(await scrolls(page), `${language}, error`).toBe(false)
@@ -496,10 +515,11 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 108
 for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }]) {
   test(`the entry never scrolls nor touches the landscape at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     test.setTimeout(120_000)
-    for (const { path, action, room } of ENTRIES) {
+    for (const { name, path, action, room } of ENTRIES) {
       for (const language of ["de", "fr"]) {
         await openPage(page, viewport, path, { language, room })
-        await page.getByTestId(action).click()
+        if (name === "start") await page.getByTestId(action).pressSequentially("123456")
+        else await page.getByTestId(action).click()
         await expect(page.getByRole("alert")).toBeVisible()
         await expect.poll(() => page.evaluate(touching, false)).toEqual([])
         expect(await scrolls(page), `${path}, ${language}`).toBe(false)
@@ -519,19 +539,19 @@ test("the wide entry drops the landscape where the form needs its place", async 
 })
 
 for (const [viewport, height] of PHONE_HEIGHTS) {
-  test(`the landscape of the phone's waiting room stands on the name bar at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  test(`the landscape of the phone's waiting room stands on the lower edge at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await openPage(page, viewport, "/party/game-1", { player: {
       player: { username: "Lena", points: 0 }, status: { name: "WAIT", data: { text: "game:waitingForPlayers" } },
     } })
     await expect(page.getByTestId("waiting-room")).toBeVisible()
-    // The open avatar choice needs the whole screen.
-    await noLandscape(page)
-    await page.getByRole("button", { name: "Fertig", exact: true }).click()
-    await expect(page.getByRole("button", { name: "Fertig", exact: true })).toHaveCount(0)
     await expectLandscape(page, height)
-    const [picture, bar] = [await landscape(page).boundingBox(), await page.getByTestId("player-footer").boundingBox()]
-    expect(Math.abs(picture!.y + picture!.height - bar!.y)).toBeLessThanOrEqual(1)
+    const picture = (await landscape(page).boundingBox())!
+    expect(Math.abs(picture.y + picture.height - viewport.height)).toBeLessThanOrEqual(1)
     await shoot(page, `warten-${viewport.width}x${viewport.height}`)
+    // The open avatar choice needs the whole screen.
+    await page.getByRole("button", { name: "Avatar ändern", exact: true }).click()
+    await expect(page.getByRole("button", { name: "Fertig", exact: true })).toBeVisible()
+    await noLandscape(page)
   })
 }
 

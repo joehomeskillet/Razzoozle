@@ -622,7 +622,8 @@ pub(crate) async fn test_config_pg_pool() -> PgPool {
 
 /// Update achievements config with a partial patch. Deep-merges by id.
 /// Each key in the patch is an achievement id; the value is a partial override
-/// that is merged with the existing record (if any).
+/// that is merged with the existing record (if any). An empty name returns to
+/// the translated standard name, a missing one leaves the name as it is.
 pub async fn update_achievements_config(
     pool: &Option<PgPool>,
     patch: &serde_json::Value,
@@ -657,10 +658,11 @@ pub async fn update_achievements_config(
         // UPSERT: if the row exists, update only the non-None fields; if it doesn't, insert
         if let Err(e) = sqlx::query(
             "INSERT INTO achievements_config (id, enabled, name, description, threshold, bonus) \
-             VALUES ($1, $2, $3, $4, $5, $6) \
+             VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6) \
              ON CONFLICT (id) DO UPDATE SET \
                 enabled = COALESCE(EXCLUDED.enabled, achievements_config.enabled), \
-                name = COALESCE(EXCLUDED.name, achievements_config.name), \
+                name = CASE WHEN $3 = '' THEN NULL \
+                       ELSE COALESCE(EXCLUDED.name, achievements_config.name) END, \
                 description = COALESCE(EXCLUDED.description, achievements_config.description), \
                 threshold = COALESCE(EXCLUDED.threshold, achievements_config.threshold), \
                 bonus = COALESCE(EXCLUDED.bonus, achievements_config.bonus)",
@@ -858,6 +860,42 @@ mod tests {
         assert_eq!(rows[0]["name"], "Pokal");
         assert_eq!(rows[0]["description"], "Drei Siege in Folge");
         assert_eq!(rows[0]["bonus"], 999);
+    }
+
+    /// Only an explicitly empty name returns to the translated standard name.
+    #[tokio::test]
+    #[ignore = "requires a PostgreSQL test database in TEST_DATABASE_URL"]
+    async fn an_empty_achievement_name_returns_to_the_standard_name() {
+        let pool = test_config_pg_pool().await;
+        sqlx::query(
+            "CREATE TEMP TABLE achievements_config (
+                id text PRIMARY KEY, enabled boolean, name varchar(100),
+                description text, threshold integer, bonus integer
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let pool = Some(pool);
+        for (patch, name) in [
+            // Without a row yet, an empty name must not be stored as one.
+            (serde_json::json!({"name": "", "bonus": 5}), None),
+            (serde_json::json!({"name": "Pokal"}), Some("Pokal")),
+            (serde_json::json!({"enabled": false}), Some("Pokal")),
+            (serde_json::json!({"name": null}), Some("Pokal")),
+            (serde_json::json!({"name": ""}), None),
+        ] {
+            update_achievements_config(&pool, &serde_json::json!({ "streak_3": patch }))
+                .await
+                .unwrap();
+            let rows = get_achievements(&pool).await;
+            assert_eq!(
+                rows[0].get("name").and_then(|v| v.as_str()),
+                name,
+                "{patch}"
+            );
+            assert_eq!(rows[0]["bonus"], 5, "{patch}");
+        }
     }
 
     /// A patch that fails on a later achievement must not keep the earlier

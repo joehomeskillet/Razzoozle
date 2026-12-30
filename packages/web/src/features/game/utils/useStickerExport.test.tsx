@@ -7,19 +7,24 @@ import TrophySticker from "../components/TrophySticker"
 import useStickerExport from "./useStickerExport"
 
 let theme = DEFAULT_THEME
-vi.mock("@razzoozle/web/assets/logo-mark.svg", () => ({ default: "/logo-mark.svg" }))
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: (select: (state: { theme: Theme }) => Theme) => select({ theme }),
 }))
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    i18n: { language: "de" },
+    t: (key: string, options?: { points?: string }) => [key, options?.points].filter(Boolean).join(" "),
+  }),
+}))
 
 const loadExporter = vi.hoisted(() => vi.fn())
+const domToBlob = vi.hoisted(() => vi.fn())
 vi.mock("./stickerExport", async (original) => {
   loadExporter()
   return original()
 })
 vi.mock("modern-screenshot", () => ({
-  domToBlob: async () => new Blob(["test"], { type: "image/png" }),
+  domToBlob: domToBlob.mockImplementation(async () => new Blob(["test"], { type: "image/png" })),
 }))
 
 afterEach(() => {
@@ -30,20 +35,20 @@ afterEach(() => {
 it("exports the default mark or school logo and honours the attribution switch", () => {
   const render = () => renderToStaticMarkup(<TrophySticker rank={1} name="Leo" points={120} subject="Quiz" />)
   const standard = render()
-  expect(standard).toContain('src="/logo-mark.svg"')
+  expect(standard).toContain('aria-label="Razzoozle"')
   expect(standard).toContain("game:recap.sticker.attribution")
   theme = { ...DEFAULT_THEME, appTitle: " rAzZoOzLe " }
   expect(render()).toBe(standard)
   theme = { ...DEFAULT_THEME, logo: "/media/school.svg", showBranding: false }
   const school = render()
   expect(school).toContain('src="/media/school.svg"')
-  expect(school).not.toContain("/logo-mark.svg")
+  expect(school).not.toContain('aria-label="Razzoozle"')
   expect(school).not.toContain("game:recap.sticker.attribution")
 })
 
-it("prints the same ungrouped score as the player screen", () => {
+it("prints the same grouped score as the player screen", () => {
   const sticker = renderToStaticMarkup(<TrophySticker rank={1} name="Leo" points={9081} subject="Quiz" />)
-  expect(sticker).toContain(">9081 ")
+  expect(sticker).toContain("9’081")
 })
 
 it("Aufkleber trägt die Grundwerte", () => {
@@ -70,4 +75,22 @@ it("loads the exporter on the first tap and starts sharing synchronously on the 
     expect(share).toHaveBeenCalledWith({ files: [expect.objectContaining({ type: "image/png" })] })
     await expect(outcome).resolves.toBe("shared")
   })
+})
+
+it("sticker_waits_for_font", async () => {
+  const { rasterize } = await import("./stickerExport")
+  let loaded = () => {}
+  const load = vi.fn(() => new Promise<void>((resolve) => { loaded = resolve }))
+  vi.stubGlobal("document", { fonts: { load } })
+  domToBlob.mockClear()
+  const node = { textContent: "Nuria" } as HTMLElement
+
+  const drawn = rasterize(node, undefined)
+  await vi.waitFor(() => expect(load).toHaveBeenCalledWith("700 40px Rubik Variable", "Nuria"))
+  expect(domToBlob).not.toHaveBeenCalled()
+  loaded()
+  await drawn
+  // Embedding is domToBlob's default; the pixels are checked in phoneBounds.
+  expect(domToBlob).toHaveBeenCalledWith(node, expect.objectContaining({ scale: 2 }))
+  expect(domToBlob.mock.calls[0][1]).not.toHaveProperty("font")
 })

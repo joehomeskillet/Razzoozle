@@ -22,10 +22,10 @@ vi.mock(
       await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
     ).i18nMock,
 )
-vi.mock("@razzoozle/web/components/Markdown", () => ({
+vi.mock("@razzoozle/web/components/Markdown", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@razzoozle/web/components/Markdown")>(),
   default: ({ children }: { children?: string }) => children ?? null,
 }))
-vi.mock("./QuestionEditorTitle", () => ({ syncMarkdownPreview: () => {} }))
 
 const save = (question: Question) => dropEmptyAnswers(projectQuestionForSave(question))
 
@@ -47,14 +47,16 @@ describe("ungraded answer fields after save", () => {
       expect(saved.solutions).toBeUndefined()
 
       mountEditor(<QuestionEditorAnswers />, [saved])
-      expect(findAll((p) => "aria-pressed" in p)).toHaveLength(0)
+      expect(findAll((p) => p.type === "radio" || p.type === "checkbox")).toHaveLength(0)
 
       perform(() =>
         find((p) => p.value === "Baum").onChange({ target: { value: "Tanne" } }),
       )
-      click(findAll((p) => p.type === "button" && !!p.onClick).at(-1)!)
+      // A poll has fixed lines; the other types can take one out.
+      if (type === "poll") perform(() => find((p) => p.value === "Wald").onChange({ target: { value: "" } }))
+      else click(findAll((p) => p.type === "button" && !!p.onClick).at(-1)!)
 
-      expect(editor.currentQuestion.answers).toEqual(["Tanne", "Haus"])
+      expect(save(editor.currentQuestion).answers).toEqual(["Tanne", "Haus"])
       expect(editor.currentQuestion.solutions).toBeUndefined()
       expect(questionValidator.safeParse(save(editor.currentQuestion)).success).toBe(true)
     },

@@ -216,6 +216,26 @@ pub struct SoundsConfig {
     pub tier_diamant: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum SoundMode {
+    Off,
+    Quiet,
+    #[default]
+    Normal,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum MotionMode {
+    Off,
+    Calm,
+    #[default]
+    Normal,
+}
+
 /// The complete theme configuration for the application.
 /// Persisted as config/theme.json and sent on manager:theme and game:status updates.
 /// A single source of truth is the zod validator; a parsed/persisted theme IS a Theme.
@@ -234,6 +254,10 @@ pub struct Theme {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub design_version: Option<u32>,
+    #[serde(default)]
+    pub sound_mode: SoundMode,
+    #[serde(default)]
+    pub motion_mode: MotionMode,
     /// Primary brand color (hex)
     pub color_primary: String,
     /// Secondary brand color (hex)
@@ -442,6 +466,8 @@ mod tests {
     fn test_theme_roundtrip() {
         let theme = Theme {
             design_version: Some(2),
+            sound_mode: SoundMode::Quiet,
+            motion_mode: MotionMode::Calm,
             color_primary: "#7c3aed".to_string(),
             color_secondary: "#2e1065".to_string(),
             color_text: "#ffffff".to_string(),
@@ -545,6 +571,20 @@ mod tests {
         assert_eq!(theme, deserialized);
         assert_eq!(theme.color_primary, "#7c3aed");
         assert_eq!(theme.radius, 16);
+
+        let mut old = serde_json::to_value(&theme).unwrap();
+        let fields = old.as_object_mut().unwrap();
+        fields.remove("soundMode");
+        fields.remove("motionMode");
+        let restored: Theme = serde_json::from_value(old).unwrap();
+        assert_eq!(
+            restored,
+            Theme {
+                sound_mode: SoundMode::Normal,
+                motion_mode: MotionMode::Normal,
+                ..theme
+            }
+        );
     }
 
     #[test]
@@ -554,6 +594,8 @@ mod tests {
             name: "Classic Blue".to_string(),
             theme: Theme {
                 design_version: None,
+                sound_mode: SoundMode::Normal,
+                motion_mode: MotionMode::Normal,
                 color_primary: "#7c3aed".to_string(),
                 color_secondary: "#2e1065".to_string(),
                 color_text: "#ffffff".to_string(),
@@ -667,6 +709,8 @@ mod tests {
             created_at: "2024-07-05T10:00:00Z".to_string(),
             theme: Theme {
                 design_version: None,
+                sound_mode: SoundMode::Normal,
+                motion_mode: MotionMode::Normal,
                 color_primary: "#7c3aed".to_string(),
                 color_secondary: "#2e1065".to_string(),
                 color_text: "#ffffff".to_string(),

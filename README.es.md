@@ -23,7 +23,7 @@
 
 ## ¿Qué es Razzoozle?
 
-Razzoozle es una plataforma de cuestionarios en tiempo real autoalojada para aulas, eventos y noches de juegos. Un anfitrión abre una partida en la pantalla grande, los jugadores se unen desde sus móviles con un PIN, y las respuestas correctas más rápidas puntúan más. Es un fork amigable de [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) con una cabina de temas impulsada por el moderador, gamificación, juego en equipo e individual, e imágenes locales de IA — manteniendo la experiencia clásica de presentador de azulejos de colores + teléfono.
+Razzoozle es una plataforma de cuestionarios en tiempo real autoalojada para aulas, eventos y noches de juegos. Un anfitrión abre una partida en la pantalla grande, los jugadores se unen desde sus móviles con un PIN, y las respuestas correctas más rápidas puntúan más. Es un fork amigable de [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) con una pestaña de diseño para el moderador, gamificación, juego en equipo e individual, e imágenes locales de IA — manteniendo la experiencia clásica de presentador de azulejos de colores + teléfono.
 
 > Proyecto de código abierto independiente. No afiliado a, respaldado por, o conectado a Kahoot!® o cualquier otra plataforma comercial de cuestionarios.
 
@@ -67,11 +67,11 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 
 | | Característica |
 | --- | --- |
-| 🎨 | **Cabina de temas** — una pestaña "Diseño" del moderador en vivo con colores, fondos por vista, logo, radio, presets y selectores de color conscientes del contraste. |
-| 🏔️ | **Diseño de lago de montaña** — un aspecto plano y tranquilo: azul noche con un paisaje de lago de montaña para unirse y en la sala de espera, colores claros de día para preguntas y resultados, y azulejos de respuesta con texto y contorno oscuros. El paisaje se puede desactivar por separado para el proyector y los móviles. |
+| 🎨 | **Pestaña Diseño** — logo, color principal, sonido y movimiento con vista previa del proyector y el móvil. Los colores demasiado claros para un texto legible se oscurecen. |
+| 🏔️ | **Diseño de lago de montaña** — un aspecto plano y tranquilo: azul noche con un paisaje de lago de montaña para unirse y en la sala de espera, colores claros de día para preguntas y resultados, y azulejos de respuesta con texto y contorno oscuros. |
 | 🎯 | **Pantallas de juego fieles a Kahoot** — azulejos de respuesta con los iconos de forma clásicos (triángulo / diamante / círculo / cuadrado), temporizador de cuenta atrás circular, contador de respuestas recibidas y podio animado. |
 | 🧑‍🎨 | **Avatares de jugadores** — cada jugador obtiene un avatar DiceBear generado (elige un estilo + renueva o carga el tuyo); los avatares rodean el código QR en el lobby y aparecen en clasificaciones, podio y premios. |
-| 🏆 | **Gamificación** — 14 logros, medallas, rachas, confeti y campanas de sonido, más una galería personal de trofeos. |
+| 🏆 | **Gamificación** — 13 logros, medallas, rachas, confeti y campanas de sonido, más una galería personal de trofeos. |
 | 🥇 | **Resumen de premios de fin de juego** — una secuencia de superlativos animados (dedo más rápido, mayor escalador, racha más larga, niño regreso…) mostrando avatar y nombre de cada ganador, auto-paced en autoplay. |
 | 👥 | **Modos de juego y equipo** — cuestionario clásico más 3 modos visuales (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), equipos rojo / azul / verde / amarillo (`self` o `auto` + equilibrio), puntuación (`speed` vs `accuracy`), pantallas finales (`full`/`top3`/`private`) y modo de baja latencia (`lowLatencyMode`). |
 | 📱 | **Individual, práctica y estudio** — juega en solitario en `/quizz/:id/solo` (con historial de puntuaciones) o `/quizz/:id/practice`. El modo estudio (`/quizz/:id/study`) muestra las soluciones desde el principio. En solitario aparecen tras un error. Los propietarios y administradores siempre tienen acceso. Cualquier persona con el ID de un cuestionario `public`, `link` u `org` puede ver las soluciones sin iniciar sesión, salvo si hay una tarea con nota abierta o una partida en directo, incluida la sala de espera. La lista pública solo muestra cuestionarios `public`. |
@@ -111,7 +111,7 @@ El anfitrión controla el juego en una pantalla grande con los azulejos de respu
 
 ### Teléfonos de jugadores y clientes de escritorio
 
-Los jugadores se unen desde dispositivos móviles o escritorios y ven la misma pregunta con azulejos, su puntuación actual y un temporizador de cuenta atrás:
+Los jugadores se unen desde dispositivos móviles o escritorios y responden en una pantalla propia, con la pregunta, sus respuestas y una cuenta atrás:
 
 <div align="center">
 
@@ -143,9 +143,9 @@ Asigna un cuestionario a una clase con fecha de entrega y número de intentos. L
 
 ---
 
-## Cabina de temas del moderador
+## Pestaña Diseño
 
-Personaliza completamente el aspecto y la sensación en tiempo real — colores, fondos, animaciones y tipografía — sin tocar el código:
+Define el logo, el color principal, el sonido y el movimiento, con vista previa del proyector y el móvil:
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Panel de control de diseño del moderador con configuración de temas y vista previa en vivo" />

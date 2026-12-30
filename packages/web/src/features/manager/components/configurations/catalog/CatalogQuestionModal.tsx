@@ -77,66 +77,69 @@ const CatalogQuestionDialog = ({
         }
       }}
     >
-      <Dialog.Content
-        ref={contentRef}
-        aria-modal="true"
-        aria-describedby={undefined}
-        onInteractOutside={(event) => event.preventDefault()}
-        onEscapeKeyDown={(event) => {
-          // An open list inside the dialog is the topmost layer.
-          if (contentRef.current?.querySelector('[aria-expanded="true"]')) {
+      <Dialog.Portal>
+        <Dialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-overlay" />
+        <Dialog.Content
+          ref={contentRef}
+          aria-modal="true"
+          aria-describedby={undefined}
+          onInteractOutside={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => {
+            // An open list inside the dialog is the topmost layer.
+            if (contentRef.current?.querySelector('[aria-expanded="true"]')) {
+              event.preventDefault()
+            }
+          }}
+          onCloseAutoFocus={(event) => {
             event.preventDefault()
-          }
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          opener?.focus()
-        }}
-        className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-surface"
-      >
-        <header className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-4 py-3 sm:px-6">
-          <div className="min-w-0 flex-1">
-            <Dialog.Title className="truncate text-lg font-semibold text-ink">
-              {mode === "edit"
-                ? t("manager:catalog.edit")
-                : mode === "view"
-                  ? t("manager:catalog.view")
-                  : t("manager:catalog.addManual")}
-            </Dialog.Title>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            onClick={requestClose}
-            aria-label={t("common:cancel")}
-          >
-            <X aria-hidden />
-          </Button>
-        </header>
+            opener?.focus()
+          }}
+          className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog overflow-hidden wrap-anywhere rounded-theme border border-hairline bg-surface shadow-flat dialog-sized dialog-l"
+        >
+          <header className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-4 py-3 sm:px-6">
+            <div className="min-w-0 flex-1">
+              <Dialog.Title className="text-lg font-semibold text-balance hyphens-auto text-ink">
+                {mode === "edit"
+                  ? t("manager:catalogPage.edit")
+                  : mode === "view"
+                    ? t("manager:catalog.view")
+                    : t("manager:catalogPage.create")}
+              </Dialog.Title>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              type="button"
+              onClick={requestClose}
+              aria-label={t(mode === "view" ? "common:close" : "common:cancel")}
+            >
+              <X aria-hidden />
+            </Button>
+          </header>
 
-        <CatalogQuestionForm
-          mode={mode}
-          editingEntry={editingEntry}
-          tagsValue={tagsValue}
-          onTagsChange={setTagsValue}
-          onClose={requestClose}
-          onSaveStart={onSaveStart}
-          saving={saving}
-          selectedLabelIds={selectedLabelIds}
-          labelsChanged={labelsChanged}
-          onLabelIdsChange={setSelectedLabelIds}
-        />
+          <CatalogQuestionForm
+            mode={mode}
+            editingEntry={editingEntry}
+            tagsValue={tagsValue}
+            onTagsChange={setTagsValue}
+            onClose={requestClose}
+            onSaveStart={onSaveStart}
+            saving={saving}
+            selectedLabelIds={selectedLabelIds}
+            labelsChanged={labelsChanged}
+            onLabelIdsChange={setSelectedLabelIds}
+          />
 
-        <AlertDialog
-          open={discardOpen}
-          onOpenChange={setDiscardOpen}
-          title={t("manager:editor.leaveTitle")}
-          description={t("manager:catalog.discardDescription")}
-          confirmLabel={t("manager:editor.discard")}
-          onConfirm={onClose}
-        />
-      </Dialog.Content>
+          <AlertDialog
+            open={discardOpen}
+            onOpenChange={setDiscardOpen}
+            title={t("manager:editor.leaveTitle")}
+            description={t("manager:catalog.discardDescription")}
+            confirmLabel={t("manager:editor.discard")}
+            onConfirm={onClose}
+          />
+        </Dialog.Content>
+      </Dialog.Portal>
     </Dialog.Root>
   )
 }

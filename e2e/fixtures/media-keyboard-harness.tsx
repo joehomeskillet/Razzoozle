@@ -63,6 +63,7 @@ const Gallery = () => {
 
   return (
     <main>
+      <input id="media-select-all" type="checkbox" aria-label="Select all" />
       <button type="button">Before</button>
       {items.map((item) => (
         <MediaCard

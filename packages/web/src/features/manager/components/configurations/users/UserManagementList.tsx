@@ -1,6 +1,7 @@
 import { rowListClass } from "../../console/rowStyles"
 import Loader from "@razzoozle/web/components/Loader"
 import { EmptyState } from "@razzoozle/web/features/manager/components/console"
+import type { FocusTriggerEvent } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import type { ManagedUser } from "./userManagementApi"
 import UserManagementRow from "./UserManagementRow"
 import { CircleAlert, Users as UsersIcon } from "lucide-react"
@@ -15,10 +16,10 @@ interface UserManagementListProps {
   pendingId: number | null
   busy: boolean
   currentUsername: string | null
-  onToggleActive: (user: ManagedUser) => void
+  onToggleActive: (user: ManagedUser, event?: FocusTriggerEvent) => void
   onCopyUser: (user: ManagedUser) => void
   onOpenResetPassword: (user: ManagedUser) => void
-  onOpenDelete: (user: ManagedUser) => void
+  onOpenDelete: (user: ManagedUser, event?: FocusTriggerEvent) => void
 }
 
 export default function UserManagementList({
@@ -48,7 +49,7 @@ export default function UserManagementList({
   if (!hasAnyUsers && onRetryLoad) {
     return (
       <EmptyState
-        className="bg-status-offline-bg"
+        className="rounded-theme bg-status-offline-bg"
         icon={CircleAlert}
         headline={t("manager:users.loadFailed")}
         action={{ label: t("common:offlinePage.retry"), onClick: onRetryLoad }}
@@ -74,7 +75,7 @@ export default function UserManagementList({
 
   return (
     <div className={`min-h-0 flex-1 overflow-y-auto ${rowListClass}`}>
-      {/* Header select-all + BulkActionToolbar live in ConfigUsers (above). */}
+      {/* The SelectionBar lives in ConfigUsers (above). */}
       {filteredUsers.map((user) => (
         <UserManagementRow
           key={user.id}

@@ -1,10 +1,11 @@
 {
   "fullscreen": "Schermo intero",
-  "enterCode": "Inserisci questo codice in «Schermo» nella console Razzoozle",
+  "enterCode": "Avvia una partita, tocca «Proiettore» in alto e inserisci questo codice",
   "registering": "Preparazione dello schermo…",
   "waitingForManager": "In attesa che l’insegnante inserisca il codice…",
   "waitingForGame": "In attesa dell’inizio del gioco…",
   "defaultName": "Schermo",
   "pairingLost": "Il collegamento al gioco si è interrotto. Associa di nuovo lo schermo.",
-  "pairAgain": "Associa di nuovo"
+  "pairAgain": "Associa di nuovo",
+  "kept": "Connesso. In attesa della prossima partita…"
 }

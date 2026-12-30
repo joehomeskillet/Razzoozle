@@ -147,7 +147,6 @@ async function runKickRosterTest() {
 
     await playerPage.locator(testIdSel('pin-input-digit-0')).click();
     await playerPage.type(gamePin);
-    await playerPage.locator(testIdSel('join-submit')).click();
     await waitForTestId(playerPage, 'username-input');
 
     await playerPage.locator(testIdSel('username-input')).fill('KickMe');

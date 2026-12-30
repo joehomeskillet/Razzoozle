@@ -1,6 +1,8 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import { seededShuffle } from "@razzoozle/common/utils/seededShuffle"
+import { RichText } from "@razzoozle/web/components/RichText"
 import { useGameAudience, useStickyActions } from "@razzoozle/web/features/game/audience"
 import { ANSWER_TILE_SURFACE, STAGE_READING, stageWordsFit } from "@razzoozle/web/features/game/utils/answers"
 import {
@@ -66,12 +68,12 @@ export function SlotDropdownBoard({
           <p className="col-start-2 text-stage-label font-semibold text-scene-fg-muted">{choices}</p>
           <ul role="list" className={clsx("col-start-1 row-start-2 flex flex-col font-semibold wrap-anywhere", short ? "gap-2" : "gap-1")}>
             {/* The first one as high as the options beside it. */}
-            {labels?.map((label, i) => <li key={i} className={short ? "border border-transparent py-1" : undefined}>{label}</li>)}
+            {labels?.map((label, i) => <li key={i} className={short ? "border border-transparent py-1" : undefined}><RichText text={label} /></li>)}
           </ul>
           <ul role="list" className="col-start-2 row-start-2 flex content-start flex-wrap gap-2">
             {options.map((option) => (
               <li key={option} className="max-w-full rounded-theme border border-hairline bg-surface px-3 py-1 wrap-anywhere text-field-ink">
-                {option}
+                <RichText text={option} />
               </li>
             ))}
           </ul>
@@ -87,11 +89,11 @@ export function SlotDropdownBoard({
           <p className={clsx("text-center leading-tight font-semibold whitespace-pre-wrap wrap-anywhere", short ? STAGE_READING : "text-stage-value")}>
             {slotOptions.map((_, i) => (
               <span key={i}>
-                {segments[i]}
+                <RichText text={segments[i] ?? ""} />
                 <span className="inline-block min-w-12 border-b-2 border-current text-center">{i + 1}</span>
               </span>
             ))}
-            {suffix}
+            <RichText text={suffix} />
           </p>
         ) : null}
         {slotOptions.length > 0 && (
@@ -101,7 +103,7 @@ export function SlotDropdownBoard({
               {slotOptions.map((options, i) => (
                 <li key={i} className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-hairline py-0.5 wrap-anywhere">
                   <span className="w-8 shrink-0 font-semibold tabular-nums">{i + 1}</span>
-                  {options.map((option, j) => <span key={j}>{option}</span>)}
+                  {options.map((option, j) => <span key={j}><RichText text={option} /></span>)}
                 </li>
               ))}
             </ol>
@@ -123,20 +125,19 @@ export function SlotDropdownBoard({
     onChange(next)
   }
 
-  const optionOrder = (slotIdx: number, count: number) => {
-    const indices = Array.from({ length: count }, (_, index) => index)
-    return shuffleSeed === undefined ? indices : seededShuffle(indices, `${shuffleSeed}:${slotIdx}`)
-  }
-
-  const renderSelect = (slotIdx: number, options: string[], fillRow = false) => (
-    <select
+  const renderSelect = (slotIdx: number, options: string[], fillRow = false) => {
+    const indices = options.map((_, index) => index)
+    const order = shuffleSeed === undefined ? indices : seededShuffle(indices, `${shuffleSeed}:${slotIdx}`)
+    const position = order.indexOf(value[slotIdx] ?? -1)
+    return <select
       key={`slot-${slotIdx}`}
-      value={value[slotIdx] ?? ""}
+      value={position < 0 ? "" : position}
       disabled={disabled}
       onChange={(e) => {
         const v = e.target.value
         if (v === "") return
-        setSlot(slotIdx, Number(v))
+        const option = order[Number(v)]
+        if (option !== undefined) setSlot(slotIdx, option)
       }}
       data-testid={
         isSolo
@@ -151,25 +152,25 @@ export function SlotDropdownBoard({
         "disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100",
         feedback && (feedback.correct ? "border-state-correct" : "border-state-wrong"),
       )}
-      aria-label={
+      aria-label={mathToPlain(
         labels?.[slotIdx] ??
         t(`game:${i18nPrefix}.selectOption`, {
           defaultValue: "Select option",
         })
-      }
+      )}
     >
       <option value="" disabled>
         {t(`game:${i18nPrefix}.selectOption`, {
           defaultValue: "Select option",
         })}
       </option>
-      {optionOrder(slotIdx, options.length).map((optIdx) => (
-        <option key={optIdx} value={optIdx}>
-          {options[optIdx]}
+      {order.map((optIdx, position) => (
+        <option key={optIdx} value={position}>
+          {mathToPlain(options[optIdx] ?? "")}
         </option>
       ))}
     </select>
-  )
+  }
 
   return (
     <div
@@ -189,7 +190,7 @@ export function SlotDropdownBoard({
           <p className="flex flex-wrap items-center gap-x-1 gap-y-2 text-base leading-relaxed text-game-fg md:text-lg lg:text-stage-label">
             {slotOptions.map((options, i) => (
               <span key={i} className="inline-flex max-w-full flex-wrap items-center gap-1">
-                <span>{segments[i] ?? ""}</span>
+                <span><RichText text={segments[i] ?? ""} /></span>
                 {punctuation && i === slotOptions.length - 1 ? (
                   <span className="inline-flex max-w-full items-center gap-1">
                     {renderSelect(i, options)}
@@ -198,7 +199,7 @@ export function SlotDropdownBoard({
                 ) : renderSelect(i, options)}
               </span>
             ))}
-            {!punctuation && suffix && <span>{suffix}</span>}
+            {!punctuation && suffix && <span><RichText text={suffix} /></span>}
           </p>
         ) : (
           slotOptions.map((options, i) => (
@@ -208,7 +209,7 @@ export function SlotDropdownBoard({
             >
               {labels?.[i] != null && (
                 <span className="min-w-[5.5rem] max-w-[45%] shrink-0 break-words text-sm font-semibold text-game-fg lg:text-stage-label">
-                  {labels[i]}
+                  <RichText text={labels[i] ?? ""} />
                 </span>
               )}
               {renderSelect(i, options, true)}

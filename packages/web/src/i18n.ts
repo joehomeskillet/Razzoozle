@@ -310,9 +310,6 @@ export async function loadRouteTranslations(pathname: string, signal?: AbortSign
     case "r":
       namespaces = ["results", "manager"]
       break
-    case "theme-preview":
-      namespaces = ["manager"]
-      break
     default:
       namespaces = []
   }

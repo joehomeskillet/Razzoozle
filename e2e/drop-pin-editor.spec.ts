@@ -426,8 +426,8 @@ test("switching to picture coordinates asks before it deletes a margin zone", as
 
   await page.getByTestId("drop-pin-use-image-space").click()
   const dialog = page.getByRole("alertdialog")
-  await expect(dialog).toContainText("Zone 2, x 0.02")
-  await expect(dialog).not.toContainText("Zone 1")
+  await expect(dialog).toContainText("Trefferbereich 2, x 0.02")
+  await expect(dialog).not.toContainText("Trefferbereich 1")
   expect(await saved(page)).toEqual(before)
 
   await dialog.getByRole("button", { name: "Abbrechen" }).click()

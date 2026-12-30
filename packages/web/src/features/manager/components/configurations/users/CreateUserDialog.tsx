@@ -1,10 +1,9 @@
-import { dialogLabel, spacedFormActions } from "../../console/formStyles"
+import { dialogLabel } from "../../console/formStyles"
 import { PASSWORD_MIN_LENGTH } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Select from "@razzoozle/web/components/Select"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import { UserPlus } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import type { SyntheticEvent } from "react"
@@ -41,6 +40,7 @@ export default function CreateUserDialog({
   const title = copySourceId
     ? t("manager:users.copyDialogTitle")
     : t("manager:users.createTitle")
+  const formId = "create-user-form"
 
   useEffect(() => {
     if (!isOpen) return
@@ -65,55 +65,63 @@ export default function CreateUserDialog({
         if (!open) onClose()
       }}
       titleId="create-user-dialog-title"
-      title={
-        <span className="flex items-center gap-2">
-          <UserPlus
-            aria-hidden="true"
-            className="size-5 text-ink-muted"
-          />
-          <span>{title}</span>
-        </span>
+      title={title}
+      size="m"
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t("common:cancel")}
+          </Button>
+          <Button type="submit" form={formId} variant="primary" disabled={creating}>
+            {creating
+              ? t("common:saving")
+              : copySourceId
+                ? t("manager:users.copyUser")
+                : t("manager:users.create")}
+          </Button>
+        </>
       }
-      maxWidth="md"
     >
-      <form onSubmit={onSubmit} className="mt-4 flex flex-col gap-4">
-        <div>
-          <label
-            htmlFor="create-user-username"
-            className={dialogLabel}
-          >
-            {t("manager:users.usernameLabel")}
-          </label>
-          <Input
-            id="create-user-username"
-            type="text"
-            autoComplete="username"
-            value={username}
-            onChange={(e) => onUsernameChange(e.target.value)}
-            placeholder={t("manager:users.usernamePlaceholder")}
-            className="w-full"
-            required
-          />
-        </div>
+      <form id={formId} onSubmit={onSubmit} className="mt-2 flex flex-col gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="create-user-username"
+              className={dialogLabel}
+            >
+              {t("manager:users.usernameLabel")}
+            </label>
+            <Input
+              id="create-user-username"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => onUsernameChange(e.target.value)}
+              placeholder={t("manager:users.usernamePlaceholder")}
+              className="w-full"
+              required
+            />
+          </div>
 
-        <div>
-          <label
-            htmlFor="create-user-password"
-            className={dialogLabel}
-          >
-            {t("manager:users.passwordLabel")}
-          </label>
-          <Input
-            id="create-user-password"
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => onPasswordChange(e.target.value)}
-            placeholder={t("manager:users.passwordPlaceholder")}
-            className="w-full"
-            minLength={PASSWORD_MIN_LENGTH}
-            required
-          />
+          <div>
+            <label
+              htmlFor="create-user-password"
+              className={dialogLabel}
+            >
+              {t("manager:users.passwordLabel")}
+            </label>
+            <Input
+              id="create-user-password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => onPasswordChange(e.target.value)}
+              placeholder={t("manager:users.passwordPlaceholder")}
+              className="w-full"
+              minLength={PASSWORD_MIN_LENGTH}
+              required
+            />
+          </div>
         </div>
 
         <div>
@@ -136,19 +144,6 @@ export default function CreateUserDialog({
             </option>
             <option value="admin">{t("manager:users.role.admin")}</option>
           </Select>
-        </div>
-
-        <div className={spacedFormActions}>
-          <Button type="button" variant="secondary" onClick={onClose}>
-            {t("common:cancel")}
-          </Button>
-          <Button type="submit" variant="primary" disabled={creating}>
-            {creating
-              ? t("common:saving")
-              : copySourceId
-                ? t("manager:users.copyUser")
-                : t("manager:users.create")}
-          </Button>
         </div>
       </form>
     </DialogPanel>

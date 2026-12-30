@@ -15,6 +15,7 @@ import {
   Play,
   Puzzle,
   Radio,
+  SlidersHorizontal,
   Sparkles,
   Terminal,
   Trophy,
@@ -29,8 +30,34 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: { defaultValue?: string }) =>
       opts?.defaultValue ?? key,
+    i18n: { language: "de" },
   }),
 }))
+
+// The header actions live in Configurations. Its page and its connections do not matter here.
+vi.mock("@tanstack/react-router", () => ({
+  useParams: () => ({ tab: "play" }),
+  useNavigate: () => () => {},
+}))
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  useSocket: () => ({ socket: null, isConnected: false, reconnect: () => {} }),
+  useEvent: () => {},
+  revokeSession: async () => true,
+}))
+vi.mock("@razzoozle/web/features/manager/components/configurations/ConfigSelectQuizz", () => ({
+  default: () => null,
+}))
+// Static markup reads a store's initial state, so signing in through setState has no effect.
+vi.mock("@razzoozle/web/features/game/stores/manager", async (importActual) => {
+  const { useManagerStore } =
+    await importActual<typeof import("@razzoozle/web/features/game/stores/manager")>()
+  return {
+    useManagerStore: Object.assign(
+      () => ({ ...useManagerStore.getState(), role: "admin" }),
+      useManagerStore,
+    ),
+  }
+})
 
 // Radix DropdownMenu.Content is closed-by-default and portal-based — under
 // renderToStaticMarkup it would not emit menu items. Stub a always-open
@@ -117,6 +144,10 @@ if (typeof globalThis.document === "undefined") {
 
 // Import after mocks + window stub (module-scope side effects above are fine).
 import ConsoleShell from "@razzoozle/web/features/manager/components/console/ConsoleShell"
+import Configurations, {
+  BUILTIN_TABS,
+} from "@razzoozle/web/features/manager/components/configurations"
+import { popoverItemClass } from "@razzoozle/web/components/manager/popover"
 
 const icon = (I: LucideIcon): LucideIcon => I
 
@@ -235,13 +266,13 @@ describe("ConsoleShell desktop top-nav", () => {
     expect(designTrigger).not.toBe("")
     expect(designTrigger).toContain('aria-current="page"')
     expect(designTrigger).toContain('data-active="true"')
-    expect(designTrigger).toContain("bg-surface-4")
+    expect(designTrigger).toContain("after:bg-brand-accent")
 
     const gamemodeHtml = renderShell("gamemode")
     const gamemodeTrigger = adminTriggerHtml(gamemodeHtml)
     expect(gamemodeTrigger).toContain('aria-current="page"')
     expect(gamemodeTrigger).toContain('data-active="true"')
-    expect(gamemodeTrigger).toContain("bg-surface-4")
+    expect(gamemodeTrigger).toContain("after:bg-brand-accent")
 
     const playHtml = renderShell("play")
     const playTrigger = adminTriggerHtml(playHtml)
@@ -249,5 +280,70 @@ describe("ConsoleShell desktop top-nav", () => {
     expect(playTrigger).not.toContain('aria-current="page"')
     expect(playTrigger).not.toContain('data-active="true"')
     expect(playTrigger).not.toContain("console-nav-current")
+  })
+})
+
+describe("Tagwerk frame", () => {
+  const text = (html: string) => html.replace(/<[^>]*>/g, "")
+
+  const renderConsole = (klassenEnabled: boolean) =>
+    renderToStaticMarkup(
+      <Configurations data={{ quizz: [], results: [], submissions: [], klassenEnabled }} />,
+    )
+  const labels = (html: string, role: string, tag: string) =>
+    [...html.matchAll(new RegExp(`<${tag}[^>]*role="${role}"[^>]*>([\\s\\S]*?)</${tag}>`, "g"))]
+      .map(([, content]) => text(content).replace("manager:tabs.", ""))
+  const TABS = ["play", "running", "results", "catalog", "media", "submissions"]
+
+  it("Kopfknöpfe in heutiger Reihenfolge", () => {
+    const html = renderConsole(false)
+    const actions = html.slice(html.indexOf("</nav>"), html.indexOf("</header>"))
+    const buttons = [...actions.matchAll(/<button[^>]*aria-label="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)]
+      .map(([, name, content]) => [name, text(content)])
+
+    expect(buttons).toEqual([
+      ["common:language.label", "DE"],
+      ["manager:tabs.profile", ""],
+      ["manager:logout", "manager:logout"],
+      ["manager:tabs.adminMenu.label", "manager:tabs.adminMenu.label"],
+    ])
+  })
+
+  it("Reiter und Menü unverändert ohne Schulmodus", () => {
+    const html = renderConsole(false)
+    expect(labels(html, "tab", "button")).toEqual(TABS)
+    expect(labels(html, "menuitem", "div")).toEqual([
+      "quizz", "design", "gamemode", "achievements", "ki", "users",
+    ])
+  })
+
+  it("Schulmodus ergänzt nur die drei Schuleinträge im Menü", () => {
+    const html = renderConsole(true)
+    expect(labels(html, "tab", "button")).toEqual(TABS)
+    expect(labels(html, "menuitem", "div")).toEqual([
+      "quizz", "klassen", "schueler", "labels", "design", "gamemode", "achievements", "ki", "users",
+    ])
+  })
+
+  it("Modus hat ein eigenes Symbol", () => {
+    const modeIcon = BUILTIN_TABS.find((tab) => tab.key === "gamemode")?.icon
+    expect(modeIcon).toBe(SlidersHorizontal)
+    expect(BUILTIN_TABS.filter((tab) => tab.icon === modeIcon)).toHaveLength(1)
+  })
+
+  it("marks the current tab with ink and a yellow bar, not with a surface", () => {
+    const current = /<button[^>]*aria-selected="true"[^>]*class="([^"]*)"/
+      .exec(renderShell("results"))?.[1].split(" ") ?? []
+    expect(current).toEqual(expect.arrayContaining(["text-ink", "font-semibold", "after:h-1", "after:bg-brand-accent"]))
+    expect(current.filter((name) => name.startsWith("bg-"))).toEqual([])
+  })
+
+  it("gives the Verwaltung menu the shared popover classes", () => {
+    const items = [...renderShell("play").matchAll(/role="menuitem" class="([^"]*)"/g)]
+      .map(([, names]) => names.split(" "))
+    expect(items).toHaveLength(ADMIN_MENU_LABELS.length)
+    for (const names of items) {
+      expect(names).toEqual(expect.arrayContaining(popoverItemClass.split(" ")))
+    }
   })
 })

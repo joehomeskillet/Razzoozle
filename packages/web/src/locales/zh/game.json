@@ -126,59 +126,65 @@
       "empty": "还没有奖杯。大多数奖杯要在现场游戏中获得。Solo 模式也能获得一些，例如连续答对时。"
     },
     "first_correct": {
-      "name": "首中",
+      "name": "首次答对",
       "desc": "你在游戏中第一个答对的题目。"
     },
     "participation": {
-      "name": "全勤",
+      "name": "回答了全部题目",
       "desc": "回答了每一道题 —— 一题都没漏。"
     },
     "lucky_guess": {
-      "name": "幸运一猜",
+      "name": "临近结束时答对",
       "desc": "在最后一秒答对了。"
     },
     "speed_demon": {
-      "name": "速度狂魔",
+      "name": "1 秒内答对",
+      "nameCustom": "{{value}} 秒内答对",
+      "nameCustom_one": "{{value}} 秒内答对",
       "desc": "在一秒内答对。"
     },
     "streak_3": {
-      "name": "三连击",
+      "name": "连续答对 3 题",
+      "nameCustom": "连续答对 {{value}} 题",
       "desc": "连续答对三题。"
     },
     "sharpshooter": {
-      "name": "神枪手",
+      "name": "估得几乎分毫不差",
       "desc": "以超过 95% 的精度解答了一道滑块题。"
     },
     "climber": {
-      "name": "攀登者",
+      "name": "名次上升 3 位",
+      "nameCustom": "名次上升 {{value}} 位",
+      "nameCustom_one": "名次上升 {{value}} 位",
       "desc": "在排名中上升了三名或更多。"
     },
     "first_responder": {
-      "name": "抢先作答",
+      "name": "本轮最先答对",
       "desc": "本轮第一个答对。"
     },
     "streak_5": {
-      "name": "五连火",
+      "name": "连续答对 5 题",
+      "nameCustom": "连续答对 {{value}} 题",
       "desc": "连续答对五题。"
     },
     "underdog": {
-      "name": "逆袭之星",
+      "name": "追回了 2000 分的差距",
+      "nameCustom": "追回了 {{value}} 分的差距",
       "desc": "反超了领先 2000 分的对手。"
     },
-    "perfect_round": {
-      "name": "完美一轮",
-      "desc": "连续答对五道题。"
-    },
     "streak_10": {
-      "name": "十连对",
+      "name": "连续答对 10 题",
+      "nameCustom": "连续答对 {{value}} 题",
       "desc": "连续答对十题 —— 令人惊叹。"
     },
     "speedy_gonzales": {
-      "name": "闪电快手",
+      "name": "0.4 秒内答对",
+      "nameCustom": "{{value}} 秒内答对",
+      "nameCustom_one": "{{value}} 秒内答对",
       "desc": "在 0.4 秒内答对。"
     },
     "perfect_game": {
-      "name": "完美一局",
+      "name": "全部答对",
       "desc": "所有题目全部答对。"
     }
   },
@@ -204,7 +210,6 @@
     "autoNext": "自动继续",
     "autoNextTitle": "自动前进到下一题",
     "finish": "查看结果",
-    "returnToEditor": "返回编辑器",
     "finishAssignment": "完成任务",
     "rank": "第 {{rank}} 名",
     "replay": "再玩一次",
@@ -402,7 +407,7 @@
   },
   "study": {
     "assignmentOpen": "这个测验是作业的一部分。等作业结束后，你就可以来这里学习了。",
-    "gameLive": "大家正在玩这个测验。游戏结束后，你就可以来这里学习了。",
+    "gameLive": "有一组人正在玩这个测验。",
     "denied": "现在还不能看答案。你可以先自己玩。",
     "checkAgain": "再次检查",
     "badge": "学习",
@@ -610,7 +615,7 @@
       },
       "push-down": {
         "label": "击退",
-        "description": "让另一支队伍后退一级。"
+        "description": "让另一支队伍退下一层。"
       },
       "collected": "已收集{{item}}！（{{amount}}）",
       "denied": "{{item}}未成功。",
@@ -618,7 +623,7 @@
     },
     "targetPicker": {
       "selectingTarget": "选择目标队伍",
-      "description": "选择要后退一级的队伍。"
+      "description": "选择要退下一层的队伍。"
     },
     "confidence": {
       "title": "你们队有多大把握？",
@@ -727,5 +732,330 @@
   },
   "stage": {
     "choices": "可选项"
+  },
+  "phone": {
+    "study": {
+      "done": "完成",
+      "noVerdict": "这里没有正确或错误的答案。"
+    },
+    "board": {
+      "team": "{{team}}"
+    },
+    "sticker": {
+      "place": "{{name}}，第 {{rank}} 名",
+      "points_one": "得分 {{points}}",
+      "points_other": "得分 {{points}}",
+      "ofPoints_one": "共 {{total}} 人，得分 {{points}}",
+      "ofPoints_other": "共 {{total}} 人，得分 {{points}}"
+    },
+    "pin": {
+      "hint": "先大致点一下位置，地图随后会放大。",
+      "none": "尚未放置标记",
+      "wholeMap": "完整地图",
+      "submit": "提交"
+    },
+    "microLesson": {
+      "title": "学习笔记",
+      "counter": "学习笔记，第 {{current}} / {{total}} 节",
+      "prev": "返回",
+      "next": "下一节",
+      "done": "完成"
+    },
+    "typing": {
+      "submit": "提交",
+      "moveSlider": "拖动滑块",
+      "sliderUntouched": "尚未选定数值",
+      "sliderDecrease": "减小",
+      "sliderIncrease": "增大"
+    },
+    "notices": {
+      "late": {
+        "lead": "你的答案",
+        "word": "来晚了。",
+        "description": "这次答案不计分。下一题你可以继续作答。"
+      },
+      "otherTab": {
+        "lead": "你正在另一个窗口",
+        "word": "答题。",
+        "description": "这里仅显示同一个游戏的副本。"
+      },
+      "kicked": {
+        "lead": "你已",
+        "word": "退出游戏。",
+        "description": "主持人已将你移出游戏。请向主持人询问。"
+      },
+      "ended": {
+        "lead": "游戏已经",
+        "word": "结束。",
+        "description": "主持人结束了游戏。"
+      },
+      "paused": {
+        "lead": "游戏暂时",
+        "word": "暂停。",
+        "description": "马上继续。"
+      },
+      "full": {
+        "lead": "游戏人数",
+        "word": "已满。",
+        "description": "请告诉主持人。有空位后你就可以加入。"
+      },
+      "locked": {
+        "lead": "等候室",
+        "word": "已关闭。",
+        "description": "请告诉主持人，由主持人重新开启。"
+      },
+      "actions": {
+        "resume": "在此继续",
+        "newPin": "输入新 PIN",
+        "retry": "重试",
+        "otherPin": "换一个 PIN"
+      },
+      "connection": {
+        "lost": "连接中断",
+        "description": "正在为你重新连接。当前题目仍在继续，你的积分会保留。",
+        "restored": "连接已恢复。",
+        "canAnswer": "连接已恢复。你还可以答题。"
+      }
+    },
+    "trophies": {
+      "collected": "你的奖杯",
+      "remaining_other": "你还可以获得 {{value}} 个奖杯",
+      "showOpen": "待赢取",
+      "earned_other": "{{value}} 次",
+      "empty": "还没有奖杯",
+      "emptyHint": "和别人一起玩可以赢得大多数奖杯。",
+      "all": "你已经",
+      "allEmphasis": "集齐所有奖杯。",
+      "remaining_one": "你还可以获得 {{value}} 个奖杯",
+      "earned_one": "{{value}} 次"
+    },
+    "question": {
+      "answeredCount": "{{current}}/{{total}}",
+      "answered_one": "人已作答",
+      "answered_other": "人已作答",
+      "several": "有多个正确答案。",
+      "chosen_zero": "还没有选择",
+      "chosen_one": "已选 {{count}} 个",
+      "chosen_other": "已选 {{count}} 个",
+      "submit": "提交",
+      "confidence": {
+        "high": "有把握",
+        "medium": "一般",
+        "low": "没把握",
+        "unscored": "不计分"
+      },
+      "double": "算双倍",
+      "practice": "不计分"
+    },
+    "sound": {
+      "title": "声音",
+      "vibration": "振动",
+      "noVibration": "这部手机不支持振动。"
+    },
+    "steps": {
+      "pair": "第 {{n}} 对，共 {{total}} 对",
+      "blank": "第 {{n}} 空，共 {{total}} 空",
+      "word": "第 {{n}} 个词，共 {{total}} 个",
+      "blankName": "第 {{n}} 空",
+      "review": "都对吗？",
+      "reviewHint": "点击一行即可修改。",
+      "done": "已选 {{n}} / {{total}}",
+      "submit": "提交",
+      "inOrder": "按顺序点击。",
+      "restart": "重新开始",
+      "buildSentence": "组成句子",
+      "wordBack": "撤回一个词"
+    },
+    "worlds": {
+      "standing": {
+        "title": "当前排名",
+        "ahead": "落后于{{team}}",
+        "points": "{{points}} 分"
+      },
+      "powerup": {
+        "title": "你们需要什么？",
+        "picked": "已选：{{name}}",
+        "fertilizer": "让你们的花长得更快",
+        "sunbeam": "让你们的花立刻生长",
+        "umbrella_shield": "抵挡下一次攻击",
+        "acid_rain": "减缓另一支队伍的生长",
+        "locust_swarm": "让一支队伍停止生长一轮",
+        "names": {
+          "fertilizer": "肥料",
+          "sunbeam": "阳光",
+          "umbrella_shield": "保护伞",
+          "acid_rain": "酸雨",
+          "locust_swarm": "蝗群"
+        }
+      },
+      "target": {
+        "title": "攻击哪支队伍？",
+        "rain": "酸雨会减缓这支队伍的生长。",
+        "locust": "这支队伍将停止生长一轮。",
+        "shielded": "有保护伞",
+        "recentlyAttacked": "刚被攻击，无法选择"
+      },
+      "confidence": {
+        "title": "你们有多确定？",
+        "high": {
+          "name": "很确定",
+          "note": "答对就升很多级，答错就降很多级。"
+        },
+        "medium": {
+          "name": "比较确定",
+          "note": "答对就升级，答错就降同样的级数。"
+        },
+        "low": {
+          "name": "不确定",
+          "note": "你们只冒一点风险。"
+        }
+      },
+      "items": {
+        "joker": "你有 1 张跳过卡",
+        "jokers": "你有 {{count}} 张跳过卡"
+      },
+      "result": {
+        "flower": "你们的花：{{step}} / {{max}}"
+      }
+    },
+    "finish": {
+      "podium": "{{name}}，你的名次是",
+      "podiumOf": "共 {{total}} 人，你得了 {{score}} 分",
+      "podiumScore": "你得了 {{score}} 分",
+      "youGot": "{{name}}，你得到了",
+      "points": "分",
+      "position": "共 {{total}} 人，第 {{rank}} 名",
+      "right_one": "题正确，共 {{total}} 题",
+      "right_other": "题正确，共 {{total}} 题",
+      "score": "{{score}} 分",
+      "thanks": "{{name}}，谢谢你",
+      "joined": "参加游戏！",
+      "private": "今天不显示名次。",
+      "study": "查看答案",
+      "studyHint": "你可以慢慢查看答案。",
+      "studyCount_one": "你可以慢慢查看这个答案。",
+      "studyCount_other": "你可以慢慢查看这 {{total}} 个答案。",
+      "solutions": "答案",
+      "sticker": "贴纸",
+      "details": "我的成绩",
+      "detailsTitle": "你的成绩",
+      "rank": "名次",
+      "outOf": "{{value}} / {{total}}",
+      "trophies": "奖杯",
+      "trophiesTitle_one": "{{name}}，你的 {{value}} 个奖杯",
+      "trophiesTitle_other": "{{name}}，你的 {{value}} 个奖杯",
+      "viewTrophies_one": "查看 {{value}} 个奖杯",
+      "viewTrophies_other": "查看 {{value}} 个奖杯",
+      "teamScoreRank": "{{name}}，{{score}} 分，第 {{rank}} 名",
+      "teamScore": "{{name}}，{{score}} 分",
+      "ownTeam": "你的{{team}}",
+      "wins": "{{team}}获胜",
+      "tie": "{{teams}}并列获胜",
+      "flower": "花朵 {{value}}",
+      "step": "第 {{value}} 层",
+      "correct": "答对"
+    },
+    "result": {
+      "right": "答对了",
+      "partial": "部分正确",
+      "wrong": "答错了",
+      "missed": "未作答",
+      "late": "你的答案提交得太晚了。",
+      "ranOut": "时间到了。",
+      "solution": "正确答案是",
+      "solutions": "正确答案有",
+      "pairs": "正确的配对如下：",
+      "gaps": "正确的填空答案如下：",
+      "words": "正确的词类如下：",
+      "pairsCount_other": "{{total}} 组中有 {{n}} 组配对正确。其余的正确配对如下：",
+      "gapsCount_other": "{{total}} 个空中答对了 {{n}} 个。其余答案如下：",
+      "wordsCount_other": "{{total}} 个词中有 {{n}} 个分类正确。其余的正确词类如下：",
+      "order": "正确顺序如下：",
+      "sentence": "正确的组句顺序如下：",
+      "exact": "准确答案是 {{value}}。",
+      "valueWithUnit": "{{value}} {{unit}}",
+      "ownNumber": "你的答案是 {{value}}。",
+      "ownText": "你的答案是“{{value}}”。",
+      "pinArea": "答案在标记区域内",
+      "pinZones": "答案在标记区域内",
+      "yourPin": "图钉标记了你的答案。",
+      "group": "小组的选择结果",
+      "yourChoice": "你的选择",
+      "wordCloud": "词云",
+      "wordOnly": "只有你写了“{{value}}”。",
+      "wordOthers_other": "还有 {{n}} 人也写了“{{value}}”。",
+      "frequent": "最常见：{{list}}。",
+      "wordAndCount": "{{text}} {{n}}",
+      "ideaCount": "你的点子是 {{value}} 条建议之一",
+      "ideaSaved": "你的点子已收录",
+      "look": "请看前方屏幕。",
+      "saved": "答案已提交",
+      "answered_other": "{{total}} 人中已有 {{current}} 人作答",
+      "number": "{{value}}",
+      "rank": "第 {{rank}} 名",
+      "rankUp": "从第 {{from}} 名升到第 {{to}} 名",
+      "jokers": "新获得 · {{items}}",
+      "newTrophy": "{{name}} · 新奖杯",
+      "total_other": "{{n}} 分",
+      "ahead": "在 {{name}} 后面",
+      "swimAhead": "{{name}} 游在你前面",
+      "swimFirst": "你游在最前面。",
+      "flower": "你们的花：{{step}} / {{max}}",
+      "pyramid": "你们在第 {{step}} 层，共 {{max}} 层",
+      "earned_other": "加 {{n}} 分",
+      "spokenSolution": "正确答案是 {{value}}",
+      "spokenPin": "答案在标记区域内",
+      "separator": "，",
+      "stop": "。",
+      "zonePosition": "答案位置距离左侧 {{x}}%，距离顶部 {{y}}%。"
+    },
+    "lobby": {
+      "joinedLead": "{{name}}，你已经",
+      "joinedWord": "加入。",
+      "soon": "马上开始。",
+      "startsLead": "{{name}}，马上",
+      "startsWord": "开始。",
+      "withTeam": "和{{names}}一组。",
+      "withTeamMore_one": "和{{names}}以及另外 {{count}} 人一组。",
+      "withTeamMore_other": "和{{names}}以及另外 {{count}} 人一组。",
+      "you": "你",
+      "teamRefused": "这局游戏没有这支队伍。请选择另一队。",
+      "saved": "答案已提交",
+      "look": "看向前方。"
+    },
+    "start": {
+      "questions_one": "{{count}} 道题",
+      "questions_other": "{{count}} 道题",
+      "look": "看向前方。"
+    },
+    "read": {
+      "title": "先读题",
+      "soon": "马上就可以作答。",
+      "bonus": "这道题算双倍。",
+      "practice": "这道题不计分。",
+      "look": "看向前方。"
+    },
+    "avatar": {
+      "other": "换一个",
+      "photo": "自己的照片",
+      "face": "头像 {{number}}"
+    },
+    "solo": {
+      "practiceHead": "练习，第 {{current}} 题，共 {{total}} 题",
+      "end": "结束",
+      "sendAgain": "重新发送",
+      "replay": "再玩一次",
+      "youGot": "你得到了",
+      "thanks": "谢谢你",
+      "right": "{{total}} 题答对 {{correct}} 题",
+      "rightRank": "{{total}} 题答对 {{correct}} 题，排行榜第 {{rank}} 名"
+    },
+    "leave": {
+      "lead": "确定要离开",
+      "word": "游戏吗？",
+      "description": "用同一个 PIN 和同一个名字可以从这里重新加入。",
+      "stay": "继续游戏",
+      "leave": "离开"
+    }
   }
 }

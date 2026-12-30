@@ -1,9 +1,10 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
@@ -22,6 +23,7 @@ import {
 import { useVoteAck, VOTE_CLOSED_REASON } from "./hooks/useVoteAck"
 import { moveVoteRadio } from "./voteRadio"
 import {
+  capVoteDeadline,
   focusVoteDialog,
   remainingSecondsUntil,
   returnFocusToGame,
@@ -30,6 +32,7 @@ import {
 // Live: server handler rust/server/src/socket/player/powerup_vote.rs requires
 // the SEC-01 playerToken on the wire (PowerupVotePayload).
 const POWERUP_VOTE_HANDLER_LIVE = true
+const RESULT_DWELL_MS = 3_000
 
 export interface FlowerPowerupVoteCardsProps {
   options: PowerupType[]
@@ -240,19 +243,49 @@ export function FlowerPowerupVoteCards({
  * AlertDialog). There is no Cancel button, but Escape closes the dialog without
  * casting a vote (design.md D10).
  */
-export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
+export function FlowerPowerupVote({ mode, offer, board = false }: FlowerPowerupVoteProps & { board?: boolean }) {
   const { t } = useTranslation()
   const { socket } = useSocket()
-  const { gameId, status } = usePlayerStore()
+  const { gameId, status, flowerBattlePlayerStatus } = usePlayerStore()
   // The server stops the vote with the game and repeats the offer with a later end.
   const paused = status?.name === STATUS.PAUSED
   const offerWindow = offer ? `${offer.id}:${offer.expiresAt}` : null
-  const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
+  const [readResult, setReadResult] = useState(false)
+  const resultAt = useRef<number | null>(null)
+  const deadline = useRef<{ offerId: string; window: string | null; end: number } | null>(null)
+  const frozen = useRef<{ window: string; left: number } | null>(null)
+  const clockOffsetMs = useLowLatencyStore((s) => board && !s.synced ? undefined : s.offsetMs)
   const clockOffsetRef = useRef(clockOffsetMs)
 
   useEffect(() => {
     clockOffsetRef.current = clockOffsetMs
   }, [clockOffsetMs])
+
+  useEffect(() => {
+    if (!board || paused) return
+    if (status?.name !== STATUS.SHOW_RESULT) {
+      resultAt.current = null
+      deadline.current = null
+      frozen.current = null
+      setReadResult(false)
+      return
+    }
+    // Resume keeps the original reading period and the server repeats the open offer.
+    resultAt.current ??= monoNow()
+    const delay = Math.max(0, RESULT_DWELL_MS - (monoNow() - resultAt.current))
+    if (!delay) {
+      setReadResult(true)
+      return
+    }
+    const timer = setTimeout(() => setReadResult(true), delay)
+    return () => clearTimeout(timer)
+  }, [board, paused, status?.name])
+
+  useEffect(() => {
+    if (board && paused && offerWindow && deadline.current?.window === offerWindow) {
+      frozen.current = { window: offerWindow, left: Math.max(0, deadline.current.end - monoNow()) }
+    }
+  }, [board, paused, offerWindow])
 
   const [selected, setSelected] = useState<PowerupType | null>(null)
   // Keyed, so a new offer never inherits the previous outcome. Time runs out per
@@ -284,16 +317,20 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
       return
     }
     setErrorMessage(t("game:flowerBattle.powerupVote.status.rejected"))
-  })
+  }, board)
 
   const options: PowerupType[] = offer ? parsePowerupOptions(offer.offerType) : []
 
   const isFlowerBattle = mode === "flowerBattle"
   const hasOffer = !!offer && options.length === 3
-  const isOpen =
-    isFlowerBattle && hasOffer && !paused && closedOffer !== offer.id && closedOffer !== offerWindow
+  const showingResult = board && status?.name === STATUS.SHOW_RESULT
+  const shortReplay = resultAt.current !== null && deadline.current?.window === offerWindow &&
+    deadline.current.end < resultAt.current + RESULT_DWELL_MS
+  const isOpen = isFlowerBattle && hasOffer && !paused &&
+    closedOffer !== offer.id && closedOffer !== offerWindow &&
+    (!board || (showingResult && (readResult || shortReplay) && frozen.current?.window !== offerWindow))
   const expired = timeUp && !locked && !pending && !unconfirmed
-  const isOver = locked || expired || unconfirmed
+  const isOver = locked || expired || (unconfirmed && (!board || timeUp))
   // A closed dialog keeps the focus while it fades out: no vote after Escape.
   const cardsDisabled = !isOpen || pending || isOver
 
@@ -318,9 +355,16 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   // the vote window since arrival. Locks the cards once time runs out — no late
   // emit is possible after this.
   useEffect(() => {
-    if (!offer || paused) return
+    if (!offer || paused || (board && (!showingResult || frozen.current?.window === offerWindow))) return
 
-    const windowEnd = monoNow() + POWERUP_VOTE_WINDOW_MS
+    const now = monoNow()
+    const resumed = board ? frozen.current : null
+    const restored = board && deadline.current?.offerId === offer.id && deadline.current.window !== offerWindow
+    const localEnd = resumed
+      ? now + resumed.left
+      : (board && !restored ? resultAt.current ?? now : now) + POWERUP_VOTE_WINDOW_MS
+    const windowEnd = board ? capVoteDeadline(offer.expiresAt, localEnd, clockOffsetRef.current) : localEnd
+    deadline.current = { offerId: offer.id, window: offerWindow, end: windowEnd }
     const tick = () => {
       const remaining = Math.min(
         remainingSecondsUntil(offer.expiresAt, clockOffsetRef.current),
@@ -336,19 +380,19 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
     const id = setInterval(tick, 250)
     return () => clearInterval(id)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- offer's own id+expiresAt are the only fields read; the full object churns every render.
-  }, [offer?.id, offer?.expiresAt, paused])
+  }, [offer?.id, offer?.expiresAt, paused, board, showingResult])
 
   // Confirmed, unconfirmed or expired: show the outcome briefly, then uncover the game.
   useEffect(() => {
     if (!offer || !isOver) return
 
     const id = setTimeout(
-      () => setClosedOffer(expired ? offerWindow : offer.id),
+      () => setClosedOffer(expired || (board && unconfirmed) ? offerWindow : offer.id),
       VOTE_CLOSE_DELAY_MS,
     )
     return () => clearTimeout(id)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only offer.id and expiresAt are read; the full object churns every render.
-  }, [offerWindow, isOver, expired])
+  }, [offerWindow, isOver, expired, board, unconfirmed])
 
   // A closed offer stays mounted so that the dialog can fade out.
   if (!isFlowerBattle || !hasOffer) {
@@ -371,11 +415,13 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
     )
   }
 
-  const handleSubmit = () => {
+  const handleSubmit = (choice: PowerupType | null) => {
     console.warn(
       `[FlowerPowerupVote.handleSubmit] entered: selected=${selected}, offer=${offer.id}`,
     )
-    if (!selected || cardsDisabled || !gameId) {
+    if (!choice || cardsDisabled || !gameId ||
+      (board && (monoNow() >= (deadline.current?.end ?? 0) ||
+        remainingSecondsUntil(offer.expiresAt, clockOffsetRef.current) === 0))) {
       console.warn(
         `[FlowerPowerupVote.handleSubmit] Guard rejected submission: selected=${!!selected}, cardsDisabled=${cardsDisabled} (locked=${locked}, expired=${expired}), gameId=${gameId}`
       )
@@ -404,13 +450,14 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
       return
     }
     setErrorMessage("")
+    if (board) setSelected(choice)
 
     if (POWERUP_VOTE_HANDLER_LIVE) {
       // Flat { gameId, optionIndex, playerToken, offerId, … } — PowerupVotePayload;
       // optionIndex is the index into `options`, not the PowerupType string.
       const payload = {
         gameId,
-        optionIndex: options.indexOf(selected),
+        optionIndex: options.indexOf(choice),
         playerToken,
         clientMessageId,
         offerId: offer.id,
@@ -420,6 +467,34 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
       )
       socket.emit(EVENTS.FLOWER_BATTLE.SUBMIT_POWERUP_VOTE, payload)
     }
+  }
+
+  if (board) {
+    if (!isOpen) return null
+    const copy = "game:flowerBattle.powerupVote"
+    const phoneCopy = "game:phone.worlds.powerup"
+    const message = locked && selected
+      ? t(`${phoneCopy}.picked`, { name: t(`${phoneCopy}.names.${selected}`) })
+      : unconfirmed ? t(`${copy}.status.unconfirmed`)
+        : expired ? t(`${copy}.status.expired`)
+          : awaiting ? t(`${copy}.status.awaiting`) : pending ? t(`${copy}.status.sending`) : undefined
+    return (
+      <VoteBoard
+        title={t(`${phoneCopy}.title`)}
+        band={TEAMS.find(team => team === flowerBattlePlayerStatus?.teamId)}
+        testId="flb-powerup-vote"
+        seconds={cooldownSec}
+        total={Math.min(totalSec, (POWERUP_VOTE_WINDOW_MS - RESULT_DWELL_MS) / 1000)}
+        options={options.map(id => ({
+          id,
+          name: t(`${phoneCopy}.names.${id}`),
+          note: t(`${phoneCopy}.${id}`),
+          testId: `flb-powerup-option-${id}`,
+        }))}
+        status={{ selected, locked: cardsDisabled, message, error: errorMessage }}
+        onPick={handleSubmit}
+      />
+    )
   }
 
   return (
@@ -456,7 +531,7 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
             cooldownSec={cooldownSec}
             totalSec={totalSec}
             onSelect={handleSelect}
-            onSubmit={handleSubmit}
+            onSubmit={() => handleSubmit(selected)}
           />
         </RadixAlertDialog.Content>
       </RadixAlertDialog.Portal>

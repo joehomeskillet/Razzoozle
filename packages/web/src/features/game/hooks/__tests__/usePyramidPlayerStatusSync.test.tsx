@@ -42,7 +42,7 @@ it("updates the authenticated client's inventory from a Rust item grant before t
 
     const grant: PlayerItemGranted = { gameId: "game-1", itemId: "skip", newCount: 3, teamId: "blue" }
     handler?.(grant)
-    expect(toast.success).toHaveBeenCalledWith("Überspringen gesammelt! (3)", { duration: 3000 })
+    expect(toast.success).not.toHaveBeenCalled()
     expect(useItemRegistryStore.getState().countFor("game-1", "client-1", "skip")).toBe(3)
 
     handler?.({ ...grant, gameId: "other-game", newCount: 9 })

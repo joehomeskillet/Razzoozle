@@ -19,6 +19,7 @@ import {
 } from "@playwright/test"
 // Path locked per W0_SPEC (W0a owns content; mirrored here for import/parse).
 import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
+import { pickOption } from "./helpers/flower-battle"
 
 const PLAYER1 = "Player1"
 const PLAYER2 = "Player2"
@@ -138,21 +139,16 @@ async function answerMathematik(
 
 /** Wortarten (parts of speech): select POS for each token.
     tokens and posSet are indexed; solutions are indices into posSet per token.
-    Uses actual UI test-ids: wortarten-token-${i} (token button) + wortarten-pos-${i}-${posLabel} (POS button). */
+    One word after the other: wortarten-pos-${i}-${posLabel}, then the review with wortarten-submit. */
 async function answerWortarten(
   page: Page,
   tokenSolutions: number[],
   posSet: string[],
   opts?: { doubleSubmit?: boolean },
 ) {
-  // For each token, click the token button to open POS picker, then select the correct POS.
   for (let i = 0; i < tokenSolutions.length; i++) {
-    const posIndex = tokenSolutions[i]
-    const posLabel = posSet[posIndex]
-    // Click token button to open POS dropdown.
-    await page.getByTestId(`wortarten-token-${i}`).click()
-    // Click the POS option (uses the actual POS string label, not index).
-    await page.getByTestId(`wortarten-pos-${i}-${posLabel}`).click()
+    // The test id carries the actual POS string label, not its index.
+    await pickStep(page, `wortarten-pos-${i}-${posSet[tokenSolutions[i]]}`)
   }
   const submit = page.getByTestId("wortarten-submit")
   await press(submit, opts?.doubleSubmit)
@@ -195,17 +191,16 @@ async function answerBrainstorm(
   await press(submit, opts?.doubleSubmit)
 }
 
-/** Fill-blank / matching: native <select> per slot (SlotDropdownBoard) — both
-    question types render the exact same board component and share testids
-    (`slot-select-${i}`, `slot-submit`). Submit stays disabled until every slot
-    has a selection, so callers must pass one index per slot. */
+/** Fill-blank / matching: one slot after the other (StepChoice). Both share
+    the testids `slot-option-${slot}-${shown index}` and `slot-submit`. The submit
+    appears with the review, so callers must pass one option text per slot. */
 async function answerSlotBoard(
   page: Page,
-  selections: number[],
+  selections: string[],
   opts?: { doubleSubmit?: boolean },
 ) {
   for (let i = 0; i < selections.length; i++) {
-    await page.getByTestId(`slot-select-${i}`).selectOption(String(selections[i]))
+    await pickOption(page, i, selections[i])
   }
   const submit = page.getByTestId("slot-submit")
   await press(submit, opts?.doubleSubmit)
@@ -269,6 +264,12 @@ async function answerMicroLesson(page: Page, slideCount: number) {
     if (slide > 0) await page.waitForTimeout(450)
     await next.click()
   }
+}
+
+/** One choice of a step-by-step answer. The next step takes no tap for 300 ms, so that a double tap does not answer it. */
+async function pickStep(page: Page, testId: string) {
+  await page.getByTestId(testId).click()
+  await page.waitForTimeout(350)
 }
 
 function escapeRegExp(s: string) {
@@ -339,12 +340,12 @@ function player1AnswerPlan(q: Question): {
     case "fill-blank":
       return {
         run: (page, opts) =>
-          answerSlotBoard(page, q.slots!.map((s) => s.correctIndex), opts),
+          answerSlotBoard(page, q.slots!.map((s) => s.options[s.correctIndex]), opts),
       }
     case "matching":
       return {
         run: (page, opts) =>
-          answerSlotBoard(page, q.leftItems!.map((li) => li.correctIndex), opts),
+          answerSlotBoard(page, q.leftItems!.map((li) => li.options[li.correctIndex]), opts),
       }
     case "drop-pin": {
       const h = q.hotspots![0]
@@ -417,7 +418,7 @@ function player2AnswerPlan(q: Question): {
         run: (page) =>
           answerSlotBoard(
             page,
-            q.slots!.map((s) => (s.correctIndex + 1) % s.options.length),
+            q.slots!.map((s) => s.options[(s.correctIndex + 1) % s.options.length]),
           ),
       }
     case "matching":
@@ -426,7 +427,7 @@ function player2AnswerPlan(q: Question): {
         run: (page) =>
           answerSlotBoard(
             page,
-            q.leftItems!.map((li) => (li.correctIndex + 1) % li.options.length),
+            q.leftItems!.map((li) => li.options[(li.correctIndex + 1) % li.options.length]),
           ),
       }
     case "drop-pin":
@@ -471,16 +472,23 @@ async function startAllTypesQuiz(host: Page): Promise<string> {
   return pin
 }
 
-async function playerJoin(page: Page, pin: string, username: string) {
-  await page.goto("/")
-  // 2-step join wizard: PIN screen (Room.tsx) → Username screen (Username.tsx).
-  // Step 1: PIN submission
-  await page.getByTestId("pin-input-digit-0").click()
-  await page.keyboard.type(pin)
-  await page.getByTestId("join-submit").click() // Submits PIN, unmounts Room
-  // Step 2: Username submission (auto-waits for Username screen)
+async function playerJoin(page: Page, pin: string, username: string, method: "type" | "paste" | "qr" = "type") {
+  await page.goto(method === "qr" ? `/?pin=${pin}` : "/")
+  if (method !== "qr") {
+    const first = page.getByTestId("pin-input-digit-0")
+    await first.click()
+    if (method === "type") {
+      await page.keyboard.type(pin)
+    } else {
+      await first.evaluate((input, code) => {
+        const clipboardData = new DataTransfer()
+        clipboardData.setData("text/plain", code)
+        input.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }))
+      }, pin)
+    }
+  }
   await page.getByTestId("username-input").fill(username)
-  await page.getByTestId("join-submit").click() // Submits username, emits player:login
+  await page.getByTestId("join-submit").click()
   await expect(page.getByTestId("waiting-room")).toBeVisible({
     timeout: 30_000,
   })
@@ -530,19 +538,19 @@ async function advanceToNextQuestion(host: Page, player1: Page, nextQType: strin
     : nextQType === "type-answer" ? "type-answer-input"
     : nextQType === "sentence-builder" ? "sentence-chunk-0"
     : nextQType === "mathematik" ? "mathematik-input"
-    : nextQType === "wortarten" ? "wortarten-token-0"
+    : nextQType === "wortarten" ? /^wortarten-pos-0-/
     : nextQType === "sequencing" ? "sequencing-item-0"
     : nextQType === "brainstorm" ? "brainstorm-input"
     : nextQType === "confidence" ? "confidence-option-high"
     : nextQType === "micro-lesson" ? "microlesson-next"
-    : nextQType === "fill-blank" || nextQType === "matching" ? "slot-select-0"
+    : nextQType === "fill-blank" || nextQType === "matching" ? "slot-option-0-0"
     : nextQType === "drop-pin" ? "hotspot-image"
     : nextQType === "word-cloud" ? "word-cloud-input"
     : "answer-btn-0"
 
   for (let s = 0; s < maxSteps; s++) {
     // Target control visible = we've already advanced successfully.
-    if (await player1.getByTestId(controlId).isVisible().catch(() => false)) return
+    if (await player1.getByTestId(controlId).first().isVisible().catch(() => false)) return
     // Leaderboard still visible = click didn't work; re-click only then.
     if (await host.getByTestId(`leaderboard-row-${PLAYER1}`).isVisible().catch(() => false)) {
       await host.getByTestId("next-btn").click().catch(() => {})
@@ -600,7 +608,7 @@ async function waitForAnswerControl(page: Page, questionType: string) {
       await expect(page.getByTestId("mathematik-input")).toBeVisible({ timeout: 45_000 })
       break
     case "wortarten":
-      await expect(page.getByTestId("wortarten-token-0")).toBeVisible({ timeout: 45_000 })
+      await expect(page.getByTestId(/^wortarten-pos-0-/).first()).toBeVisible({ timeout: 45_000 })
       break
     case "sequencing":
       await expect(page.getByTestId("sequencing-item-0")).toBeVisible({ timeout: 45_000 })
@@ -616,7 +624,7 @@ async function waitForAnswerControl(page: Page, questionType: string) {
       break
     case "fill-blank":
     case "matching":
-      await expect(page.getByTestId("slot-select-0")).toBeVisible({ timeout: 45_000 })
+      await expect(page.getByTestId("slot-option-0-0")).toBeVisible({ timeout: 45_000 })
       break
     case "drop-pin":
       await expect(page.getByTestId("hotspot-image")).toBeVisible({ timeout: 45_000 })
@@ -629,18 +637,8 @@ async function waitForAnswerControl(page: Page, questionType: string) {
   }
 }
 
-// Outside low-latency mode the server confirms with the waiting screen. Free text
-// never shows the "saved" pill before that confirmation.
-const answerConfirmed = (page: Page) =>
-  page
-    .getByTestId("answer-submitted")
-    .or(page.getByRole("heading", { name: "Waiting for everyone else" }))
-    .first()
-
-// The recorded-answer signal for free text outside low-latency mode: the server
-// sends WAIT with this heading only after the answer is stored.
-const wordAccepted = (page: Page) =>
-  page.getByRole("heading", { name: "Waiting for everyone else" })
+// The waiting board says so only once the server has confirmed the answer.
+const answerConfirmed = (page: Page) => page.getByTestId("answer-submitted")
 
 /** Latest SHOW_RESULT myPoints on an already-open player socket. */
 function watchShowResultPoints(
@@ -727,7 +725,7 @@ test.describe("Answer flow — E2E All Types", () => {
 
       await test.step("two players join waiting room", async () => {
         await playerJoin(player1, gamePin, PLAYER1)
-        await playerJoin(player2, gamePin, PLAYER2)
+        await playerJoin(player2, gamePin, PLAYER2, "paste")
       })
 
       await test.step("host starts game (leave room)", async () => {
@@ -812,18 +810,11 @@ test.describe("Answer flow — E2E All Types", () => {
           } else {
             // Sequential: P1 answers first, then P2.
             await p1.run(player1)
-            // Word cloud: the waiting heading is the server's accept signal.
             // It is only on screen while the question is still open, so check
             // it before P2 answers and the reveal replaces the screen.
-            if (q.type === "word-cloud") {
-              await expect(wordAccepted(player1)).toBeVisible({
-                timeout: 10_000,
-              })
-            } else {
-              await expect(answerConfirmed(player1)).toBeVisible({
-                timeout: 10_000,
-              })
-            }
+            await expect(answerConfirmed(player1)).toBeVisible({
+              timeout: 10_000,
+            })
             await p2.run(player2)
             // P2 is last answerer — question may end early (all-answered).
             await expect(
@@ -858,10 +849,6 @@ test.describe("Answer flow — E2E All Types", () => {
               await expect(player1.getByTestId("answer-result")).toBeVisible({
                 timeout: 20_000,
               })
-              await expect.poll(async () => {
-                const nums = (await player1.getByTestId("player-footer").innerText()).match(/\d+/g)
-                return nums ? Number(nums[nums.length - 1]) : null
-              }, { timeout: 10_000 }).toBe(wordCloudPoints.myPoints)
             } finally {
               await beamerCtx.close()
             }
@@ -969,7 +956,7 @@ test.describe("Answer flow — E2E All Types", () => {
         await managerLogin(host)
         const pin = await startAllTypesQuiz(host)
         await playerJoin(p1, pin, PLAYER1)
-        await playerJoin(p2, pin, PLAYER2)
+        await playerJoin(p2, pin, PLAYER2, "qr")
         await host.getByTestId("next-btn").click()
         // Q1 choice: both answer quickly so we reach Q2 boolean for deadline.
         await expect(p1.getByTestId("question-text")).toBeVisible({

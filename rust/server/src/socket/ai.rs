@@ -10,7 +10,7 @@ use crate::db::users::AuthUser;
 use razzoozle_protocol::constants;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use socketioxide::extract::{Data, SocketRef, TryData};
+use socketioxide::extract::{AckSender, Data, SocketRef, TryData};
 
 /// Global settings and the provider test can retarget or exfiltrate the stored
 /// global key. Same rule as SET_KEY: only an admin session.
@@ -137,9 +137,10 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     });
 
     // ---- SET_KEY ----
+    // The answer says whether the key is stored. ai:error names the reason.
     socket.on(constants::ai::SET_KEY, {
         let ctx = ctx.clone();
-        move |socket: SocketRef, TryData(payload): TryData<Value>| {
+        move |socket: SocketRef, ack: AckSender, TryData(payload): TryData<Value>| {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 let action = GlobalAiAction {
@@ -148,10 +149,12 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     image_provider: None,
                 };
                 let Some(user) = action.require_admin(&ctx, &socket).await else {
+                    ack.send(&false).ok();
                     return;
                 };
                 let Ok(payload) = payload.as_ref() else {
                     action.log(Some(&user), "invalid_payload");
+                    ack.send(&false).ok();
                     return;
                 };
 
@@ -161,6 +164,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     Err(err) => {
                         action.log(Some(&user), "invalid_payload");
                         socket.emit(constants::ai::ERROR, &err).ok();
+                        ack.send(&false).ok();
                         return;
                     }
                 };
@@ -174,10 +178,12 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                 &super::ai_config::get_public_ai_settings(),
                             )
                             .ok();
+                        ack.send(&true).ok();
                     }
                     Err(e) => {
                         action.log(Some(&user), "error");
                         socket.emit(constants::ai::ERROR, &e).ok();
+                        ack.send(&false).ok();
                     }
                 }
             });
@@ -584,6 +590,56 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The console keeps the typed key until this answer. Runs in a child process
+    /// with its own CONFIG_PATH, so no real key file is touched.
+    #[tokio::test]
+    async fn set_key_acknowledges_whether_the_key_is_stored() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants::ai;
+
+        const PROBE: &str = "RAZZOOZLE_SET_KEY_PROBE";
+        if std::env::var_os(PROBE).is_none() {
+            let config = std::env::temp_dir().join(format!("rzz-key-{}", uuid::Uuid::new_v4()));
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "socket::ai::tests::set_key_acknowledges_whether_the_key_is_stored",
+                ])
+                .env(PROBE, "1")
+                .env("CONFIG_PATH", &config)
+                .output()
+                .unwrap();
+            std::fs::remove_dir_all(&config).ok();
+            let report = String::from_utf8_lossy(&output.stdout);
+            assert!(output.status.success(), "{report}");
+            assert!(report.contains("1 passed"), "{report}");
+            return;
+        }
+
+        let registry = empty_registry().await;
+        for (user_id, role, provider, stored) in [
+            (1, "admin", "openai", true),
+            (1, "admin", "invalid/provider", false),
+            (7, "lehrkraft", "openai", false),
+        ] {
+            let (client, socket, ctx, server) =
+                connect_with_role(user_id, role, "key-ack", registry.clone()).await;
+            let _server = AbortOnDrop(server);
+            super::register(&socket, ctx);
+            let payload = serde_json::json!({"providerId": provider, "key": "test-only"});
+            client.emit_with_ack(ai::SET_KEY, Some(payload)).await;
+            let mut packets = String::new();
+            while !packets.contains("431[") {
+                packets += &client.poll_packets().await;
+            }
+            assert!(
+                packets.contains(&format!("431[{stored}]")),
+                "{role} {provider}: {packets}"
+            );
+        }
+        assert!(crate::socket::ai_secrets::has_key("openai").unwrap());
     }
 
     #[tokio::test]

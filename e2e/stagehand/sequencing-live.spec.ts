@@ -190,18 +190,19 @@ async function answerMathematik(page: Page, value: number) {
 }
 
 async function answerWortarten(page: Page, tokenCount: number, solutions: number[], posSet: string[]) {
+  // One word after the other. A word the quiz locks has no step of its own.
   for (let i = 0; i < tokenCount; i++) {
-    const tokenSelector = testIdSel(`wortarten-token-${i}`);
-    const disabled = (await isDisabledSelector(page, tokenSelector)) === true;
-    if (disabled) continue;
     const posSelector = testIdSel(`wortarten-pos-${i}-${posSet[solutions[i]]}`);
-    await page.locator(tokenSelector).click();
     const start = Date.now();
-    while (Date.now() - start < 3_000) {
-      if (await page.locator(posSelector).isVisible().catch(() => false)) break;
+    while (Date.now() - start < 1_000) {
+      if (await page.locator(posSelector).isVisible().catch(() => false)) {
+        await page.locator(posSelector).click();
+        break;
+      }
       await page.waitForTimeout(100);
     }
-    await page.locator(posSelector).click();
+    // The next step takes no tap right after this one.
+    await page.waitForTimeout(350);
   }
   await page.locator(testIdSel('wortarten-submit')).click();
   await waitForDisabledTestId(page, 'wortarten-submit');
@@ -276,6 +277,10 @@ async function answerSequencingWrong(
   await answerSequencing(page, wrong, q.items);
 }
 
+/** Every word class of the open word is a control: which word opens first depends on the quiz. */
+const answerControlSel = (type: string) =>
+  type === 'wortarten' ? testIdPrefixSel('wortarten-pos-') : testIdSel(answerControlTestId(type));
+
 function answerControlTestId(type: string): string {
   switch (type) {
     case 'slider':
@@ -286,8 +291,6 @@ function answerControlTestId(type: string): string {
       return 'sentence-chunk-0';
     case 'mathematik':
       return 'mathematik-input';
-    case 'wortarten':
-      return 'wortarten-token-0';
     case 'sequencing':
       return 'sequencing-item-0';
     default:
@@ -331,7 +334,6 @@ async function joinPlayer(page: Page, pin: string, name: string) {
   await waitForTestId(page, 'pin-input-digit-0');
   await page.locator(testIdSel('pin-input-digit-0')).click();
   await page.type(pin);
-  await page.locator(testIdSel('join-submit')).click();
   await waitForTestId(page, 'username-input');
   await page.locator(testIdSel('username-input')).fill(name);
   await page.locator(testIdSel('join-submit')).click();
@@ -392,10 +394,10 @@ async function run() {
     // Play through questions until sequencing (both answer; P1 correct path for non-seq).
     for (let i = 0; i < quizFixture.questions.length; i++) {
       const q = quizFixture.questions[i];
-      const controlId = answerControlTestId(q.type);
+      const control = answerControlSel(q.type);
 
-      await p1.waitForSelector(testIdSel(controlId), { state: 'visible', timeout: 45_000 });
-      await p2.waitForSelector(testIdSel(controlId), { state: 'visible', timeout: 45_000 });
+      await p1.waitForSelector(control, { state: 'visible', timeout: 45_000 });
+      await p2.waitForSelector(control, { state: 'visible', timeout: 45_000 });
 
       const qText = await p1.locator(testIdSel('question-text')).first().innerText();
       if (!qText.includes(q.question)) {

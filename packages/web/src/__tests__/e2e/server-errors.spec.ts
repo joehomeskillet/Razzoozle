@@ -35,6 +35,7 @@ async function loadFixture(
           return `
           import { createElement, useEffect } from "react"
           import { createRoot } from "react-dom/client"
+          import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
           import { Toaster } from "react-hot-toast"
           import ConfigView from "@razzoozle/web/features/manager/components/configurations/${component}"
           import { ActionFooterHostProvider, ActionFooterHostSlot } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
@@ -68,11 +69,18 @@ async function loadFixture(
           await i18n.changeLanguage("en")
           await i18n.loadNamespaces(["errors", "game"])
           const results = [{ id: "result-1", subject: "Test quiz", date: "2026-12-24", playerCount: 1 }]
+          const rootRoute = createRootRoute()
+          const router = createRouter({
+            routeTree: rootRoute.addChildren([
+              createRoute({ getParentRoute: () => rootRoute, path: "/manager/config/$tab", component: ConfigView }),
+            ]),
+            history: createMemoryHistory({ initialEntries: ["/manager/config/results"] }),
+          })
           createRoot(document.getElementById("root")).render(
             createElement(ConfigProvider, { data: { quizz: [], results, submissions: [], lowLatencyEnabled: false } },
               createElement(SelectConsoleTabProvider, { onSelect: () => {} },
                 createElement(ActionFooterHostProvider, { variant: "compact" },
-                  createElement(ConfigView), createElement(ActionFooterHostSlot))),
+                  createElement(RouterProvider, { router }), createElement(ActionFooterHostSlot))),
               createElement(Toaster)),
           )
         `
@@ -107,10 +115,10 @@ test("retries bulk result deletion after a server error", async ({ page }) => {
   await page.getByTestId("result-select-result-1").check()
   const deleteSelected = page
     .getByTestId("results-bulk-toolbar")
-    .getByRole("button", { name: "Delete selected" })
+    .getByRole("button", { name: "Delete", exact: true })
   const confirm = page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Delete selected" })
+    .getByRole("button", { name: "Delete", exact: true })
   const request = [EVENTS.RESULTS.BULK_DELETE, { ids: ["result-1"] }]
   await deleteSelected.click()
   await confirm.click()
@@ -170,14 +178,14 @@ test("keeps the achievement draft when the server rejects a reset", async ({ pag
   await name.fill("Draft streak")
   await threshold.fill("7")
   await page.getByTestId("achievements-reset-btn").click()
-  const dialog = page.getByRole("alertdialog", { name: "Reset trophies?" })
+  const dialog = page.getByRole("alertdialog", { name: "Reset all trophies?" })
   await expect(dialog).toBeVisible()
   expect(emitted).toEqual([])
   await expect(dialog).toContainText(
     "Saved custom names, descriptions and bonus points are preserved.",
   )
   await expect(dialog).toContainText("Unsaved edits will be discarded.")
-  await dialog.getByRole("button", { name: "Reset to defaults" }).click()
+  await dialog.getByRole("button", { name: "Reset all to default" }).click()
   await expect.poll(() => emitted).toEqual([
     [
       EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG,

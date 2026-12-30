@@ -3,7 +3,6 @@ import { expect, it } from "vitest"
 
 it.each([
   ["index.css", ":root"],
-  ["features/manager/components/console/tokens.css", "\\.console-shell"],
 ])(
   "backs up every color-mix token in %s for older browsers",
   (path, scope) => {

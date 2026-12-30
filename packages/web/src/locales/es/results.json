@@ -2,7 +2,7 @@
   "share": {
     "title": "Clasificación final",
     "datedTitle": "Clasificación final del {{date}}",
-    "subtitle": "Así terminó el cuestionario",
+    "subtitle": "Así terminó el quiz",
     "copyLink": "Copiar enlace",
     "copied": "Enlace copiado",
     "loading": "Cargando la clasificación final",
@@ -12,7 +12,7 @@
     "rank": "Puesto {{rank}}",
     "points": "{{count}} puntos",
     "playSelf": "Jugar yo mismo",
-    "hostYourOwn": "Crea tu propio cuestionario",
+    "hostYourOwn": "Crea tu propio quiz",
     "createSticker": "Crear pegatina",
     "shareTitle": "Clasificación"
   }

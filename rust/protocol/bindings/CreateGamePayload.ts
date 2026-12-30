@@ -14,4 +14,8 @@ classId?: bigint,
  * None = no shuffle (original order). Clients with the same seed
  * will see identical question sequences (reproducible runs).
  */
-questionOrderSeed?: bigint, };
+questionOrderSeed?: bigint, 
+/**
+ * Comes back in manager:gameCreated. Older clients send none.
+ */
+requestId?: number, };

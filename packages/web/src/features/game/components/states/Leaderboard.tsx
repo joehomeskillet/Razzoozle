@@ -10,16 +10,16 @@ import AnimatedPoints from "@razzoozle/web/features/game/components/AnimatedPoin
 import Fire from "@razzoozle/web/features/game/components/icons/Fire"
 import TeamLeaderboard, { TeamStrip } from "@razzoozle/web/features/game/components/TeamLeaderboard"
 import { useWholeRankingRows } from "@razzoozle/web/features/game/hooks/useWholeRankingRows"
+import { useMedia } from "@razzoozle/web/features/game/hooks/useMedia"
 import {
   ACHIEVEMENT_META,
   TIER_INDEX,
-  getAchievementDisplay,
   loadAchievementMeta,
 } from "@razzoozle/web/features/game/utils/achievements"
 import { leaderboardRows } from "@razzoozle/web/features/game/utils/leaderboardRows"
 import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
 import clsx from "clsx"
-import type { TFunction } from "i18next"
+import { trophyName } from "@razzoozle/web/features/game/utils/trophyName"
 import { AnimatePresence, motion } from "motion/react"
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -27,13 +27,6 @@ import { useTranslation } from "react-i18next"
 interface Props {
   data: ManagerStatusDataMap["SHOW_LEADERBOARD"]
 }
-
-/** The name a manager gave the trophy, else ours. */
-const trophyName = (t: TFunction, id: string, mergedList: MergedAchievement[]) =>
-  getAchievementDisplay(id, mergedList.find((m) => m.id === id), {
-    name: t(`game:achievements.${id}.name`, { defaultValue: id.replace(/_/g, " ") }),
-    desc: "",
-  }).name
 
 // ─── Streak badge ─────────────────────────────────────────────────────────────
 
@@ -99,7 +92,7 @@ const AchievementChips = ({
   mergedList,
 }: AchievementChipsProps) => {
   const reveal = useReveal()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   if (!achievementIds.length) return null
 
@@ -110,7 +103,8 @@ const AchievementChips = ({
           const meta = ACHIEVEMENT_META[id]
           if (!meta) return null
 
-          const name = trophyName(t, id, mergedList)
+          const merged = mergedList.find((m) => m.id === id)
+          const name = trophyName(id, merged, t, i18n.language)
 
           return (
             <motion.span
@@ -148,7 +142,7 @@ const MOST_TROPHIES = 3
 
 const TrophyLine = ({ unlocks: current, mergedList }: { unlocks: Unlock[]; mergedList: MergedAchievement[] }) => {
   const reveal = useReveal()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // A new round takes the line away only after its first paint. Until then it stays as it is.
   const [unlocks] = useState(current)
   const [turn, setTurn] = useState(0)
@@ -183,7 +177,7 @@ const TrophyLine = ({ unlocks: current, mergedList }: { unlocks: Unlock[]; merge
           <>
             <span className="truncate">{unlock.player}</span>{" "}
             <span className="max-lg:line-clamp-2 lg:max-w-[60vw] lg:shrink-0 lg:truncate">
-              {t("game:achievementBanner.wins", { trophy: trophyName(t, unlock.id, mergedList) })}
+              {t("game:achievementBanner.wins", { trophy: trophyName(unlock.id, mergedList.find((m) => m.id === unlock.id), t, i18n.language) })}
             </span>
           </>
         ) : (
@@ -219,6 +213,8 @@ const Leaderboard = ({
   const missing = hidden + remaining
   // As many as a beamer 768px high needs.
   const columns = rows.length > 24 ? 3 : rows.length > 10 ? 2 : 1
+  const wide = useMedia("(min-width: 64rem)")
+  const showRowBadges = columns !== 3 || !wide
   const lines = Math.ceil(rows.length / columns)
   // Beside two or three columns the teams would leave the names no room.
   const teamStrip = columns > 1 && teamStandings && teamCount > 0
@@ -295,11 +291,12 @@ const Leaderboard = ({
   // row has its final height before the ranks change.
   const unlocked = useMemo(() => {
     const m = new Map<string, string[]>()
+    if (!showRowBadges) return m
     leaderboard.forEach((p) => {
       if (p.achievements?.length) m.set(p.id, p.achievements)
     })
     return m
-  }, [leaderboard])
+  }, [leaderboard, showRowBadges])
 
   // The highest tier first, then by place. Without a trophy the server sends a display null.
   const unlocks = useMemo(() => leaderboard
@@ -422,9 +419,7 @@ const Leaderboard = ({
                             <Avatar src={avatar} name={username} size={36} className="lg:size-[3em]! lg:text-[0.4em]!" />
                             <span className="min-w-0 max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate" title={username}>{username}</span>
                             {/* Three columns only have room for the name, the move and the points. */}
-                            <span className={clsx("contents", columns === 3 && "lg:hidden")}>
-                              <StreakBadge streak={streak} />
-                            </span>
+                            {showRowBadges && <StreakBadge streak={streak} />}
                             {emphasize && (
                               <RankDeltaChip move={rank.move} delta={rank.delta} />
                             )}
@@ -432,7 +427,7 @@ const Leaderboard = ({
                           {achievements && (
                             <span
                               data-testid="leaderboard-row-achievements"
-                              className={clsx("flex shrink-0 items-center gap-1 max-sm:min-h-7 max-sm:basis-full max-sm:pl-1", columns === 3 && "lg:hidden")}
+                              className="flex shrink-0 items-center gap-1 max-sm:min-h-7 max-sm:basis-full max-sm:pl-1"
                             >
                               <AchievementChips
                                 achievementIds={achievements.slice(0, 3)}

@@ -1275,6 +1275,41 @@ fn player_lobby_tells_the_phone_when_teams_are_assigned() {
     assert!(data.get("teamAssignment").is_none());
 }
 
+/// Flower Battle and Pyramid give teams even when the host left the team choice
+/// off. The phone names the own team then. Cached phones still read `teamMode`.
+#[test]
+fn teams_given_without_a_team_choice_are_named() {
+    for (mode, mates) in [
+        (
+            ExperienceMode::FlowerBattle,
+            serde_json::json!([{ "username": "Ben", "teamId": "red" }]),
+        ),
+        (
+            ExperienceMode::PyramidClimb,
+            serde_json::json!([{ "username": "Ben", "teamId": "red" }]),
+        ),
+        (ExperienceMode::Classic, serde_json::Value::Null),
+    ] {
+        let mut game = Game::new(
+            "game-given-team".into(),
+            "INVITE".into(),
+            "manager-socket".into(),
+            "test-quiz".into(),
+            test_quiz(),
+        );
+        game.selected_modes.team_mode = Some(false);
+        game.selected_modes.experience_mode = Some(mode);
+        for (name, team) in [("Ada", "red"), ("Ben", "red"), ("Mia", "blue")] {
+            game.add_player(format!("socket-{name}"), name.into(), name.into(), None)
+                .unwrap();
+            game.players.last_mut().unwrap().team_id = Some(team.into());
+        }
+        let (_, data) = game.player_reconnect_status_for("socket-Ada");
+        assert_eq!(data["teamMode"], false, "{mode:?}");
+        assert_eq!(data["teamRoster"], mates, "{mode:?}");
+    }
+}
+
 /// A player has no screen for the host's reveal, recap and leaderboard, and
 /// their payloads name every other player.
 #[test]
@@ -2170,8 +2205,8 @@ async fn t4_roster_updates_find_engine_player_after_sorting() {
             .unwrap();
         game.engine.players.swap(0, 1);
         game.engine.phase = GamePhase::ShowRoom;
+        game.set_player_team("socket", "red".into()).unwrap();
     }
-    registry.set_player_team("socket", "red".into()).unwrap();
     registry
         .set_player_avatar("socket", "avatar".into())
         .unwrap()
@@ -2194,12 +2229,12 @@ async fn t4_team_selection_is_rejected_once_the_game_starts() {
     let (registry, game_id) = registry_with_finished_game().await;
     let registry = registry.read().await;
     let game = registry.get_game_by_id(&game_id).unwrap();
-    game.lock().unwrap().engine.phase = GamePhase::ShowRoom;
-    registry.set_player_team("socket", "red".into()).unwrap();
-    game.lock().unwrap().engine.start().unwrap();
+    let mut game = game.lock().unwrap();
+    game.engine.phase = GamePhase::ShowRoom;
+    game.set_player_team("socket", "red".into()).unwrap();
+    game.engine.start().unwrap();
 
-    assert!(registry.set_player_team("socket", "blue".into()).is_none());
-    let game = game.lock().unwrap();
+    assert!(game.set_player_team("socket", "blue".into()).is_none());
     assert_eq!(game.players[0].team_id.as_deref(), Some("red"));
     assert_eq!(game.engine.players[0].team_id.as_deref(), Some("red"));
 }

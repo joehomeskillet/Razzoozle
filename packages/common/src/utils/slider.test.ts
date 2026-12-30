@@ -5,6 +5,15 @@ import { sliderNearestTarget, sliderTolerance, sliderToleranceRange } from "./sl
 import type { SliderPrecision } from "./slider"
 
 describe("sliderToleranceRange", () => {
+  it.each([
+    [100, 26, 1, "exact", 26, 26],
+    [10, 10, 3, "exact", 9, 9],
+    [100, 26, 3, "rough", 18, 36],
+    [100, 26, undefined, undefined, 21, 31],
+  ] as const)("accepted_range_names_selectable_values (%#)", (max, correct, step, mode, minResult, maxResult) => {
+    expect(sliderToleranceRange(0, max, correct, step, mode)).toEqual({ min: minResult, max: maxResult })
+  })
+
   it.each(cases)("slider_precision_matches_shared_cases: $name", ({ slider, tolerance, accepted, rejected }) => {
     const { min, max, correct, step, precision } = slider
     const mode = precision as SliderPrecision | undefined
@@ -14,6 +23,7 @@ describe("sliderToleranceRange", () => {
     const contains = (value: number) => range.min <= value && value <= range.max
     expect(accepted.every(contains)).toBe(true)
     expect(rejected.some(contains)).toBe(false)
+    expect(range).toEqual({ min: accepted[0], max: accepted.at(-1) })
   })
 
   it("old_slider_scores_unchanged", () => {

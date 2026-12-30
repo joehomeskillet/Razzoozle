@@ -201,6 +201,14 @@ test("check wants the bare key only where a plural form is missing", (t) => {
     runCli(cliPath, ["check"]).stdout,
     /game \[de\] missing: pluralProbe\.n, pluralProbe\.n_one$/m,
   );
+
+  // Only Spanish, French and Italian have "many": German must not be asked for it.
+  setDe(plurals);
+  const obj = readNsJson(localesDir, "es", "game");
+  writeNsJson(localesDir, "es", "game", { ...obj, pluralProbe: { ...plurals, n_many: "3" } });
+  const { stdout } = runCli(cliPath, ["check"]);
+  assert.doesNotMatch(stdout, /\[(de|en|zh)\].*pluralProbe/);
+  assert.match(stdout, /game \[it\] missing: pluralProbe\.n_many$/m);
 });
 
 test("real locale files are never touched by this test suite", () => {

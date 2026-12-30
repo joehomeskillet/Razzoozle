@@ -28,6 +28,8 @@
 import { useEffect, useRef } from "react"
 
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
+import { playMedia, releaseMediaAudio, setMediaVolume } from "@razzoozle/web/features/game/utils/mediaPlayback"
+import { soundGain, useSoundGain } from "@razzoozle/web/features/theme/preferences"
 
 /** Volume ceiling. Music lies under the cue sounds (`fireFeedback` = 0.6). */
 const AMBIENT_VOLUME = 0.25
@@ -43,9 +45,11 @@ const AMBIENT_VOLUME = 0.25
  * retries that resolve harmlessly.
  */
 export function attemptPlay(audio: HTMLAudioElement): () => void {
+  const canPlay = () => soundGain() && !useSoundStore.getState().muted
+  if (!canPlay()) return () => {}
   let cancelled = false
   let cleanup: (() => void) | null = null
-  void audio.play().then(() => {
+  void playMedia(audio).then(() => {
     if (cleanup) {
       cleanup()
       cleanup = null
@@ -64,7 +68,8 @@ export function attemptPlay(audio: HTMLAudioElement): () => void {
     }
     const onGesture = () => {
       detach()
-      void audio.play().catch(() => {
+      if (!canPlay()) return
+      void playMedia(audio).catch(() => {
         // Still rejected (e.g. asset gone). Stay silent.
       })
     }
@@ -83,6 +88,8 @@ export function attemptPlay(audio: HTMLAudioElement): () => void {
 
 export function useSceneAmbient(src: string): void {
   const muted = useSoundStore((s) => s.muted)
+  const gain = useSoundGain()
+  const audible = gain > 0
 
   // Ref to the currently-mounted audio element. Both effects (mount and
   // mute-toggle) need to reach the same instance; the ref keeps them in
@@ -96,13 +103,13 @@ export function useSceneAmbient(src: string): void {
   // mount). `src` is in the dep list so swapping ambient tracks tears the
   // old one down and starts the new one.
   useEffect(() => {
-    if (typeof window === "undefined" || typeof Audio === "undefined") {
+    if (!audible || typeof window === "undefined" || typeof Audio === "undefined") {
       return
     }
 
     const audio = new Audio(src)
     audio.loop = true
-    audio.volume = AMBIENT_VOLUME
+    setMediaVolume(audio, AMBIENT_VOLUME * soundGain())
     audio.preload = "auto"
     audioRef.current = audio
 
@@ -112,6 +119,7 @@ export function useSceneAmbient(src: string): void {
         detachRef.current = null
       }
       audio.pause()
+      releaseMediaAudio(audio)
       // Release src + load() so the browser drops the decoder and aborts
       // the pending network request instead of holding the Audio element
       // alive until GC.
@@ -121,7 +129,7 @@ export function useSceneAmbient(src: string): void {
         audioRef.current = null
       }
     }
-  }, [src])
+  }, [src, audible])
 
   // Mute toggle + initial play: runs on mount (handles unmuted-at-mount)
   // AND whenever `muted` flips. Pause when muted, attemptPlay when
@@ -134,11 +142,14 @@ export function useSceneAmbient(src: string): void {
     const sync = () => {
       detachRef.current?.()
       detachRef.current = null
-      if (muted || document.visibilityState === "hidden") audio.pause()
-      else detachRef.current = attemptPlay(audio)
+      if (!gain || muted || document.visibilityState === "hidden") audio.pause()
+      else {
+        setMediaVolume(audio, AMBIENT_VOLUME * gain)
+        detachRef.current = attemptPlay(audio)
+      }
     }
     sync()
     document.addEventListener("visibilitychange", sync)
     return () => document.removeEventListener("visibilitychange", sync)
-  }, [muted, src])
+  }, [gain, muted, src])
 }

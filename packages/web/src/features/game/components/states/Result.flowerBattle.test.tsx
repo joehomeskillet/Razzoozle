@@ -196,7 +196,7 @@ describe("Result Flower Battle rank visibility", () => {
 
   it.each([
     {
-      label: "hides a mid-game Flower Battle rank from the player",
+      label: "flower_hides_the_own_rank",
       audiences: ["player"] satisfies Audience[],
       flowerStatus: makeFlowerStatus(false),
       showsRank: false,

@@ -1,4 +1,5 @@
 import type { Question } from "@razzoozle/common/types/game"
+import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import { QuizzEditorProvider, useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import errorsDe from "@razzoozle/web/locales/de/errors.json"
 import quizzDe from "@razzoozle/web/locales/de/quizz.json"
@@ -375,6 +376,16 @@ const renderSsr = async (question: Question, ui: ReactElement) => {
   )
 }
 
+const fields = () => container.querySelectorAll("input").filter((input: HTMLElement) =>
+  input.getAttribute("data-testid")?.startsWith("answer-input-"))
+const marks = () => container.querySelectorAll("input").filter((input: HTMLInputElement) =>
+  input.type === "radio" || input.type === "checkbox")
+const checked = () => marks().map((mark: HTMLInputElement) => mark.checked)
+const type = (index: number, value: string) => act(() => {
+  Object.assign(fields()[index], { value, selectionStart: value.length, selectionEnd: value.length })
+  fields()[index].dispatchEvent({ type: "input", inputType: "insertText" })
+})
+
 describe("QuestionEditorAnswers", () => {
   it("preserves legacy multiple solutions on choice until clicked, then enforces single solution", async () => {
     await mountEditor(
@@ -389,22 +400,12 @@ describe("QuestionEditorAnswers", () => {
       <QuestionEditorAnswers />,
     )
 
-    const toggles = container.querySelectorAll("[aria-pressed]")
-    expect(toggles).toHaveLength(3)
-    // Legacy multi-solution state preserved on initial render
-    expect(toggles[0].getAttribute("aria-pressed")).toBe("true")
-    expect(toggles[1].getAttribute("aria-pressed")).toBe("true")
-    expect(toggles[2].getAttribute("aria-pressed")).toBe("false")
-
-    // Clicking B collapses solutions to [1]
-    act(() => {
-      toggles[1].click()
-    })
-
-    const after = container.querySelectorAll("[aria-pressed]")
-    expect(after[0].getAttribute("aria-pressed")).toBe("false")
-    expect(after[1].getAttribute("aria-pressed")).toBe("true")
-    expect(after[2].getAttribute("aria-pressed")).toBe("false")
+    // Both stored marks show until one is chosen.
+    expect(checked()).toEqual([true, true, false, false])
+    expect(marks()[0].type).toBe("checkbox")
+    act(() => marks()[1].click())
+    expect(checked()).toEqual([false, true, false, false])
+    expect(marks()[0].type).toBe("radio")
   })
 
   it("enforces single solution and fixed 2 answers for boolean", async () => {
@@ -420,17 +421,10 @@ describe("QuestionEditorAnswers", () => {
       <QuestionEditorAnswers />,
     )
 
-    // Only the two marks: nothing to add or to remove.
-    expect(container.querySelectorAll("button")).toHaveLength(2)
-    expect(container.querySelectorAll("input")).toHaveLength(2)
-
-    const toggles = container.querySelectorAll("[aria-pressed]")
-    act(() => {
-      toggles[1].click()
-    })
-    const after = container.querySelectorAll("[aria-pressed]")
-    expect(after[0].getAttribute("aria-pressed")).toBe("false")
-    expect(after[1].getAttribute("aria-pressed")).toBe("true")
+    expect(container.querySelectorAll("button")).toHaveLength(0)
+    expect(fields()).toHaveLength(2)
+    act(() => marks()[1].click())
+    expect(checked()).toEqual([false, true])
   })
 
   it("allows multiple solutions on multiple-select and connects hint via aria-describedby", async () => {
@@ -446,22 +440,20 @@ describe("QuestionEditorAnswers", () => {
       <QuestionEditorAnswers />,
     )
 
-    const toggles = container.querySelectorAll("[aria-pressed]")
     const hint = container.querySelectorAll('[role="status"]')[0]
     expect(hint).toBeTruthy()
-    expect(toggles[0].getAttribute("aria-describedby")).toBe(hint.getAttribute("id"))
-
-    act(() => {
-      toggles[1].click()
-    })
-
-    const after = container.querySelectorAll("[aria-pressed]")
-    expect(after[0].getAttribute("aria-pressed")).toBe("true")
-    expect(after[1].getAttribute("aria-pressed")).toBe("true")
+    expect(marks()[0].getAttribute("aria-describedby")).toBe(hint.getAttribute("id"))
+    act(() => marks()[1].click())
+    expect(checked()).toEqual([true, true, false, false])
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(0)
   })
 
   it("can repair a legacy boolean with an extra answer selected", async () => {
+    let current!: Question
+    function Probe() {
+      current = useQuizzEditor().currentQuestion
+      return null
+    }
     await mountEditor(
       {
         type: "boolean",
@@ -471,19 +463,12 @@ describe("QuestionEditorAnswers", () => {
         cooldown: 5,
         time: 20,
       },
-      <QuestionEditorAnswers />,
+      <><QuestionEditorAnswers /><Probe /></>,
     )
 
-    const removals = () => container.querySelectorAll("button").filter((button: HTMLButtonElement) =>
-      /^Antwort . entfernen$/.test(button.getAttribute("aria-label") ?? ""))
-    const toggles = container.querySelectorAll("[aria-pressed]")
-    expect(toggles[2].disabled).toBe(true)
-    act(() => removals()[2].click())
-    expect(container.querySelectorAll("input").map((input: HTMLInputElement) => input.value))
-      .toEqual(["Wahr", "Falsch"])
-    expect(container.querySelectorAll("[aria-pressed]").map((button: HTMLButtonElement) =>
-      button.getAttribute("aria-pressed"))).toEqual(["false", "true"])
-    expect(removals()).toHaveLength(0)
+    expect(marks()[2].disabled).toBe(true)
+    type(2, "")
+    expect(dropEmptyAnswers(current)).toMatchObject({ answers: ["Wahr", "Falsch"], solutions: [1] })
   })
 
   it("hides solution toggles for all unscored types and uses domain-specific labels", async () => {
@@ -499,7 +484,7 @@ describe("QuestionEditorAnswers", () => {
         },
         <QuestionEditorAnswers />,
       )
-      expect(html).not.toContain("aria-pressed")
+      expect(html).not.toMatch(/type="(radio|checkbox)"/)
     }
 
     const wcHtml = await renderSsr(
@@ -581,8 +566,8 @@ describe("QuestionEditorAnswers", () => {
     }))
   })
 
-  it("uses ink text, hairline border, 44px buttons, and avoids duplicating plain answer text", async () => {
-    const plainHtml = await renderSsr(
+  it("shows plain rows with the formatted text and the mark in words", async () => {
+    const html = await renderSsr(
       {
         type: "choice",
         question: "Test?",
@@ -593,15 +578,11 @@ describe("QuestionEditorAnswers", () => {
       },
       <QuestionEditorAnswers />,
     )
-
-    expect(plainHtml).toContain("text-answer-text")
-    expect(plainHtml).not.toContain("text-white")
-    expect(plainHtml).toContain("border-hairline")
-    expect(plainHtml).toContain("size-11")
-    expect(plainHtml).toContain("focus-visible:outline-2")
-    expect(plainHtml).toContain("<svg")
-
-    expect(plainHtml).toContain("<strong>Fetter Text</strong>")
+    const words = (text: string) => html.split(`>${text}</span>`).length - 1
+    expect([words("Richtig"), words("Als richtig markieren")]).toEqual([1, 3])
+    expect(html).toContain("<strong>Fetter Text</strong>")
+    expect(html).not.toContain("bg-answer-")
+    expect(html).not.toContain("<button")
   })
 
   it("renders unscored and micro-lesson editors even when solutions or micro-lesson answers are omitted, while confidence only explains itself", async () => {
@@ -616,7 +597,7 @@ describe("QuestionEditorAnswers", () => {
       <QuestionEditorAnswers />,
     )
     expect(pollHtml).toContain("Ja")
-    expect(pollHtml).not.toContain("aria-pressed")
+    expect(pollHtml).not.toMatch(/type="(radio|checkbox)"/)
 
     const mlHtml = await renderSsr(
       {
@@ -642,29 +623,36 @@ describe("QuestionEditorAnswers", () => {
     expect(confidenceHtml).toContain(quizzDe.noAnswers.confidence)
     expect(confidenceHtml).not.toMatch(/<(input|button)/)
   })
+})
 
-  it("hides plain rendered answers and titles while keeping formatted previews visible", async () => {
-    await mountEditor(
-      {
-        type: "choice",
-        question: "Titel__Teil",
-        answers: ["foo__bar", "**Fetter Text**", "C# und [A]"],
-        solutions: [0],
-        cooldown: 5,
-        time: 20,
-      },
-      <><QuestionEditorTitle /><QuestionEditorAnswers /></>,
-    )
-    const previews = container.querySelectorAll("span")
-      .filter((span: HTMLElement) => ["Titel__Teil", "foo__bar", "Fetter Text", "C# und [A]"].includes(span.textContent ?? ""))
-    expect(previews.map((span: HTMLElement) => [span.textContent, (span.parentNode as HTMLElement).hidden]))
-      .toEqual([
-        ["Titel__Teil", true],
-        ["foo__bar", true],
-        ["Fetter Text", false],
-        ["C# und [A]", true],
-      ])
-  })
+it("two_stored_answers_show_four_fields", async () => {
+  let editor!: ReturnType<typeof useQuizzEditor>
+  function Probe() {
+    editor = useQuizzEditor()
+    return null
+  }
+  await mountEditor(
+    { type: "choice", question: "Hauptstadt?", answers: ["Basel", "Bern"], solutions: [1], cooldown: 5, time: 20 },
+    <><QuestionEditorAnswers /><Probe /></>,
+  )
+  expect(fields().map((field: HTMLInputElement) => field.value)).toEqual(["Basel", "Bern", "", ""])
+  expect(editor.isDirty).toBe(false)
+
+  type(2, "Genf")
+  expect(editor.currentQuestion).toMatchObject({ answers: ["Basel", "Bern", "Genf"], solutions: [1] })
+  expect(editor.isDirty).toBe(true)
+  type(2, "")
+  expect(editor.isDirty).toBe(false)
+
+  // The gap in between stays until saving drops it, together with the shift of the solution.
+  type(3, "Chur")
+  act(() => marks()[3].click())
+  expect(editor.currentQuestion).toMatchObject({ answers: ["Basel", "Bern", "", "Chur"], solutions: [3] })
+  expect(dropEmptyAnswers(editor.currentQuestion)).toMatchObject({ answers: ["Basel", "Bern", "Chur"], solutions: [2] })
+  // A marked line keeps its place while it is blank.
+  type(3, "")
+  type(0, "Zug")
+  expect(editor.currentQuestion).toMatchObject({ answers: ["Zug", "Bern", "", ""], solutions: [3] })
 })
 
 describe("QuestionEditorTitle", () => {

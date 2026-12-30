@@ -5,7 +5,7 @@ import {
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { paint } from "@razzoozle/web/__tests__/legacyPaint"
 import { createInstance, type ResourceKey, type TFunction } from "i18next"
-import { act, type PropsWithChildren } from "react"
+import { act, useEffect, type PropsWithChildren, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import TemplateMetaDialog from "./TemplateMetaDialog"
@@ -32,10 +32,21 @@ vi.mock("react-i18next", () => ({
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => api.navigate }))
 vi.mock("@razzoozle/web/lib/templatesApi", () => api)
 vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
-  default: ({ open, children }: PropsWithChildren<{ open: boolean }>) => open ? children : null,
+  default: function MockDialogPanel({ open, children, footer, onOpenAutoFocus }: PropsWithChildren<{
+    open: boolean
+    footer?: ReactNode
+    onOpenAutoFocus?: (event: { preventDefault: () => void }) => void
+  }>) {
+    useEffect(() => {
+      if (open) onOpenAutoFocus?.({ preventDefault: vi.fn() })
+    }, [open, onOpenAutoFocus])
+    return open ? <>{children}{footer}</> : null
+  },
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: ({ open, description }: { open: boolean; description: string }) => open ? <p id="confirm">{description}</p> : null,
+  default: ({ open, title, description }: { open: boolean; title: string; description: string }) => open ? (
+    <div role="alertdialog"><h2>{title}</h2><p id="confirm">{description}</p></div>
+  ) : null,
 }))
 vi.mock("@razzoozle/web/components/manager/OverflowMenu", () => ({
   default: ({ actions }: { actions: { key: string; onClick: () => void }[] }) =>
@@ -67,7 +78,13 @@ beforeEach(() => {
   Object.assign(doc, {
     createElement: (tag: string) => {
       const element = Object.assign(createElement(tag), {
-        focus: vi.fn(),
+        focus: vi.fn(() => {
+          doc.activeElement = element
+        }),
+        select: vi.fn(function selectAll(this: { value?: string; selectionStart?: number; selectionEnd?: number }) {
+          this.selectionStart = 0
+          this.selectionEnd = (this.value ?? "").length
+        }),
         insertBefore: (child: DomElement, next: DomElement) => {
           child.parentNode = element
           element.children.splice(element.children.indexOf(next), 0, child)
@@ -188,6 +205,9 @@ it.each(["de", "en", "es", "fr", "it", "zh"])("resolves the template dialogs' tr
   const row = descendants(container).find((node) => node.getAttribute("data-testid") === "template-row-draft")!
   expect(descendants(row).some((node) => typeof propsOf(node)?.children === "string" &&
     propsOf(node).children.includes(i18n.t("manager:templates.categories.math")))).toBe(true)
+  act(() => propsOf(descendants(row).find((node) => node.getAttribute("data-testid") === "template-delete-draft")!).onClick())
+  const deletion = descendants(container).find((node) => node.getAttribute("role") === "alertdialog")!
+  expect(propsOf(descendants(deletion).find((node) => node.tagName === "H2")!).children).toMatch(/[?？]$/u)
   // DialogPanel and AlertDialog are mocked at the portal boundary in this harness.
   for (const key of ["common:close", "common:cancel", "common:confirm"]) {
     expect(i18n.exists(key)).toBe(true)
@@ -313,4 +333,29 @@ it("filters templates by category consistently and hides admin actions for teach
     "template-row-s1",
     "template-row-d1",
   ])
+})
+
+it("title_is_selected: selects the full quiz title when opening from a template and gives create secondary style", async () => {
+  api.listTemplates.mockResolvedValue([
+    { ...template, id: "places", name: "Places", questionCount: 2, canUse: true },
+  ])
+  await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
+
+  const createBtn = descendants(container).find((node) => node.getAttribute("data-testid") === "template-create-btn")!
+  expect(propsOf(createBtn).className.split(/\s+/)).toContain("button-secondary")
+
+  const useBtn = descendants(container).find((node) => node.getAttribute("aria-label") === "manager:templates.use")!
+  await flushAct(() => propsOf(useBtn).onClick())
+
+  const field = descendants(container).find((node) => node.getAttribute("id") === "template-quiz-title") as DomElement & {
+    value?: string
+    selectionStart?: number
+    selectionEnd?: number
+    focus: ReturnType<typeof vi.fn>
+    select: ReturnType<typeof vi.fn>
+  }
+  expect(field.focus).toHaveBeenCalled()
+  expect(field.select).toHaveBeenCalled()
+  expect(field.selectionStart).toBe(0)
+  expect(field.selectionEnd).toBe("Places".length)
 })

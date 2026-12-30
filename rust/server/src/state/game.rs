@@ -8,11 +8,12 @@ use razzoozle_protocol::experience::{
     FinalResultsProjection, GameResultPlayerProjection, PowerupOffer, PyramidConfidenceOutcome,
     TerminalViewKind,
 };
-use razzoozle_protocol::game::{SelectedModes, TeamAssignment};
+use razzoozle_protocol::game::{CreateGamePayload, SelectedModes, TeamAssignment};
 use razzoozle_protocol::player::{ItemTypeId, Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{
-    FinishedData, GameStatus, RoundRecapAward, ShowResultData, ShowStartData, Status, WaitData,
+    FinishedData, GameStatus, LobbyTeamMember, RoundRecapAward, ShowResultData, ShowStartData,
+    Status, WaitData,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -43,11 +44,17 @@ fn new_player_token() -> String {
 #[serde(rename_all = "camelCase")]
 pub struct DisplayPairing {
     token_hash: String,
-    client_id: String,
+    pub(crate) client_id: String,
     pub name: String,
     /// The connection that last used the token: one display at a time.
     #[serde(skip)]
     pub socket_id: String,
+}
+
+impl DisplayPairing {
+    pub(crate) fn matches(&self, token_hash: &str, client_id: &str) -> bool {
+        self.token_hash == token_hash && self.client_id == client_id
+    }
 }
 
 /// Server-authoritative PyramidClimb inventory for one real player.
@@ -215,6 +222,10 @@ pub struct Game {
     // Used with admin bypass for ownership checks via is_game_host.
     // Wave-1 §B calls this `owner_id` (same field — ownership of the game/class).
     pub owner_user_id: Option<i64>,
+    // The numbered game:create that opened this game, and when it arrived. The
+    // same start again gets this game, not a second one. Not snapshotted: after
+    // a restart the host finds the game in the list of running games.
+    pub create_request: Option<(CreateGamePayload, std::time::Instant)>,
     // Wave-1 §B: class bound when klassen mode is on. `None` = free-join.
     // `klassen_mode()` is true iff this is Some.
     pub class_id: Option<i64>,
@@ -324,6 +335,8 @@ pub struct Game {
     pub shuffled_items: Option<Vec<razzoozle_protocol::quizz::SequencingItem>>,
     // task resets to false after emitting.
     pub answer_count_push_pending: bool,
+    // Set while a push of the lobby teams to the waiting phones is on its way.
+    pub team_roster_push_pending: bool,
     // Sim-mode bot answer scheduler (None until first bot is added).
     pub bot_manager: Option<Arc<BotManager>>,
     // W1-M2: Snapshotted mode selections at game creation time (scoring, team, klassen, end-screen).
@@ -469,6 +482,7 @@ impl Game {
             manager_session: None,
             console_detached_at_ms: None,
             owner_user_id: None,
+            create_request: None,
             class_id: None,
             host_token,
             snapshot_instance_id: SNAPSHOT_INSTANCE_ID.clone(),
@@ -510,6 +524,7 @@ impl Game {
             pause_resume: Arc::new(tokio::sync::Notify::new()),
             last_show_result_data: HashMap::new(),
             answer_count_push_pending: false,
+            team_roster_push_pending: false,
             bot_manager: None,
             selected_modes: SelectedModes {
                 scoring_mode: None,
@@ -597,7 +612,7 @@ impl Game {
         let token_hash = hash_token(token);
         self.display_pairings
             .iter_mut()
-            .find(|pairing| pairing.token_hash == token_hash && pairing.client_id == client_id)
+            .find(|pairing| pairing.matches(&token_hash, client_id))
     }
 
     /// Record the last status payload broadcast to the manager room.
@@ -939,23 +954,45 @@ impl Game {
         self.player_lobby_wait_for("")
     }
 
-    /// Same lobby state, plus this player's team when the server assigns one.
+    /// Same lobby state, plus this player's team when the server assigns one and
+    /// who else is in which team. With an assigned team that is the own team
+    /// only: the phone shows no other then.
     pub fn player_lobby_wait_for(&self, socket_id: &str) -> WaitData {
         let team_mode = self.selected_modes.team_mode.unwrap_or(false);
         let auto = self.assigns_team_without_a_picker();
+        let team_id = auto
+            .then(|| {
+                self.players
+                    .iter()
+                    .find(|player| player.id == socket_id)
+                    .and_then(|player| player.team_id.clone())
+            })
+            .flatten();
+        let team_roster: Vec<LobbyTeamMember> = self
+            .players
+            .iter()
+            .filter(|player| player.id != socket_id)
+            .filter(|player| {
+                if auto {
+                    player.team_id == team_id
+                } else {
+                    team_mode
+                }
+            })
+            .filter_map(|player| {
+                Some(LobbyTeamMember {
+                    username: player.username.clone(),
+                    team_id: player.team_id.clone()?,
+                })
+            })
+            .collect();
         WaitData {
             text: "game:waitingForPlayers".to_string(),
             team_mode: Some(team_mode),
             team_count: self.selected_modes.team_count,
             team_assignment: auto.then_some(TeamAssignment::Auto),
-            team_id: auto
-                .then(|| {
-                    self.players
-                        .iter()
-                        .find(|player| player.id == socket_id)
-                        .and_then(|player| player.team_id.clone())
-                })
-                .flatten(),
+            team_id,
+            team_roster: (!team_roster.is_empty()).then_some(team_roster),
         }
     }
 
@@ -1125,6 +1162,15 @@ impl Game {
             return false;
         }
         self.signal_abort();
+        true
+    }
+
+    /// Finish accepting answers before acknowledging a host's reveal command.
+    pub fn abort_answer_window(&mut self) -> bool {
+        if !self.abort_phase(GamePhase::SelectAnswer) {
+            return false;
+        }
+        self.close_answer_window();
         true
     }
 
@@ -1425,6 +1471,21 @@ impl Game {
             .insert(client_id, PlayerItemInventory::default());
         self.touch();
         Ok(player)
+    }
+
+    /// Puts a player on a team and returns the updated player. The team is fixed
+    /// once the game has left its lobby.
+    pub fn set_player_team(&mut self, socket_id: &str, team_id: String) -> Option<Player> {
+        if self.engine.phase != GamePhase::ShowRoom {
+            return None;
+        }
+        let player = self.players.iter_mut().find(|p| p.id == socket_id)?;
+        player.team_id = Some(team_id.clone());
+        let player = player.clone();
+        if let Some(player) = self.engine.players.iter_mut().find(|p| p.id == socket_id) {
+            player.team_id = Some(team_id);
+        }
+        Some(player)
     }
 
     pub fn has_skipped_current_question(&self, client_id: &str) -> bool {

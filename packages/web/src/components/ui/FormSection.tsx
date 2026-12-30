@@ -20,7 +20,7 @@ const FormSection = ({
   className,
 }: FormSectionProps) => (
   <section className={className}>
-    <div className="mb-4">
+    <div className="mb-4 border-b border-line pb-2">
       <h3 className="text-sm font-semibold text-ink wrap-anywhere hyphens-auto text-balance">{title}</h3>
       {description && (
         <p className="mt-1 text-sm text-ink-medium">{description}</p>

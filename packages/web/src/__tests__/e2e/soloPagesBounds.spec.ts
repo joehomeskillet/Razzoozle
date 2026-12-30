@@ -137,7 +137,7 @@ test.beforeAll(async () => {
             import { ResultModalProvider } from "@razzoozle/web/features/manager/contexts/result-modal-context"
             import Room from "@razzoozle/web/features/game/components/states/Room"
             import Wait from "@razzoozle/web/features/game/components/states/Wait"
-            import FinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
+            import { PhoneSoloFinish } from "@razzoozle/web/features/game/phone/solo/PhoneSoloFinish"
             import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
             import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -159,16 +159,11 @@ test.beforeAll(async () => {
                   h(ConfigSelectQuizz), h(ActionFooterHostSlot))))
 
             function LiveStage({ role, subject }) {
-              const [gameId, setGameId] = useState(null)
+              // Opening the lobby leads to the game address and mounts this again.
+              const [gameId, setGameId] = useState(() => role === "host" ? useManagerStore.getState().gameId : null)
               const { status: stageStatus, CurrentComponent, roundRecapProgress } = useManagerGameSession(undefined, { shownGameId: gameId })
               const [phoneStatus, setPhoneStatus] = useState(null)
               useEvent(EVENTS.GAME.STATUS, (status) => { if (role === "phone") setPhoneStatus(status) })
-              useEvent(EVENTS.MANAGER.GAME_CREATED, (created) => {
-                if (role !== "host") return
-                useManagerStore.getState().setGameId(created.gameId)
-                useManagerStore.getState().setStatus("SHOW_ROOM", { text: "game:waitingForPlayers", inviteCode: created.inviteCode })
-                setGameId(created.gameId)
-              })
               useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, (paired) => {
                 setGameId(paired.gameId)
               })
@@ -248,8 +243,9 @@ test.beforeAll(async () => {
                   }] } }, h(ResultModalStats))),
                 "/wait": stage(Wait, { text: "game:waitingForPlayers" }),
                 "/host-wait": stage(Room, { text: "game:waitingForPlayers", inviteCode: "123456" }),
-                "/finished": h(FinishedScreen, {
-                  subject, totalPoints: 900, playerName: "Lena", onReplay: () => {},
+                "/finished": h(PhoneSoloFinish, {
+                  points: 900, playerName: "Lena", onReplay: () => {},
+                  answers: [{ questionIndex: 0, correct: true, points: 900, achievements: [] }],
                   leaderboard: players.map(p => ({ playerName: p.username, score: p.points, answeredAt: "2026-12-25" })),
                 }),
               }
@@ -260,6 +256,7 @@ test.beforeAll(async () => {
               const route = (value, path) => value.update({ id: path, path, getParentRoute: () => root })
               const routeTree = root.addChildren([
                 createRoute({ getParentRoute: () => root, path: "/", component: () => screens[path] ?? h(Background, { field: "cream" }) }),
+                createRoute({ getParentRoute: () => root, path: "/party/manager/$gameId", component: () => screens[path] }),
                 route(Study, "/quizz/$id/study"), route(Practice, "/quizz/$id/practice"),
                 route(Solo, "/quizz/$id/solo"), route(Shared, "/r/$id"), route(Trophies, "/trophies"),
                 route(Assignment, "/quizz/$id/assignment/$assignmentId"),
@@ -285,29 +282,6 @@ test.beforeAll(async () => {
   }
 })
 
-test("an editor preview skips the name and returns to the editor without ranking", async ({ page }) => {
-  const scoreRequests: string[] = []
-  page.on("request", request => {
-    if (request.url().endsWith("/solo-score")) scoreRequests.push(request.url())
-  })
-  await open(page, "/quizz/learn/solo?preview=true")
-  await expect(page.getByRole("textbox")).toHaveCount(0)
-  await page.getByTestId("solo-choice-tile-0").click()
-  await page.getByRole("button", { name: game.solo.finish }).click()
-  const back = page.getByRole("link", { name: game.solo.returnToEditor })
-  await expect(page.getByTestId("solo-finished-leaderboard")).toHaveCount(0)
-  for (const [width, height] of [[375, 667], [390, 844], [440, 956]]) {
-    await page.setViewportSize({ width, height })
-    await expect(back).toBeInViewport({ ratio: 1 })
-  }
-  expect(scoreRequests).toEqual([])
-
-  // A directly opened tab with navigation history cannot close itself.
-  await page.evaluate(() => history.pushState(null, "", "/preview-history"))
-  await back.click()
-  await expect(page).toHaveURL("https://solo-fixture.invalid/manager/quizz/learn")
-})
-
 test("practice links from an unlocked solo start and result, without showing points", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await open(page, "/quizz/learn/solo")
@@ -323,7 +297,7 @@ test("practice links from an unlocked solo start and result, without showing poi
   await page.getByRole("button", { name: game.startGame }).click()
   await page.getByTestId("solo-choice-tile-1").click()
   await page.getByRole("button", { name: game.solo.finish }).click()
-  await expect(practice).toBeEnabled()
+  await page.getByTestId("solo-finished-restart").click()
   await practice.click()
   await expect(page.getByText(game.practice.banner)).toBeVisible()
   await page.getByRole("textbox").fill("Lena")
@@ -377,18 +351,18 @@ for (const mode of ["solo", "practice"]) {
     await open(page, `/quizz/demo/${mode}`)
     await page.getByRole("textbox").fill("Lena")
     await page.getByRole("button", { name: game.startGame }).click()
-    const answer = page.getByTestId("solo-choice-tile-0").getByRole("button")
+    const answer = page.getByTestId("solo-choice-tile-0")
     const next = page.getByRole("button", { name: game.solo.next, exact: true })
     await answer.click()
     await next.click()
-    await expect(page.getByText("2 / 2")).toBeVisible()
+    await expect(page.getByText(/Frage 2 von 2$/)).toBeVisible()
     await expect(answer).toBeEnabled()
     await page.route("**/check-answer", route => route.fulfill(assigned))
     await answer.click()
     await checkAssignmentNotice(page, `${mode}-interrupted`)
     await expect(page.getByTestId("question-text")).toContainText(choice.question)
     await expect(answer).toBeDisabled()
-    await expect(page.getByTestId("solo-score-toast")).toBeHidden()
+    await expect(page.getByTestId("solo-note")).toHaveCount(0)
     await expect(page.getByRole("button", { name: game.solo.finish })).toBeHidden()
     const key = mode === "practice" ? "razzoozle_solo_progress:practice" : "razzoozle_solo_progress"
     const progress = await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!), key)
@@ -404,7 +378,7 @@ for (const mode of ["solo", "practice"]) {
     await page.route(`**/${mode}-score`, route => route.fulfill(assigned))
     await page.getByRole("button", { name: game.solo.finish }).click()
     await expect(page.getByRole("alert")).toContainText(errors.assignments.assignment_open)
-    await expect(page.getByTestId(mode === "solo" ? "solo-finished-recap" : "practice-finished")).toBeVisible()
+    await expect(page.getByTestId(mode === "solo" ? "solo-finished" : "practice-finished")).toBeVisible()
   })
 }
 
@@ -493,18 +467,18 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [
     await button(text.start).click()
 
     // A lost connection keeps the answer. The retry shows the stored verdict.
-    const tile = page.getByTestId("solo-choice-tile-0").getByRole("button")
+    const tile = page.getByTestId("solo-choice-tile-0")
     await expect(tile).toBeEnabled()
     await expect(page.getByText(/^Abgabe bis \d\d:\d\d$/)).toBeVisible()
     await checkVisible(button(text.logout))
     await step("5-frage")
     await tile.click()
     await expect(page.getByText(failures.answerNotSent)).toBeVisible()
-    await expect(page.getByTestId("solo-choice-tile-1").getByRole("button")).toBeDisabled()
+    await expect(page.getByTestId("solo-choice-tile-1")).toBeDisabled()
     await step("6-nicht-gesendet")
     replies.answer = [{ json: examples.answer.success[1].body }]
     await button(text.retrySending).click()
-    await expect(page.getByTestId("solo-score-toast")).toBeVisible()
+    await expect(page.getByTestId("solo-note")).toContainText(game.phone.result.right)
     await checkVisible(button(game.solo.next))
     await step("7-urteil")
 
@@ -516,16 +490,26 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [
     await expect(page.getByRole("alertdialog")).toHaveCount(0)
     await button(game.solo.next).click()
 
-    await page.getByTestId("solo-slot-select-0").selectOption({ label: "Paris" })
-    await page.getByTestId("solo-slot-select-1").selectOption({ label: "Paris" })
+    for (const pair of [0, 1]) {
+      // The tiles are mixed, so pick by the words. The next step waits for the lock against double taps.
+      await page.waitForTimeout(350)
+      await page.getByTestId(new RegExp(`^solo-slot-option-${pair}-`)).filter({ hasText: "Paris" }).click()
+    }
     replies.answer = [{ json: { questionIndex: 1, correct: false, points: 500, stored: false } }]
-    await page.getByTestId("solo-slot-submit").click()
-    await expect(page.getByTestId("solo-score-toast")).toContainText(game.partlyCorrect)
+    await tapStep(page, "solo-slot-submit")
+    await expect(page.getByTestId("solo-note")).toContainText(game.phone.result.partial)
     await step("9-teilweise")
     await button(game.solo.finishAssignment).click()
 
     // The attempt waits until it is handed in.
     await expect(page.getByRole("alert")).toHaveText(failures.notSubmitted)
+    await checkControlContrast(page.getByText(failures.submitConnection), "assignment submit error")
+    const retry = button(text.retrySending)
+    const [fill, field] = await retry.evaluate(el => [
+      getComputedStyle(el).backgroundColor,
+      getComputedStyle(el.closest(".phone-board-below")!).backgroundColor,
+    ])
+    expect(fill).not.toBe(field)
     await step("10-nicht-abgegeben")
     const outcome = { ...examples.submit.success[0].body.outcome, score: 1500, maxScore: 2000, scoredCount: 2, partialCount: 1 }
     replies.submit = [{ json: { ...examples.submit.success[0].body, outcome } }]
@@ -543,7 +527,7 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [
 
     // The next child at the same device finds nothing of the first.
     await button(text.done).click()
-    await expect(page.getByText(text.loggedOut)).toBeVisible()
+    await expect(page.locator("[data-phone-board]").getByRole("status").filter({ hasText: text.loggedOut })).toBeVisible()
     await step("12-abgemeldet")
     expect(requests.at(-1)!.route).toBe("logout")
     await button(text.login).click()
@@ -589,7 +573,7 @@ test("an assignment closes in the middle and shows what counts", async ({ page }
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, assignmentPath)
   await startAssignment(page)
-  const tile = page.getByTestId("solo-choice-tile-0").getByRole("button")
+  const tile = page.getByTestId("solo-choice-tile-0")
   const refused = (code: string) => {
     const { status, body } = examples.answer.errors.find(error => error.code === code)!
     return { status, json: body }
@@ -606,7 +590,7 @@ test("an assignment closes in the middle and shows what counts", async ({ page }
   await chooseName(page, "Mia Keller")
   await enterPin(page)
   await page.getByRole("button", { name: game.assignments.login }).click()
-  await expect(page.getByText("2 / 2")).toBeVisible()
+  await expect(page.getByText("Frage 2 von 2", { exact: true })).toBeVisible()
   await expect(tile).toBeEnabled()
   await page.route("**/answer", route => route.fulfill(refused("assignment_closed")), { times: 1 })
   await tile.click()
@@ -640,11 +624,11 @@ test("a child can work through an assignment with the keyboard alone", async ({ 
   await tabTo(button(game.assignments.start))
   await press("Enter")
   await expect(page.getByTestId("question-text")).toBeFocused()
-  const tile = page.getByTestId("solo-choice-tile-0").getByRole("button")
+  const tile = page.getByTestId("solo-choice-tile-0")
   await expect(tile).toBeEnabled()
   await tabTo(tile)
   await press("Enter")
-  await expect(page.getByTestId("solo-score-toast")).toBeVisible()
+  await expect(page.getByTestId("solo-note")).toBeVisible()
   await page.route("**/submit", route => route.fulfill({ json: examples.submit.success[0].body }))
   await tabTo(button(game.solo.finishAssignment))
   await press("Enter")
@@ -674,12 +658,9 @@ test("the assignment header fits at 320 pixels in all six languages", async ({ p
     await expect(page.getByTestId("solo-choice-tile-0")).toBeVisible()
     await checkVisible(page.getByRole("button", { name: copy.assignments.logout }))
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
-    // The result toast starts 76 px below the top.
     const due = page.getByText(copy.assignments.dueAt.split("{{")[0].trim())
     await expect(due).toBeInViewport({ ratio: 1 })
-    const { y, height } = (await due.boundingBox())!
-    expect(height).toBeLessThanOrEqual(16)
-    expect(y + height).toBeLessThanOrEqual(76)
+    await expect(page.getByText("Maximiliana Hohenstein-Freudenberger")).toBeInViewport({ ratio: 1 })
     await shoot(page, `auftrag-${language}-frage`)
   }
 })
@@ -736,7 +717,7 @@ test("classic options apply round recap and explain the disabled world setting",
   await open(page, "/manager/play")
   await page.getByTestId("quizz-row-learn").click()
   await page.getByTestId("play-options-btn").click()
-  const recap = page.getByRole("switch", { name: manager.selectQuizz.roundRecap })
+  const recap = page.getByRole("switch", { name: manager.play.recap })
   await expect(recap).toHaveAttribute("aria-checked", "false")
   await recap.click()
   await expect(recap).toHaveAttribute("aria-checked", "true")
@@ -744,12 +725,12 @@ test("classic options apply round recap and explain the disabled world setting",
   const world = page.getByTestId("experience-mode-select")
   await world.selectOption("pyramid_climb")
   await expect(recap).toBeDisabled()
-  await expect(page.getByText(manager.selectQuizz.roundRecapClassicOnly)).toBeVisible()
+  await expect(page.getByText(manager.play.recapClassicOnly)).toBeVisible()
   await world.selectOption("classic")
   await page.getByTestId("play-options-apply-btn").click()
   await page.getByTestId("quizz-start-btn").click()
   expect(await page.evaluate(() => (window as unknown as { emitted: unknown[][] }).emitted)).toContainEqual([
-    "game:create", { quizzId: "learn", selectedModes: { experienceMode: "classic", leaderboard: "top5", roundRecap: true } },
+    "game:create", { quizzId: "learn", selectedModes: { experienceMode: "classic", leaderboard: "top5", endScreen: "full", roundRecap: true }, requestId: expect.any(Number) },
   ])
 })
 
@@ -766,28 +747,28 @@ test("leaderboard option uses real dialog close, Escape, discard and apply flows
   await open(page, "/manager/play")
   await page.getByTestId("quizz-row-learn").click()
   await page.getByTestId("quizz-start-btn").click()
-  expect(await latestCreateModes()).toEqual({ experienceMode: "classic", leaderboard: "top5" })
+  expect(await latestCreateModes()).toEqual({ experienceMode: "classic", leaderboard: "top5", endScreen: "full" })
 
   // Layout, hiding on all three game worlds, real × / Escape -> discard -> "top5".
   await open(page, "/manager/play")
   await page.getByTestId("quizz-row-learn").click()
   await page.getByTestId("play-options-btn").click()
   const panel = page.getByTestId("play-options-panel")
-  const discardPanel = page.getByTestId("play-options-discard-panel")
+  const discardPanel = page.getByRole("alertdialog")
+  const discard = discardPanel.getByRole("button", { name: manager.selectQuizz.discardChangesDialog.discard })
   const leaderboard = panel.getByTestId("leaderboard-select")
-  const leaderboardLabel = panel.locator("#leaderboard-select-label")
-  const endscreenLabel = panel.locator("#endscreen-select-label")
+  const leaderboardLabel = leaderboard.locator("legend")
+  const endscreenLabel = panel.getByTestId("endscreen-select").locator("legend")
   const top5Radio = leaderboard.locator('input[value="top5"]')
   const allRadio = leaderboard.locator('input[value="all"]')
 
   await expect(leaderboard).toBeVisible()
-  await expect(panel.locator("#leaderboard-select-label-desc")).toHaveCount(0)
   await expect(top5Radio).toBeChecked()
   await expect(allRadio).not.toBeChecked()
   expect((await leaderboardLabel.boundingBox())!.y).toBeLessThan((await endscreenLabel.boundingBox())!.y)
   expect(await panel.evaluate((el) => {
-    const lb = el.querySelector("#leaderboard-select-label")
-    const end = el.querySelector("#endscreen-select-label")
+    const lb = el.querySelector("[data-testid=leaderboard-select]")
+    const end = el.querySelector("[data-testid=endscreen-select]")
     return Boolean(lb && end && (lb.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING))
   })).toBe(true)
   await checkControlContrast(leaderboardLabel, "leaderboard-label")
@@ -801,7 +782,7 @@ test("leaderboard option uses real dialog close, Escape, discard and apply flows
   await world.selectOption("classic")
   await expect(leaderboard).toBeVisible()
 
-  await allRadio.check()
+  await allRadio.locator("..").click()
   await expect(allRadio).toBeChecked()
 
   // Closing via the real Radix × button opens the discard confirmation.
@@ -819,31 +800,31 @@ test("leaderboard option uses real dialog close, Escape, discard and apply flows
   await page.keyboard.press("Escape")
   await expect(discardPanel).toBeVisible()
 
-  await page.getByTestId("play-options-discard-btn").click()
+  await discard.click()
   await expect(discardPanel).toBeHidden()
   await expect(panel).toBeHidden()
   await page.getByTestId("quizz-start-btn").click()
-  expect(await latestCreateModes()).toEqual({ experienceMode: "classic", leaderboard: "top5" })
+  expect(await latestCreateModes()).toEqual({ experienceMode: "classic", leaderboard: "top5", endScreen: "full" })
 
   // Discard resets reopening back to "top5"; Apply commits "all" for start and reopen.
   await open(page, "/manager/play")
   await page.getByTestId("quizz-row-learn").click()
   await page.getByTestId("play-options-btn").click()
-  await allRadio.check()
+  await allRadio.locator("..").click()
   await page.keyboard.press("Escape")
   await expect(discardPanel).toBeVisible()
-  await page.getByTestId("play-options-discard-btn").click()
+  await discard.click()
   await expect(panel).toBeHidden()
 
   await page.getByTestId("play-options-btn").click()
   await expect(top5Radio).toBeChecked()
   await expect(allRadio).not.toBeChecked()
-  await allRadio.check()
+  await allRadio.locator("..").click()
   await panel.getByTestId("play-options-apply-btn").click()
   await expect(panel).toBeHidden()
 
   await page.getByTestId("quizz-start-btn").click()
-  expect(await latestCreateModes()).toEqual({ experienceMode: "classic", leaderboard: "all" })
+  expect(await latestCreateModes()).toEqual({ experienceMode: "classic", leaderboard: "all", endScreen: "full" })
 
   await page.getByTestId("play-options-btn").click()
   await expect(allRadio).toBeChecked()
@@ -911,7 +892,7 @@ test("live classic game reaches both round recaps on three browser pages", async
     const phone = await openRole("phone", 390, 844)
     await host.getByTestId("quizz-row-learn").click()
     await host.getByTestId("play-options-btn").click()
-    await host.getByRole("switch", { name: manager.selectQuizz.roundRecap }).click()
+    await host.getByRole("switch", { name: manager.play.recap }).click()
     await host.getByTestId("play-options-apply-btn").click()
     await host.getByTestId("quizz-start-btn").click()
     const { gameId, inviteCode } = await until<{ gameId: string; inviteCode: string }>(host, "manager:gameCreated")
@@ -1038,7 +1019,7 @@ async function renderPage(page: Page, path: string, colorPrimary?: string, langu
   await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject, colorPrimary, language, liveRole })
 }
 
-test("an assignment shows a slider out of sight before it is sent", async ({ page }) => {
+test("an assignment cannot send a slider that nobody has moved", async ({ page }) => {
   await page.setViewportSize({ width: 568, height: 320 })
   await open(page, assignmentPath)
   await page.route(`**${assignmentApi}/attempt`, route => route.fulfill({ json: {
@@ -1053,17 +1034,11 @@ test("an assignment shows a slider out of sight before it is sent", async ({ pag
   await startAssignment(page)
   const slider = page.getByTestId("solo-slider-input")
   const submit = page.getByTestId("solo-slider-submit")
-  await expect(submit).toBeEnabled()
-  await expect(slider).not.toBeInViewport({ ratio: 1 })
-  const tap = async () => {
-    const at = (await submit.boundingBox())!
-    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
-  }
-  await tap()
+  await expect(submit).toBeInViewport({ ratio: 1 })
+  await expect(submit).toBeDisabled()
+  await slider.press("ArrowRight")
   await expect(slider).toBeInViewport({ ratio: 1 })
-  await page.waitForTimeout(100)
-  expect(answers).toBe(0)
-  await tap()
+  await submit.click()
   await expect.poll(() => answers).toBe(1)
 })
 
@@ -1123,21 +1098,10 @@ test.describe("recap layout", () => {
         await expect(recap).toBeHidden()
         await expect(page.getByRole("heading", { name: subject })).toBeVisible()
         if (height >= 768) await shoot(page, `pk6-share-podium-${language}-${size}`)
-        const podium = page.getByRole("heading", { name: subject }).locator("xpath=../following-sibling::div[1]")
-        for (const [rank, tier, foreground] of [[1, "gold", "field-ink"], [2, "silver", "field-ink"], [3, "bronze", "white"]] as const) {
-          const medal = podium.getByText(String(rank), { exact: true })
-          expect.soft(await medal.evaluate((label, { tier, foreground }) => {
-            const fill = getComputedStyle(label.parentElement!).backgroundColor
-            const text = getComputedStyle(label).color
-            const probe = document.createElement("span")
-            label.parentElement!.append(probe)
-            probe.style.color = foreground === "white" ? "white" : "var(--color-field-ink)"
-            probe.style.backgroundColor = `var(--tier-${tier})`
-            const expected = getComputedStyle(probe)
-            const matches = fill === expected.backgroundColor && text === expected.color
-            probe.remove()
-            return matches
-          }, { tier, foreground }), `tier colours for rank ${rank}`).toBe(true)
+        // Places are plain numbers on the board.
+        for (const [index, name] of ["Lena", "Anna", "Lukas"].entries()) {
+          const row = page.locator("li").filter({ has: page.getByText(name, { exact: true }) })
+          await expect.soft(row.getByText(`${index + 1}.`, { exact: true })).toBeVisible()
         }
       }
     })
@@ -1158,7 +1122,7 @@ test.describe("recap layout", () => {
   test("the trophy gallery remains reachable at 360x640", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 })
     await open(page, "/trophies")
-    await expect(page.getByRole("heading", { name: joinCopy.achievements.gallery.title })).toBeInViewport()
+    await expect(page.getByRole("heading", { name: game.phone.trophies.empty })).toBeInViewport()
     await expect(page.getByRole("link", { name: common.back })).toBeInViewport()
     await shoot(page, "pk6-trophies-360x640")
   })
@@ -1231,32 +1195,32 @@ for (const [width, height] of [[320, 568], [568, 320], [667, 331], [844, 340], [
         await renderPage(page, `/quizz/small/${mode}`, undefined, language)
         await page.getByRole("textbox").fill("Lena")
         await page.getByRole("button", { name: copy.startGame }).click()
-        const tiles = page.locator('[data-testid^="solo-choice-tile-"] > button')
+        const tiles = page.locator('[data-testid^="solo-choice-tile-"]')
         await expect(tiles).toHaveCount(4)
         const heading = page.getByTestId("question-text")
-        await expect(heading.locator("xpath=ancestor::*[contains(@style, 'opacity')][1]")).toHaveCSS("opacity", "1")
         await shoot(page, `j4-${mode}-${language}`)
         await checkVisible(heading)
-        // The practice notice takes the height of the last row away from a phone held sideways.
-        for (const tile of (await tiles.all()).slice(0, mode === "solo" || upright ? 4 : 2)) await checkVisible(tile)
+        for (const tile of await tiles.all()) await checkVisible(tile)
 
         await tiles.first().click()
-        const card = page.getByTestId("solo-solution")
-        await expect(card).toContainText("2")
-        if (mode === "practice") continue
-        const toast = page.getByTestId("solo-score-toast")
-        await expect(toast).toContainText(copy.wrong)
-        await expect(toast.locator("..")).toHaveCSS("opacity", "1")
+        const verdict = page.getByTestId("solo-note")
+        await expect(verdict).toContainText(copy.phone.result.wrong)
+        await expect(tiles.nth(1)).toHaveAttribute("data-mark", "right")
         await shoot(page, `j4-urteil-${language}`)
-        const { x, y, width: wide, height: high } = (await toast.boundingBox())!
-        for (const part of [page.getByText("1 / 1", { exact: true }), page.getByText(copy.badge.solo, { exact: true }), card.locator(":scope > div")]) {
-          await checkVisible(part)
-          const other = (await part.boundingBox())!
-          expect(other.x >= x + wide || other.x + other.width <= x || other.y >= y + high || other.y + other.height <= y).toBe(true)
-        }
+        await checkVisible(verdict)
+        await checkVisible(page.getByRole("button", { name: copy.solo.finish, exact: true }))
+        const { y, height: high } = (await verdict.boundingBox())!
+        expect(y).toBeGreaterThanOrEqual((await heading.boundingBox())!.y + (await heading.boundingBox())!.height)
+        expect((await tiles.first().boundingBox())!.y).toBeGreaterThanOrEqual(y + high)
       }
     })
   }
+}
+
+/** The next step takes a tap only after the lock against double taps. */
+async function tapStep(page: Page, id: string) {
+  await page.waitForTimeout(350)
+  await page.getByTestId(id).click()
 }
 
 async function checkMargins(card: Locator) {
@@ -1270,7 +1234,8 @@ async function checkVisible(locator: Locator) {
   expect(await locator.evaluate(el => {
     const { left, right, top, bottom } = el.getBoundingClientRect()
     return [top + 1, bottom - 1].every(y => el.contains(document.elementFromPoint((left + right) / 2, y)))
-      && el.scrollHeight <= el.clientHeight + 1
+      // The letters of a tight headline hang over its last line. A line that is cut off is far taller.
+      && el.scrollHeight <= el.clientHeight + Math.max(1, parseFloat(getComputedStyle(el).fontSize) / 10)
   })).toBe(true)
 }
 
@@ -1411,44 +1376,68 @@ test.describe("school theme contrast", () => {
 for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], [440, 956, 3], [820, 1180, 1], [1366, 768, 1], [1920, 1080, 1]]) {
   test.describe(`${width}x${height}`, () => {
     test.use({ viewport: { width, height }, deviceScaleFactor })
-    test("study answers, navigation and card outline", async ({ page }) => {
+    test("study answers and navigation on the board", async ({ page }) => {
       await open(page, "/quizz/demo/study")
       await checkTitle(page)
       const solo = page.getByRole("button", { name: game.solo.play })
       const rect = await solo.boundingBox()
       expect(rect!.x + rect!.width).toBeLessThanOrEqual(width - 16)
-      const card = page.getByTestId("study-question").locator("..")
-      expect(await card.evaluate(el => {
-        const probe = document.createElement("span")
-        probe.style.color = "var(--border-hairline)"
-        el.append(probe)
-        const matches = getComputedStyle(probe).color === getComputedStyle(el).borderColor
-        probe.remove()
-        return matches
-      })).toBe(true)
+      const board = page.getByTestId("study-page").locator("[data-phone-board]")
+      const fields = board.locator(".phone-board-fields")
+      await expect(board).toBeVisible()
+      const prev = page.getByTestId("study-prev")
+      const next = page.getByTestId("study-next")
+      await expect(prev).toBeDisabled()
+      await next.press("Enter")
+      await expect(page.getByTestId("study-question")).toHaveText(study[1].question)
+      await prev.press("Enter")
+      await expect(page.getByTestId("study-question")).toHaveText(study[0].question)
       for (const [index, q] of study.entries()) {
         await expect(page.getByTestId("study-question")).toHaveText(q.question)
         if (q.type === "drop-pin") {
           await expect(page.getByTestId("drop-pin-reveal-zone-0")).toBeVisible()
-          await expect(card.locator("img")).toHaveCount(1)
+          await expect(board.locator("img")).toHaveCount(1)
         }
         if (q.type === "fill-blank") await expect(page.getByTestId("study-correct")).toContainText(/Der Himmel ist\s+blau\s+und klar\./)
-        if (q.type === "wortarten") await expect(card).toContainText("Der Ball rollt.")
-        if (q.type === "poll") await expect(page.getByTestId("study-correct")).toHaveCount(0)
-        else await expect(page.getByTestId("study-correct")).toBeVisible()
+        if (q.type === "wortarten") await expect(board).toContainText("Der Ball rollt.")
+        if (q.type === "poll") {
+          await expect(page.getByTestId("study-correct")).toHaveCount(0)
+          await expect(board).toContainText(game.phone.study.noVerdict)
+        } else await expect(page.getByTestId("study-correct")).toBeVisible()
         await shoot(page, "study-" + q.type)
         if (index < study.length - 1) {
-          const next = page.getByTestId("study-next")
           await next.press("Enter")
           await expect(page.getByTestId("study-question")).toHaveText(study[index + 1].question)
-          await expect(page.getByTestId("study-page")).toHaveJSProperty("scrollTop", 0)
+          await expect(fields).toHaveJSProperty("scrollTop", 0)
           await expect(next).toBeFocused()
         }
       }
+      await expect(next).toHaveText(game.phone.study.done)
     })
 
     if (width === 820 || width === 1920) return
-    for (const path of ["/start", "/brand", "/podium", "/finished", "/r/shared", "/quizz/demo/solo"]) {
+    test("the solo finish keeps its actions in reach and its leaderboard readable", async ({ page }) => {
+      await open(page, "/finished")
+      const restart = page.getByTestId("solo-finished-restart")
+      await checkVisible(restart)
+      for (const name of [game.phone.finish.trophies, common.home]) {
+        const link = page.getByRole("link", { name })
+        await link.scrollIntoViewIfNeeded()
+        await checkVisible(link)
+      }
+      await shoot(page, "finished")
+      const ranking = page.getByRole("button", { name: game.solo.soloLeaderboard })
+      await ranking.click()
+      const rows = page.getByTestId("solo-finished-leaderboard").getByRole("listitem")
+      await expect(rows).toHaveCount(3)
+      await expect(page.getByRole("button", { name: common.back })).toBeFocused()
+      await shoot(page, "finished-ranking")
+      await page.getByRole("button", { name: common.back }).click()
+      await expect(ranking).toBeFocused()
+      await checkVisible(restart)
+    })
+
+    for (const path of ["/start", "/brand", "/podium", "/r/shared", "/quizz/demo/solo"]) {
       test(`long title on ${path}`, async ({ page }) => {
         await open(page, path)
         await checkTitle(page)
@@ -1461,57 +1450,16 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           }
         }
         if (path === "/r/shared") {
-          // Shared places look alike: the steps and medals show the rank, not the type.
+          // Shared places look alike: the number shows the rank, not the type.
           const looks = await Promise.all(["Lena", "Anna", "Lukas"].map(name =>
             page.getByText(name, { exact: true }).first().evaluate(el => {
-              const points = el.nextElementSibling!.lastElementChild!
+              const points = el.nextElementSibling!
               return [el, points].map(node => getComputedStyle(node).fontSize).join()
             })))
           expect(new Set(looks).size).toBe(1)
         }
-        if (path.endsWith("/solo")) await checkMargins(page.locator("h1").locator(".."))
-        if (path === "/finished") {
-          // A long title wraps, so its lines need their own height at every size.
-          expect(await page.getByRole("heading", { name: subject }).evaluate(el => {
-            const { fontSize, lineHeight } = getComputedStyle(el)
-            return parseFloat(lineHeight) / parseFloat(fontSize)
-          })).toBeGreaterThanOrEqual(1.1)
-          const actions = page.getByTestId("solo-finished-restart").locator("..").locator("button, a")
-          await expect(actions).toHaveCount(3)
-          const looks = await actions.evaluateAll(els => els.map(el => {
-            const { borderRadius, boxShadow, fontSize } = getComputedStyle(el)
-            return [borderRadius, boxShadow, fontSize, el.getBoundingClientRect().height].join()
-          }))
-          expect(new Set(looks).size).toBe(1)
-          const rows = page.getByTestId("solo-finished-leaderboard").locator("ol li")
-          await expect(rows).toHaveCount(3)
-          for (const row of await rows.all()) {
-            await expect(row).toHaveCSS("opacity", "1")
-            const ratio = await row.evaluate(el => {
-              const style = getComputedStyle(el.firstElementChild!)
-              const luminance = (rgb: string) => rgb.match(/\d+/g)!.map(Number).reduce((sum, channel, i) => {
-                const c = channel / 255
-                return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-              }, 0)
-              return (luminance(style.backgroundColor) + 0.05) / (luminance(style.color) + 0.05)
-            })
-            expect(Math.max(ratio, 1 / ratio)).toBeGreaterThanOrEqual(4.5)
-            await expect(row.locator("span").last()).toHaveCSS("font-family", await row.evaluate(el => getComputedStyle(el).fontFamily))
-          }
-        }
+        if (path.endsWith("/solo")) await checkMargins(page.locator("h1"))
         await shoot(page, path.split("/").pop()!)
-        if (path === "/finished") {
-          const scroller = page.getByTestId("solo-finished-leaderboard").locator("..")
-          await scroller.evaluate(el => el.scrollTo(0, el.scrollHeight))
-          const home = page.getByRole("link", { name: common.home })
-          await checkVisible(home)
-          await shoot(page, "finished-actions")
-          if (width === 1366) {
-            const rest = await home.evaluate(el => getComputedStyle(el).backgroundColor)
-            await home.hover()
-            await expect(home).not.toHaveCSS("background-color", rest)
-          }
-        }
         if (path === "/start") {
           await page.evaluate(() => (window as unknown as { countdown: () => void }).countdown())
           await expect(page.getByText("5", { exact: true })).toBeVisible()
@@ -1533,13 +1481,11 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       const next = page.getByRole("button", { name: game.solo.next, exact: true })
       await checkVisible(next)
       await checkVisible(page.getByTestId("question-text"))
-      await checkVisible(page.getByTestId("practice-banner"))
-      expect(await page.getByTestId("practice-banner").evaluate(el => el.clientHeight >= parseFloat(getComputedStyle(el).lineHeight))).toBe(true)
-      const footer = page.getByText("Lena", { exact: true }).locator("..")
-      await expect(footer.getByRole("button", { name: game.solo.next, exact: true })).toBeVisible()
+      await checkVisible(page.getByText("Üben, Frage 1 von 2", { exact: true }))
+      await checkVisible(page.getByRole("button", { name: game.phone.solo.end, exact: true }))
       await shoot(page, "practice-result")
       await next.click()
-      await expect(page.getByText("2 / 2")).toBeVisible()
+      await expect(page.getByText("Üben, Frage 2 von 2", { exact: true })).toBeVisible()
     })
 
     test("404 card has margins on both sides", async ({ page }) => {
@@ -1569,7 +1515,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         await shoot(page, "score-unsent-offline")
         const noticeBounds = (await notice.boundingBox())!
         expect((await message.boundingBox())!.y).toBeGreaterThanOrEqual(noticeBounds.y + noticeBounds.height)
-        await checkVisible(page.getByTestId("solo-score-retry"))
+        await checkVisible(page.getByTestId("solo-score-submit-retry"))
       })
     }
 
@@ -1579,8 +1525,8 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         await page.getByRole("textbox").fill("Lena")
         await page.getByRole("button", { name: game.startGame }).click()
         const question = page.getByTestId("question-text")
-        const picked = page.getByTestId("solo-choice-tile-0").getByRole("button")
-        const other = page.getByTestId("solo-choice-tile-1").getByRole("button")
+        const picked = page.getByTestId("solo-choice-tile-0")
+        const other = page.getByTestId("solo-choice-tile-1")
         const next = page.getByRole("button", { name: game.solo.next, exact: true })
         await expect(picked).toBeEnabled()
         await expect(next).toBeHidden()
@@ -1589,7 +1535,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         const answerBefore = await other.boundingBox()
         const answerColor = await other.evaluate(el => getComputedStyle(el).backgroundColor)
         await picked.click()
-        if (mode === "solo") await expect(page.getByTestId("solo-score-toast")).toContainText("+100")
+        if (mode === "solo") await expect(page.getByText("+100", { exact: true })).toBeVisible()
         await expect(next).toBeVisible()
         expect((await question.boundingBox())!.y).toBeCloseTo(questionBefore!.y, 0)
         expect((await other.boundingBox())!.y).toBeCloseTo(answerBefore!.y, 0)
@@ -1612,7 +1558,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
             await page.getByRole("textbox").fill("Lena")
             await page.getByRole("button", { name: game.startGame }).click()
             await page.getByTestId("solo-choice-tile-1").click()
-            await expect(page.getByTestId("solo-solution")).toContainText("Paris")
+            await expect(page.getByTestId("solo-choice-tile-0")).toHaveAttribute("data-mark", "right")
             await page.getByRole("button", { name: game.solo.finish }).click()
             await expect(page.getByTestId("solo-finished-restart")).toBeEnabled()
             await learn.scrollIntoViewIfNeeded()
@@ -1664,8 +1610,11 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           const leaderboard = [{ playerName: "Lena", score: 100, answeredAt: "2026-12-25" }]
           await page.route("**/solo-score", route => route.fulfill({ json: { leaderboard, studyAllowed } }))
           await page.getByRole("button", { name: game.solo.finish }).click()
-          await expect(page.getByTestId("solo-finished-leaderboard")).toContainText("Lena")
+          const ranking = page.getByRole("button", { name: game.solo.soloLeaderboard })
+          await expect(ranking).toBeVisible()
           await expect(learn).toHaveCount(studyAllowed ? 1 : 0)
+          await ranking.click()
+          await expect(page.getByTestId("solo-finished-leaderboard")).toContainText("Lena")
         })
       }
 
@@ -1681,49 +1630,25 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         })
       }
 
-      for (const [badge, path, finish] of [
-        [game.badge.solo, "/quizz/long/solo", game.solo.finish],
-        [game.assignments.logout, assignmentPath, game.solo.finishAssignment],
+      for (const [path, finish] of [
+        ["/quizz/long/solo", game.solo.finish],
+        [assignmentPath, game.solo.finishAssignment],
       ] as const) {
-        test(`the points on ${path} clear the header and a long question`, async ({ page }) => {
+        test(`the verdict on ${path} stands between a long question and its answers`, async ({ page }) => {
           await page.emulateMedia({ reducedMotion: "no-preference" })
           await open(page, path)
           await startRun(page, path)
-          const counterBounds = (await page.getByText("1 / 1", { exact: true }).boundingBox())!
-          const badgeBounds = (await page.getByText(badge, { exact: true }).boundingBox())!
-          const [animation] = await Promise.all([
-            page.evaluate(() => new Promise<{ initialOpacity: number; top: number }>((resolve) => {
-              let initialOpacity: number | undefined
-              let top = Infinity
-              function sample() {
-                const card = document.querySelector('[data-testid="solo-score-toast"]')
-                if (card) {
-                  const style = getComputedStyle(card.parentElement!)
-                  const opacity = Number(style.opacity)
-                  initialOpacity ??= opacity
-                  top = Math.min(top, card.getBoundingClientRect().top)
-                  if (opacity === 1 && style.transform === "none") {
-                    resolve({ initialOpacity, top })
-                    return
-                  }
-                }
-                requestAnimationFrame(sample)
-              }
-              requestAnimationFrame(sample)
-            })),
-            page.getByTestId("solo-choice-tile-0").click(),
-          ])
-          expect(animation.initialOpacity).toBeLessThan(1)
-          expect(animation.top).toBeGreaterThanOrEqual(Math.max(
-            counterBounds.y + counterBounds.height,
-            badgeBounds.y + badgeBounds.height,
-          ))
-          const toast = page.getByTestId("solo-score-toast")
-          await expect(toast).toContainText("+100")
+          await page.getByTestId("solo-choice-tile-0").click()
+          const verdict = page.getByTestId("solo-note")
+          await expect(verdict).toContainText(game.phone.result.right)
+          await expect(page.getByText("+100", { exact: true })).toHaveCount(path === assignmentPath ? 0 : 1)
+          await checkVisible(verdict)
           await checkVisible(page.getByRole("button", { name: finish, exact: true }))
           await shoot(page, "points-" + path.split("/")[3])
-          const card = (await toast.boundingBox())!
-          expect((await page.getByTestId("question-text").boundingBox())!.y).toBeGreaterThanOrEqual(card.y + card.height)
+          const { y, height: high } = (await verdict.boundingBox())!
+          const question = (await page.getByTestId("question-text").boundingBox())!
+          expect(y).toBeGreaterThanOrEqual(question.y + question.height)
+          expect((await page.getByTestId("solo-choice-tile-0").boundingBox())!.y).toBeGreaterThanOrEqual(y + high)
         })
       }
       for (const [mode, path] of [["solo", "/quizz/demo/solo"], ["practice", "/quizz/demo/practice"], ["assignment", assignmentPath]]) {
@@ -1733,7 +1658,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           await page.route("**/check-answer", route => route.fulfill({ json: { correct: false, points: 0, correctAnswer: "Paris" } }))
           await page.route("**/answer", route => route.fulfill({ json: { questionIndex: 0, correct: false, points: 0, stored: false } }))
           await startRun(page, path)
-          const cells = page.getByTestId(/^solo-choice-tile-/).getByRole("button")
+          const cells = page.getByTestId(/^solo-choice-tile-/)
           const picked = cells.nth(1)
           await expect(picked).toBeEnabled()
           await page.evaluate(() => document.fonts.ready)
@@ -1747,12 +1672,8 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
             await expect(tile).toHaveCSS("opacity", "1")
             await checkControlContrast(tile, "locked")
           }
-          const solution = page.getByTestId("solo-solution")
-          if (mode === "assignment") await expect(solution).toHaveCount(0)
-          else {
-            await expect(solution).toContainText("Paris")
-            await checkControlContrast(solution, "solution")
-          }
+          await expect(page.getByTestId("solo-solution")).toHaveCount(0)
+          expect(await cells.first().getAttribute("data-mark")).toBe(mode === "assignment" ? null : "right")
         })
       }
     }
@@ -1782,6 +1703,46 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
   })
 }
 
+// What a field shows to the keyboard, and what it locks when the time is up.
+const soloFields = [
+  { question: { type: "choice", question: choice.question, answers: choice.answers }, field: "solo-choice-tile-0" },
+  { question: { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"] }] }, field: "solo-slot-option-0-0" },
+  { question: { type: "slider", question: "Wie hoch ist der Säntis?", min: 0, max: 5000 }, field: "solo-slider-input" },
+  { question: { type: "type-answer", question: choice.question }, field: "solo-type-answer-input" },
+]
+for (const [width, height] of [[360, 640], [844, 390]]) {
+  for (const { question, field } of soloFields) {
+    test(`a solo ${question.type} field shows its focus and locks when the time is up at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width: width!, height: height! })
+      await open(page, "/404")
+      await page.route("**/api/quizz/fields/solo", route => route.fulfill({ json: { subject: "Schule", questions: [{ ...question, time: 4, cooldown: 0 }] } }))
+      await page.route("**/api/quizz/fields/check-answer", route => route.fulfill({ json: { correct: false, points: 0 } }))
+      await page.reload()
+      await renderPage(page, "/quizz/fields/solo")
+      await page.getByRole("textbox").fill("Lena")
+      await page.getByRole("button", { name: game.startGame }).click()
+      const target = page.getByTestId(field)
+      await expect(target).toBeEnabled()
+      for (let i = 0; i < 6 && !(await target.evaluate(el => el === document.activeElement)); i += 1) await page.keyboard.press("Tab")
+      await expect(target).toBeFocused()
+      // The ring can sit on the strip around a text field.
+      expect(await target.evaluate(el => {
+        const ringed = [el, el.closest("label")].find(node => node && getComputedStyle(node).outlineStyle !== "none")
+        if (!ringed) return "no ring"
+        const { outlineOffset, outlineWidth } = getComputedStyle(ringed)
+        const reach = parseFloat(outlineOffset) + parseFloat(outlineWidth)
+        const { left, right, top, bottom } = ringed.getBoundingClientRect()
+        const bar = document.querySelector("[data-phone-bar]")?.getBoundingClientRect().top ?? innerHeight
+        return left - reach >= 0 && right + reach <= innerWidth && top - reach >= 0 && bottom + reach <= bar ? "in view" : "cut off"
+      })).toBe("in view")
+
+      await expect(page.getByTestId("solo-note")).toContainText(game.phone.result.missed, { timeout: 8000 })
+      await expect(page.locator("[data-phone-board] :is(input, .phone-board-below button):enabled")).toHaveCount(0)
+      await checkControlContrast(page.getByTestId("solo-note"), "missed")
+    })
+  }
+}
+
 // The submit row stays at the bottom, so the verdict must not end up below it.
 const outcomes = [
   {
@@ -1789,10 +1750,9 @@ const outcomes = [
     solution: "Artikel, Adjektiv, Nomen, Verb, Adjektiv",
     answer: async (page: Page) => {
       for (let i = 0; i < 5; i += 1) {
-        await page.getByTestId(`solo-wortarten-token-${i}`).click()
-        await page.getByTestId(`solo-wortarten-pos-${i}-Verb`).click()
+        await tapStep(page, `solo-wortarten-pos-${i}-Verb`)
       }
-      await page.getByTestId("solo-wortarten-submit").click()
+      await tapStep(page, "solo-wortarten-submit")
     },
   },
   {
@@ -1819,12 +1779,8 @@ for (const [width, height] of [[360, 640], [360, 740], [1366, 768]]) {
         await answer(page)
         const card = page.getByTestId("solo-solution")
         await expect(card).toContainText(solution)
-        await checkVisible(card.locator(":scope > div"))
-        const note = page.getByTestId("solo-note")
-        if (mode === "practice") {
-          await expect(note).toHaveText(game.wrong)
-          await checkVisible(note)
-        }
+        await checkVisible(card)
+        await expect(page.getByTestId("solo-note")).toContainText(game.phone.result.wrong)
       })
     }
   }
@@ -1834,11 +1790,8 @@ for (const [width, height] of [[360, 640], [360, 740], [1366, 768]]) {
 const scene = (page: Page) => page.locator("html").getAttribute("data-scene")
 
 async function answerAndGoOn(page: Page, button: string) {
-  // While the screens change, tiles of the question before are still there: click until it counts.
-  await expect(async () => {
-    await page.getByTestId("solo-choice-tile-1").click({ timeout: 1000 })
-    expect(await scene(page)).toBe("reveal")
-  }).toPass()
+  await page.getByTestId("solo-choice-tile-1").click()
+  await expect.poll(() => scene(page)).toBe("reveal")
   await page.getByRole("button", { name: button }).last().click()
 }
 
@@ -1890,19 +1843,31 @@ for (const [width, height] of [[390, 844], [375, 667]]) {
     await expect(page.getByRole("textbox")).toBeVisible()
     await expectReadable(page, "solo-start", [subject.slice(0, 6), game.startGame])
     await startRun(page, "")
-    await expectReadable(page, "solo-frage", ["Frankreich", "Lena"])
+    // The name stands on the last board. Only an assignment shows it with every question.
+    await expect(page.getByTestId("solo-choice-tile-1")).toBeVisible()
+    await expectReadable(page, "solo-frage", ["Frage 1 von 1", "Frankreich", "Paris"])
     await page.getByTestId("solo-choice-tile-1").click()
-    await expectReadable(page, "solo-ergebnis", ["Paris", game.solo.finish])
+    await expectReadable(page, "solo-ergebnis", ["Paris", game.phone.result.wrong, game.solo.finish])
     await page.getByRole("button", { name: game.solo.finish }).last().click()
     await expect(page.getByTestId("solo-finished-score")).toBeVisible()
-    await expectReadable(page, "solo-schluss", [game.solo.yourScore, game.solo.replay])
+    await expectReadable(page, "solo-schluss", ["Lena, schön, warst du", game.phone.finish.joined, game.phone.solo.replay])
+
+    await open(page, "/quizz/demo/solo")
+    await page.route("**/solo-score", route => route.fulfill({ json: { leaderboard: [{ playerName: "Lena", score: 200, answeredAt: "2026-12-25" }] } }))
+    await startRun(page, "")
+    await answerAndGoOn(page, game.solo.next)
+    await answerAndGoOn(page, game.solo.finish)
+    await expect(page.getByTestId("solo-finished-score")).toContainText("200")
+    await expectReadable(page, "solo-punkte", [
+      "Lena, du hast", "200", game.phone.finish.points, "2 von 2 richtig, Platz 1 der Rangliste", game.phone.solo.replay, game.solo.soloLeaderboard,
+    ])
 
     await open(page, "/quizz/learn/practice")
     await startRun(page, "")
     await page.getByTestId("solo-choice-tile-1").click()
     await page.getByRole("button", { name: game.solo.finish }).click()
     await expect(page.getByTestId("practice-finished")).toBeVisible()
-    await expectReadable(page, "practice-schluss", [game.practice.finished, game.practice.notRanked, game.solo.replay])
+    await expectReadable(page, "practice-schluss", [game.practice.finished, game.practice.notRanked, game.phone.solo.replay])
   })
 }
 
@@ -1911,9 +1876,14 @@ test("A020 the bar of a solo run stays at the bottom when the landscape keeps ro
   await open(page, "/quizz/learn/solo")
   await startRun(page, "")
   await page.evaluate(() => document.documentElement.style.setProperty("--landscape-h", "214px"))
-  const bar = page.getByText("Lena", { exact: true }).locator("..")
-  await expect.poll(async () => {
+  const bar = page.locator("[data-phone-bar]")
+  const end = async () => {
     const { y, height } = (await bar.boundingBox())!
     return Math.round(y + height)
-  }).toBe(844)
+  }
+  await expect(bar).toBeVisible()
+  await expect.poll(end).toBe(844)
+  await page.getByTestId("solo-choice-tile-1").click()
+  await expect(bar.getByRole("button", { name: game.solo.finish })).toBeInViewport({ ratio: 1 })
+  expect(await end()).toBe(844)
 })

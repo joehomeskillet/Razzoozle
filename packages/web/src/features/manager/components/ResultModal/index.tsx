@@ -4,49 +4,100 @@ import ResultModalAnswers from "@razzoozle/web/features/manager/components/Resul
 import ResultModalHeader from "@razzoozle/web/features/manager/components/ResultModal/ResultModalHeader"
 import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
 import ResultModalTable from "@razzoozle/web/features/manager/components/ResultModal/ResultModalTable"
+import PersonSheet from "@razzoozle/web/features/manager/components/results/PersonSheet"
+import ResultMatrix from "@razzoozle/web/features/manager/components/results/ResultMatrix"
 import {
   ResultModalProvider,
   useResultModal,
 } from "@razzoozle/web/features/manager/contexts/result-modal-context"
-import { useLayoutEffect, useRef } from "react"
+import { useLayoutEffect, useRef, type MouseEvent } from "react"
 
 // The dialog title (`result.subject`) is rendered inside ResultModalHeader; this
 // shared id wires Radix's `aria-labelledby` to that heading.
 export const RESULT_MODAL_TITLE_ID = "result-modal-title"
 
-interface Props {
+export type ResultView = "fragen" | "personen"
+
+export interface ResultViewProps {
+  view: ResultView
+  onViewChange: (view: ResultView) => void
+  onShare: (event: MouseEvent<HTMLElement>) => void
+}
+
+// `person` is the row key of the sheet that replaces the tables.
+interface PersonViewProps extends ResultViewProps {
+  person?: string
+  onPersonChange?: (key?: string) => void
+}
+
+interface Props extends PersonViewProps {
   result: GameResult
   onClose: () => void
   onCloseAutoFocus?: (event: Event) => void
 }
 
-// One scroll owner for everything below the header, in both directions: a long
-// answer list never squeezes the player table out of the dialog, and the sticky
-// table head keeps working on phones, where the table can be wider than it.
-const ResultModalBody = () => {
+// Below 64rem one scroller owns everything under the header, in both directions:
+// a long answer list never squeezes the player table out of the dialog, and the
+// sticky table head keeps working on phones, where the table can be wider than
+// it. From 64rem on the question stays on the left and both columns scroll.
+const ResultModalQuestion = ({ onOpenPerson }: { onOpenPerson?: (key: string) => void }) => {
   const { questionIndex } = useResultModal()
   const scrollerRef = useRef<HTMLDivElement>(null)
 
   // The prev/next buttons sit outside the scroller, so a new question would
   // otherwise open wherever the previous one was left.
   useLayoutEffect(() => {
-    if (scrollerRef.current) {
-      scrollerRef.current.scrollTop = 0
-    }
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    for (const box of [scroller, ...Array.from(scroller.children ?? [])]) box.scrollTop = 0
   }, [questionIndex])
 
   return (
     <div
       ref={scrollerRef}
-      className="console-scroll min-h-0 flex-1 overflow-auto overscroll-contain"
+      className="console-scroll min-h-0 flex-auto overflow-auto overscroll-contain lg:flex lg:overflow-hidden"
     >
       {/* Stays put while a wide table is scrolled sideways. */}
-      <div className="sticky left-0">
+      <div className="console-scroll sticky left-0 lg:static lg:w-104 lg:shrink-0 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-line">
         <ResultModalAnswers />
         <ResultModalStats />
       </div>
-      <ResultModalTable />
+      <div className="console-scroll lg:min-w-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
+        <ResultModalTable onOpenPerson={onOpenPerson} />
+      </div>
     </div>
+  )
+}
+
+export const ResultModalContent = ({ view, onViewChange, onShare, person, onPersonChange }: PersonViewProps) => {
+  const { result, total, goToQuestion } = useResultModal()
+
+  if (person !== undefined && onPersonChange) {
+    return (
+      <PersonSheet
+        result={result}
+        rowKey={person}
+        onSelect={onPersonChange}
+        onBack={() => onPersonChange()}
+      />
+    )
+  }
+
+  return (
+    <>
+      <ResultModalHeader view={view} onViewChange={onViewChange} onShare={onShare} />
+      {view === "personen" || total === 0 ? (
+        <ResultMatrix
+          onOpenQuestion={(index) => {
+            goToQuestion(index)
+            onViewChange("fragen")
+          }}
+          onOpenPerson={onPersonChange}
+        />
+      ) : (
+        <ResultModalQuestion onOpenPerson={onPersonChange} />
+      )}
+    </>
   )
 }
 
@@ -56,7 +107,7 @@ const ResultModalBody = () => {
 // urgent confirmation — so it should carry `role="dialog"`, not
 // `role="alertdialog"`. Parts used: Root/Portal/Overlay/Content; the Title and
 // Close live in ResultModalHeader.
-const ResultModal = ({ result, onClose, onCloseAutoFocus }: Props) => (
+const ResultModal = ({ result, onClose, onCloseAutoFocus, ...view }: Props) => (
   <RadixDialog.Root
     open
     onOpenChange={(next) => {
@@ -66,17 +117,17 @@ const ResultModal = ({ result, onClose, onCloseAutoFocus }: Props) => (
     }}
   >
     <RadixDialog.Portal>
-      <RadixDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-60 bg-black/40" />
+      <RadixDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-black/40" />
       <RadixDialog.Content
         aria-labelledby={RESULT_MODAL_TITLE_ID}
         aria-describedby={undefined}
         onCloseAutoFocus={onCloseAutoFocus}
+        data-person-dialog={view.person === undefined ? undefined : ""}
         // Portaled out of .console-shell: re-pin the console tokens here.
-        className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-60 flex max-h-[92vh] w-dialog max-w-2xl flex-col overflow-hidden rounded-theme bg-surface shadow-flat focus:outline-none"
+        className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog dialog-sized dialog-xl overflow-hidden rounded-theme border border-hairline bg-surface shadow-flat focus:outline-none"
       >
         <ResultModalProvider result={result} onClose={onClose}>
-          <ResultModalHeader />
-          <ResultModalBody />
+          <ResultModalContent {...view} />
         </ResultModalProvider>
       </RadixDialog.Content>
     </RadixDialog.Portal>

@@ -44,6 +44,7 @@ const S2C_HINTS = [
 ]
 
 const directionFor = (key: string): EventCatalogEntry["direction"] => {
+  if (key === "GET_RESULT_ID") return "c2s"
   const lower = key.toLowerCase()
   return S2C_HINTS.some((h) => lower.includes(h)) ? "s2c" : "c2s"
 }

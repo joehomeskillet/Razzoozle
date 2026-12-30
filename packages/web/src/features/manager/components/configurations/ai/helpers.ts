@@ -3,11 +3,6 @@ import { AI } from "@razzoozle/common/constants"
 export const clampQuizCount = (value: number) =>
   Math.min(AI.QUIZ_MAX_QUESTIONS, Math.max(AI.QUIZ_MIN_QUESTIONS, value))
 
-export const providerStatusClass = (configured: boolean) =>
-  configured
-    ? "bg-status-online-bg text-status-online-text"
-    : "bg-surface-3 text-ink-medium"
-
 // Static privacy/help copy per provider. Local stays on-host; the cloud
 // providers transmit topic + question text to an external service. Custom
 // openai-compatible providers fall back to a generic external-service notice.

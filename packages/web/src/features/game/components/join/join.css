@@ -1,0 +1,39 @@
+.entry .entry-body .join-pin input {
+  height: 4.375rem;
+  font-size: 2.875rem;
+  font-weight: 800;
+}
+
+@media (min-height: 700px) {
+  .entry .entry-body .join-pin input {
+    height: 5.5rem;
+    font-size: 3.625rem;
+  }
+}
+
+[data-pin-keyboard] .entry-pin.join-pin {
+  margin-top: .875rem;
+}
+
+.entry .entry-body [data-pin-keyboard] .join-pin input {
+  height: 4.375rem;
+  font-size: 2.875rem;
+  scroll-margin-bottom: 1rem;
+}
+
+.entry[data-join-blocked] > header,
+.entry[data-join-blocked] > footer,
+.entry[data-join-blocked] .entry-brand {
+  display: none;
+}
+
+.entry[data-join-blocked] .entry-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 auto;
+}
+
+.entry .entry-body .join-error {
+  font-size: 1rem;
+  line-height: 1.3;
+}

@@ -83,7 +83,7 @@ it("shows a 40-second-old display as offline immediately after an empty period",
   vi.mocked(Date.now).mockReturnValue(1_800_000_060_000)
   await flushAct(() =>
     hooks.status({
-      displays: [{ socketId: "screen", name: "Beamer", lastPingAt: 1_800_000_020 }],
+      displays: [{ socketId: "screen", name: "Aula-Rechner", lastPingAt: 1_800_000_020 }],
     }),
   )
   expect(textOf(container)).toContain("Offline")
@@ -91,5 +91,5 @@ it("shows a 40-second-old display as offline immediately after an empty period",
 
   await flushAct(() => hooks.status({ displays: [] }))
   expect(textOf(container)).toContain(deManager.display.status.empty)
-  expect(textOf(container)).not.toContain("Beamer")
+  expect(textOf(container)).not.toContain("Aula-Rechner")
 })

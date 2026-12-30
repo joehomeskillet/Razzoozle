@@ -11,6 +11,7 @@ import type {
 } from "@razzoozle/common/types/game"
 import type { LeaderboardMode, TeamCount } from "@razzoozle/common/types/game/socket"
 import type { DisplayLobbyPlayer } from "../../../../../rust/protocol/bindings/DisplayLobbyPlayer"
+import type { LobbyTeamMember } from "../../../../../rust/protocol/bindings/LobbyTeamMember"
 
 export type { DisplayLobbyPlayer }
 
@@ -177,6 +178,9 @@ export interface CommonStatusDataMap {
     teamAssignment?: "self" | "auto"
     // This player's team while assignment is automatic. Omitted otherwise.
     teamId?: string
+    // The other players who have a team, only the own team while assignment is
+    // automatic. Omitted while nobody has one.
+    teamRoster?: LobbyTeamMember[]
   }
   PAUSED: { reason?: string }
   FINISHED: {

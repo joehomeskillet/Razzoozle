@@ -1,4 +1,4 @@
-import type { PropsWithChildren, ReactNode } from "react"
+import type { ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, it, vi } from "vitest"
 import {
@@ -24,23 +24,20 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
-vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
-  default: ({ children, footerAction }: PropsWithChildren<{ footerAction?: ReactNode }>) => (
-    <section><div>{children}</div><footer>{footerAction}</footer></section>
-  ),
-}))
-
 vi.mock("@razzoozle/web/features/game/components/solo/SoloNameScreen", () => ({
   default: ({ hint, onStart }: { hint?: string; onStart: (name: string) => void }) => (
     <><p>{hint}</p><button type="button" onClick={() => onStart("Alex")}>Start</button></>
   ),
 }))
 
-vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
-  default: ({ quizzId }: { quizzId: string }) => (
-    <button type="button" onClick={() => void useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 })}>
-      Answer
-    </button>
+vi.mock("@razzoozle/web/features/game/phone/solo/PhoneSoloQuestion", () => ({
+  PhoneSoloQuestion: ({ quizzId, footer }: { quizzId: string; footer: ReactNode }) => (
+    <>
+      <button type="button" onClick={() => void useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 })}>
+        Answer
+      </button>
+      <footer>{footer}</footer>
+    </>
   ),
 }))
 
@@ -207,7 +204,7 @@ it("labels practice scenes, finishes once per run, saves progress, and can repla
     expect(finishedScreen()).toBeDefined()
     expect(storage.has(progressKey)).toBe(false)
 
-    await click("game:solo.replay")
+    await click("game:phone.solo.replay")
     expect(html.getAttribute("data-scene")).toBe("start")
     expect(finishedScreen()).toBeUndefined()
     expect(useSoloStore.getState()).toMatchObject({ phase: "name", currentIndex: 0, totalPoints: 0 })

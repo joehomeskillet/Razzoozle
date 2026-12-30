@@ -39,15 +39,29 @@ function useHideConnectionLoading() {
   return hide
 }
 
-const Toaster = () => {
+export type ToastPlacement = "top" | "console"
+
+const CONSOLE_PATH = /^\/manager\/(?:config|quizz|template)(?:\/|$)/u
+
+/** Places short notices above the manager action bar on console routes. */
+export function toastPlacement(pathname: string): ToastPlacement {
+  return CONSOLE_PATH.test(pathname) ? "console" : "top"
+}
+
+const Toaster = ({ placement = "top" }: { placement?: ToastPlacement }) => {
   const hideLoading = useHideConnectionLoading()
+  const isConsole = placement === "console"
+  const position = isConsole ? "bottom-center" : "top-center"
+
   return (
     <div aria-live="polite">
       <ToasterRaw
-        position="top-center"
-        containerStyle={{
-          top: "calc(env(safe-area-inset-top, 0px) + 16px)",
-        }}
+        position={position}
+        containerStyle={
+          isConsole
+            ? { bottom: "calc(env(safe-area-inset-bottom, 0px) + 85px)" }
+            : { top: "calc(env(safe-area-inset-top, 0px) + 16px)" }
+        }
         toastOptions={{
           className: ON_STAGE,
           error: { duration: 6000 },
@@ -59,11 +73,13 @@ const Toaster = () => {
           ) : (
             <ToastBar
               toast={{ ...t, ariaProps: NO_LIVE_REGION }}
+              position={position}
               style={{
                 ...t.style,
                 background: "var(--surface)",
                 color: "var(--ink)",
                 fontWeight: 700,
+                ...(isConsole ? { pointerEvents: "none" } : null),
               }}
             >
               {({ icon, message }) => (

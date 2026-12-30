@@ -19,6 +19,8 @@ interface QuizGenSectionProps {
   setTopic: Dispatch<SetStateAction<string>>
   setCount: Dispatch<SetStateAction<number>>
   generateQuiz: () => void
+  /** Inside the quiz dialog, which already carries the title. */
+  bare?: boolean
 }
 
 const QuizGenSection = ({
@@ -31,16 +33,16 @@ const QuizGenSection = ({
   setTopic,
   setCount,
   generateQuiz,
+  bare,
 }: QuizGenSectionProps) => {
-  return (
-    <SectionCard
-      icon={<Sparkles className="size-5" aria-hidden />}
-      title={t("manager:ai.generate.quizTitle")}
-    >
+  const layout = bare ? "stacked" : "side"
+  const body = (
+    <>
       <div className="space-y-4">
         <LabelRow
           label={t("manager:ai.generate.topic")}
           htmlFor="ai-quiz-topic"
+          layout={layout}
         >
           <Input
             id="ai-quiz-topic"
@@ -55,6 +57,7 @@ const QuizGenSection = ({
         <LabelRow
           label={t("manager:ai.generate.countValue", { count })}
           htmlFor="ai-quiz-count"
+          layout={layout}
         >
           <input
             id="ai-quiz-count"
@@ -104,6 +107,17 @@ const QuizGenSection = ({
           </Badge>
         )}
       </div>
+    </>
+  )
+
+  if (bare) return <div className="space-y-4">{body}</div>
+
+  return (
+    <SectionCard
+      icon={<Sparkles className="size-5" aria-hidden />}
+      title={t("manager:ai.generate.quizTitle")}
+    >
+      {body}
     </SectionCard>
   )
 }

@@ -14,6 +14,7 @@ import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import { KeyRound, Plus, Power, Trash2, Users } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
+import type { FocusTriggerEvent } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import type { SchuelerStudent, StudentClassRef } from "./useSchuelerManager"
 
 interface StudentListProps {
@@ -24,13 +25,13 @@ interface StudentListProps {
   onToggleSelect?: (id: number) => void
   onToggleActive: (studentId: number, active: boolean) => void
   onShowPin: (studentId: number) => void
-  onDelete: (student: { id: number; displayName: string }) => void
+  onDelete: (student: { id: number; displayName: string }, event?: FocusTriggerEvent) => void
   onRemoveFromClass: (data: {
     studentId: number
     displayName: string
     classId: number
     className: string
-  }) => void
+  }, event?: FocusTriggerEvent) => void
   onAddToClass: (studentId: number, classId: number) => void
 }
 
@@ -88,7 +89,7 @@ const StudentList = ({
 
   return (
     <div className={`min-h-0 flex-1 overflow-y-auto ${rowListClass}`}>
-      {/* Header select-all + BulkActionToolbar live in ConfigSchueler (above). */}
+      {/* The SelectionBar lives in ConfigSchueler (above). */}
       {students.map((student) => {
         const composedName = getComposedName(student)
         const availableClasses = classes.filter(
@@ -120,8 +121,8 @@ const StudentList = ({
             key: `delete-${student.id}`,
             icon: Trash2,
             label: t("manager:schueler.deleteTitle"),
-            onClick: () =>
-              onDelete({ id: student.id, displayName: composedName }),
+            onClick: (event) =>
+              onDelete({ id: student.id, displayName: composedName }, event),
             destructive: true,
           },
         ]
@@ -150,13 +151,13 @@ const StudentList = ({
               <LabelChip
                 key={c.id}
                 label={{ id: c.id, name: c.name, color: "gray" }}
-                onRemove={() =>
+                onRemove={(event) =>
                   onRemoveFromClass({
                     studentId: student.id,
                     displayName: composedName,
                     classId: c.id,
                     className: c.name,
-                  })
+                  }, event)
                 }
               />
             ))}

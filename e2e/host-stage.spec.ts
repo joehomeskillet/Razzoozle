@@ -558,7 +558,7 @@ test.describe("GK-04 host controls", () => {
     const game = await openLiveGame(host, { questions })
     try {
       await atBothViewports(host, "GK-04 unpaired displays", async () => {
-        const displays = host.getByRole("button", { name: "Verbundene Displays (0)", exact: true })
+        const displays = host.getByRole("button", { name: "Verbundene Beamer (0)", exact: true })
         await expect(displays).toBeVisible()
         await expect(displays).not.toHaveText(/\d/)
       })

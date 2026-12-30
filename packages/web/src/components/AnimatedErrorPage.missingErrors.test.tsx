@@ -11,14 +11,17 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import AnimatedErrorPage from "./AnimatedErrorPage"
 import ErrorBoundary from "./ErrorBoundary"
-import { type ErrorVariant, pickQuote } from "./errorQuotes"
 import NotFound from "./NotFound"
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
+// Phone pages have their own notice, so these pages stand in the console or on a display.
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => unknown }) =>
+    select({ location: { pathname: "/manager/missing" } }),
+}))
 
 const NON_DE_LOCALES = ["en", "es", "fr", "it", "zh"] as const
 const ALL_LOCALES = ["de", ...NON_DE_LOCALES] as const
-const VARIANTS: ErrorVariant[] = ["notFound", "client", "server", "generic"]
 
 const childrenOf = (node: unknown): unknown[] =>
   node && typeof node === "object" && "children" in node && Array.isArray(node.children)
@@ -61,17 +64,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it("hides quotes and uses common:home and common:expand in non-de locales when errors.json is missing", async () => {
+it("uses common:home and common:expand in non-de locales when errors.json is missing", async () => {
   for (const lng of ALL_LOCALES) {
     i18n.removeResourceBundle(lng, "errors")
   }
 
   for (const lng of NON_DE_LOCALES) {
     await i18n.changeLanguage(lng)
-    for (const variant of VARIANTS) {
-      expect(pickQuote(variant)).toBeNull()
-    }
-
     const html = renderToStaticMarkup(
       <AnimatedErrorPage
         variant="generic"
@@ -83,10 +82,8 @@ it("hides quotes and uses common:home and common:expand in non-de locales when e
 
     expect(html).toContain(`>${i18n.t("common:home")}<`)
     expect(html).toContain(i18n.t("common:expand"))
-    expect(html).not.toContain("font-medium text-balance")
     expect(html).not.toContain("Technische Details")
     expect(html).not.toContain("Zurück zur Startseite")
-    expect(html).not.toContain("Houston, wir haben ein kleines Problem.")
     expect(html).not.toContain("Etwas ist schiefgelaufen")
   }
 })
@@ -107,7 +104,7 @@ const setupTestDom = () => {
     createElement: createElementWithFocus,
     createElementNS: (_ns: string, tag: string) => createElementWithFocus(tag),
   })
-  Object.assign(doc.defaultView, { matchMedia })
+  Object.assign(doc.defaultView, { matchMedia, location: { pathname: "/display/play" } })
   vi.stubGlobal("document", doc)
   vi.stubGlobal("window", doc.defaultView)
   vi.stubGlobal("matchMedia", matchMedia)
@@ -160,35 +157,6 @@ it("toggles detail label between common:expand and common:collapse", async () =>
   }
 })
 
-it("hides quotes in fr when fr/errors.json is missing even if en/errors.json is loaded", async () => {
-  for (const lng of ALL_LOCALES) {
-    i18n.removeResourceBundle(lng, "errors")
-  }
-  await i18n.changeLanguage("en")
-  await i18n.loadNamespaces(["errors"])
-  await i18n.changeLanguage("fr")
-  i18n.removeResourceBundle("fr", "errors")
-  expect(i18n.hasResourceBundle("en", "errors")).toBe(true)
-  expect(i18n.hasResourceBundle("fr", "errors")).toBe(false)
-
-  for (const variant of VARIANTS) {
-    expect(pickQuote(variant)).toBeNull()
-  }
-
-  const html = renderToStaticMarkup(
-    <AnimatedErrorPage
-      variant="notFound"
-      title={i18n.t("common:networkError")}
-      description={i18n.t("common:bootFailure")}
-    />,
-  )
-  expect(html).not.toContain("font-medium text-balance")
-
-  i18n.addResourceBundle("fr", "errors", frErrors)
-  const loadedQuote = pickQuote("notFound")
-  expect(frErrors.quotes.notFound).toContain(loadedQuote)
-})
-
 it("renders localized common fallbacks via ErrorBoundary when errors.json is not yet loaded", async () => {
   for (const lng of ALL_LOCALES) {
     i18n.removeResourceBundle(lng, "errors")
@@ -239,7 +207,7 @@ it("resolves NotFound title and description via localized fallbacks when errors 
 
     expect(html).toContain(i18n.t("common:networkError"))
     expect(html).toContain(i18n.t("common:bootFailure"))
-    expect(html).toContain(`>${i18n.t("common:home")}<`)
+    expect(html).toContain(`>${i18n.t("common:entry.teachers")}<`)
     expect(html).not.toContain("notFound.title")
     expect(html).not.toContain("notFound.description")
     expect(html).not.toContain("Etwas ist schiefgelaufen")
@@ -253,13 +221,9 @@ it("resolves NotFound title and description via localized fallbacks when errors 
   expect(loadedHtml).toContain(frErrors.notFound.description)
 })
 
-it("renders errors:back and a localized quote once errors.json is loaded", async () => {
+it("renders errors:back once errors.json is loaded", async () => {
   await i18n.changeLanguage("en")
   await i18n.loadNamespaces(["errors"])
-
-  const quote = pickQuote("notFound")
-  expect(typeof quote).toBe("string")
-  expect(quote!.length).toBeGreaterThan(0)
 
   const html = renderToStaticMarkup(<AnimatedErrorPage variant="notFound" detail="missing" />)
   expect(html).toContain(`>${i18n.t("errors:back")}<`)

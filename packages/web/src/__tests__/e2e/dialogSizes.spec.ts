@@ -1,4 +1,5 @@
 // Explicit sizes of DialogPanel and AlertDialog, measured in the browser. No server.
+import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
@@ -42,7 +43,7 @@ test.beforeAll(async () => {
   }
   files.set("/", {
     contentType: "text/html",
-    body: `<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width">${tags.join("")}</head><body><div id="root"></div></body></html>`,
+    body: `<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width">${tags.join("")}</head><body class="font-display"><div id="root"></div></body></html>`,
   })
 })
 
@@ -54,7 +55,7 @@ const withoutDvh = (css: string) => css
 const openDialog = async (
   page: Page,
   [width, height]: readonly [number, number],
-  query: { kind: string; size?: string; maxWidth?: string },
+  query: { kind: string; size?: string; maxWidth?: string; labels?: string; busy?: string },
   legacy = false,
 ) => {
   await page.setViewportSize({ width, height })
@@ -156,6 +157,85 @@ for (const kind of KINDS) {
     })
   })
 }
+
+// The button rows of the dialogs, the main action last.
+const ROWS: { size?: string; busy?: string; keys: string[] }[] = [
+  { size: "l", keys: ["common:cancel", "manager:selectQuizz.applyOptions"] },
+  { size: "s", busy: "1", keys: ["common:cancel", "manager:templates.saveTitle"] },
+  { size: "s", busy: "1", keys: ["common:cancel", "manager:templates.replace", "manager:templates.createSecond"] },
+  { keys: ["common:cancel", "manager:quizz.create"] },
+  { keys: ["common:cancel", "manager:quizz.csv.importCount_other"] },
+  { keys: ["manager:quizz.csv.sampleFile", "manager:quizz.chooseFile"] },
+  { keys: ["common:close"] },
+  { keys: ["manager:assignments.cancel", "manager:assignments.create"] },
+  { keys: ["manager:assignments.cancel", "manager:assignments.retry"] },
+  { keys: ["manager:assignments.cancel", "manager:assignments.save"] },
+  { keys: ["manager:assignments.print", "manager:assignments.copyLink", "manager:assignments.done"] },
+  { size: "m", keys: ["common:cancel", "common:saving"] },
+  { size: "m", keys: ["common:cancel", "manager:users.create"] },
+  { size: "m", keys: ["common:cancel", "manager:users.copyUser"] },
+  { size: "xl", keys: ["common:cancel", "quizz:source.insert_other"] },
+  { size: "xl", keys: ["common:cancel", "quizz:media.useSelected"] },
+]
+
+const translate = (language: string, key: string) => {
+  const [namespace, path] = key.split(":")
+  const texts: unknown = JSON.parse(readFileSync(at(`../../locales/${language}/${namespace}.json`), "utf8"))
+  const text = path.split(".").reduce((node, name) => (node as Record<string, unknown> | undefined)?.[name], texts)
+  if (typeof text !== "string") throw new Error(`${language} has no ${key}`)
+  return text.replace("{{count}}", "128")
+}
+
+for (const language of ["de", "en", "es", "fr", "it", "zh"]) {
+  test(`every button keeps its words on one line at 360 px, the main action on top (${language})`, async ({ page }) => {
+    for (const { size, busy, keys } of ROWS) {
+      const labels = keys.map((key) => translate(language, key))
+      const dialog = await openDialog(page, [360, 740], {
+        kind: "panel", labels: JSON.stringify(labels), ...(size && { size }), ...(busy && { busy }),
+      })
+      // The widths count in the font of the app.
+      expect(await page.evaluate(async () => (await document.fonts.load("600 16px 'Rubik Variable'")).length)).toBeGreaterThan(0)
+      await page.evaluate(() => document.fonts.ready.then(() => {}))
+      const outer = await box(dialog)
+      const row = []
+      for (const label of labels) {
+        // The X in the header can have the same name.
+        const button = dialog.getByRole("button", { name: label, exact: true }).last()
+        const { x, y, width, height } = await box(button)
+        const text = await button.evaluate((el) => {
+          const words = document.createRange()
+          words.selectNodeContents(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!)
+          const { left, right } = el.getBoundingClientRect()
+          const rects = Array.from(words.getClientRects())
+          return {
+            inside: rects.every((rect) => rect.left >= left + 8 && rect.right <= right - 8),
+            lines: rects.length,
+          }
+        })
+        expect.soft({ height, ...text }, label).toEqual({ height: 44, inside: true, lines: 1 })
+        expect.soft(x, label).toBeGreaterThanOrEqual(outer.x + 24)
+        expect.soft(x + width, label).toBeLessThanOrEqual(outer.x + outer.width - 24)
+        row.push({ x, y, width })
+      }
+      const main = row.at(-1)!
+      for (const [index, other] of row.slice(0, -1).entries()) {
+        // Beside it on the left, or below it when there is no room.
+        expect.soft(main.y < other.y || (main.y === other.y && main.x > other.x), labels[index]).toBe(true)
+      }
+      const right = Math.max(...row.map(({ x, width }) => x + width))
+      expect.soft(main.x + main.width, "the main action ends the row").toBeCloseTo(right, 0)
+      await page.unrouteAll()
+    }
+  })
+}
+
+test("the template save dialog returns the focus to its opener", async ({ page }) => {
+  const dialog = await openDialog(page, [1440, 900], { kind: "save" })
+  await expect(dialog.getByRole("textbox")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator("#template-save-dialog-trigger")).toBeFocused()
+})
 
 test.describe("w0_dialog_implicit_size_and_print_are_unchanged", () => {
   for (const [name, query, width] of [

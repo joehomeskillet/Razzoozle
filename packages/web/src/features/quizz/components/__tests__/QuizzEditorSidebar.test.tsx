@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import QuizzEditorSidebar from "../QuizzEditorSidebar"
 import {
   byLabel,
+  button,
   choice,
   cleanup,
   click,
@@ -24,9 +25,8 @@ import {
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 const dnd = vi.hoisted(() => ({
   onDragEnd: (_result: unknown) => {},
-  buttonsMayDrag: false,
 }))
-const picker = vi.hoisted(() => ({ onPick: (_question: unknown) => {} }))
+const picker = vi.hoisted(() => ({ onPick: (_questions: unknown[]) => {} }))
 const screen = vi.hoisted(() => ({ width: 1200, height: 800 }))
 
 vi.mock("react-hot-toast", () => ({ default: toast }))
@@ -58,6 +58,8 @@ vi.mock("@hello-pangea/dnd", () => {
   }
 
   return {
+    useMouseSensor: () => {},
+    useTouchSensor: () => {},
     DragDropContext: ({
       children,
       onDragEnd,
@@ -71,19 +73,22 @@ vi.mock("@hello-pangea/dnd", () => {
     },
     Droppable: ({ children }: { children: (_p: unknown) => ReactNode }) =>
       children(provided),
-    Draggable: ({
-      children,
-      disableInteractiveElementBlocking = false,
-    }: {
-      children: (_p: unknown, _s: unknown) => ReactNode
-      disableInteractiveElementBlocking?: boolean
-    }) => {
-      dnd.buttonsMayDrag = disableInteractiveElementBlocking
-
-      return children(provided, { isDragging: false })
-    },
+    Draggable: ({ children }: { children: (_p: unknown, _s: unknown) => ReactNode }) =>
+      children(provided, { isDragging: false }),
   }
 })
+vi.mock("@radix-ui/react-dropdown-menu", async () => ({
+  ...(await import("@razzoozle/web/features/manager/components/results/testDropdownMenu")).dropdownMenu,
+  Item: ({ children, disabled, onSelect }: {
+    children: ReactNode
+    disabled?: boolean
+    onSelect: () => void
+  }) => <button type="button" role="menuitem" disabled={disabled} onClick={() => onSelect()}>{children}</button>,
+}))
+vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
+  default: ({ open, children, footer }: { open: boolean; children: ReactNode; footer?: ReactNode }) =>
+    open ? <>{children}{footer}</> : null,
+}))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   default: ({
     trigger,
@@ -101,7 +106,7 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   ),
 }))
 vi.mock("../CatalogPickerModal", () => ({
-  default: ({ onPick }: { onPick: (_question: unknown) => void }) => {
+  default: ({ onPick }: { onPick: (_questions: unknown[]) => void }) => {
     picker.onPick = onPick
 
     return null
@@ -109,11 +114,10 @@ vi.mock("../CatalogPickerModal", () => ({
 }))
 
 const titles = () => editor.questions.map((q) => q.question)
-const selectSlide = (n: number) => click(byLabel(`quizz:selectSlideLabel ${n}`))
+const selectSlide = (n: number) => click(byLabel(`quizz:slideLabel ${n}`), { ctrlKey: true })
+const menuItem = (label: string, n = 1) => findAll((p) => p.role === "menuitem" && p.children === label)[n - 1]
 const selectedTitles = () =>
-  findAll((p) => p.role === "checkbox").flatMap((p, i) =>
-    p["aria-checked"] ? [titles()[i]] : [],
-  )
+  editor.questions.filter((_, i) => byLabel(`quizz:slideLabel ${i + 1}`)["aria-pressed"]).map((q) => q.question)
 const deleteSlide = (n: number) =>
   click(
     findAll((p) => p["data-confirm"] === "quizz:question.deleteQuestion")[
@@ -125,6 +129,32 @@ const bulkDelete = () =>
 
 beforeEach(setupDom)
 afterEach(cleanup)
+
+it("bulk_time_for_all", () => {
+  const questions = Array.from({ length: 6 }, (_, index) =>
+    choice(`Frage ${index + 1}`, undefined, { bonus: index % 2 === 0, practice: index === 1 }),
+  )
+  mountEditor(<QuizzEditorSidebar />, questions)
+  click(button("quizz:list.selectMany"))
+  perform(() => byLabel("quizz:list.selectAll").onChange())
+  click(button("quizz:bulk.open"))
+  const time = byLabel("quizz:question.config.answerTime")
+  perform(() => time.onChange({ target: { value: "45" } }))
+  click(button("quizz:bulk.apply"))
+  expect(editor.questions.map(({ time }) => time)).toEqual(Array(6).fill(45))
+  expect(editor.questions.map(({ bonus, practice }) => ({ bonus, practice })))
+    .toEqual(questions.map(({ bonus, practice }) => ({ bonus, practice })))
+})
+
+it("leaving_marks_unfinished", () => {
+  mountEditor(<QuizzEditorSidebar />, [choice(""), choice("Gültig")])
+  expect(hasText("quizz:list.notReady")).toBe(false)
+  click(byLabel("quizz:slideLabel 2"))
+  expect(hasText("quizz:list.notReady")).toBe(true)
+  expect(editor.isDirty).toBe(false)
+  perform(() => editor.updateQuestion(0, { question: "Ergänzt" }))
+  expect(hasText("quizz:list.notReady")).toBe(false)
+})
 
 describe("selection", () => {
   it("keeps pointing at the same question when another one is deleted", () => {
@@ -163,9 +193,9 @@ describe("selection", () => {
     )
     selectSlide(1)
 
-    expect(byLabel("quizz:bulkDelete").disabled).toBe(false)
+    expect(button("quizz:list.remove").disabled).toBe(false)
     selectSlide(2)
-    expect(byLabel("quizz:bulkDelete").disabled).toBe(true)
+    expect(button("quizz:list.remove").disabled).toBe(true)
     expect(hasText("quizz:editor.keepOneQuestion")).toBe(true)
     bulkDelete()
     expect(titles()).toEqual(["A", "B"])
@@ -173,80 +203,25 @@ describe("selection", () => {
 })
 
 describe("card actions", () => {
-  it.each([
-    [375, "moveLeft", "moveRight", "arrow-left", "arrow-right"],
-    [768, "moveUp", "moveDown", "arrow-up", "arrow-down"],
-  ])("matches the rail direction and names both move controls at %i px", (width, back, forward, backIcon, forwardIcon) => {
-    screen.width = width
-    vi.stubGlobal("matchMedia", () => ({
-      get matches() { return screen.width >= 768 },
-      addEventListener() {},
-      removeEventListener() {},
-    }))
-    try {
-      mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("B")])
-      const previous = findAll((p) => p["aria-label"] === `quizz:sequencing.${back}`)[1]
-      const next = findAll((p) => p["aria-label"] === `quizz:sequencing.${forward}`)[1]
-
-      expect(previous?.title).toBe(`quizz:sequencing.${back}`)
-      expect(next?.title).toBe(`quizz:sequencing.${forward}`)
-      expect(findAll((p) => p.className?.split(" ").includes(`lucide-${backIcon}`))).toHaveLength(2)
-      expect(findAll((p) => p.className?.split(" ").includes(`lucide-${forwardIcon}`))).toHaveLength(2)
-      const actions = find((p) => p.children?.[2]?.props?.id === previous.id)
-      expect(actions.children[3].props.id).toBe(next.id)
-      expect(actions.children[4].props["aria-label"]).toBe("quizz:question.duplicateQuestion")
-      click(previous)
-      expect(titles()).toEqual(["B", "A"])
-    } finally {
-      screen.width = 1200
-    }
-  })
-
-  it("moves a slide by clicking its arrows and keeps selection, focus and feedback", () => {
+  it("moves a question to the chosen position and keeps the open question and selection", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("B"), choice("C")])
     const [a, b, c] = editor.questions
-    const moveUp = (index: number) =>
-      findAll((p) => p["aria-label"] === "quizz:sequencing.moveUp")[index]
-    const moveDown = (index: number) =>
-      findAll((p) => p["aria-label"] === "quizz:sequencing.moveDown")[index]
     selectSlide(2)
-
-    expect(moveUp(0).disabled).toBe(true)
-    expect(moveDown(2).disabled).toBe(true)
-    click(moveUp(1))
-
-    expect(editor.questions.map((q) => q.id)).toEqual([b.id, a.id, c.id])
-    expect(editor.currentQuestion.id).toBe(a.id)
-    expect(selectedTitles()).toEqual(["B"])
-    expect(moveUp(0).disabled).toBe(true)
-    expect(focused).toEqual([moveDown(0).id])
-    expect(find((p) => p.role === "status").children.props.children).toBe(
-      "quizz:reorderSlide.moved 1",
-    )
-
-    click(moveDown(0))
-    expect(editor.questions.map((q) => q.id)).toEqual([a.id, b.id, c.id])
-    expect(focused.at(-1)).toBe(moveDown(1).id)
-
-    click(moveDown(1))
+    click(menuItem("quizz:list.move", 2))
+    expect(button("quizz:list.moveConfirm").disabled).toBe(true)
+    const position = find((p) => p.id?.endsWith("-position"))
+    perform(() => position.onChange({ target: { value: "2" } }))
+    click(button("quizz:list.moveConfirm"))
     expect(editor.questions.map((q) => q.id)).toEqual([a.id, c.id, b.id])
     expect(editor.currentQuestion.id).toBe(a.id)
     expect(selectedTitles()).toEqual(["B"])
-    expect(moveDown(2).disabled).toBe(true)
-    expect(focused.at(-1)).toBe(moveUp(2).id)
-    expect(find((p) => p.role === "status").children.props.children).toBe(
-      "quizz:reorderSlide.moved 3",
-    )
+    expect(hasText("quizz:reorderSlide.moved 3")).toBe(true)
   })
 
-  it("disables both move actions on a single slide", () => {
+  it("disables move and delete on a single question", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A")])
-
-    expect(byLabel("quizz:sequencing.moveUp").disabled).toBe(true)
-    expect(byLabel("quizz:sequencing.moveDown").disabled).toBe(true)
-    expect(byLabel("quizz:question.deleteQuestion")).toMatchObject({
-      disabled: true, title: "quizz:editor.keepOneQuestion",
-    })
+    expect(menuItem("quizz:list.move").disabled).toBe(true)
+    expect(menuItem("quizz:list.remove").disabled).toBe(true)
   })
 
   it("duplicates a question directly behind the original", () => {
@@ -255,9 +230,7 @@ describe("card actions", () => {
       ["A", "B"].map((q) => choice(q)),
     )
 
-    click(
-      findAll((p) => p["aria-label"] === "quizz:question.duplicateQuestion")[0],
-    )
+    click(menuItem("quizz:list.duplicate"))
 
     expect(titles()).toEqual(["A", "A", "B"])
     expect(editor.currentIndex).toBe(1)
@@ -290,7 +263,7 @@ describe("card actions", () => {
     expect(editor.currentQuestion.id).toBe(a.id)
     expect(focused).toEqual([`slide-${a.id}`])
 
-    click(findAll((p) => p["aria-label"] === "quizz:question.duplicateQuestion")[0])
+    click(menuItem("quizz:list.duplicate"))
     expect(editor.currentQuestion.id).not.toBe(a.id)
     expect(focused.at(-1)).toBe(`slide-${editor.currentQuestion.id}`)
     expect(b.id).not.toBe(editor.currentQuestion.id)
@@ -307,11 +280,10 @@ describe("card actions", () => {
     expect(focused).toEqual([])
   })
 
-  it("lets a drag start on the handle, which is a button", () => {
+  it("puts the drag handle on the whole row", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A")])
 
-    expect(find((p) => p["data-drag-handle"]).type).toBe("button")
-    expect(dnd.buttonsMayDrag).toBe(true)
+    expect(find((p) => p["data-drag-handle"]).children.props.question.id).toBe(editor.currentQuestion.id)
   })
 
   it("shows the picture of a drop-pin slide once", () => {
@@ -346,16 +318,24 @@ describe("inserting from the catalog", () => {
   it("replaces the untouched starting question even when the quiz has a title", () => {
     mountEditor(<QuizzEditorSidebar />)
     perform(() => editor.setSubject("Tiere"))
-    perform(() => picker.onPick(choice("Katze")))
+    perform(() => picker.onPick([choice("Katze")]))
     expect(titles()).toEqual(["Katze"])
+  })
+
+  it("inserts several picked questions in their order after the open one", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("D")])
+    perform(() => picker.onPick([choice("B"), choice("C")]))
+    expect(titles()).toEqual(["A", "B", "C", "D"])
+    expect(editor.currentIndex).toBe(1)
+    expect(toast.success).toHaveBeenLastCalledWith("quizz:source.inserted 2")
   })
 
   it("keeps unfinished input and inserts directly after the open question", () => {
     mountEditor(<QuizzEditorSidebar />)
     perform(() => editor.updateQuestion(0, { mediaUrlDraft: "https://example.org/" }))
-    perform(() => picker.onPick(choice("B")))
+    perform(() => picker.onPick([choice("B")]))
     perform(() => editor.setCurrentIndex(0))
-    perform(() => picker.onPick(choice("A")))
+    perform(() => picker.onPick([choice("A")]))
     expect(titles()).toEqual(["", "A", "B"])
     expect(editor.questions[0].mediaUrlDraft).toBe("https://example.org/")
     expect(editor.currentIndex).toBe(1)
@@ -373,7 +353,7 @@ describe("inserting from the catalog", () => {
       time: 20,
     }
 
-    perform(() => picker.onPick(slider))
+    perform(() => picker.onPick([slider]))
 
     const { id: _id, ...inserted } = editor.currentQuestion
     expect(inserted).toEqual(slider)
@@ -381,8 +361,8 @@ describe("inserting from the catalog", () => {
 })
 
 describe("saving to the catalog", () => {
-  const saveCurrent = () => click(byLabel(`manager:catalog.saveQuestionToCatalog ${editor.currentIndex + 1}`))
-  const saveSelected = () => click(byLabel("quizz:bulkToCatalog"))
+  const saveCurrent = () => click(menuItem("quizz:list.toCatalog", editor.currentIndex + 1))
+  const saveSelected = () => click(button("quizz:list.toCatalog"))
 
   it("drops blank answers and reports success only after the reply", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A", ["x", "y", "", ""])])

@@ -70,12 +70,9 @@ const select = (page: Page, type: string, data = {}, audience = "player", pyrami
 const emittedAnswers = (page: Page) =>
   page.evaluate(() => (window as unknown as { submitted: unknown[] }).submitted)
 
-async function expectAboveFooter(page: Page, button: Locator) {
-  await expect(button).toBeVisible()
-  const buttonBox = (await button.boundingBox())!
-  const footer = (await page.getByTestId("player-footer").boundingBox())!
-  expect(buttonBox.y).toBeGreaterThan(0)
-  expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(footer.y)
+/** The last row of the board ends inside the window, and a tap in its middle meets the button. */
+async function expectInReach(page: Page, button: Locator) {
+  await expect(button).toBeInViewport({ ratio: 1 })
   expect(await button.evaluate(element => {
     const { x, y, width, height } = element.getBoundingClientRect()
     return element.contains(document.elementFromPoint(x + width / 2, y + height / 2))
@@ -87,8 +84,8 @@ for (const size of phones) {
     test.use({ viewport: size, isMobile: true, hasTouch: true })
 
     test("explains bonus points before answering and practice before and after answering", async ({ page }) => {
-      const bonus = page.getByText("Double points", { exact: true })
-      const practice = page.getByText("Practice, no points", { exact: true })
+      const bonus = page.getByText("Counts double", { exact: true })
+      const practice = page.getByText("Does not count", { exact: true })
       await select(page, "choice", { answers: ["A", "B"] })
       await expect(page.getByTestId("answer-btn-0")).toBeVisible()
       await expect(bonus).toHaveCount(0)
@@ -107,19 +104,18 @@ for (const size of phones) {
         correct: true, message: "game:correct", points: 0, myPoints: 42, rank: 1, aheadOfMe: null, practice: true,
       })
       const result = page.getByTestId("answer-result")
-      await expect(result.getByRole("heading", { name: "Nice!" })).toBeVisible()
+      await expect(result.getByRole("heading", { name: "Correct" })).toBeVisible()
       await expect(result.getByText("Practice, no points", { exact: true })).toBeVisible()
-      await expect(page.getByTestId("player-footer").getByText("42", { exact: true })).toBeVisible()
     })
 
-    test("places a pin on the only picture and submits from above the footer", async ({ page }) => {
+    test("places a pin on the only picture and submits from the last row", async ({ page }) => {
       await select(page, "drop-pin", { media, hotspotSpace: "image" })
       const widget = page.getByTestId("hotspot-image")
       await expect(page.locator(`img[src="${image}"]`)).toHaveCount(1)
       const submit = page.getByTestId("hotspot-submit")
-      await expectAboveFooter(page, submit)
+      await expect(submit).toBeInViewport({ ratio: 1 })
       await expect(widget).toBeInViewport({ ratio: 1 })
-      await expect(page.getByTestId("hotspot-moveLeft")).toBeEnabled()
+      await expect(submit).toBeDisabled()
       await widget.tap()
       await expect(page.getByTestId("hotspot-pin")).toBeVisible()
       await submit.tap()
@@ -128,21 +124,21 @@ for (const size of phones) {
       ])
     })
 
-    test("keeps lesson navigation above the footer with long content", async ({ page }) => {
+    test("keeps lesson navigation in reach with long content", async ({ page }) => {
       await select(page, "micro-lesson", { answers: [tallText, "Last slide"] })
       const next = page.getByTestId("microlesson-next")
       const prev = page.getByTestId("microlesson-prev")
-      await expect(prev).toBeDisabled()
-      await expectAboveFooter(page, next)
+      await expect(prev).toHaveCount(0)
+      await expectInReach(page, next)
       await next.tap()
       await expect(page.getByText("Last slide", { exact: true })).toBeVisible()
       expect(await emittedAnswers(page)).toHaveLength(0)
-      await expectAboveFooter(page, prev)
-      await expectAboveFooter(page, next)
+      await expectInReach(page, prev)
+      await expectInReach(page, next)
       await prev.tap()
-      await expect(prev).toBeDisabled()
+      await expect(prev).toHaveCount(0)
       await next.tap()
-      await expect(next).toHaveText("Finish study note")
+      await expect(next).toHaveText("Done")
       // A second tap within 400 ms does not submit.
       await next.tap()
       expect(await emittedAnswers(page)).toHaveLength(0)
@@ -151,14 +147,13 @@ for (const size of phones) {
       await expect.poll(() => emittedAnswers(page)).toHaveLength(1)
     })
 
-    test("keeps the multi-select submit above the footer in Pyramid", async ({ page }) => {
+    test("keeps the multi-select submit in reach beside the Pyramid items", async ({ page }) => {
       await select(page, "multiple-select", { answers: Array(4).fill(tallText.slice(0, 220)) }, "player", true)
-      await expect(page.getByTestId("pyramid-player-status")).toBeVisible()
-      await expect(page.getByTestId("pyramid-item-btn-skip")).toBeVisible()
+      await expect(page.getByTestId("pyramid-item-btn-skip")).toBeInViewport({ ratio: 1 })
       const submit = page.getByTestId("multi-select-submit")
-      await expectAboveFooter(page, submit)
+      await expectInReach(page, submit)
       await page.getByTestId("answer-btn-0").tap()
-      await expectAboveFooter(page, submit)
+      await expectInReach(page, submit)
       await submit.tap()
       await expect.poll(() => emittedAnswers(page)).toEqual([
         expect.objectContaining({ data: expect.objectContaining({ answerKeys: [0] }) }),
@@ -190,6 +185,9 @@ for (const [audience, viewport] of [["presenter", { width: 1366, height: 768 }],
 
 test("reveal shows both correct zones and the private pin only on the player screen", async ({ page }) => {
   await page.setViewportSize(phones[0])
+  await select(page, "drop-pin", { media, hotspotSpace: "image" })
+  await page.getByTestId("hotspot-image").click()
+  await page.getByTestId("hotspot-submit").click()
   const dropPin = { imageUrl: image, hotspots: zones, hotspotSpace: "image" }
   const playerPin = { x: 0.7, y: 0.65 }
   await show(page, "SHOW_RESULT", {
@@ -197,7 +195,7 @@ test("reveal shows both correct zones and the private pin only on the player scr
     correctHotspotIndex: 0, dropPin: { ...dropPin, playerPin },
   })
   const playerReveal = page.getByTestId("drop-pin-reveal")
-  await expect(playerReveal.getByText("Here is the correct spot")).toBeVisible()
+  await expect(page.getByText("The pin shows your answer.")).toBeVisible()
   await expect(playerReveal.getByTestId("drop-pin-reveal-pin")).toBeVisible()
   await expect(playerReveal.getByTestId("drop-pin-reveal-zone-1")).toBeVisible()
   const photo = playerReveal.locator("img")

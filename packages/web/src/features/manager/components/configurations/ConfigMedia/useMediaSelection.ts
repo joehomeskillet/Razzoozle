@@ -3,9 +3,13 @@ import { type MouseEvent, useEffect, useState } from "react"
 
 export const useMediaSelection = ({
   filtered,
+  known,
   deleteMedia,
 }: {
+  /** The visible cards. */
   filtered: MediaMeta[]
+  /** Every picture known to exist, filtered or not. */
+  known: MediaMeta[]
   deleteMedia: (ids: string[], onSettled?: (summary: { failed: number }) => void) => void
 }) => {
   // Multi-select state keyed by media id. `anchor` is the pivot for Shift+click
@@ -15,22 +19,42 @@ export const useMediaSelection = ({
   const [anchor, setAnchor] = useState<string | null>(null)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
-  // Keep the selection within the visible list across filters and refreshes.
+  // A filter only hides a selected picture. Drop it once it no longer exists.
   useEffect(() => {
     setSelected((prev) => {
       if (prev.size === 0) {
         return prev
       }
 
-      const live = new Set(filtered.map((item) => item.id))
+      const live = new Set(known.map((item) => item.id))
       const next = new Set([...prev].filter((id) => live.has(id)))
 
       return next.size === prev.size ? prev : next
     })
-  }, [filtered])
+  }, [known])
 
   const clearSelection = () => {
     setSelected(new Set())
+    setAnchor(null)
+  }
+
+  const allSelected = filtered.length > 0 && filtered.every((item) => selected.has(item.id))
+
+  // Like useEntitySelection: only the visible cards join or leave.
+  const toggleAll = () => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+
+      for (const { id } of filtered) {
+        if (allSelected) {
+          next.delete(id)
+        } else {
+          next.add(id)
+        }
+      }
+
+      return next
+    })
     setAnchor(null)
   }
 
@@ -51,10 +75,10 @@ export const useMediaSelection = ({
 
   const handleBulkDelete = (event?: MouseEvent) => {
     event?.preventDefault()
-    const ids = filtered.filter((item) => selected.has(item.id)).map((item) => item.id)
+    const ids = known.filter((item) => selected.has(item.id)).map((item) => item.id)
     if (ids.length === 0) return
     deleteMedia(ids, (summary) => {
-      // Each acknowledged deletion already prunes its id via filtered.
+      // Each acknowledged deletion already prunes its id via known.
       if (summary.failed === 0) setBulkDeleteOpen(false)
     })
   }
@@ -93,6 +117,7 @@ export const useMediaSelection = ({
   const selectionActive = selected.size > 0
 
   return {
+    allSelected,
     bulkDeleteOpen,
     clearSelection,
     handleBulkDelete,
@@ -100,5 +125,6 @@ export const useMediaSelection = ({
     selected,
     selectionActive,
     setBulkDeleteOpen,
+    toggleAll,
   }
 }

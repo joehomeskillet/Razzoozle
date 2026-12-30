@@ -5,7 +5,8 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { resetTriggerFromClick } from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
-import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
+import { mergeKnown, useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
+import { wordMatcher } from "@razzoozle/web/utils/searchWords"
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -56,6 +57,8 @@ export const useCatalogManager = () => {
   )
 
   const [entries, setEntries] = useState<CatalogEntry[]>([])
+  // Also what another scope hides: it can still be selected.
+  const [knownEntries, setKnownEntries] = useState<CatalogEntry[]>([])
   const [search, setSearch] = useState("")
   const [scope, setScope] = useState<CatalogScope>("all")
   const [selectedLabelId, setSelectedLabelId] = useState<number | null>(null)
@@ -272,6 +275,7 @@ export const useCatalogManager = () => {
     } else {
       // Deleted, only the new list is missing. advanceDeletes asks for it again.
       setEntries((current) => current.filter(({ id }) => id !== deleteId))
+      setKnownEntries((current) => current.filter(({ id }) => id !== deleteId))
       settleDelete(deleteId)
     }
   })
@@ -293,15 +297,26 @@ export const useCatalogManager = () => {
   useEvent(
     EVENTS.CATALOG.DATA,
     useCallback(
-      (nextEntries: CatalogEntry[], deletedId?: string) => {
-        setEntries(nextEntries)
+      (nextEntries: CatalogEntry[], deletedId?: string | null, listed: CatalogScope = scope) => {
+        // The list of the previous filter can come late. It shows nothing, but
+        // still says what exists and what is deleted.
+        setEntries((current) =>
+          listed === scope ? nextEntries : current.filter(({ id }) => id !== deletedId),
+        )
+        setKnownEntries((current) =>
+          mergeKnown(
+            current.filter(({ id }) => id !== deletedId),
+            nextEntries,
+            listed === "all",
+          ),
+        )
 
         // Only the id confirms a deletion: another filter hides entries as well.
-        if (deletedId !== undefined) {
+        if (deletedId) {
           settleDelete(deletedId)
         }
       },
-      [settleDelete],
+      [scope, settleDelete],
     ),
   )
 
@@ -349,18 +364,13 @@ export const useCatalogManager = () => {
   )
 
   const filteredEntries = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const matches = wordMatcher(search)
     let results = entries
 
-    if (q) {
-      results = results.filter((entry) => {
-        const question = entry.question.question.toLowerCase()
-        const tags = entry.tags ?? []
-        return (
-          question.includes(q) ||
-          tags.some((tag) => tag.toLowerCase().includes(q))
-        )
-      })
+    if (matches) {
+      results = results.filter((entry) =>
+        matches(entry.question.question, ...(entry.tags ?? [])),
+      )
     }
 
     if (selectedLabelId !== null && klassenEnabled) {
@@ -380,7 +390,14 @@ export const useCatalogManager = () => {
         .map((entry) => entry.id),
     [filteredEntries],
   )
-  const selection = useEntitySelection(selectableEntryIds)
+  const existingEntryIds = useMemo(
+    () =>
+      knownEntries
+        .filter((entry) => entry.canEdit !== false)
+        .map((entry) => entry.id),
+    [knownEntries],
+  )
+  const selection = useEntitySelection(selectableEntryIds, existingEntryIds)
   selectionRef.current = selection
 
   const openAddModal = (event?: ClickEvent) => {
@@ -467,6 +484,7 @@ export const useCatalogManager = () => {
 
   return {
     entries,
+    knownEntries,
     filteredEntries,
     search,
     setSearch,

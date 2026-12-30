@@ -10,7 +10,6 @@ import {
   contrastRatio,
   hexToRgb,
   relativeLuminance,
-  wcagLevel,
 } from "@razzoozle/web/features/manager/components/console/contrast"
 import { describe, expect, it } from "vitest"
 
@@ -72,42 +71,5 @@ describe("contrastRatio", () => {
     )
     expect(unrounded).toBeLessThan(4.5)
     expect(contrastRatio("#767676", "#fefefe")).toBeGreaterThanOrEqual(4.5)
-  })
-})
-
-describe("wcagLevel", () => {
-  it("classifies the AAA band at and above 7", () => {
-    expect(wcagLevel(21)).toBe("AAA")
-    expect(wcagLevel(7)).toBe("AAA")
-  })
-
-  it("classifies the AA band in [4.5, 7)", () => {
-    expect(wcagLevel(6.99)).toBe("AA")
-    expect(wcagLevel(4.5)).toBe("AA")
-  })
-
-  it("classifies the fail band below 4.5", () => {
-    expect(wcagLevel(4.49)).toBe("fail")
-    expect(wcagLevel(1)).toBe("fail")
-  })
-})
-
-describe("Status-token contrast (D3)", () => {
-  it("online: #166534 text on #dcfce7 bg meets WCAG AA (≥4.5:1)", () => {
-    const ratio = contrastRatio("#166534", "#dcfce7")
-    expect(wcagLevel(ratio)).toBe("AA")
-    expect(ratio).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it("offline: #991b1b text on #fee2e2 bg meets WCAG AA (≥4.5:1)", () => {
-    const ratio = contrastRatio("#991b1b", "#fee2e2")
-    expect(wcagLevel(ratio)).toBe("AA")
-    expect(ratio).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it("pending: #92400e text on #fef3c7 bg meets WCAG AA (≥4.5:1)", () => {
-    const ratio = contrastRatio("#92400e", "#fef3c7")
-    expect(wcagLevel(ratio)).toBe("AA")
-    expect(ratio).toBeGreaterThanOrEqual(4.5)
   })
 })

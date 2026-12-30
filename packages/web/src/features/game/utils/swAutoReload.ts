@@ -31,6 +31,7 @@ let controller: ServiceWorker | null = null
 let refreshing = false
 let updatePending = false
 let attemptOnShow = false
+let joining = false
 let router: AppRouter | undefined
 // The router names the next page as soon as a navigation starts. This one stays
 // on screen until the next has loaded.
@@ -74,10 +75,15 @@ const isDialogOpen = (): boolean =>
   document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
 
 const reloadWhenSafe = (): void => {
-  if (updatePending && !isInGame() && !isDialogOpen()) {
+  if (updatePending && !joining && !isInGame() && !isDialogOpen()) {
     updatePending = false
     doReload()
   }
+}
+
+export const holdReloadForJoin = (active: boolean): void => {
+  joining = active
+  reloadWhenSafe()
 }
 
 /** Told by the assignment page: an open attempt or its result is on the screen. */

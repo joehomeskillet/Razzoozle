@@ -109,6 +109,7 @@ const QuestionEditorWortarten = () => {
           onBlur={() => { sentenceEdit.current = null }}
           placeholder={t("quizz:wortarten.sentencePlaceholder")}
           data-field-message={`${sentenceId}-issue`}
+          data-issue-path="sentence"
           className={`px-3 placeholder:font-normal aria-invalid:border-status-offline-text ${fieldClasses}`}
           rows={2}
         />
@@ -160,6 +161,7 @@ const QuestionEditorWortarten = () => {
                 </span>
                 <Select
                   data-testid={`wortarten-editor-pos-${i}`}
+                  data-issue-path={`solutions.${i}`}
                   data-field-message={issueId}
                   value={solutions[i] ?? -1}
                   onChange={(e) => handlePosChange(i, Number(e.target.value))}
@@ -179,6 +181,7 @@ const QuestionEditorWortarten = () => {
                   size="sm"
                   className="shrink-0 lg:w-36"
                   data-testid={`wortarten-editor-disable-${i}`}
+                  data-issue-path={`disabledTokens.${i}`}
                   onClick={() => handleToggleDisable(i)}
                 >
                   {t(isDisabled ? "quizz:wortarten.enableTokenLabel" : "quizz:wortarten.disableTokenLabel")}

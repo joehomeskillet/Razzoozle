@@ -25,6 +25,8 @@ interface UseOptimisticConfigToggleOptions<K extends keyof GameConfigPatch> {
   patchKey: K
   /** Success toast text for the value just committed. */
   toastMessage: (next: NonNullable<GameConfigPatch[K]>) => string
+  /** Hears false when a save starts and true when the server confirmed it. */
+  onSaved?: (saved: boolean) => void
   /** Optional mirror updated on commit and rollback. */
   sideEffect?: (next: NonNullable<GameConfigPatch[K]>) => void
 }
@@ -41,6 +43,7 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
   patchKey,
   toastMessage,
   sideEffect,
+  onSaved,
 }: UseOptimisticConfigToggleOptions<K>) => {
   const { socket } = useSocket()
   const { t } = useTranslation()
@@ -66,6 +69,7 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
     }
 
     show(next)
+    onSaved?.(false)
     enqueue(
       [
         {
@@ -87,6 +91,7 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
           show(previous.value)
           toast.error(t(error))
         } else {
+          onSaved?.(true)
           toast.success(toastMessage(next))
         }
       },

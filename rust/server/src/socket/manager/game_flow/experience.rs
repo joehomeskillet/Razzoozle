@@ -501,7 +501,7 @@ mod tests {
                 .iter()
                 .map(|(id, t)| (id.to_string(), true, t.map(|s| s.to_string())))
                 .collect();
-            let changes = crate::socket::manager::balance_teams::plan_fill_teamless(&snapshot);
+            let changes = crate::socket::manager::balance_teams::plan_fill_teamless(&snapshot, 4);
 
             let mut players: Vec<Player> = rows
                 .iter()

@@ -425,6 +425,8 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
 
   return {
     classes: filteredClasses,
+    /** Without the search. */
+    allClasses: classes,
     hasClasses: classes.length > 0,
     allStudents,
     search,

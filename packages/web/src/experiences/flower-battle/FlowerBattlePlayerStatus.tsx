@@ -30,8 +30,8 @@ import {
   clampGrowthStage,
   GROWTH_STAGE_MAX,
   GROWTH_STAGE_MIN,
-  type TeamColorKey,
-} from "./flower-plant.constants"
+} from "./growthStage"
+import type { TeamColorKey } from "./flower-plant.constants"
 import { useEffectAfterglow } from "./useEffectAfterglow"
 
 // WP-946-C2 — compact accessible mobile Flower player status.

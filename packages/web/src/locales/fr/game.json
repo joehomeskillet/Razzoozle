@@ -128,59 +128,65 @@
       "empty": "Aucun trophée pour l’instant. La plupart se gagnent dans les parties en direct. En Solo, tu peux en gagner par exemple avec des séries de bonnes réponses."
     },
     "first_correct": {
-      "name": "Premier succès",
+      "name": "Première bonne réponse",
       "desc": "Ta toute première bonne réponse dans le jeu."
     },
     "participation": {
-      "name": "Plein les cases",
+      "name": "Réponse à toutes les questions",
       "desc": "Toutes les questions répondues, sans exception."
     },
     "lucky_guess": {
-      "name": "Coup de chance",
+      "name": "Juste à la dernière seconde",
       "desc": "Bonne réponse à la dernière seconde."
     },
     "speed_demon": {
-      "name": "Speed démon",
+      "name": "Juste en 1 seconde",
+      "nameCustom": "Juste en {{value}} secondes",
+      "nameCustom_one": "Juste en {{value}} seconde",
       "desc": "Réponse correcte en moins d’une seconde."
     },
     "streak_3": {
-      "name": "Série de trois",
+      "name": "3 bonnes réponses d’affilée",
+      "nameCustom": "{{value}} bonnes réponses d’affilée",
       "desc": "Trois bonnes réponses d’affilée."
     },
     "sharpshooter": {
-      "name": "Tireur d’élite",
+      "name": "Estimation presque exacte",
       "desc": "Question curseur résolue avec plus de 95 % de précision."
     },
     "climber": {
-      "name": "Grimpeur",
+      "name": "3 places gagnées",
+      "nameCustom": "{{value}} places gagnées",
+      "nameCustom_one": "{{value}} place gagnée",
       "desc": "Remonté de trois places ou plus au classement."
     },
     "first_responder": {
-      "name": "Premier répondant",
+      "name": "Première bonne réponse de la manche",
       "desc": "Premier à répondre correctement dans ce tour."
     },
     "streak_5": {
-      "name": "Cinq en feu",
+      "name": "5 bonnes réponses d’affilée",
+      "nameCustom": "{{value}} bonnes réponses d’affilée",
       "desc": "Cinq bonnes réponses consécutives."
     },
     "underdog": {
-      "name": "Belle remontée",
+      "name": "2000 points de retard rattrapés",
+      "nameCustom": "{{value}} points de retard rattrapés",
       "desc": "Dépassé quelqu’un avec 2000 points d’avance."
     },
-    "perfect_round": {
-      "name": "Tour parfait",
-      "desc": "Tu as bien répondu à cinq questions de suite."
-    },
     "streak_10": {
-      "name": "Série de dix",
+      "name": "10 bonnes réponses d’affilée",
+      "nameCustom": "{{value}} bonnes réponses d’affilée",
       "desc": "Dix bonnes réponses d’affilée — impressionnant."
     },
     "speedy_gonzales": {
-      "name": "Éclair fulgurant",
+      "name": "Juste en 0,4 seconde",
+      "nameCustom": "Juste en {{value}} secondes",
+      "nameCustom_one": "Juste en {{value}} seconde",
       "desc": "Réponse correcte en moins de 0,4 secondes."
     },
     "perfect_game": {
-      "name": "Partie parfaite",
+      "name": "Tout juste",
       "desc": "Toutes les questions répondues correctement."
     }
   },
@@ -206,7 +212,6 @@
     "autoNext": "Avance auto",
     "autoNextTitle": "Passer automatiquement à la question suivante",
     "finish": "Voir le résultat",
-    "returnToEditor": "Retour à l’éditeur",
     "finishAssignment": "Terminer le devoir",
     "rank": "Place {{rank}}",
     "replay": "Rejouer",
@@ -406,7 +411,7 @@
   },
   "study": {
     "assignmentOpen": "Ce quiz fait partie d’un devoir. Tu pourras réviser ici quand le devoir sera terminé.",
-    "gameLive": "Un groupe joue à ce quiz en ce moment. Tu pourras réviser ici après la partie.",
+    "gameLive": "Un groupe joue à ce quiz en ce moment.",
     "denied": "Tu ne peux pas voir les réponses pour le moment. Tu peux jouer en solo.",
     "checkAgain": "Vérifier à nouveau",
     "badge": "Étude",
@@ -598,11 +603,11 @@
     }
   },
   "pyramidPlayerStatus": {
-    "srSummary": "Équipe {{teamName}}. Étape {{step}} sur {{maxStep}}, rang {{rank}}.",
-    "srSummaryNeutral": "Étape {{step}} sur {{maxStep}}, rang {{rank}}.",
-    "stufenLabel": "Étape",
-    "stepDelta_one": "{{delta}} étape",
-    "stepDelta_other": "{{delta}} étapes",
+    "srSummary": "Équipe {{teamName}}. Marche {{step}} sur {{maxStep}}, rang {{rank}}.",
+    "srSummaryNeutral": "Marche {{step}} sur {{maxStep}}, rang {{rank}}.",
+    "stufenLabel": "Marche",
+    "stepDelta_one": "{{delta}} marche",
+    "stepDelta_other": "{{delta}} marches",
     "scoreLabel": "{{score}} pts",
     "answeredLabel": "{{answered}}/{{member}} ont répondu",
     "answeredAria": "{{answered}} sur {{member}} dans l’équipe ont répondu"
@@ -733,5 +738,344 @@
   },
   "stage": {
     "choices": "Au choix"
+  },
+  "phone": {
+    "study": {
+      "done": "Terminer",
+      "noVerdict": "Il n’y a pas de bonne ou de mauvaise réponse ici."
+    },
+    "board": {
+      "team": "Équipe {{team}}"
+    },
+    "sticker": {
+      "place": "{{name}}, place {{rank}}",
+      "points_one": "avec {{points}} point",
+      "points_other": "avec {{points}} points",
+      "ofPoints_one": "sur {{total}}, avec {{points}} point",
+      "ofPoints_other": "sur {{total}}, avec {{points}} points"
+    },
+    "pin": {
+      "hint": "Touche à peu près l’endroit. La carte s’agrandira ensuite.",
+      "none": "Aucune épingle",
+      "wholeMap": "Carte entière",
+      "submit": "Envoyer"
+    },
+    "microLesson": {
+      "title": "Fiche mémo",
+      "counter": "Fiche mémo, {{current}} sur {{total}}",
+      "prev": "Retour",
+      "next": "Suivant",
+      "done": "Terminé"
+    },
+    "typing": {
+      "submit": "Envoyer",
+      "moveSlider": "Déplace le curseur",
+      "sliderUntouched": "Aucune valeur choisie",
+      "sliderDecrease": "Diminuer",
+      "sliderIncrease": "Augmenter"
+    },
+    "notices": {
+      "late": {
+        "lead": "Ta réponse est arrivée",
+        "word": "trop tard.",
+        "description": "Elle ne compte pas. Tu pourras jouer à la prochaine question."
+      },
+      "otherTab": {
+        "lead": "Tu joues dans une autre",
+        "word": "fenêtre.",
+        "description": "Ici, tu ne vois qu’une copie."
+      },
+      "kicked": {
+        "lead": "Tu ne joues",
+        "word": "plus.",
+        "description": "On t’a retiré de la partie. Demande à la personne qui l’anime."
+      },
+      "ended": {
+        "lead": "La partie est",
+        "word": "terminée.",
+        "description": "La personne qui anime le jeu y a mis fin."
+      },
+      "paused": {
+        "lead": "Petite",
+        "word": "pause.",
+        "description": "On reprend dans un instant."
+      },
+      "full": {
+        "lead": "La partie est",
+        "word": "complète.",
+        "description": "Préviens la personne qui anime le jeu. Tu pourras entrer dès qu’une place se libère."
+      },
+      "locked": {
+        "lead": "La salle d’attente est",
+        "word": "fermée.",
+        "description": "Préviens la personne qui anime le jeu pour qu’elle puisse la rouvrir."
+      },
+      "actions": {
+        "resume": "Jouer ici",
+        "newPin": "Saisir un nouveau PIN",
+        "retry": "Réessayer",
+        "otherPin": "Autre PIN"
+      },
+      "connection": {
+        "lost": "Connexion perdue",
+        "description": "On te reconnecte. La question est toujours en cours. Tu garderas tes points.",
+        "restored": "De retour.",
+        "canAnswer": "De retour. Tu peux encore répondre."
+      }
+    },
+    "trophies": {
+      "collected": "Tes trophées",
+      "remaining_one": "Tu peux encore gagner {{value}} trophée",
+      "remaining_other": "Tu peux encore gagner {{value}} trophées",
+      "showOpen": "À gagner",
+      "earned_one": "{{value}} fois",
+      "earned_other": "{{value}} fois",
+      "empty": "Aucun trophée pour l’instant",
+      "emptyHint": "Tu gagnes la plupart des trophées en jouant avec d’autres.",
+      "all": "Tu les as",
+      "allEmphasis": "tous."
+    },
+    "question": {
+      "answeredCount": "{{current}} sur {{total}}",
+      "answered_one": "a répondu",
+      "answered_other": "ont répondu",
+      "several": "Plusieurs réponses sont justes.",
+      "chosen_zero": "Rien de choisi",
+      "chosen_one": "{{count}} choisie",
+      "chosen_other": "{{count}} choisies",
+      "submit": "Envoyer",
+      "confidence": {
+        "high": "Sans hésiter",
+        "medium": "Plus ou moins",
+        "low": "J’hésite",
+        "unscored": "Non noté"
+      },
+      "double": "Compte double",
+      "practice": "Ne compte pas"
+    },
+    "sound": {
+      "title": "Son",
+      "vibration": "Vibration",
+      "noVibration": "La vibration ne marche pas sur ce téléphone."
+    },
+    "steps": {
+      "pair": "Paire {{n}} sur {{total}}",
+      "blank": "Trou {{n}} sur {{total}}",
+      "word": "Mot {{n}} sur {{total}}",
+      "blankName": "Trou {{n}}",
+      "review": "Tout est juste ?",
+      "reviewHint": "Appuie sur une ligne pour la changer.",
+      "done": "{{n}} sur {{total}}",
+      "submit": "Envoyer",
+      "inOrder": "Appuie dans l’ordre.",
+      "restart": "Recommencer",
+      "buildSentence": "Forme la phrase",
+      "wordBack": "Retirer un mot"
+    },
+    "worlds": {
+      "standing": {
+        "title": "Classement, place",
+        "ahead": "derrière l’équipe {{team}}",
+        "points": "{{points}} points"
+      },
+      "powerup": {
+        "title": "De quoi avez-vous besoin ?",
+        "picked": "Choisi : {{name}}",
+        "fertilizer": "Votre fleur pousse plus vite",
+        "sunbeam": "Votre fleur pousse tout de suite",
+        "umbrella_shield": "Vous protège de la prochaine attaque",
+        "acid_rain": "Ralentit une autre équipe",
+        "locust_swarm": "Une équipe ne pousse pas pendant un tour",
+        "names": {
+          "fertilizer": "Engrais",
+          "sunbeam": "Rayon de soleil",
+          "umbrella_shield": "Parapluie",
+          "acid_rain": "Pluie acide",
+          "locust_swarm": "Sauterelles"
+        }
+      },
+      "target": {
+        "title": "Quelle équipe viser ?",
+        "rain": "La pluie acide ralentit l’équipe.",
+        "locust": "L’équipe ne pousse pas pendant un tour.",
+        "shielded": "A un parapluie",
+        "recentlyAttacked": "Vient d’être touchée, indisponible"
+      },
+      "confidence": {
+        "title": "Vous en êtes sûrs ?",
+        "high": {
+          "name": "Sûrs",
+          "note": "Bonne réponse, vous montez haut. Sinon, vous descendez bas."
+        },
+        "medium": {
+          "name": "Assez sûrs",
+          "note": "Vous montez si c’est juste. Sinon, vous descendez d’autant."
+        },
+        "low": {
+          "name": "Pas sûrs",
+          "note": "Vous ne risquez que peu."
+        }
+      },
+      "items": {
+        "joker": "Tu as 1 joker",
+        "jokers": "Tu as {{count}} jokers"
+      },
+      "result": {
+        "flower": "Votre fleur : {{step}} sur {{max}}"
+      }
+    },
+    "finish": {
+      "podium": "{{name}}, place",
+      "podiumOf": "sur {{total}}, avec {{score}} points",
+      "podiumScore": "avec {{score}} points",
+      "youGot": "{{name}}, tu as",
+      "points": "Points",
+      "position": "Place {{rank}} sur {{total}}",
+      "right_one": "bonne réponse sur {{total}}",
+      "right_other": "bonnes réponses sur {{total}}",
+      "score": "{{score}} points",
+      "thanks": "{{name}}, merci d’avoir",
+      "joined": "participé.",
+      "private": "Les places ne sont pas affichées aujourd’hui.",
+      "study": "Voir les solutions",
+      "studyHint": "Prends ton temps pour revoir les solutions.",
+      "studyCount_one": "Prends ton temps pour revoir la solution.",
+      "studyCount_other": "Prends ton temps pour revoir les {{total}} solutions.",
+      "solutions": "Solutions",
+      "sticker": "Sticker",
+      "details": "Mon résultat",
+      "detailsTitle": "Ton résultat",
+      "rank": "Place",
+      "outOf": "{{value}} sur {{total}}",
+      "trophies": "Trophées",
+      "trophiesTitle_one": "{{name}}, ton {{value}} trophée",
+      "trophiesTitle_other": "{{name}}, tes {{value}} trophées",
+      "viewTrophies_one": "Voir {{value}} trophée",
+      "viewTrophies_other": "Voir {{value}} trophées",
+      "teamScoreRank": "{{name}}, {{score}} points, place {{rank}}",
+      "teamScore": "{{name}}, {{score}} points",
+      "ownTeam": "Ton équipe {{team}}",
+      "wins": "{{team}} gagne",
+      "tie": "{{teams}} gagnent",
+      "flower": "Fleur {{value}}",
+      "step": "Marche {{value}}",
+      "correct": "Bonnes réponses"
+    },
+    "result": {
+      "right": "Correct",
+      "partial": "Partiellement correct",
+      "wrong": "Incorrect",
+      "missed": "Pas de réponse",
+      "late": "Ta réponse est arrivée trop tard.",
+      "ranOut": "Le temps était écoulé.",
+      "solution": "La bonne réponse est",
+      "solutions": "Les bonnes réponses sont",
+      "pairs": "Voici les bonnes paires :",
+      "gaps": "Voici comment remplir les trous :",
+      "words": "Voici les bonnes classes de mots :",
+      "pairsCount_one": "{{n}} paire sur {{total}} est correcte. Voici les autres :",
+      "pairsCount_other": "{{n}} paires sur {{total}} sont correctes. Voici les autres :",
+      "pairsCount_many": "{{n}} paires sur {{total}} sont correctes. Voici les autres :",
+      "gapsCount_one": "{{n}} trou sur {{total}} est bien rempli. Voici les autres :",
+      "gapsCount_other": "{{n}} trous sur {{total}} sont bien remplis. Voici les autres :",
+      "gapsCount_many": "{{n}} trous sur {{total}} sont bien remplis. Voici les autres :",
+      "wordsCount_one": "{{n}} mot sur {{total}} est bien classé. Voici les autres :",
+      "wordsCount_other": "{{n}} mots sur {{total}} sont bien classés. Voici les autres :",
+      "wordsCount_many": "{{n}} mots sur {{total}} sont bien classés. Voici les autres :",
+      "order": "Voici le bon ordre :",
+      "sentence": "Voici l’ordre des mots dans la phrase :",
+      "exact": "La réponse exacte est {{value}}.",
+      "valueWithUnit": "{{value}} {{unit}}",
+      "ownNumber": "Tu as répondu {{value}}.",
+      "ownText": "Tu as répondu « {{value}} ».",
+      "pinArea": "La réponse est dans la zone indiquée",
+      "pinZones": "La réponse est dans les zones indiquées",
+      "yourPin": "Le repère montre ta réponse.",
+      "group": "Voici les choix du groupe",
+      "yourChoice": "ton choix",
+      "wordCloud": "Nuage de mots",
+      "wordOnly": "Toi seul as écrit « {{value}} ».",
+      "wordOthers_one": "{{n}} autre personne a aussi écrit « {{value}} ».",
+      "wordOthers_other": "{{n}} autres personnes ont aussi écrit « {{value}} ».",
+      "wordOthers_many": "{{n}} autres personnes ont aussi écrit « {{value}} ».",
+      "frequent": "Les plus fréquents : {{list}}.",
+      "wordAndCount": "{{text}} {{n}}",
+      "ideaCount": "Ton idée fait partie des {{value}} propositions",
+      "ideaSaved": "Ton idée est enregistrée",
+      "look": "Regarde devant toi.",
+      "saved": "Réponse envoyée",
+      "answered_one": "{{current}} personne sur {{total}} a répondu",
+      "answered_other": "{{current}} personnes sur {{total}} ont répondu",
+      "answered_many": "{{current}} personnes sur {{total}} ont répondu",
+      "number": "{{value}}",
+      "rank": "Place {{rank}}",
+      "rankUp": "De la place {{from}} à la place {{to}}",
+      "jokers": "Nouveaux · {{items}}",
+      "newTrophy": "{{name}} · Nouveau trophée",
+      "total_one": "{{n}} point",
+      "total_other": "{{n}} points",
+      "total_many": "{{n}} points",
+      "ahead": "derrière {{name}}",
+      "swimAhead": "{{name}} nage devant toi",
+      "swimFirst": "Tu nages en tête.",
+      "flower": "Votre fleur : {{step}} sur {{max}}",
+      "pyramid": "Vous êtes à la marche {{step}} sur {{max}}",
+      "earned_one": "plus {{n}} point",
+      "earned_other": "plus {{n}} points",
+      "earned_many": "plus {{n}} points",
+      "spokenSolution": "la bonne réponse est {{value}}",
+      "spokenPin": "la réponse est dans la zone indiquée",
+      "separator": ", ",
+      "stop": ".",
+      "zonePosition": "Solution à {{x}} % depuis la gauche et à {{y}} % depuis le haut."
+    },
+    "lobby": {
+      "joinedLead": "{{name}}, tu es",
+      "joinedWord": "bien là.",
+      "soon": "Ça commence bientôt.",
+      "startsLead": "{{name}}, ça commence",
+      "startsWord": "bientôt.",
+      "withTeam": "Dans l’équipe avec {{names}}.",
+      "withTeamMore_one": "Dans l’équipe avec {{names}} et {{count}} autre.",
+      "withTeamMore_other": "Dans l’équipe avec {{names}} et {{count}} autres.",
+      "you": "Toi",
+      "teamRefused": "Cette équipe n’existe pas dans ce jeu. Choisis-en une autre.",
+      "saved": "Réponse envoyée",
+      "look": "Regarde devant toi."
+    },
+    "start": {
+      "questions_one": "{{count}} question",
+      "questions_other": "{{count}} questions",
+      "look": "Regarde devant toi."
+    },
+    "read": {
+      "title": "Lis d’abord",
+      "soon": "Tu pourras bientôt répondre.",
+      "bonus": "Cette question compte double.",
+      "practice": "Cette question ne compte pas.",
+      "look": "Regarde devant toi."
+    },
+    "avatar": {
+      "other": "Autre",
+      "photo": "Ta photo",
+      "face": "Avatar {{number}}"
+    },
+    "solo": {
+      "practiceHead": "Entraînement, question {{current}} sur {{total}}",
+      "end": "Terminer",
+      "sendAgain": "Renvoyer",
+      "replay": "Rejouer",
+      "youGot": "Tu as",
+      "thanks": "Merci d’avoir",
+      "right": "Bonnes réponses : {{correct}} sur {{total}}",
+      "rightRank": "Bonnes réponses : {{correct}} sur {{total}}, place {{rank}} du classement"
+    },
+    "leave": {
+      "lead": "Veux-tu quitter",
+      "word": "la partie ?",
+      "description": "Tu peux revenir ici avec le même PIN et le même nom.",
+      "stay": "Continuer à jouer",
+      "leave": "Quitter"
+    }
   }
 }

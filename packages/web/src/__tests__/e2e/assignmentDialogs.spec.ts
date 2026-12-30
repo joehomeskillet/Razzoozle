@@ -78,7 +78,7 @@ test.beforeAll(async () => {
             }
             export const useConfig = () => config
           `
-          if (id === "\0@tanstack/react-router") return "export const useNavigate = () => () => {}"
+          if (id === "\0@tanstack/react-router") return "export const useNavigate = () => () => {}; export const useSearch = () => ({})"
           if (id !== `\0${entry}`) return
           return `
             import "/src/index.css"
@@ -160,7 +160,7 @@ test("validates inline fields and reports duplicate names and unscored questions
   const time = dialog.getByLabel("Uhrzeit", { exact: true })
   await expect(date).toHaveValue("2027-01-18")
   await expect(time).toHaveValue("18:00")
-  await expect(dialog.getByLabel("Versuche je Kind")).toHaveValue("1")
+  await expect(dialog.getByLabel("Versuche je Person")).toHaveValue("1")
   await expect(dialog.getByRole("switch")).toBeChecked()
   await expect(dialog.getByText("1 Frage ohne Bewertung zählt nicht zur Punktzahl.")).toBeVisible()
   await expect(dialog.getByText("Wie sicher fühlst du dich?")).toBeVisible()
@@ -169,9 +169,9 @@ test("validates inline fields and reports duplicate names and unscored questions
   await expect(classroom).toHaveAccessibleDescription("Wähle eine Klasse.")
   await classroom.selectOption("12")
   await submit.click()
-  await expect(classroom).toHaveAccessibleDescription("In dieser Klasse ist noch kein Kind.")
+  await expect(classroom).toHaveAccessibleDescription("In dieser Klasse ist noch keine Person.")
   await classroom.selectOption(String(summary.classId))
-  await expect(dialog.getByText("Zwei Kinder heissen gleich: Mia Keller.")).toBeVisible()
+  await expect(dialog.getByText("Zwei Lernende heissen gleich: Mia Keller.")).toBeVisible()
 
   await date.fill("2027-01-10")
   await submit.click()
@@ -191,7 +191,7 @@ test("creates an unscored quiz with optional settings and displays a server fiel
   await expect(dialog.getByText(/sobald du den Auftrag schliesst/)).toBeVisible()
   await dialog.getByRole("switch").click()
   await expect(dialog.getByText(/sehen die Lösungen nie/)).toBeVisible()
-  await dialog.getByLabel("Versuche je Kind").selectOption("")
+  await dialog.getByLabel("Versuche je Person").selectOption("")
   let requests = 0
   await page.route("**/api/assignment", async (route) => {
     const body = assignmentCreateRequestValidator.parse(route.request().postDataJSON())
@@ -251,7 +251,7 @@ for (const [width, height] of [[390, 844], [1366, 768]]) {
     await expect(page.locator("svg:has(clipPath)")).toHaveCount(1)
     await expect(share).toHaveCSS("opacity", "1")
     const link = await share.getByText(new RegExp(`^${ORIGIN}/quizz/${summary.quizzId}/assignment/[0-9a-f]{32}$`)).textContent()
-    await expect(share.getByText(/Wer ihn hat, sieht die Namen der Kinder/)).toBeVisible()
+    await expect(share.getByText(/Wer ihn hat, sieht die Namen der Lernenden/)).toBeVisible()
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `share-${width}x${height}.png`) })
 
     await share.getByRole("button", { name: "Link kopieren" }).click()
@@ -266,7 +266,7 @@ for (const [width, height] of [[390, 844], [1366, 768]]) {
     await expect(print).toContainText(link!)
     await expect(print.locator("svg")).toBeVisible()
     await expect(print).not.toContainText(/Mia Keller|PIN/)
-    await expect(page.getByText(/Wer ihn hat, sieht die Namen der Kinder/)).toBeHidden()
+    await expect(page.getByText(/Wer ihn hat, sieht die Namen der Lernenden/)).toBeHidden()
     await expect(page.getByRole("button", { name: "Drucken" })).toBeHidden()
     await expect(footer).toBeHidden()
     await page.emulateMedia({ media: "screen" })

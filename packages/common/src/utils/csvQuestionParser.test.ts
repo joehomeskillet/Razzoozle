@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parseQuestionCsv } from "./csvQuestionParser"
+import { parseCorrectCell, parseQuestionCsv } from "./csvQuestionParser"
 
 describe("csvQuestionParser Utility (Issue #479 / SDD #479)", () => {
   it("rejects a Richtig position that also names a different answer", () => {
@@ -12,7 +12,7 @@ describe("csvQuestionParser Utility (Issue #479 / SDD #479)", () => {
     expect(result.errors).toEqual([
       expect.objectContaining({ line: 2, code: "ambiguousCorrectAnswer" }),
     ])
-    expect(result.questions.map(({ correctAnswerIndex }) => correctAnswerIndex)).toEqual([1, 1])
+    expect(result.questions.map(({ correctAnswerIndexes }) => correctAnswerIndexes)).toEqual([[1], [1]])
   })
 
   it("reads German columns with one-based positions or the answer text", () => {
@@ -22,8 +22,8 @@ describe("csvQuestionParser Utility (Issue #479 / SDD #479)", () => {
       "Zweite?;Eins;Zwei;;Vier;Vier;\n" +
       "Dritte?;Eins;Zwei;;;0;",
     )
-    expect(result.questions.map(({ correctAnswerIndex, timeLimitSeconds }) =>
-      [correctAnswerIndex, timeLimitSeconds])).toEqual([[1, 25], [2, 20]])
+    expect(result.questions.map(({ correctAnswerIndexes, timeLimitSeconds }) =>
+      [correctAnswerIndexes, timeLimitSeconds])).toEqual([[[1], 25], [[2], 20]])
     expect(result.errors).toEqual([expect.objectContaining({
       code: "invalidCorrectAnswer", line: 4,
     })])
@@ -39,7 +39,7 @@ Wie viel ist 2+2?,3,4,,,1,15,choice`
     expect(res.questions).toHaveLength(2)
     expect(res.questions[0].question).toBe("Was ist HTML?")
     expect(res.questions[0].answers).toEqual(["Hypertext", "Prototyp", "Design", "Datenbank"])
-    expect(res.questions[0].correctAnswerIndex).toBe(0)
+    expect(res.questions[0].correctAnswerIndexes).toEqual([0])
   })
 
   it("reports error on missing required headers", () => {
@@ -99,7 +99,7 @@ Wie viel ist 2+2?,3,4,,,1,15,choice`
     expect(res.errors).toHaveLength(0)
     expect(res.questions[0]?.question).toBe('Say "hi"')
     expect(res.questions[0]?.answers).toEqual(["Ja", "Nein"])
-    expect(res.questions[0]?.correctAnswerIndex).toBe(0)
+    expect(res.questions[0]?.correctAnswerIndexes).toEqual([0])
   })
 
   it("detects the separator from quoted headers and reports surplus fields", () => {
@@ -192,10 +192,63 @@ Kaputt?,A,B,C,,1x`
 
     expect(res.questions).toHaveLength(1)
     expect(res.questions[0]?.answers).toEqual(["A", "B", "D"])
-    expect(res.questions[0]?.correctAnswerIndex).toBe(2)
+    expect(res.questions[0]?.correctAnswerIndexes).toEqual([2])
     expect(res.errors.map(({ line, code }) => [line, code])).toEqual([
       [3, "invalidCorrectIndex"],
       [4, "invalidCorrectIndex"],
     ])
+  })
+
+  it("several_correct_numbers", () => {
+    const res = parseQuestionCsv(
+      "Frage;Antwort 1;Antwort 2;Antwort 3;Antwort 4;Richtig\n" +
+      "Komma?;Ja;Jawohl;Nein;Nie;1,2\n" +
+      'Strichpunkt?;Ja;Jawohl;Nein;Nie;"1; 2"\n' +
+      "Leerzeichen?;Ja;Jawohl;Nein;Nie;1, 2\n" +
+      "Komma statt Punkt?;Ja;Jawohl;Nein;Nie;1,5\n" +
+      "Wörtlich?;3;1,2;4;5;1,2\n" +
+      "Doppelt?;Ja;Jawohl;Nein;Nie;1,1",
+    )
+
+    expect(res.questions.map(({ type, correctAnswerIndexes }) => [type, correctAnswerIndexes]))
+      .toEqual([
+        ["multiple-select", [0, 1]],
+        ["multiple-select", [0, 1]],
+        ["multiple-select", [0, 1]],
+        ["choice", [1]],
+        ["choice", [0]],
+      ])
+    expect(res.errors).toEqual([
+      expect.objectContaining({ line: 5, code: "invalidCorrectAnswer" }),
+    ])
+    expect(res.errors[0]?.row).toMatchObject({ line: 5, correct: "1,5" })
+  })
+
+  it("accepts several zero-based numbers in correctIndex", () => {
+    const res = parseQuestionCsv('question,answer1,answer2,answer3,correctIndex\nZwei?,A,B,C,"0,2"')
+
+    expect(res.questions[0]?.correctAnswerIndexes).toEqual([0, 2])
+    expect(res.questions[0]?.type).toBe("multiple-select")
+  })
+
+  it("parses leading-zero, ambiguous and partial correct selections consistently", () => {
+    expect(parseCorrectCell("02", ["A", "C"], "richtig")).toEqual({
+      indexes: [1],
+      complete: true,
+      ambiguous: false,
+      invalidParts: [],
+    })
+    expect(parseCorrectCell("1", ["2", "1"], "richtig")).toEqual({
+      indexes: [],
+      complete: false,
+      ambiguous: true,
+      invalidParts: ["1"],
+    })
+    expect(parseCorrectCell("1,10", ["A", "B"], "position")).toEqual({
+      indexes: [0],
+      complete: false,
+      ambiguous: false,
+      invalidParts: ["10"],
+    })
   })
 })

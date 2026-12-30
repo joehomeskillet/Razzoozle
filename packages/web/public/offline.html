@@ -6,36 +6,60 @@
     <title>Razzoozle</title>
     <style>
       :root { /* OFFLINE_TOKENS */ }
+      html, body { height: 100%; }
       body {
         margin: 0;
-        min-height: 100vh;
-        display: grid;
-        place-items: center;
-        background: var(--offline-field);
-        color: var(--color-field-ink);
-        font-family: system-ui, sans-serif;
-      }
-      main { max-width: 32rem; padding: 1.5rem; text-align: center; }
-      svg { width: min(100%, 22rem); }
-      button {
-        min-height: 44px;
-        padding: 0.75rem 1.25rem;
-        border: 0;
-        border-radius: 2rem;
         background: var(--color-primary);
         color: var(--primary-contrast-text);
+        font-family: system-ui, sans-serif;
+      }
+      main { height: 100%; display: grid; grid-template-rows: minmax(min-content, 62fr) minmax(min-content, 38fr); }
+      .above, .below {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        padding-inline: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right), calc((100% - 32rem) / 2));
+      }
+      .above {
+        padding-top: max(1rem, env(safe-area-inset-top));
+        padding-bottom: 0.5rem;
+      }
+      .below { padding-block: 1.25rem max(1.125rem, env(safe-area-inset-bottom)); }
+      svg { width: min(100%, 9rem); }
+      svg .wort { fill: var(--primary-contrast-text); }
+      h1 { margin: auto 0 0; font-size: 2rem; line-height: 1.08; font-weight: 600; overflow-wrap: anywhere; }
+      strong { display: block; font-size: clamp(2.75rem, 14.5vw, 4rem); line-height: 1.08; font-weight: 800; letter-spacing: -0.035em; }
+      p { margin: 0; font-size: 1.1875rem; line-height: 1.3; font-weight: 500; }
+      button {
+        min-height: 3rem;
+        margin-top: auto;
+        padding: 0.5rem 1.25rem;
+        border: 0;
+        border-radius: 2rem;
+        background: var(--primary-contrast-text);
+        color: var(--color-primary);
         font: inherit;
+        font-size: 1.1875rem;
         font-weight: 600;
         cursor: pointer;
+      }
+      @media (min-height: 700px) {
+        h1 { font-size: 2.5rem; }
+        p { font-size: 1.375rem; }
+        button { min-height: 3.375rem; font-size: 1.3125rem; }
       }
     </style>
   </head>
   <body>
-    <main>
-      <!-- OFFLINE_LOGO -->
-      <h1></h1>
-      <p></p>
-      <button type="button"></button>
+    <main role="status">
+      <div class="above">
+        <!-- OFFLINE_LOGO -->
+        <h1><span></span><strong></strong></h1>
+      </div>
+      <div class="below">
+        <p></p>
+        <button type="button"></button>
+      </div>
     </main>
     <script>
       const messages = /* OFFLINE_COPY */ {}
@@ -48,10 +72,12 @@
       const copy = messages[language]
       document.documentElement.lang = language
       document.title = `${copy.title} · Razzoozle`
-      document.querySelector("h1").textContent = copy.title
+      document.querySelector("h1 span").textContent = copy.title.slice(0, -copy.word.length)
+      document.querySelector("h1 strong").textContent = copy.word
       document.querySelector("p").textContent = copy.description
       const retry = document.querySelector("button")
-      retry.textContent = copy.retry
+      retry.textContent = copy.action
+      retry.focus({ preventScroll: true })
       const reload = () => location.reload()
       retry.addEventListener("click", reload)
       window.addEventListener("online", reload)

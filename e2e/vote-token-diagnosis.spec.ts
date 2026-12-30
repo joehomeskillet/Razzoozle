@@ -217,29 +217,14 @@ test.describe("Vote Expired Diagnosis (WP-VOTE-EXPIRED)", () => {
         const optionDisabled = await firstOption.isDisabled()
 
         if (!optionDisabled) {
-          console.log(`[CLICK-SEQ] Option NOT disabled, clicking...`)
+          // One tap sends the vote, once the board has been open for 300 ms.
+          await player1.waitForTimeout(350)
+          console.log(`[CLICK-SEQ] Option NOT disabled, tapping...`)
           await firstOption.click()
-          await player1.waitForTimeout(300)
+          console.log(`[CLICK-SEQ] Tapped, waiting for responses...`)
 
-          const isSelected = await firstOption.evaluate((el) =>
-            el.getAttribute("aria-checked") === "true"
-          )
-          console.log(`[CLICK-SEQ] Option selected: ${isSelected}`)
-
-          const submitButton = player1.getByTestId("flb-powerup-submit")
-          const submitDisabled = await submitButton.isDisabled()
-          console.log(`[CLICK-SEQ] Submit button disabled: ${submitDisabled}`)
-
-          if (!submitDisabled) {
-            console.log(`[CLICK-SEQ] Submit button NOT disabled, clicking...`)
-            await submitButton.click()
-            console.log(`[CLICK-SEQ] Submit clicked, waiting for responses...`)
-
-            // Wait for async operations to complete
-            await player1.waitForTimeout(2000)
-          } else {
-            console.error(`[CLICK-SEQ] Submit button IS disabled, cannot proceed`)
-          }
+          // Wait for async operations to complete
+          await player1.waitForTimeout(2000)
         } else {
           console.error(`[CLICK-SEQ] Option IS disabled, cannot click`)
         }

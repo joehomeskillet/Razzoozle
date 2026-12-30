@@ -2,9 +2,10 @@ import {
   EmptyState,
   ListRow,
   SectionCard,
+  rowListClass,
 } from "@razzoozle/web/features/manager/components/console"
 import Badge from "@razzoozle/web/components/manager/Badge"
-import { Activity, KeyRound, ScrollText } from "lucide-react"
+import { Activity, KeyRound } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { openEndpoint } from "./helpers"
@@ -48,24 +49,21 @@ export const ApiExplorerCard = ({
             </span>
           </div>
         )}
-        <div className="space-y-2">
+        <div className={rowListClass}>
           <ListRow
             title={t("dev.api.events")}
-            leading={<Activity className="size-5" />}
             onClick={openEndpoint(withToken("/api/v1/observability/events"))}
             bodyLabel={t("dev.api.events")}
           />
           <ListRow
             title={t("dev.api.schema")}
-            leading={<ScrollText className="size-5" />}
             onClick={openEndpoint(withToken("/api/v1/observability/schema"))}
             bodyLabel={t("dev.api.schema")}
           />
         </div>
         <EmptyState
           icon={KeyRound}
-          headline={t("dev.api.tokensTitle")}
-          hint={t("dev.api.tokensEmpty")}
+          headline={`${t("dev.api.tokensTitle")}: ${t("dev.api.tokensEmpty")}`}
         />
       </div>
     </SectionCard>

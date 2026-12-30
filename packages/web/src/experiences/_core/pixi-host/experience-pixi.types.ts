@@ -56,6 +56,7 @@ export interface ExperiencePixiHookValue {
 
 /** Options handed to `attach` on every (re)attach attempt. */
 export interface ExperienceAttachOptions<TScene, TAttachOptions, TEnvironment> {
+  signal: AbortSignal
   quality: ExperienceRenderQuality
   backgroundToken: CssTokenName
   attachOptions?: TAttachOptions

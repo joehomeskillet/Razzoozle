@@ -10,7 +10,8 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { applyTheme, fetchTheme, parseTheme, registerScene, type Surface } from "@razzoozle/web/features/theme/apply"
+import { applyTheme, fetchTheme, registerScene, type Surface } from "@razzoozle/web/features/theme/apply"
+import { receiveTheme } from "@razzoozle/web/features/theme/receiveTheme"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { usePlayTheme } from "@razzoozle/web/features/theme/usePlayTheme"
@@ -21,8 +22,9 @@ import {
   useRouterState,
 } from "@tanstack/react-router"
 import { MotionConfig } from "motion/react"
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
+import "@razzoozle/web/features/theme/motion.css"
 
 // The projected game stage at /party/manager and the kiosk routes /display and /satellite
 // are "stage". Join (/), sign-in (/manager), player handset and solo runs are "phone". All
@@ -66,11 +68,7 @@ export const ThemedBackdrop = () => {
   // Own CSS never reaches the PIN and the sign-in: a mistake there would lock everyone out.
   const isEntry = phone && (pathname === "/" || pathname.startsWith("/manager"))
   const safeCss = isEntry ? "" : sanitizeAnimatedCss(theme.backgrounds?.animatedCss)
-  const bottom = isEntry
-    ? "bottom-17.5 sm:bottom-19"
-    : phone && pathname.startsWith("/party/")
-      ? "bottom-[calc(2.875rem+max(0.5rem,env(safe-area-inset-bottom)))]"
-      : "bottom-0"
+  const bottom = isEntry ? "bottom-17.5 sm:bottom-19" : "bottom-[var(--landscape-bottom,0px)]"
 
   return (
     <>
@@ -86,10 +84,12 @@ export const ThemedBackdrop = () => {
 
 const GameLayout = () => {
   const { isConnected, connect } = useSocket()
-  const { setTheme, loaded, globalTheme } = useThemeStore()
+  const { loaded, globalTheme, theme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const surface = surfaceFromPath(pathname)
+  const motion = surface === "console" ? "normal" : theme.motionMode ?? "normal"
   // The outlet may already own a scene when the root's layout effect runs.
-  useLayoutEffect(() => registerScene([/^\/(?:manager\/?)?$/.test(pathname) ? "start" : "work", surfaceFromPath(pathname)], 0), [pathname])
+  useLayoutEffect(() => registerScene([/^\/(?:manager\/?)?$/.test(pathname) ? "start" : "work", surface], 0), [pathname, surface])
   usePlayTheme(pathname)
   // Both editors seed their draft on mount and save a complete theme.
   const waitingForTheme = (!loaded || globalTheme) && /^\/manager\/config\/(design|dev)\/?$/.test(pathname)
@@ -113,21 +113,14 @@ const GameLayout = () => {
     return () => controller.abort()
   }, [])
 
-  // Live-update when a manager saves a new theme. Parsing is asynchronous, so a
-  // push never replaces one that arrived after it.
-  const pushes = useRef({ received: 0, applied: 0 })
-  useEvent(EVENTS.MANAGER.THEME, (value) => {
-    const order = ++pushes.current.received
-    void parseTheme(value).then((theme) => {
-      if (!theme || order < pushes.current.applied) return
-      pushes.current.applied = order
-      setTheme(theme)
-      applyTheme(useThemeStore.getState().theme)
-    })
-  })
+  // Live-update when a manager saves a new theme.
+  useEvent(EVENTS.MANAGER.THEME, (value) => void receiveTheme(value))
 
   return (
-    <>
+    <MotionConfig
+      reducedMotion={motion === "normal" ? "user" : "always"}
+      transition={motion === "off" ? { duration: 0 } : undefined}
+    >
       {/* Skip link — first focusable element so keyboard users can jump past
           the persistent chrome straight to the page content (#main below). */}
       <a
@@ -147,26 +140,30 @@ const GameLayout = () => {
         <ThemedBackdrop />
         {waitingForTheme ? <Loader className="mx-auto my-8 size-10 text-ink-subtle" /> : <Outlet />}
       </main>
-    </>
+    </MotionConfig>
+  )
+}
+
+const Root = () => {
+  // The frames of «Ansehen» share the client ID of the editor around them, a connection of their
+  // own would push that one out. Without the provider connect() does nothing.
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const Connection = /^\/(?:display|party)\/editor\/?$/.test(pathname) ? Fragment : SocketProvider
+  return (
+    <Connection>
+      {/* Top-level safety net for non-router render errors. The router's own
+          errorComponent (below) handles route render failures; this catches
+          anything that slips past it so the user never sees a white screen. */}
+      <ErrorBoundary>
+        <GameLayout />
+      </ErrorBoundary>
+    </Connection>
   )
 }
 
 export const Route = createRootRoute({
   beforeLoad: ({ location, abortController }) => loadRouteTranslations(location.pathname, abortController.signal),
-  component: () => (
-    <SocketProvider>
-      {/* Top-level safety net for non-router render errors. The router's own
-          errorComponent (below) handles route render failures; this catches
-          anything that slips past it so the user never sees a white screen. */}
-      <ErrorBoundary>
-        {/* Reduced motion for every motion element: no move, scale or layout
-            animation; opacity still fades. */}
-        <MotionConfig reducedMotion="user">
-          <GameLayout />
-        </MotionConfig>
-      </ErrorBoundary>
-    </SocketProvider>
-  ),
+  component: Root,
   errorComponent: ({ error }) => (
     <div className="antialiased">
       <ErrorPage error={error} />

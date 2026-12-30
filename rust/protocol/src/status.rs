@@ -585,6 +585,21 @@ pub struct WaitData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub team_id: Option<String>,
+    /// The other players who have a team, in the lobby of a game with teams. Only
+    /// the own team while the server assigns it. Omitted while nobody has one.
+    /// Later choices come as `player:updateLeaderboard`, later joins as a new WAIT.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub team_roster: Option<Vec<LobbyTeamMember>>,
+}
+
+/// Names and teams only: a phone needs no ids of the others.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LobbyTeamMember {
+    pub username: String,
+    pub team_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

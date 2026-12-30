@@ -245,6 +245,98 @@ fn cache_final_results(game: &mut Game) {
     game.terminal_view = Some(TerminalViewKind::FinalResults);
 }
 
+/// Strip all final-rank and other-player standings from a player's FINISHED
+/// status and terminal `game:experience` transition in private mode.
+/// Shared by initial finale broadcast and player reconnect.
+fn redact_private_finale(status: &mut serde_json::Value, transition: &mut ExperienceTransition) {
+    if let Some(data) = status
+        .get_mut("data")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        data.remove("rank");
+        if let Some(my_recap) = data
+            .get_mut("recap")
+            .and_then(|recap| recap.get_mut("myRecap"))
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            my_recap.remove("rank");
+        }
+    }
+    if let Some(projection) = transition.results_projection.as_mut() {
+        projection.player_rank = None;
+        projection.display_results.clear();
+        projection.team_standings = None;
+        projection.winner_team_ids = None;
+    }
+    match &mut transition.payload {
+        ExperiencePayload::Classic => {}
+        ExperiencePayload::Pyramid(payload) => payload.team_steps.clear(),
+        ExperiencePayload::DeepSea(payload) => payload.players.clear(),
+        ExperiencePayload::FlowerBattle(payload) => {
+            payload.state.teams.clear();
+            payload.state.powerups.clear();
+        }
+    }
+}
+
+/// What a finished player may do and see of their own game.
+fn add_player_recap(game: &Game, client_id: &str, private: bool, data: &mut serde_json::Value) {
+    if let Some(Some(study)) = game.finale_study.get() {
+        data["studyAllowed"] = study.allowed.into();
+        if study.allowed {
+            data["quizId"] = game.quiz_id.clone().into();
+        }
+    }
+    if let Some(mut recap) = game.engine.build_player_recap(client_id) {
+        if private {
+            recap.my_recap.rank = None;
+        }
+        if let Ok(value) = serde_json::to_value(&recap) {
+            data["recap"] = value;
+        }
+    }
+}
+
+/// Private finale without a recorded manager status: only the player's own
+/// result, taken from the game itself. No standings, so no rank to leak.
+pub(crate) fn build_private_finale_fallback(
+    game: &Game,
+    client_id: &str,
+) -> Option<(serde_json::Value, ExperienceTransition)> {
+    if game.selected_modes.end_screen != Some(EndScreen::Private) {
+        return None;
+    }
+    let player = game
+        .engine
+        .players
+        .iter()
+        .chain(&game.players)
+        .find(|player| player.client_id == client_id)?;
+    let mut data = serde_json::json!({
+        "subject": game.engine.quiz.subject,
+        "top": [{ "id": "1", "username": player.username, "points": player.points }],
+        "endScreen": EndScreen::Private,
+    });
+    add_player_recap(game, client_id, true, &mut data);
+    let mut status = serde_json::json!({ "name": Status::Finished, "data": data });
+    let mode = game
+        .selected_modes
+        .experience_mode
+        .unwrap_or(ExperienceMode::Classic);
+    let mut transition =
+        build_experience_transition(game, mode, ExperiencePhase::GameComplete, false);
+    // Nothing was recorded, so neither was a results view: send an empty one.
+    transition.terminal_view = Some(TerminalViewKind::FinalResults);
+    transition.results_projection = Some(FinalResultsProjection {
+        player_rank: None,
+        display_results: Vec::new(),
+        team_standings: None,
+        winner_team_ids: None,
+    });
+    redact_private_finale(&mut status, &mut transition);
+    Some((status, transition))
+}
+
 /// Personalized terminal replay for one authenticated, connected human player.
 ///
 /// Compute the player's rank before narrowing the standings for the wire.
@@ -281,14 +373,10 @@ pub(crate) fn build_player_finale_replay(
         .take_while(|player| player.points > own.points)
         .count() as i32
         + 1;
-    let private_result =
-        (finished.end_screen == Some(EndScreen::Private)).then(|| GameResultPlayerProjection {
-            username: own.username.clone(),
-            points: own.points,
-            rank,
-        });
+    let private = finished.end_screen == Some(EndScreen::Private)
+        || game.selected_modes.end_screen == Some(EndScreen::Private);
     let top = match finished.end_screen {
-        Some(EndScreen::Private) => std::slice::from_ref(own),
+        _ if private => std::slice::from_ref(own),
         Some(EndScreen::Top3) => &finished.top[..finished.top.len().min(3)],
         _ => finished.top.as_slice(),
     };
@@ -309,23 +397,11 @@ pub(crate) fn build_player_finale_replay(
         "rank": rank,
         "playerCount": finished.top.iter().filter(|p| p.is_bot != Some(true)).count(),
     });
-    if let Some(Some(study)) = game.finale_study.get() {
-        data["studyAllowed"] = study.allowed.into();
-        if study.allowed {
-            data["quizId"] = game.quiz_id.clone().into();
-        }
-    }
-    if let Some(recap) = game
-        .engine
-        .build_player_recap(client_id)
-        .and_then(|recap| serde_json::to_value(&recap).ok())
-    {
-        data["recap"] = recap;
-    }
-    if let Some(end_screen) = finished.end_screen {
+    add_player_recap(game, client_id, private, &mut data);
+    if let Some(end_screen) = finished.end_screen.or(game.selected_modes.end_screen) {
         data["endScreen"] = serde_json::json!(end_screen);
     }
-    let personalized_status = serde_json::json!({ "name": Status::Finished, "data": data });
+    let mut personalized_status = serde_json::json!({ "name": Status::Finished, "data": data });
 
     let mode = game
         .selected_modes
@@ -335,25 +411,14 @@ pub(crate) fn build_player_finale_replay(
         build_experience_transition(game, mode, ExperiencePhase::GameComplete, false);
     let projection = transition.results_projection.as_mut()?;
     projection.player_rank = Some(rank);
-    if let Some(result) = private_result {
-        projection.display_results = vec![result];
-        projection.team_standings = None;
-        projection.winner_team_ids = None;
-        match &mut transition.payload {
-            ExperiencePayload::Classic => {}
-            ExperiencePayload::Pyramid(payload) => payload.team_steps.clear(),
-            ExperiencePayload::DeepSea(payload) => payload.players.clear(),
-            ExperiencePayload::FlowerBattle(payload) => {
-                payload.state.teams.clear();
-                payload.state.powerups.clear();
-            }
-        }
-    }
     if mode == ExperienceMode::Classic {
         // The classic player screen renders the standings from FINISHED above.
         projection.display_results.clear();
     } else if finished.end_screen == Some(EndScreen::Top3) {
         projection.display_results.truncate(3);
+    }
+    if private {
+        redact_private_finale(&mut personalized_status, &mut transition);
     }
     Some((personalized_status, transition))
 }
@@ -524,6 +589,7 @@ fn experience_progress(
     };
     let phase_duration_ms: Option<i64> = match phase {
         ExperiencePhase::Intro => Some(3_000),
+        ExperiencePhase::Question if !game.selected_modes.time_limit_enabled() => None,
         // SHOW_QUESTION has no answer clock yet, even on a second question or reconnect.
         ExperiencePhase::Question if game.engine.phase == GamePhase::ShowQuestion => None,
         // Use the live window, including host adjustments and reconnect grace.
@@ -860,7 +926,7 @@ pub(super) fn reconnect_experience_transitions(
         .collect()
 }
 
-fn socket_was_in_display_room(socket: &SocketRef, display_room: &str) -> bool {
+pub(crate) fn socket_was_in_display_room(socket: &SocketRef, display_room: &str) -> bool {
     match socket.rooms() {
         Ok(rooms) => rooms.iter().any(|room| room.as_ref() == display_room),
         Err(error) => {
@@ -1033,6 +1099,7 @@ pub fn complete_manager_reconnect(
             // Resend the same snapshot. A typed SelectAnswerData round-trip drops answeredCount.
             emit_reconnect_event(socket, constants::game::STATUS, &status);
         }
+        super::display::emit_status(socket, &game_id);
     } else {
         super::display::emit_muted(socket, &game);
         super::display::emit_lobby_players(socket, &game);
@@ -1861,7 +1928,7 @@ pub(crate) mod tests {
                 assert_eq!(data["studyAllowed"], false);
                 assert!(data.get("quizId").is_none());
                 assert_eq!(data["playerCount"], 6);
-                assert_eq!(data["rank"], 5);
+                assert!(data.get("rank").is_none());
                 assert_eq!(data["top"].as_array().unwrap().len(), 1);
                 assert_eq!(data["top"][0]["username"], "p4");
                 assert_eq!(
@@ -1941,10 +2008,17 @@ pub(crate) mod tests {
                     .map(|(_, payload)| payload)
                     .expect("personalized FINISHED status");
                 assert_eq!(status["name"], "FINISHED", "mode={mode:?}: {events:?}");
-                assert_eq!(
-                    status["data"]["rank"], expected_rank,
-                    "mode={mode:?}: {events:?}"
-                );
+                if private {
+                    assert!(
+                        status["data"].get("rank").is_none(),
+                        "mode={mode:?}: {events:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        status["data"]["rank"], expected_rank,
+                        "mode={mode:?}: {events:?}"
+                    );
+                }
                 assert!(
                     status["data"].get("autoMode").is_none(),
                     "mode={mode:?}: player FINISHED must omit autoMode: {status}"
@@ -1953,6 +2027,11 @@ pub(crate) mod tests {
                     let recap = &status["data"]["recap"]["myRecap"];
                     assert_eq!(recap["partial"], 1);
                     assert_eq!(recap["wrong"], 0);
+                    if private {
+                        assert!(recap.get("rank").is_none(), "mode={mode:?}: {recap}");
+                    } else {
+                        assert_eq!(recap["rank"], 2);
+                    }
                 } else {
                     assert!(status["data"].get("recap").is_none());
                 }
@@ -1966,7 +2045,14 @@ pub(crate) mod tests {
                     .map(|(_, payload)| payload)
                     .expect("direct player game:experience terminal transition");
                 assert_eq!(terminal["terminalView"], "final_results");
-                assert_eq!(terminal["resultsProjection"]["playerRank"], expected_rank);
+                if private {
+                    assert!(
+                        terminal["resultsProjection"].get("playerRank").is_none(),
+                        "mode={mode:?}: {terminal}"
+                    );
+                } else {
+                    assert_eq!(terminal["resultsProjection"]["playerRank"], expected_rank);
+                }
                 let top = status["data"]["top"].as_array().unwrap();
                 assert!(
                     top.iter().all(|row| {
@@ -1985,11 +2071,7 @@ pub(crate) mod tests {
                     let username = ["Bob", "Alice"][client_index];
                     assert_eq!(top.len(), 1);
                     assert_eq!(top[0]["username"], username);
-                    if mode != ExperienceMode::Classic {
-                        assert_eq!(display_results.len(), 1);
-                        assert_eq!(display_results[0]["username"], username);
-                        assert_eq!(display_results[0]["rank"], expected_rank);
-                    }
+                    assert!(display_results.is_empty());
                     assert!(status["data"].get("teamStandings").is_none());
                     assert!(terminal["resultsProjection"].get("teamStandings").is_none());
                     let other = ["Alice", "Bob"][client_index];
@@ -2311,6 +2393,7 @@ pub(crate) mod tests {
                 team_assignment: None,
                 team_count: None,
                 team_id: None,
+                team_roster: None,
             }),
             GameStatus::Paused(PausedData { reason: None }),
         ];

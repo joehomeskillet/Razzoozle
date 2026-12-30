@@ -390,7 +390,7 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
   // Probe harness: same pattern as FlowerPowerupVote's mountVote — a headless
   // component that calls the hook and stashes its result on a ref, so
   // selectTeam/submit are reachable from the test body.
-  const mountHook = (initialSelection = activeSelection()) => {
+  const mountHook = (initialSelection = activeSelection(), board = false) => {
     const container = domDocument.createElement("div")
     domDocument.body.appendChild(container)
     const root = createRoot(container as unknown as HTMLElement)
@@ -400,7 +400,7 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
       resultRef.current = useTargetTeamVote({
         mode: "flowerBattle",
         selection,
-      })
+      }, board)
       return null
     }
 
@@ -547,6 +547,24 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
     act(() => void vi.advanceTimersByTime(10_250))
     expect(mounted.hook().expired).toBe(true)
     mounted.unmount()
+  })
+
+  it.each([true, false])("ignores a fast phone clock on the board (synced: %s)", (synced) => {
+    vi.useFakeTimers()
+    const serverNow = Date.now()
+    vi.setSystemTime(serverNow + 5_000)
+    if (synced) useLowLatencyStore.getState().setOffset(serverNow - performance.now(), 20)
+    const seconds = synced ? 8 : TARGET_VOTE_WINDOW_MS / 1000
+    const mounted = mountHook(activeSelection(undefined, serverNow + seconds * 1000), true)
+    try {
+      expect(mounted.hook()).toMatchObject({ isOpen: true, cooldownSec: seconds, expired: false })
+      act(() => void vi.advanceTimersByTime(seconds * 1000 - 250))
+      expect(mounted.hook().expired).toBe(false)
+      act(() => void vi.advanceTimersByTime(250))
+      expect(mounted.hook().expired).toBe(true)
+    } finally {
+      mounted.unmount()
+    }
   })
 
   it("expires without claiming a confirmed target, then closes until the next offer", () => {

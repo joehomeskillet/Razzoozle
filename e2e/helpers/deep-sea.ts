@@ -4,7 +4,7 @@
 
 import { expect, type Page } from "@playwright/test"
 import quizFixture from "../fixtures/all-types-quiz.json" with { type: "json" }
-import { player1Answer, player2Answer, waitForAnswerControl } from "./flower-battle"
+import { player1Answer, player2Answer, playerJoin, waitForAnswerControl } from "./flower-battle"
 import { openLiveGame } from "./live-game"
 
 // These rounds cover the fixture's original scored question types. The poll
@@ -191,21 +191,25 @@ export async function setExperienceModDeepSea(host: Page) {
 
 export { advanceToLeaderboardAndNext as advanceToNext } from "./flower-battle"
 
-/**
- * Read the current player progress value from the deep-sea HUD progress bar.
- * Returns aria-valuenow as a number (0-100).
- * Throws if element not visible.
- */
-export async function readDeepSeaPlayerProgress(player: Page): Promise<number> {
-  const progressBar = player.getByTestId("deep-sea-player-status-progress-bar")
-  const ariaValue = await progressBar.getAttribute("aria-valuenow")
-  if (!ariaValue) {
-    throw new Error(
-      "deep-sea-player-status-progress-bar missing aria-valuenow or element not visible",
-    )
-  }
-  return Number(ariaValue)
+const statuses = new WeakMap<Page, { score: number; progress: number }>()
+
+/** Joins and notes what the server tells this phone about its fish. The phone shows only its place. */
+export async function joinDeepSea(player: Page, pin: string, username: string) {
+  statuses.set(player, { score: 0, progress: 0 })
+  player.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => {
+    const frame = String(payload)
+    if (!/^42\["player:(?:deepSeaStatus|successReconnect)",/.test(frame)) return
+    const [, data] = JSON.parse(frame.slice(2))
+    const status = data.deepSeaPlayerStatus ?? data
+    if (typeof status.progress === "number") statuses.set(player, status)
+  }))
+  await playerJoin(player, pin, username)
 }
+
+export const readDeepSeaPlayerScore = (player: Page) => statuses.get(player)?.score ?? 0
+
+/** How far the fish of this phone has come, in percent. */
+export const readDeepSeaPlayerProgress = async (player: Page) => Math.round((statuses.get(player)?.progress ?? 0) * 100)
 
 /**
  * Assert that question-text is not rendered on display.

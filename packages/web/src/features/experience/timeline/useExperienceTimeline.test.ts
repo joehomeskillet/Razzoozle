@@ -297,6 +297,28 @@ describe("useExperienceTimeline", () => {
     harness.unmount()
   })
 
+  it("keeps the last frame without polling and starts again for a new phase", () => {
+    const input = {
+      revision: 1,
+      phaseStartedAt: new Date(PHASE_START_MS).toISOString(),
+      phaseDurationMs: 8_000,
+    }
+    const harness = mountHarness(input)
+    monoNowMock.mockReturnValue(PHASE_START_MS + 8_000)
+    act(() => vi.advanceTimersByTime(250))
+    const last = harness.result
+    expect(last?.hasFinished).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(harness.result).toBe(last)
+    harness.rerender({ ...input, revision: 2 })
+    expect(vi.getTimerCount()).toBe(0)
+    harness.rerender({ ...input, revision: 3, phaseDurationMs: 10_000 })
+    expect(harness.result?.hasFinished).toBe(false)
+    expect(vi.getTimerCount()).toBe(1)
+    harness.unmount()
+  })
+
   it("discards snapshots with stale revision", () => {
     const harness = mountHarness({
       revision: 10,

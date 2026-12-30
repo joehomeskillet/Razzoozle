@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   answerField,
   button,
+  correctMark,
   login,
   questionField,
   quizListPath,
@@ -143,14 +144,11 @@ async function consoleFixtures(
 async function openCatalogForm(page: Page, prompt: string) {
   await page.goto(`${consolePath}/catalog`)
   await button(page, "Neue Frage anlegen").click()
-  const form = page.getByRole("dialog", { name: "Neue Frage anlegen" })
+  const form = page.getByRole("dialog", { name: "Neue Katalogfrage" })
   await questionField(page).fill(prompt)
   await answerField(page, "A").fill("Igel")
   await answerField(page, "B").fill("Fuchs")
-  await button(page, "Antwort A als richtig markieren").click()
-  for (const letter of ["D", "C"]) {
-    await form.getByRole("button", { name: `Antwort ${letter} entfernen` }).click()
-  }
+  await correctMark(page, "A").click()
   return form
 }
 
@@ -162,11 +160,8 @@ async function removeCatalogQuestion(page: Page, prompt: string) {
   await row
     .getByRole("button", { name: "Aus Katalog entfernen", exact: true })
     .click()
-  const confirm = page.getByRole("alertdialog", {
-    name: "Aus Katalog entfernen",
-    exact: true,
-  })
-  await confirm.getByRole("button", { name: "Löschen", exact: true }).click()
+  const confirm = page.getByRole("alertdialog", { name: "Frage aus dem Katalog entfernen?", exact: true })
+  await confirm.getByRole("button", { name: "Entfernen", exact: true }).click()
   await expect(row).toHaveCount(0)
 }
 
@@ -383,7 +378,7 @@ test("P48 asks before copying a public result link", async ({ page }) => {
 
   await page.goto(`${consolePath}/results`)
   await expect(page.getByText(result.subject, { exact: true })).toBeVisible()
-  const share = button(page, "Link teilen")
+  const share = page.getByRole("button", { name: `Link teilen · ${result.subject}` })
   await share.click()
   expect(
     await clipboard(),
@@ -391,7 +386,7 @@ test("P48 asks before copying a public result link", async ({ page }) => {
   ).toBe("")
   const dialog = page.getByRole("alertdialog")
   await expect(dialog).toContainText(
-    "Alle mit diesem Link sehen Namen und Punkte, ohne Anmeldung.",
+    "Wer den Link hat, sieht alle Namen und Punkte, ohne Anmeldung.",
   )
   await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click()
   expect(await clipboard(), "Cancelling must not copy the link").toBe("")
@@ -399,7 +394,7 @@ test("P48 asks before copying a public result link", async ({ page }) => {
 
   await share.click()
   await dialog
-    .getByRole("button", { name: "Link kopieren", exact: true })
+    .getByRole("button", { name: "Link mit Namen kopieren", exact: true })
     .click()
   await expect.poll(clipboard).toBe(new URL(`/r/${result.id}`, page.url()).href)
   await expect(page.getByText("Link kopiert", { exact: true })).toBeVisible()
@@ -425,7 +420,7 @@ test("P49 previews five quiz titles and counts the remaining selection", async (
   await page
     .getByRole("checkbox", { name: "Alle auswählen", exact: true })
     .check()
-  await button(page, "Ausgewählte löschen").click()
+  await button(page, "Löschen").click()
   const dialog = page.getByRole("alertdialog", { name: "Quizze löschen" })
   await expect(dialog).toBeVisible()
   const preview = await dialog.innerText()

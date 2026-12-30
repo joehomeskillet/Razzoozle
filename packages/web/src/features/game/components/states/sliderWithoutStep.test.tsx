@@ -1,8 +1,9 @@
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import { renderToStaticMarkup } from "react-dom/server"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import Answers from "./Answers"
-import SoloAnswers from "./SoloAnswers"
+import { loadAnswerField } from "../../phone/answers/PhoneAnswers"
+import { PhoneSoloQuestion } from "../../phone/solo/PhoneSoloQuestion"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useEvent: vi.fn(),
@@ -10,7 +11,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "de" } }),
 }))
 
 const slider = {
@@ -36,6 +37,10 @@ const rangeInput = (markup: string) => {
 }
 
 describe("slider without a step", () => {
+  beforeAll(async () => {
+    await loadAnswerField("slider")
+  })
+
   beforeEach(() => {
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() })
   })
@@ -49,9 +54,10 @@ describe("slider without a step", () => {
     [
       "solo",
       () => (
-        <SoloAnswers
+        <PhoneSoloQuestion
           quizzId="quiz"
           question={{ ...slider, cooldown: 0 } as SoloQuestion}
+          footer={null}
         />
       ),
     ],

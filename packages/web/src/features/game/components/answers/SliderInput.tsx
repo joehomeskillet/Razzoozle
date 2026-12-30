@@ -7,6 +7,7 @@ import {
   sliderMidpoint,
 } from "@razzoozle/web/features/game/utils/slider"
 import { useTranslation } from "react-i18next"
+import { gameValueFormat } from "../../utils/score"
 import clsx from "clsx"
 import { useLayoutEffect, useRef, useState } from "react"
 
@@ -37,7 +38,8 @@ export default function SliderInput({
   feedback,
   testIdPrefix = "",
 }: SliderInputProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameValueFormat(i18n?.language)
   // Label under the centre of the track, not the start value: no step here.
   const midpoint = sliderMidpoint(min, max)
   const boardRef = useRef<HTMLDivElement>(null)
@@ -127,7 +129,7 @@ export default function SliderInput({
           feedback && (feedback.correct ? "ring-2 ring-state-correct" : "ring-2 ring-state-wrong"),
         )}
       >
-        {value}
+        {format(value)}
         {unit && <span className="text-[0.6em] font-medium">{` ${unit}`}</span>}
       </div>}
 
@@ -154,7 +156,7 @@ export default function SliderInput({
         aria-label={t("game:sliderAnswerLabel", {
           defaultValue: "Answer value",
         })}
-        aria-valuetext={`${value}${unit ? ` ${unit}` : ""}`}
+        aria-valuetext={`${format(value)}${unit ? ` ${unit}` : ""}`}
         className={clsx(
           "quiz-range accent-primary h-11 cursor-pointer appearance-none rounded-full bg-transparent disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted",
           oneRow ? "min-w-0 flex-1" : "w-full",
@@ -167,12 +169,12 @@ export default function SliderInput({
         readOnly ? `font-bold text-game-fg ${STAGE_READING}` : "text-sm font-semibold text-scene-fg-muted lg:text-stage-label",
       )}>
         <span className="text-left">
-          {min}
+          {format(min)}
           {unit ? ` ${unit}` : ""}
         </span>
-        <span className="text-center">{midpoint}</span>
+        <span className="text-center">{format(midpoint)}</span>
         <span className="text-right">
-          {max}
+          {format(max)}
           {unit ? ` ${unit}` : ""}
         </span>
       </div>

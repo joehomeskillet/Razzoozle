@@ -4,12 +4,14 @@ use super::{decode_base64, LogoDrafts, THEME_SAVE_LOCK};
 use crate::db;
 use crate::media_ai::MEDIA_UPLOAD_MAX_BYTES;
 use chrono::Utc;
+use image::{io::Reader as ImageReader, ImageFormat};
 use lazy_static::lazy_static;
 use razzoozle_protocol::constants;
 use regex::Regex;
 use socketioxide::extract::{Data, SocketRef};
 use sqlx::PgPool;
 use std::fs;
+use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -19,6 +21,8 @@ lazy_static! {
 }
 
 const SOUND_SIZE_CAP: usize = 4 * 1024 * 1024; // 4 MB
+const LOGO_SIZE_CAP: usize = 2_000_000;
+const LOGO_MAX_EDGE: u32 = 4096;
 const SOUND_MEDIA_DIR: &str = "config/media/sounds";
 static SOUND_UPLOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// Write failures on the audio path must not reuse the image upload key.
@@ -63,7 +67,7 @@ fn extension_for_image_mime(mime: &str) -> &'static str {
     }
 }
 
-/// Save background image with 8 MB cap (blocking I/O wrapped in spawn_blocking) and DB tracking.
+/// Save a background or logo draft with its own size cap and DB tracking.
 /// An upload is only a draft. Its slot can still point to an older, published file.
 async fn save_background_image(
     slot: &str,
@@ -83,7 +87,27 @@ async fn save_background_image(
         "errors:theme.invalidImage",
     )?;
 
-    if buffer.len() > MEDIA_UPLOAD_MAX_BYTES {
+    if slot == "logo" {
+        if buffer.len() > LOGO_SIZE_CAP {
+            return Err("errors:theme.logoTooLarge".to_string());
+        }
+        let invalid_image = || "errors:theme.invalidImage".to_string();
+        let reader = ImageReader::new(Cursor::new(&buffer))
+            .with_guessed_format()
+            .map_err(|_| invalid_image())?;
+        if !matches!(
+            (mime.as_str(), reader.format()),
+            ("image/png", Some(ImageFormat::Png))
+                | ("image/jpeg", Some(ImageFormat::Jpeg))
+                | ("image/webp", Some(ImageFormat::WebP))
+        ) {
+            return Err(invalid_image());
+        }
+        let (width, height) = reader.into_dimensions().map_err(|_| invalid_image())?;
+        if width.max(height) > LOGO_MAX_EDGE {
+            return Err("errors:theme.imageTooManyPixels".to_string());
+        }
+    } else if buffer.len() > MEDIA_UPLOAD_MAX_BYTES {
         return Err("errors:theme.imageTooLarge".to_string());
     }
 
@@ -98,7 +122,6 @@ async fn save_background_image(
                 .map_err(|_| "errors:theme.uploadFailed".to_string())?;
         }
 
-        // parity: no WebP transcode in Rust (no image lib) — original bytes + honest extension; transcode = Wave 4b (media-wr ADR)
         let ext = extension_for_image_mime(&mime_clone);
         let filename = format!("{}-{}.{}", slot_owned, uuid::Uuid::new_v4(), ext);
         let filepath = backgrounds_dir.join(&filename);
@@ -570,6 +593,62 @@ pub(super) fn register_upload_sound(socket: &SocketRef, ctx: HandlerCtx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(width, height)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        bytes.into_inner()
+    }
+
+    #[tokio::test]
+    async fn logo_upload_rejects_wrong_format_oversize_and_5000_px() {
+        let dir = tempfile::tempdir().unwrap();
+        let wide = png(5000, 10);
+        assert!(wide.len() < 2_000_000);
+        for (mime, bytes, error) in [
+            ("image/png", b"<svg/>".to_vec(), "errors:theme.invalidImage"),
+            (
+                "image/png",
+                b"GIF89a\x01\0\x01\0".to_vec(),
+                "errors:theme.invalidImage",
+            ),
+            ("image/png", vec![0; 2_000_001], "errors:theme.logoTooLarge"),
+            ("image/png", wide, "errors:theme.imageTooManyPixels"),
+            (
+                "image/png",
+                png(10, 5000),
+                "errors:theme.imageTooManyPixels",
+            ),
+        ] {
+            let data = format!("data:{mime};base64,{}", STANDARD.encode(bytes));
+            assert_eq!(
+                save_background_image("logo", &data, &None, None, dir.path())
+                    .await
+                    .unwrap_err(),
+                error
+            );
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+        }
+
+        let mut bytes = png(4096, 10);
+        bytes.resize(2_000_000, 0);
+        let data = format!("data:image/png;base64,{}", STANDARD.encode(&bytes));
+        assert!(
+            save_background_image("logo", &data, &None, None, dir.path())
+                .await
+                .is_ok()
+        );
+        bytes.push(0);
+        let data = format!("data:image/png;base64,{}", STANDARD.encode(bytes));
+        assert!(
+            save_background_image("auth", &data, &None, None, dir.path())
+                .await
+                .is_ok()
+        );
+    }
 
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
@@ -589,11 +668,11 @@ mod tests {
         let published = config.path().join("theme.json");
         let mut draft = None;
         let mut drafts = THEME_SAVE_LOCK.lock().await;
+        let data = format!("data:image/png;base64,{}", STANDARD.encode(png(1, 1)));
         let upload = async |draft: &mut Option<Arc<str>>, drafts: &mut LogoDrafts| {
-            let url =
-                save_background_image("logo", "data:image/png;base64,QQ==", &pool, None, &dir)
-                    .await
-                    .unwrap();
+            let url = save_background_image("logo", &data, &pool, None, &dir)
+                .await
+                .unwrap();
             replace_logo_draft(url.clone(), &pool, &dir, &published, draft, drafts).await;
             url
         };
@@ -655,14 +734,18 @@ mod tests {
         let pool = Some(pool);
         let dir = tempfile::tempdir().unwrap();
         let upload = |data| save_background_image("logo", data, &pool, Some(1), dir.path());
-        let old = upload("data:image/png;base64,b2xk").await.unwrap();
-        let new = upload("data:image/png;base64,QQ==").await.unwrap();
+        let old_png = png(1, 1);
+        let new_png = png(2, 1);
+        let old_data = format!("data:image/png;base64,{}", STANDARD.encode(&old_png));
+        let new_data = format!("data:image/png;base64,{}", STANDARD.encode(&new_png));
+        let old = upload(&old_data).await.unwrap();
+        let new = upload(&new_data).await.unwrap();
         let file = |url: &str| {
             dir.path()
                 .join(url.trim_start_matches("/media/backgrounds/"))
         };
-        assert_eq!(fs::read(file(&new)).unwrap(), b"A");
-        assert_eq!(fs::read(file(&old)).unwrap(), b"old");
+        assert_eq!(fs::read(file(&new)).unwrap(), new_png);
+        assert_eq!(fs::read(file(&old)).unwrap(), old_png);
         assert_eq!(db::get_media_for_hydrate(&pool).await.len(), 2);
 
         let pool = pool.as_ref().unwrap();

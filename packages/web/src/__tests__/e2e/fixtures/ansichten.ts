@@ -1,5 +1,5 @@
 // Every view of the projector inventory that shows HTML (30.12.2026, 1 to 82),
-// plus the classic play options (85) and optional Design views (83 and 84).
+// the Design page (83) and the classic play options (85).
 // A letter tells apart parts that one line bundles
 // but that different components draw. contrast.spec.ts opens and measures them.
 import { expect, type Page } from "@playwright/test"
@@ -174,29 +174,13 @@ const managerSession = async (page: Page) => {
   })
 }
 
-const designEditor: Ansicht = {
-  id: "83a", name: "Design, eingebettete Vorschau", audience: presenter,
+export const DESIGN_VIEW: Ansicht = {
+  id: "83", name: "Design", audience: presenter,
   path: "/manager/config/design", stage: false, shows: '[data-testid="design-save-btn"]',
-  content: [manager.theme.preview.join, manager.theme.preview.sampleQuestion, manager.theme.preview.leaderboard],
+  content: [manager.design.logoHint, manager.design.colorHint, manager.design.test, "328 504", game.startGame],
   beforeOpen: managerSession,
   act: (_page, { receive }) => receive(EVENTS.MANAGER.CONFIG, { quizz: [], results: [], submissions: [] }),
 }
-
-export const DESIGN_VIEWS: Ansicht[] = [
-  designEditor,
-  {
-    ...designEditor, id: "83b", name: "Design, Landschaftsschalter",
-    shows: "#anim-bg-managerGame-toggle", content: Object.values(manager.theme.landscape),
-    act: async (page, game) => {
-      await designEditor.act!(page, game)
-      await page.locator("#anim-bg-managerGame-toggle").evaluate((row) => row.scrollIntoView({ block: "center" }))
-    },
-  },
-  {
-    id: "84", name: "Design, Vorschaufenster", audience: presenter, path: "/theme-preview", stage: false,
-    shows: "text=123 456", content: [...designEditor.content, "123 456"],
-  },
-]
 
 export const ANSICHTEN: Ansicht[] = [
   // Lobby
@@ -215,7 +199,7 @@ export const ANSICHTEN: Ansicht[] = [
   // The presenter-only dialogs cover the stage. They are read at arm's length.
   { id: "10a", name: "Kind entfernen", audience: presenter, stage: false, ...lobby, players: NAMES.slice(0, 12), shows: '[data-testid="kick-confirm-btn"]', content: [manager.kickPlayer.title],
     act: (page) => page.getByTestId("kick-btn-player-0").click() },
-  { id: "10b", name: "Spiel beenden", audience: presenter, stage: false, ...lobby, players: NAMES.slice(0, 12), shows: '[role="alertdialog"]', content: [manager.exit.title],
+  { id: "10b", name: "Spiel beenden", audience: presenter, stage: false, ...lobby, players: NAMES.slice(0, 12), shows: '[role="alertdialog"]', content: [manager.after.exitTitle],
     act: (page) => page.getByTestId("presenter-toolbar").locator("button:has(.lucide-log-out)").click() },
   { id: "10c", name: "Startwarnung", audience: presenter, stage: false, teams: true, ...lobby, players: NAMES.slice(0, 1), shows: '[role="alertdialog"]', content: [manager.startWarning.title],
     act: (_page, { receive }) => receive(EVENTS.MANAGER.START_WARNING, { gameId: GAME_ID, reason: "teamSetupIncomplete", confirmedRequired: true }) },
@@ -312,7 +296,7 @@ export const ANSICHTEN: Ansicht[] = [
   { id: "64", name: "Pyramide, Finale", audience: presenter, teams: true, ...finished(12), experience: world("pyramidClimb"), ...finale("pyramidClimb"), content: [game.finalResults.pyramidRanking] },
   { id: "65", name: "Tiefsee, Frage", audience: presenter, ...ask("choice", choice), experience: world("deepSeaEscape"), shows: SCENE, content: [ANSWERED] },
   { id: "65b", name: "Tiefsee, gekoppelte Frage", audience: display, ...ask("choice", choice), experience: world("deepSeaEscape"), shows: SCENE, content: ["von 12", ANSWERED] },
-  { id: "66", name: "Tiefsee, Finale", audience: presenter, ...finished(20), experience: world("deepSeaEscape"), ...finale("deepSeaEscape"), content: [manager.showLeaderboard] },
+  { id: "66", name: "Tiefsee, Finale", audience: presenter, ...finished(20), experience: world("deepSeaEscape"), ...finale("deepSeaEscape"), content: [manager.after.allPlaces] },
   { id: "67", name: "Spielwelt, Pause", audience: presenter, teams: true, ...state("PAUSED", {}), experience: world("flowerBattle"), shows: '[data-testid="resume-game"]', content: [game.pause.paused, SUN],
     act: async (page) => {
       // The pause button can appear while the garden still shows its loading cover.
@@ -345,14 +329,15 @@ export const ANSICHTEN: Ansicht[] = [
     act: (_page, { receive }) => receive(EVENTS.MANAGER.UNAUTHORIZED) },
   { id: "76", name: "Wartet auf Spielstart", audience: display, path: `/display/play?gameId=${GAME_ID}`, shows: "text=Warten auf den Spielstart", content: [paired.waitingForGame] },
   { id: "77", name: "Gekoppelte Frage", audience: display, ...stage("choice", choice, "Zürich", "Basel") },
-  { id: "78", name: "Seite nicht gefunden", audience: display, path: "/gibt-es-nicht", stage: false, shows: "a", content: [errors.notFound.title] },
+  { id: "78", name: "Seite nicht gefunden", audience: display, path: "/gibt-es-nicht", stage: false, shows: "[data-phone-board] button", content: [common.phone.notices.notFound.description, common.phone.notices.actions.pin] },
   { id: "79", name: "Fehlerseite", audience: display, path: "/display", stage: false, shows: "text=/Fehler|schief/", content: [errors.generic.title],
     act: (_page, { receive }) => receive(EVENTS.DISPLAY.REGISTERED, { code: { broken: 1 } }) },
-  { id: "81", name: "Offline-Seite", audience: display, path: "/offline.html", stage: false, shows: "h1", content: [common.offlinePage.title] },
+  { id: "81", name: "Offline-Seite", audience: display, path: "/offline.html", stage: false, shows: "h1", content: [common.offlinePage.word, common.offlinePage.description] },
   { id: "82", name: "Anmeldung nach Sitzungsverlust", audience: presenter, path: `/manager?redirect=/party/manager/${GAME_ID}`, stage: false, shows: 'input[type="password"]', content: [common.entry.teachers] },
+  DESIGN_VIEW,
   { id: "85", name: "Klassische Spieloptionen", audience: presenter, path: "/manager/config/play", stage: false,
     beforeOpen: managerSession, shows: '[data-testid="play-options-panel"]',
-    content: [manager.gameMode.leaderboardTitle, ...Object.values(manager.gameMode.leaderboard)],
+    content: [manager.play.ranking, manager.play.rankingTop5, manager.play.rankingAll],
     act: async (page, { receive }) => {
       await receive(EVENTS.MANAGER.CONFIG, {
         quizz: [{ id: "geografie", subject: "Schweizer Geografie" }], results: [], submissions: [],

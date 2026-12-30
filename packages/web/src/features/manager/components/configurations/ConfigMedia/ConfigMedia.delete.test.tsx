@@ -1,6 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { act, type ReactNode } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import {
@@ -20,6 +21,10 @@ const ui = vi.hoisted(() => ({
   cards: {} as Record<string, () => void>,
   select: {} as Record<string, () => void>,
   confirmBulk: undefined as (() => void) | undefined,
+  total: 0,
+  toggleAll: () => {},
+  openBulk: () => {},
+  bulkNames: [] as string[],
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
@@ -56,12 +61,29 @@ vi.mock("./MediaCard", () => ({
     return null
   },
 }))
-vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
-  default: ({ count }: { count: number }) => <p data-selection-count={String(count)} />,
+vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({
+  SelectionBar: ({ selectedCount, totalCount, onToggleAll, actions }: {
+    actions: { onClick: (event: { currentTarget: null }) => void }[]
+    selectedCount: number
+    totalCount: number
+    onToggleAll: () => void
+  }) => {
+    ui.total = totalCount
+    ui.toggleAll = onToggleAll
+    ui.openBulk = () => actions[0].onClick({ currentTarget: null })
+    return selectedCount > 0 ? <p data-selection-count={String(selectedCount)} /> : null
+  },
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: (props: { onConfirm: () => void }) => {
+  default: (props: { onConfirm: () => void; description: ReactNode }) => {
     ui.confirmBulk = props.onConfirm
+    return props.description
+  },
+}))
+// The real preview needs closest(), which the DOM shim does not have.
+vi.mock("@razzoozle/web/components/manager/BulkNamePreview", () => ({
+  default: (props: { items: { id: string }[]; getName: (item: { id: string }) => ReactNode }) => {
+    ui.bulkNames = props.items.map((item) => renderToStaticMarkup(<>{props.getName(item)}</>))
     return null
   },
 }))
@@ -123,16 +145,77 @@ it("keeps both pictures selected when a bulk delete is offline", async () => {
   expect(sent(EVENTS.MEDIA.DELETE)).toEqual([])
   expect(toast.error).toHaveBeenCalled()
   expect(toast.success).not.toHaveBeenCalled()
+
+  await setConnected(true)
+  await acknowledge(EVENTS.MEDIA.LIST, [own, shared])
   expect(listPlaceholder("data-selection-count", "2")).toBeDefined()
 })
 
-it("clears a selected upload when the AI filter hides it", async () => {
+it("nennt in der Sammelrückfrage zu jedem Medium den vollen Dateinamen", async () => {
   await act(async () => ui.select.own())
+  await act(async () => ui.select.shared())
+  await act(async () => ui.openBulk())
+
+  expect(ui.bulkNames).toHaveLength(2)
+  expect(ui.bulkNames[0]).toMatch(/^own<span class="[^"]*text-xs[^"]*">own.webp<\/span>$/)
+})
+
+it("selects all pictures of the current filter and clears them again", async () => {
+  expect(ui.total).toBe(2)
+  await act(async () => ui.select.own())
+  await act(async () => ui.toggleAll())
+  expect(listPlaceholder("data-selection-count", "2")).toBeDefined()
+  await act(async () => ui.toggleAll())
+  expect(listPlaceholder("data-selection-count")).toBeUndefined()
+
+  // A list that is still loading offers nothing to select.
+  await showGlobal()
+  expect(ui.total).toBe(0)
+})
+
+it("offers no selection while the list cannot be loaded and keeps it for the next try", async () => {
+  await act(async () => ui.select.shared())
+  await remove("own")
+  await acknowledge(EVENTS.MEDIA.DELETE, true)
   expect(listPlaceholder("data-selection-count", "1")).toBeDefined()
+
+  await acknowledge(EVENTS.MEDIA.LIST, "errors:media.loadFailed")
+  expect(listPlaceholder("data-headline", "errors:media.loadFailed")).toBeDefined()
+  expect(listPlaceholder("data-selection-count")).toBeUndefined()
+
+  await act(async () => ui.filters["manager:media.scope.all"]())
+  await acknowledge(EVENTS.MEDIA.LIST, [shared])
+  expect(listPlaceholder("data-selection-count", "1")).toBeDefined()
+})
+
+it("keeps a selected upload when the AI filter hides it, and deletes it after the question named it", async () => {
+  await act(async () => ui.select.own())
   await act(async () => ui.filters["manager:media.filters.ai"]())
+  expect(ui.total).toBe(0)
+  expect(listPlaceholder("data-selection-count", "1")).toBeDefined()
+
+  await act(async () => ui.openBulk())
+  expect(ui.bulkNames).toHaveLength(1)
+  await act(async () => ui.confirmBulk?.())
+  expect(sent(EVENTS.MEDIA.DELETE)).toEqual([{ id: "own" }])
+  await acknowledge(EVENTS.MEDIA.DELETE, true)
   expect(listPlaceholder("data-selection-count")).toBeUndefined()
-  await act(async () => ui.filters["manager:media.filters.all"]())
-  expect(listPlaceholder("data-selection-count")).toBeUndefined()
+})
+
+it("keeps the selection across own and shared pictures until a picture is gone", async () => {
+  await act(async () => ui.select.own())
+  await act(async () => ui.select.shared())
+  await showOwn()
+  await acknowledge(EVENTS.MEDIA.LIST, [own])
+  expect(ui.total).toBe(1)
+  expect(listPlaceholder("data-selection-count", "2")).toBeDefined()
+  await act(async () => ui.openBulk())
+  expect(ui.bulkNames).toHaveLength(2)
+
+  // The complete list no longer has the shared one.
+  await act(async () => ui.filters["manager:media.scope.all"]())
+  await acknowledge(EVENTS.MEDIA.LIST, [own])
+  expect(listPlaceholder("data-selection-count", "1")).toBeDefined()
 })
 
 it("confirms a delete from its acknowledgement", async () => {

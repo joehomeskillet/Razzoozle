@@ -15,7 +15,7 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import toast from "react-hot-toast"
 
@@ -128,6 +128,11 @@ const ConfigGameMode = () => {
         FLOWER_BATTLE_DEFAULT_POWERUP_THRESHOLD,
     )
   const [pendingEndScreenMode, setPendingEndScreenMode] = useState<string | null>(null)
+  // The one row that says «Gespeichert»: the last change the server confirmed.
+  const [savedRow, setSavedRow] = useState<string | null>(null)
+  const savedEndScreenRow = useRef("")
+  const markRow = (row: () => string) => (saved: boolean) =>
+    setSavedRow(saved ? row() : null)
 
   useAckQueue(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
     if (isGameConfigSaveError(message)) toast.error(t(message))
@@ -193,6 +198,7 @@ const ConfigGameMode = () => {
     value: teamMode,
     setValue: setTeamMode,
     patchKey: "teamMode",
+    onSaved: markRow(() => "setting-team-mode"),
     toastMessage: (next) =>
       next
         ? t("manager:gameMode.teamModeEnabled")
@@ -207,6 +213,7 @@ const ConfigGameMode = () => {
     value: lowLatency,
     setValue: setLowLatency,
     patchKey: "lowLatencyEnabled",
+    onSaved: markRow(() => "setting-low-latency"),
     sideEffect: setLowLatencyPref,
     toastMessage: (next) =>
       next
@@ -219,6 +226,7 @@ const ConfigGameMode = () => {
     value: joinLocked,
     setValue: setJoinLocked,
     patchKey: "joinLocked",
+    onSaved: markRow(() => "setting-lobby-locked"),
     toastMessage: (next) =>
       next
         ? t("manager:gameMode.lobbyLocked")
@@ -230,6 +238,7 @@ const ConfigGameMode = () => {
     value: randomizeAnswers,
     setValue: setRandomizeAnswers,
     patchKey: "randomizeAnswers",
+    onSaved: markRow(() => "setting-randomize-answers"),
     toastMessage: (next) =>
       next
         ? t("manager:gameMode.randomizeAnswersEnabled")
@@ -241,6 +250,7 @@ const ConfigGameMode = () => {
     value: scoringMode,
     setValue: setScoringMode,
     patchKey: "scoringMode",
+    onSaved: markRow(() => "setting-scoring-mode"),
     toastMessage: (next) =>
       next === "accuracy"
         ? t("manager:gameMode.accuracyMode")
@@ -252,6 +262,7 @@ const ConfigGameMode = () => {
     value: klassenEnabled,
     setValue: setKlassenEnabled,
     patchKey: "klassenEnabled",
+    onSaved: markRow(() => "setting-klassen-mode"),
     toastMessage: (next) =>
       next
         ? t("manager:gameMode.klassenEnabled")
@@ -263,6 +274,7 @@ const ConfigGameMode = () => {
     value: endScreenModes,
     setValue: setEndScreenModes,
     patchKey: "endScreenModes",
+    onSaved: markRow(() => savedEndScreenRow.current),
     toastMessage: () =>
       t("manager:gameMode.endScreenModesUpdated"),
   })
@@ -274,6 +286,7 @@ const ConfigGameMode = () => {
     value: experienceModes,
     setValue: setExperienceModes,
     patchKey: "experienceModesEnabled",
+    onSaved: markRow(() => "setting-experience-modes"),
     toastMessage: (next) =>
       next
         ? t("manager:gameMode.experienceModesEnabled")
@@ -286,6 +299,7 @@ const ConfigGameMode = () => {
     value: flowerBattlePowerupsEnabled,
     setValue: setFlowerBattlePowerupsEnabled,
     patchKey: "flowerBattlePowerupsEnabled",
+    onSaved: markRow(() => "setting-flower-battle-powerups"),
     toastMessage: (next) =>
       next
         ? t("manager:gameMode.flowerBattle.powerupsOn")
@@ -296,6 +310,7 @@ const ConfigGameMode = () => {
     value: flowerBattleAcidRainEnabled,
     setValue: setFlowerBattleAcidRainEnabled,
     patchKey: "flowerBattleAcidRainEnabled",
+    onSaved: markRow(() => "setting-flower-battle-acid-rain"),
     toastMessage: (next) =>
       next
         ? t("manager:gameMode.flowerBattle.acidRainOn")
@@ -306,6 +321,7 @@ const ConfigGameMode = () => {
     value: flowerBattlePowerupThreshold,
     setValue: setFlowerBattlePowerupThreshold,
     patchKey: "flowerBattlePowerupThreshold",
+    onSaved: markRow(() => "setting-flower-battle-powerup-threshold"),
     toastMessage: (next) =>
       t("manager:gameMode.flowerBattle.powerupThresholdSaved", {
         threshold: next,
@@ -335,6 +351,7 @@ const ConfigGameMode = () => {
       }
 
       setPendingEndScreenMode(mode)
+      savedEndScreenRow.current = `setting-end-screen-${mode}`
       const next = new Set(current)
       if (isActive) {
         next.delete(mode)
@@ -434,21 +451,20 @@ const ConfigGameMode = () => {
     [t, scoringModeToggle.saving],
   )
 
-  /** Pending status slot for optimistic save-in-flight (no new i18n keys). */
-  const pendingStatus = (saving: boolean) =>
-    saving
-      ? {
-          text: t("common:loading"),
-          tone: "pending" as const,
-        }
-      : undefined
+  /** Status slot of one row: saving, then confirmed by the server. */
+  const rowStatus = (row: string, saving: boolean) => {
+    if (saving) return { text: t("common:loading"), tone: "pending" as const }
+    if (savedRow === row)
+      return { text: t("manager:design.saved"), tone: "success" as const }
+    return undefined
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="shrink-0">
         <PageHeader
-          title={t("manager:gameMode.title")}
-          subtitle={t("manager:gameMode.intro")}
+          title={t("manager:tabs.gamemode")}
+          note={t("manager:gameMode.note")}
         />
       </div>
 
@@ -467,7 +483,10 @@ const ConfigGameMode = () => {
               checked={teamMode}
               onChange={handleToggle}
               pending={teamModeToggle.saving}
-              statusMessage={pendingStatus(teamModeToggle.saving)}
+              statusMessage={rowStatus(
+                "setting-team-mode",
+                teamModeToggle.saving,
+              )}
             />
 
             {teamMode && (
@@ -500,7 +519,10 @@ const ConfigGameMode = () => {
               checked={lowLatency}
               onChange={handleLowLatencyToggle}
               pending={lowLatencyToggle.saving}
-              statusMessage={pendingStatus(lowLatencyToggle.saving)}
+              statusMessage={rowStatus(
+                "setting-low-latency",
+                lowLatencyToggle.saving,
+              )}
             />
 
             {/* 3. Lobby gesperrt */}
@@ -511,7 +533,10 @@ const ConfigGameMode = () => {
               checked={joinLocked}
               onChange={handleJoinLockedToggle}
               pending={joinLockedToggle.saving}
-              statusMessage={pendingStatus(joinLockedToggle.saving)}
+              statusMessage={rowStatus(
+                "setting-lobby-locked",
+                joinLockedToggle.saving,
+              )}
             />
 
             {/* 4. Randomize Answers */}
@@ -522,53 +547,54 @@ const ConfigGameMode = () => {
               checked={randomizeAnswers}
               onChange={handleRandomizeAnswersToggle}
               pending={randomizeAnswersToggle.saving}
-              statusMessage={pendingStatus(randomizeAnswersToggle.saving)}
+              statusMessage={rowStatus(
+                "setting-randomize-answers",
+                randomizeAnswersToggle.saving,
+              )}
             />
           </div>
         </div>
 
         {/* Section 2: Experience-Modi (Verfügbarkeits-Toggle, WP #879 EXP-05) */}
         <div className="flex flex-col gap-4">
-          <h2 className={sectionTitle}>
-            {t("manager:gameMode.sections.experience")}
-          </h2>
-          <div className="flex flex-col gap-4">
-            <ToggleField
-              id="setting-experience-modes"
-              label={t("manager:gameMode.experienceModesTitle")}
-              description={t("manager:gameMode.experienceModesDescription")}
-              checked={experienceModes.trim().length > 0}
-              onChange={handleExperienceModesToggle}
-              pending={experienceModesToggle.saving}
-              statusMessage={pendingStatus(experienceModesToggle.saving)}
-            />
-
-            {experienceModes.trim().length > 0 && (
-              <div className="sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:gap-x-4">
-                <div aria-hidden className="hidden sm:block" />
-                <div className="flex flex-wrap gap-2">
-                  {VALID_EXPERIENCE_MODES.filter((mode) =>
-                    activeExperienceModes.has(mode),
-                  ).map((mode) => {
-                    const meta = experienceModeBadgeMap[mode]
-                    if (!meta) {
-                      return null
-                    }
-                    const Icon = meta.icon
-                    return (
-                      <Badge
-                        key={mode}
-                        className="gap-1.5 bg-surface-3 text-ink-muted"
-                      >
-                        <Icon className="size-3.5" aria-hidden />
-                        {meta.label}
-                      </Badge>
-                    )
-                  })}
-                </div>
-              </div>
+          <ToggleField
+            id="setting-experience-modes"
+            label={t("manager:gameMode.experienceModesTitle")}
+            description={t("manager:gameMode.experienceModesDescription")}
+            checked={experienceModes.trim().length > 0}
+            onChange={handleExperienceModesToggle}
+            pending={experienceModesToggle.saving}
+            statusMessage={rowStatus(
+              "setting-experience-modes",
+              experienceModesToggle.saving,
             )}
-          </div>
+          />
+
+          {experienceModes.trim().length > 0 && (
+            <div className="sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:gap-x-4">
+              <div aria-hidden className="hidden sm:block" />
+              <div className="flex flex-wrap gap-2">
+                {VALID_EXPERIENCE_MODES.filter((mode) =>
+                  activeExperienceModes.has(mode),
+                ).map((mode) => {
+                  const meta = experienceModeBadgeMap[mode]
+                  if (!meta) {
+                    return null
+                  }
+                  const Icon = meta.icon
+                  return (
+                    <Badge
+                      key={mode}
+                      className="gap-1.5 bg-surface-3 text-ink-muted"
+                    >
+                      <Icon className="size-3.5" aria-hidden />
+                      {meta.label}
+                    </Badge>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Section 3: Blüten-Battle Moduskarte (WP-FLB-18) */}
@@ -577,13 +603,8 @@ const ConfigGameMode = () => {
           title={t("manager:gameMode.flowerBattle.name")}
           description={t("manager:gameMode.flowerBattle.description")}
         >
-          <ul className="flex flex-col gap-1 text-xs text-ink-muted">
-            <li>{t("manager:selectQuizz.experienceMode.devicesOnlyHint")}</li>
-            <li>{t("manager:selectQuizz.experienceMode.teamsRequiredHint")}</li>
-            <li>{t("manager:gameMode.flowerBattle.recommendedParticipants")}</li>
-          </ul>
           <p className="text-xs text-ink-muted">
-            {t("manager:gameMode.flowerBattle.nextGame")}
+            {t("manager:selectQuizz.experienceMode.teamsRequiredHint")}
           </p>
 
           <div className="flex flex-col gap-4">
@@ -598,7 +619,8 @@ const ConfigGameMode = () => {
                 checked={flowerBattlePowerupsEnabled}
                 onChange={flowerBattlePowerupsToggle.commit}
                 pending={flowerBattlePowerupsToggle.saving}
-                statusMessage={pendingStatus(
+                statusMessage={rowStatus(
+                  "setting-flower-battle-powerups",
                   flowerBattlePowerupsToggle.saving,
                 )}
               />
@@ -614,7 +636,8 @@ const ConfigGameMode = () => {
                 checked={flowerBattleAcidRainEnabled}
                 onChange={flowerBattleAcidRainToggle.commit}
                 pending={flowerBattleAcidRainToggle.saving}
-                statusMessage={pendingStatus(
+                statusMessage={rowStatus(
+                  "setting-flower-battle-acid-rain",
                   flowerBattleAcidRainToggle.saving,
                 )}
               />
@@ -628,7 +651,8 @@ const ConfigGameMode = () => {
                 description={t(
                   "manager:gameMode.flowerBattle.powerupThreshold.description",
                 )}
-                statusMessage={pendingStatus(
+                statusMessage={rowStatus(
+                  "setting-flower-battle-powerup-threshold",
                   flowerBattlePowerupThresholdToggle.saving,
                 )}
               >
@@ -654,17 +678,18 @@ const ConfigGameMode = () => {
             </div>
         </SectionCard>
 
-        {/* Section 4: Wertung (Scoring Mode) */}
-        <div className="flex flex-col gap-4">
-          <h2 className={sectionTitle}>
-            {t("manager:gameMode.sections.scoring")}
-          </h2>
+        {/* Section 4: Wertung (Scoring Mode). No heading, so extra space keeps
+            the row apart from the Blüten-Battle settings above. */}
+        <div className="flex flex-col gap-4 pt-6">
           <LabelRow
             id="setting-scoring-mode"
             label={t("manager:gameMode.scoringTitle")}
             description={t("manager:gameMode.scoringDescription")}
             disabled={scoringModeToggle.saving}
-            statusMessage={pendingStatus(scoringModeToggle.saving)}
+            statusMessage={rowStatus(
+              "setting-scoring-mode",
+              scoringModeToggle.saving,
+            )}
           >
             <RadioGroup
               name="scoring"
@@ -691,7 +716,10 @@ const ConfigGameMode = () => {
             checked={klassenEnabled}
             onChange={handleKlassenToggle}
             pending={klassenToggle.saving}
-            statusMessage={pendingStatus(klassenToggle.saving)}
+            statusMessage={rowStatus(
+              "setting-klassen-mode",
+              klassenToggle.saving,
+            )}
           />
         </div>
 
@@ -719,7 +747,10 @@ const ConfigGameMode = () => {
                       : undefined
                   }
                   pending={endScreenToggle.saving && pendingEndScreenMode === mode}
-                  statusMessage={pendingEndScreenMode === mode ? pendingStatus(endScreenToggle.saving) : undefined}
+                  statusMessage={rowStatus(
+                    `setting-end-screen-${mode}`,
+                    endScreenToggle.saving && pendingEndScreenMode === mode,
+                  )}
                 />
               )
             })}

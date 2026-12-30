@@ -9,6 +9,7 @@ import ConfigAchievements from "./ConfigAchievements"
 // `defaultValue` when given).
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: "de" },
     t: (key: string, options?: { defaultValue?: string }) =>
       options?.defaultValue ?? key,
   }),
@@ -125,7 +126,7 @@ describe("ConfigAchievements — compact footer migration (wp-b-5)", () => {
     expect(saveMatch).toContain("w-11")
   })
 
-  it("uses the existing achievementsConfig.reset/save i18n keys verbatim", () => {
+  it("labels reset with trophies.reset and save with achievementsConfig.save", () => {
     const html = renderAchievements()
 
     const resetButton =
@@ -134,7 +135,7 @@ describe("ConfigAchievements — compact footer migration (wp-b-5)", () => {
       /<button[^>]*data-testid="achievements-save-btn"[^>]*>/.exec(html)?.[0]
 
     expect(resetButton).toContain(
-      'aria-label="manager:achievementsConfig.reset"',
+      'aria-label="manager:trophies.reset"',
     )
     expect(saveButton).toContain(
       'aria-label="manager:achievementsConfig.save"',

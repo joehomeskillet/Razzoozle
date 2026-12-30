@@ -32,11 +32,32 @@ describe("templatesApi error key preservation and localization", () => {
       .mockResolvedValueOnce(new Response("errors:quizz.conflict", { status: 409 }))
     vi.stubGlobal("fetch", fetch)
 
-    await getTemplate("tpl-versioned")
-    await updateTemplate("tpl-versioned", body)
+    await expect(getTemplate("tpl-versioned")).resolves.toMatchObject({ etag: '"first"' })
+    await expect(updateTemplate("tpl-versioned", body)).resolves.toMatchObject({ etag: '"second"' })
     expect(new Headers(fetch.mock.calls[1][1].headers).get("If-Match")).toBe('"first"')
     await expect(updateTemplate("tpl-versioned", body)).rejects.toMatchObject({ key: "errors:quizz.conflict" })
     expect(new Headers(fetch.mock.calls[2][1].headers).get("If-Match")).toBe('"second"')
+  })
+
+  it("rejects a draft with no original ETag even after a fresh template load", async () => {
+    const body = { name: "Quiz", category: "math", description: "", tags: [], questions: [] }
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { headers: { ETag: '"fresh"' } }))
+    vi.stubGlobal("fetch", fetch)
+    await getTemplate("tpl-legacy-draft")
+    await expect(updateTemplate("tpl-legacy-draft", body, null)).rejects.toMatchObject({ key: "errors:quizz.conflict" })
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it("overwrites without a condition only when asked to, and goes on from the new version", async () => {
+    const body = { name: "Quiz", category: "math", description: "", tags: [], questions: [] }
+    const answer = (etag: string) => new Response(JSON.stringify(body), { headers: { ETag: etag } })
+    const fetch = vi.fn().mockResolvedValueOnce(answer('"first"')).mockResolvedValueOnce(answer('"mine"')).mockResolvedValueOnce(answer('"next"'))
+    vi.stubGlobal("fetch", fetch)
+    await getTemplate("tpl-overwritten")
+    await updateTemplate("tpl-overwritten", body, "")
+    expect(new Headers(fetch.mock.calls[1][1].headers).has("If-Match")).toBe(false)
+    await updateTemplate("tpl-overwritten", body)
+    expect(new Headers(fetch.mock.calls[2][1].headers).get("If-Match")).toBe('"mine"')
   })
 
   it("preserves backend errors:quizz.* key on createQuizFromTemplate and translates via caller", async () => {

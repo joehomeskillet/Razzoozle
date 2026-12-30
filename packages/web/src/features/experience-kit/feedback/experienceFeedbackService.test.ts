@@ -9,6 +9,7 @@ import { fireFeedback, unlockAudio, __clearCache__ } from "./experienceFeedbackS
 vi.mock("@razzoozle/web/features/game/stores/sound", () => ({
   useSoundStore: {
     getState: vi.fn(() => ({ muted: false })),
+    subscribe: () => () => {},
   },
 }))
 
@@ -29,6 +30,7 @@ vi.mock("@razzoozle/web/features/game/utils/haptics", () => ({
 
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: {
+    subscribe: () => () => {},
     getState: vi.fn(() => ({
       theme: {
         sounds: {},
@@ -145,6 +147,19 @@ describe("experienceFeedbackService", () => {
 
     // Audio should not be created/played.
     expect(global.Audio).not.toHaveBeenCalled()
+  })
+
+  it("scales experience cues in quiet mode and skips audio in off mode", () => {
+    vi.mocked(useThemeStore.getState).mockReturnValue({ loaded: true, theme: { sounds: {}, soundMode: "quiet" } } as ReturnType<typeof useThemeStore.getState>)
+    fireFeedback("progress-small", { volume: 0.5 })
+    const [audio] = audioConstructor.mock.instances
+    expect(audio!.volume).toBe(0.15)
+    expect(audio!.play).toHaveBeenCalledOnce()
+
+    vi.mocked(useThemeStore.getState).mockReturnValue({ loaded: true, theme: { sounds: {}, soundMode: "off" } } as ReturnType<typeof useThemeStore.getState>)
+    fireFeedback("game-win")
+    expect(audioConstructor).toHaveBeenCalledOnce()
+    expect(hapticsModule.hapticWin).toHaveBeenCalledOnce()
   })
 
   it("haptics-disabled suppresses only vibration, not audio", () => {

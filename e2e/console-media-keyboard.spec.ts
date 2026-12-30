@@ -109,10 +109,10 @@ test("selects one named card with Tab and Space", async ({ page }) => {
   await open(page)
   await expect(page.locator('[role="option"]')).toHaveCount(0)
 
-  const alpha = card(page, "Alpha.png")
-  const beta = card(page, "Beta.png")
-  const alphaSelect = alpha.getByRole("checkbox", { name: "Select Alpha.png" })
-  const betaSelect = beta.getByRole("checkbox", { name: "Select Beta.png" })
+  const alpha = card(page, "Alpha")
+  const beta = card(page, "Beta")
+  const alphaSelect = alpha.getByRole("checkbox", { name: "Select Alpha" })
+  const betaSelect = beta.getByRole("checkbox", { name: "Select Beta" })
   await expect(alpha.getByRole("button", { name: "Details" })).toBeVisible()
   await expect(beta.getByRole("button", { name: "Delete" })).toBeVisible()
 
@@ -128,19 +128,19 @@ test("returns Escape from the info dialog to the button that opened it", async (
   page,
 }) => {
   await open(page)
-  const info = card(page, "Alpha.png").getByRole("button", { name: "Details" })
+  const info = card(page, "Alpha").getByRole("button", { name: "Details" })
   const dialog = page.getByRole("dialog")
 
   await info.focus()
   await page.keyboard.press("Enter")
-  await expect(dialog.getByRole("heading", { name: "Alpha.png" })).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Alpha" })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
   await expect(info).toBeFocused()
 
   await page.getByRole("button", { name: "Before" }).focus()
   await clickWithoutTakingFocus(info)
-  await expect(dialog.getByRole("heading", { name: "Alpha.png" })).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Alpha" })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
   await expect(info).toBeFocused()
@@ -148,9 +148,9 @@ test("returns Escape from the info dialog to the button that opened it", async (
 
 test("opens details from the usage badge without selecting the card", async ({ page }) => {
   await open(page)
-  const alpha = card(page, "Alpha.png")
+  const alpha = card(page, "Alpha")
   await alpha.getByText("1×").click()
-  await expect(page.getByRole("dialog").getByRole("heading", { name: "Alpha.png" })).toBeVisible()
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Alpha" })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(alpha.getByRole("button", { name: "Details" })).toBeFocused()
   await expect(alpha.getByRole("checkbox")).toHaveAttribute("aria-checked", "false")
@@ -158,20 +158,20 @@ test("opens details from the usage badge without selecting the card", async ({ p
 
 test("returns focus to Details on the card after opening its thumbnail", async ({ page }) => {
   await open(page)
-  const alpha = card(page, "Alpha.png")
+  const alpha = card(page, "Alpha")
   const dialog = page.getByRole("dialog")
 
   await page.getByRole("button", { name: "Before" }).focus()
-  await alpha.getByRole("img", { name: "Alpha.png" }).click({ position: { x: 10, y: 65 } })
-  await expect(dialog.getByRole("heading", { name: "Alpha.png" })).toBeVisible()
+  await alpha.getByRole("img", { name: "Alpha" }).click({ position: { x: 10, y: 65 } })
+  await expect(dialog.getByRole("heading", { name: "Alpha" })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
   await expect(alpha.getByRole("button", { name: "Details" })).toBeFocused()
 })
 
-test("returns focus to Delete if the deletion is rejected and the card remains", async ({ page }) => {
+test("moves focus above the list once a deletion runs, also if it is rejected", async ({ page }) => {
   await open(page)
-  const beta = card(page, "Beta.png")
+  const beta = card(page, "Beta")
   const remove = beta.getByRole("button", { name: "Delete" })
   const alert = page.getByRole("alertdialog")
 
@@ -180,14 +180,14 @@ test("returns focus to Delete if the deletion is rejected and the card remains",
   await alert.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(alert).toBeHidden()
   await expect(beta).toBeVisible()
-  await expect(remove).toBeFocused()
+  await expect(page.getByRole("checkbox", { name: "Select all", exact: true })).toBeFocused()
 })
 
-test("cancels delete back to the same button and leaves focus when the card is gone", async ({
+test("cancels delete back to the same button and moves above the list when the card is gone", async ({
   page,
 }) => {
   await open(page)
-  const alpha = card(page, "Alpha.png")
+  const alpha = card(page, "Alpha")
   const remove = alpha.getByRole("button", { name: "Delete" })
   const alert = page.getByRole("alertdialog")
 
@@ -211,7 +211,7 @@ test("cancels delete back to the same button and leaves focus when the card is g
   await alert.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(alert).toBeHidden()
   await expect(alpha).toHaveCount(0)
-  await expect(card(page, "Beta.png")).toBeVisible()
+  await expect(card(page, "Beta")).toBeVisible()
   await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(1)
-  await expect(page.locator("body")).toBeFocused()
+  await expect(page.getByRole("checkbox", { name: "Select all", exact: true })).toBeFocused()
 })

@@ -189,7 +189,7 @@ impl GameState {
 
         Some(PlayerRecap {
             my_recap: MyRecap {
-                rank: final_ranks.get(client_id).copied().unwrap_or(0),
+                rank: Some(final_ranks.get(client_id).copied().unwrap_or(0)),
                 accuracy_pct,
                 correct: stat.correct,
                 wrong: stat.wrong,

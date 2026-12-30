@@ -1,11 +1,13 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import type { Quizz, QuizzMeta, QuizzWithId } from "@razzoozle/common/types/game"
+import type { Question, Quizz, QuizzWithId } from "@razzoozle/common/types/game"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { wordMatcher } from "@razzoozle/web/utils/searchWords"
 import { useNavigate } from "@tanstack/react-router"
 import { type ChangeEvent, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+import { v7 as uuid } from "uuid"
 
 import { type AckSummary, describeBatch, useAckQueue } from "../useAckQueue"
 import { downloadQuizzJson } from "./downloadQuizzJson"
@@ -16,7 +18,7 @@ import {
   prepareJsonImport,
   type QuizzImportPreview,
 } from "./importQuizzFile"
-import type { SortKey } from "./types"
+import { compareQuizzes, useQuizSort } from "./quizSort"
 
 // Checked before the file is read, because parsing blocks the main thread.
 // JSON: a saved quiz fits one socket frame (WS_MAX_HTTP_BUFFER_BYTES, 10.9 MB).
@@ -27,6 +29,16 @@ const MAX_JSON_IMPORT_MB = 32
 const MAX_CSV_IMPORT_MB = 0.25
 
 const HAS_ASSIGNMENTS = "errors:assignments.hasAssignments"
+const UNCERTAIN_SAVE_ERRORS = new Set([
+  "errors:connection.timeout",
+  "errors:connection.interrupted",
+  "errors:connection.offline",
+])
+
+// The last sent import, while the server may have saved it without saying so.
+// The same content is sent with the same ID, so the server answers instead of
+// saving a second quiz. Outlives the dialog and the page, not a change of file.
+let unconfirmedImport: { file: string; content: string; requestId: string } | null = null
 
 export const useQuizzManager = () => {
   const { quizz } = useConfig()
@@ -46,7 +58,7 @@ export const useQuizzManager = () => {
   }
   const [showArchived, setShowArchived] = useState(false)
   const [search, setSearch] = useState("")
-  const [sortKey, setSortKey] = useState<SortKey>("name-asc")
+  const { sortKey, setSortKey } = useQuizSort()
   // The quiz pending a delete confirmation; drives the delete AlertDialog.
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
@@ -61,37 +73,23 @@ export const useQuizzManager = () => {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
+  const [importReading, setImportReading] = useState(false)
+  const [importSaving, setImportSaving] = useState(false)
   const importRead = useRef(0)
+  const importReadingRef = useRef(false)
+  const currentPreviewId = useRef(0)
+  const previewFile = useRef("")
   const [importPreview, setImportPreview] = useState<QuizzImportPreview | null>(
     null,
   )
   const importConfirmed = useRef(false)
 
   // Live search + sort applied to both the active and archived sections.
-  const { activeQuizz, archivedQuizz, hasMatches } = useMemo(() => {
-    const query = search.trim().toLowerCase()
+  const { activeQuizz, archivedQuizz, archiveHits, hasMatches } = useMemo(() => {
+    const matches = wordMatcher(search)
+    const matchesSearch = (subject: string) => !matches || matches(subject)
 
-    const matchesSearch = (subject: string) =>
-      query.length === 0 || subject.toLowerCase().includes(query)
-
-    const updatedAt = (quiz: QuizzMeta) => {
-      const date = Date.parse(quiz.updatedAt ?? "")
-      return Number.isNaN(date) ? Number.NEGATIVE_INFINITY : date
-    }
-    const sortFn = (a: QuizzMeta, b: QuizzMeta) => {
-      if (sortKey === "name-asc") {
-        return a.subject.localeCompare(b.subject)
-      }
-      if (sortKey === "updated-desc") {
-        return updatedAt(b) - updatedAt(a) || a.subject.localeCompare(b.subject)
-      }
-
-      const countA = a.questionCount ?? 0
-      const countB = b.questionCount ?? 0
-
-      return sortKey === "count-asc" ? countA - countB : countB - countA
-    }
-
+    const sortFn = compareQuizzes(sortKey)
     const active = quizz
       .filter((q) => !q.archived && matchesSearch(q.subject))
       .sort(sortFn)
@@ -102,6 +100,7 @@ export const useQuizzManager = () => {
     return {
       activeQuizz: active,
       archivedQuizz: archived,
+      archiveHits: matches ? archived.length : 0,
       hasMatches: active.length > 0 || archived.length > 0,
     }
   }, [quizz, search, sortKey])
@@ -216,17 +215,35 @@ export const useQuizzManager = () => {
     if (!archived) holdActions()
   }
 
-  const saveImport = (imported: Quizz) =>
+  const saveImport = (
+    imported: Quizz,
+    requestId: string,
+    content: string,
+    previewId: number,
+  ) =>
     enqueue(
       [
         {
-          // Never repeated, so it needs no requestId and no place in the
-          // server's limited replay cache.
-          send: () => socket.emit(EVENTS.QUIZZ.SAVE, imported),
+          requestId,
+          send: () => {
+            unconfirmedImport = { file: previewFile.current, content, requestId }
+            socket.emit(EVENTS.QUIZZ.SAVE, { ...imported, requestId })
+          },
+          // The queue drops replies that name another request.
           replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
         },
       ],
-      notify("manager:quizz.imported"),
+      (summary) => {
+        notify("manager:quizz.imported")(summary)
+        const confirmed = !summary.error || !UNCERTAIN_SAVE_ERRORS.has(summary.error)
+        if (confirmed && unconfirmedImport?.requestId === requestId) {
+          unconfirmedImport = null
+        }
+        if (previewId !== currentPreviewId.current) return
+        importConfirmed.current = false
+        setImportSaving(false)
+        if (!summary.error) dismissImportPreview()
+      },
     )
 
   const handleImport = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -237,9 +254,7 @@ export const useQuizzManager = () => {
     }
 
     e.target.value = ""
-    const read = ++importRead.current
-    setImportError(null)
-    setImportPreview(null)
+    if (importConfirmed.current) return
     const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv"
     const limit = isCsv ? MAX_CSV_IMPORT_MB : MAX_JSON_IMPORT_MB
 
@@ -249,6 +264,9 @@ export const useQuizzManager = () => {
       return
     }
 
+    const read = ++importRead.current
+    importReadingRef.current = true
+    setImportReading(true)
     const subject = file.name.replace(/\.(csv|json)$/i, "").trim() || file.name
     let text: string
     try {
@@ -256,33 +274,67 @@ export const useQuizzManager = () => {
       if (read !== importRead.current) return
       text = decodeQuizFile(buffer, isCsv)
     } catch {
-      if (read === importRead.current) setImportError(t("manager:quizz.readError"))
+      if (read === importRead.current) {
+        importReadingRef.current = false
+        setImportReading(false)
+        setImportError(t("manager:quizz.readError"))
+      }
       return
     }
 
+    importReadingRef.current = false
+    setImportReading(false)
     importConfirmed.current = false
+    setImportSaving(false)
+    currentPreviewId.current = read
+    previewFile.current = `${file.name}:${file.size}`
+    if (unconfirmedImport?.file !== previewFile.current) unconfirmedImport = null
+    setImportError(null)
     setImportPreview(isCsv ? prepareCsvImport(subject, text) : prepareJsonImport(subject, text))
   }
 
   const setImportTitle = (subject: string) => {
+    if (importConfirmed.current) return
     setImportPreview((preview) => preview && { ...preview, subject })
   }
 
   const dismissImportPreview = () => {
+    if (importConfirmed.current) return
     // Ignore reads that finish after Escape or a new file selection.
     importRead.current++
+    importReadingRef.current = false
+    setImportReading(false)
+    currentPreviewId.current = 0
     setImportOpen(false)
     setImportError(null)
     setImportPreview(null)
   }
 
-  const confirmImport = () => {
-    if (!importPreview?.quizz || importConfirmed.current) return
+  const confirmImport = (questions?: Question[]) => {
+    const nextQuestions = Array.isArray(questions) ? questions : importPreview?.quizz?.questions
+    const previewId = currentPreviewId.current
+    if (
+      !importPreview ||
+      !nextQuestions?.length ||
+      importConfirmed.current ||
+      importReadingRef.current ||
+      previewId === 0
+    ) {
+      return
+    }
     const title = importTitleValidator.safeParse(importPreview.subject.trim())
     if (!title.success) return
+    const imported: Quizz = {
+      ...(importPreview.quizz ?? { subject: title.data, questions: nextQuestions }),
+      subject: title.data,
+      questions: nextQuestions,
+    }
+    const content = JSON.stringify(imported)
+    const requestId = unconfirmedImport?.content === content ? unconfirmedImport.requestId : uuid()
     importConfirmed.current = true
-    saveImport({ ...importPreview.quizz, subject: title.data })
-    dismissImportPreview()
+    setImportSaving(true)
+    setImportError(null)
+    saveImport(imported, requestId, content, previewId)
   }
 
   return {
@@ -303,6 +355,7 @@ export const useQuizzManager = () => {
     setBulkDeleteOpen,
     activeQuizz,
     archivedQuizz,
+    archiveHits,
     hasMatches,
     busy,
     handleExport,
@@ -314,6 +367,8 @@ export const useQuizzManager = () => {
     importOpen,
     setImportOpen,
     importError,
+    importReading,
+    importSaving,
     importPreview,
     setImportTitle,
     confirmImport,

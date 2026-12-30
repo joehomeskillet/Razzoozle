@@ -1,12 +1,15 @@
 import { hasMinPasswordLength } from "@razzoozle/common/validators/auth"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import Button from "@razzoozle/web/components/Button"
-import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
-import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
+import { SelectionBar } from "@razzoozle/web/components/manager/SelectionBar"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import {
+  type FocusTriggerEvent,
+  useDeleteFocus,
+} from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
+import { Power, PowerOff, Trash2 } from "lucide-react"
 import { type SyntheticEvent, useCallback, useEffect, useMemo, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -56,6 +59,7 @@ const ConfigUsers = () => {
     role: string
   } | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const deleteFocus = useDeleteFocus("users-select-all", "users-heading")
 
   // Bulk actions
   const [bulkAction, setBulkAction] = useState<"activate" | "deactivate" | "delete" | null>(null)
@@ -78,7 +82,10 @@ const ConfigUsers = () => {
     })
   }, [users, searchTerm, roleFilter, statusFilter])
 
-  const selection = useEntitySelection<number>(filteredUsers.map((u) => u.id))
+  const selection = useEntitySelection<number>(
+    filteredUsers.map((u) => u.id),
+    users.map((u) => u.id),
+  )
 
   // Bulk confirm dialog: first five affected usernames + "and N more"
   const bulkNamePreview = useMemo(() => {
@@ -147,7 +154,8 @@ const ConfigUsers = () => {
     }
   }
 
-  const handleToggleActive = async (user: ManagedUser) => {
+  const handleToggleActive = async (user: ManagedUser, event?: FocusTriggerEvent) => {
+    const trigger = event?.currentTarget
     setPendingId(user.id)
     try {
       const response = await toggleUserActiveApi(user.id, user.active)
@@ -156,6 +164,8 @@ const ConfigUsers = () => {
       }
 
       toast.success(user.active ? t("manager:users.disabled") : t("manager:users.enabled"))
+      // The list reload removes the row's menu button. Let the user keep any new focus.
+      if (trigger && document.activeElement === trigger) deleteFocus.focusList()
       await loadUsersData()
     } catch {
       toast.error(t("manager:users.toggleFailed"))
@@ -196,6 +206,7 @@ const ConfigUsers = () => {
   const handleDelete = async () => {
     if (!pendingDelete || deleting) return
 
+    deleteFocus.release()
     setDeleting(true)
     try {
       const response = await deleteUserApi(pendingDelete.id)
@@ -217,6 +228,7 @@ const ConfigUsers = () => {
   const handleBulkAction = async () => {
     if (!bulkAction || selection.selected.size === 0) return
 
+    deleteFocus.release()
     setBulkProcessing(true)
     try {
       const result = await bulkUserActionApi(bulkAction, Array.from(selection.selected))
@@ -277,10 +289,7 @@ const ConfigUsers = () => {
   return (
     <>
     <div className="flex flex-1 flex-col gap-4">
-      <PageHeader
-        title={t("manager:users.title")}
-        subtitle={t("manager:users.intro")}
-      />
+      <PageHeader id="users-heading" title={t("manager:tabs.users")} />
 
       <UserFilterPanel
         searchTerm={searchTerm}
@@ -291,78 +300,57 @@ const ConfigUsers = () => {
         onStatusFilterChange={setStatusFilter}
       />
 
-      {/* bulk toolbar after filter pills, before SelectAllControl + StudentList */}
-      {selection.selectionActive && (
-        <BulkActionToolbar
-          count={selection.selected.size}
-          label={t("manager:bulk.selected", { count: selection.selected.size })}
-          onClear={selection.clear}
-        >
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setBulkAction("activate")
-              setBulkConfirm(true)
-            }}
-            disabled={bulkProcessing}
-          >
-            {t("manager:bulk.activate")}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setBulkAction("deactivate")
-              setBulkConfirm(true)
-            }}
-            disabled={bulkProcessing}
-          >
-            {t("manager:bulk.deactivate")}
-          </Button>
-          <Button
-            size="sm"
-            variant="danger"
-            onClick={() => {
-              setBulkAction("delete")
-              setBulkConfirm(true)
-            }}
-            disabled={bulkProcessing}
-          >
-            {t("manager:bulk.deleteSelected")}
-          </Button>
-        </BulkActionToolbar>
-      )}
-
-      {filteredUsers.length > 0 && (
-        <SelectAllControl
+      {/* One block: the list starts right below the bar. */}
+      <div className="flex flex-1 flex-col">
+        <SelectionBar
           id="users-select-all"
-          data-testid="users-select-all"
-          allSelected={selection.allSelected}
-          someSelected={selection.someSelected}
+          emptyFocusId="users-heading"
+          label={t("manager:users.title")}
           selectedCount={selection.selected.size}
           totalCount={filteredUsers.length}
+          allSelected={selection.allSelected}
+          someSelected={selection.someSelected}
           onToggleAll={selection.toggleAll}
+          onClear={selection.clear}
+          actions={([
+            ["activate", Power, t("manager:bulk.activate")],
+            ["deactivate", PowerOff, t("manager:bulk.deactivate")],
+            ["delete", Trash2, t("manager:bulk.deleteSelected")],
+          ] as const).map(([key, icon, label]) => ({
+            key,
+            icon,
+            label,
+            destructive: key === "delete",
+            disabled: bulkProcessing,
+            onClick: (event?: FocusTriggerEvent) => {
+              deleteFocus.capture(event)
+              setBulkAction(key)
+              setBulkConfirm(true)
+            },
+          }))}
         />
-      )}
 
-      <UserManagementList
-        loading={loading}
-        onRetryLoad={loadError ? loadUsersData : undefined}
-        hasAnyUsers={users.length > 0}
-        filteredUsers={filteredUsers}
-        selection={selection}
-        pendingId={pendingId}
-        busy={resettingPassword || deleting || bulkProcessing}
-        currentUsername={currentUsername}
-        onToggleActive={handleToggleActive}
-        onCopyUser={handleCopyUser}
-        onOpenResetPassword={(u) => {
-          setResetUser(u)
-          setResetNewPassword("")
-        }}
-        onOpenDelete={(u) => setPendingDelete({ id: u.id, username: u.username, role: u.role })}
-      />
+        <UserManagementList
+          loading={loading}
+          onRetryLoad={loadError ? loadUsersData : undefined}
+          hasAnyUsers={users.length > 0}
+          filteredUsers={filteredUsers}
+          selection={selection}
+          pendingId={pendingId}
+          busy={resettingPassword || deleting || bulkProcessing}
+          currentUsername={currentUsername}
+          onToggleActive={handleToggleActive}
+          onCopyUser={handleCopyUser}
+          onOpenResetPassword={(u) => {
+            setResetUser(u)
+            setResetNewPassword("")
+          }}
+          onOpenDelete={(u, event) => {
+            deleteFocus.capture(event)
+            setPendingDelete({ id: u.id, username: u.username, role: u.role })
+          }}
+        />
+      </div>
 
       <CreateUserDialog
         isOpen={isCreateDialogOpen}
@@ -403,6 +391,7 @@ const ConfigUsers = () => {
         confirmLabel={t("manager:users.delete")}
         confirmDisabled={deleting}
         onConfirm={handleDelete}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* Bulk Action Confirmation Alert */}
@@ -437,9 +426,10 @@ const ConfigUsers = () => {
                 ? t("manager:bulk.deleteSelected")
                 : undefined
         }
-        confirmVariant={bulkAction === "activate" ? "primary" : "danger"}
+        confirmVariant={bulkAction === "delete" ? "danger" : "primary"}
         confirmDisabled={bulkProcessing}
         onConfirm={handleBulkAction}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
     </div>
 

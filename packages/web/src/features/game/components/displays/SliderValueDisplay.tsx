@@ -1,6 +1,7 @@
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { formatGameSolution, gameValueFormat } from "../../utils/score"
 
 interface Props {
   correct: number | string
@@ -13,7 +14,8 @@ export const SliderValueDisplay = ({
   unit,
   averageGuess,
 }: Props) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameValueFormat(i18n?.language)
   const reveal = useReveal()
 
   return (
@@ -35,7 +37,7 @@ export const SliderValueDisplay = ({
         transition={reveal.spring}
         className="text-6xl font-bold tabular-nums text-game-fg lg:text-[clamp(4rem,10vh,10rem)]"
       >
-        {correct}
+        {formatGameSolution(correct ?? "", format)}
         {unit ? ` ${unit}` : ""}
       </motion.div>
       {averageGuess != null && (
@@ -44,7 +46,7 @@ export const SliderValueDisplay = ({
           transition={reveal.spring}
           className="text-xl font-semibold text-scene-fg-muted lg:text-stage-value"
         >
-          {t("game:slider.averageGuess", { value: averageGuess })}
+          {t("game:slider.averageGuess", { value: format(averageGuess) })}
           {unit ? ` ${unit}` : ""}
         </motion.div>
       )}

@@ -9,7 +9,7 @@ import { useManagerConfig } from "@razzoozle/web/features/manager/hooks/useManag
 import { createFileRoute, useMatch, useNavigate, useRouter } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 import type { DraftGuard } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
-import { readGeneratedQuizDraft, type StoredDraft } from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
+import { readGeneratedQuizDraft, type StoredDraft } from "@razzoozle/web/features/quizz/drafts"
 import { QuizEditorSession } from "./-QuizEditorSession"
 
 export const Route = createFileRoute("/manager/quizz")({
@@ -84,7 +84,11 @@ function RouteComponent() {
       if (browserKey && browserKey !== router.history.location.state.__TSR_key) return
       window.removeEventListener("popstate", leaveEntry)
       if (expired) {
-        void navigate({ to: "/manager", ignoreBlocker: expired.draftSafe })
+        void navigate({
+          to: "/manager",
+          search: requestedId ? { redirect: `/manager/quizz/${encodeURIComponent(requestedId)}` } : undefined,
+          ignoreBlocker: expired.draftSafe,
+        })
       } else if (createdId) {
         void navigate({
           to: "/manager/quizz/$quizzId",

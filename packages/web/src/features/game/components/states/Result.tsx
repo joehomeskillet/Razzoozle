@@ -27,6 +27,7 @@ import { fireTierConfetti } from "@razzoozle/web/features/game/utils/confetti"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { type ReactNode, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
+import { gameNumberFormat, gameValueFormat } from "../../utils/score"
 import { motion } from "motion/react"
 import { Check, CircleMinus, CirclePlus, X } from "lucide-react"
 import clsx from "clsx"
@@ -119,7 +120,9 @@ const Result = ({
   const submittedSlotIndices = useAnswerStore((s) => s.submittedSlotIndices)
   const submittedChunks =
     useAnswerStore((s) => s.submittedChunks) ?? EMPTY_CHUNKS
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameNumberFormat(i18n?.language)
+  const formatValue = gameValueFormat(i18n?.language)
   const rankKey = rankKeyFor(rank)
   const reveal = useReveal()
   const reduced = reveal.reduced
@@ -268,7 +271,7 @@ const Result = ({
         <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
           {submittedNumber != null && (
             <div className="text-game-fg tabular-nums">
-              {t("game:reveal.yourValue", { value: [submittedNumber, ...unit].join(" ") })}
+              {t("game:reveal.yourValue", { value: [formatValue(submittedNumber), ...unit].join(" ") })}
             </div>
           )}
           {submittedText && (
@@ -467,7 +470,7 @@ const Result = ({
             animate="visible"
             transition={reveal.snap}
           >
-            <AnswerRevealPanel variant="text" text={correctAnswer} />
+            <AnswerRevealPanel variant="text" text={showNumericTarget ? [formatValue(target), ...unit].join(" ") : correctAnswer} />
           </motion.div>
         )
       )}
@@ -492,7 +495,7 @@ const Result = ({
           animate="visible"
           transition={reveal.snap}
         >
-          +{points}
+          +{format(points)}
         </motion.span>
       )}
 

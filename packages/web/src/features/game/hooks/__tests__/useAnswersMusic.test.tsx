@@ -6,10 +6,12 @@ import { createDomDocument, flushAct } from "@razzoozle/web/experiences/shared/t
 // The element lives as long as the page, so every test loads a fresh module.
 let useAnswersMusic: typeof import("../useAnswersMusic").useAnswersMusic
 let useSoundStore: typeof import("../../stores/sound").useSoundStore
+let useThemeStore: typeof import("../../../theme/store").useThemeStore
 let doc: ReturnType<typeof createDomDocument>
 let root: Root | null = null
 
 let audios: FakeAudio[] = []
+let fixedMediaVolume = false
 
 class FakeAudio {
   loop = false
@@ -20,6 +22,7 @@ class FakeAudio {
   abort: (() => void) | null = null
   constructor(url: string) {
     this.url = url
+    if (fixedMediaVolume) Object.defineProperty(this, "volume", { get: () => 1, set: () => {} })
     audios.push(this)
   }
   play() {
@@ -51,6 +54,7 @@ const leave = () => flushAct(() => act(() => root?.unmount()))
 beforeEach(async () => {
   vi.resetModules()
   audios = []
+  fixedMediaVolume = false
   doc = createDomDocument()
   vi.stubGlobal("document", doc)
   vi.stubGlobal("window", doc.defaultView)
@@ -59,6 +63,7 @@ beforeEach(async () => {
   vi.stubGlobal("Audio", FakeAudio)
   ;({ useAnswersMusic } = await import("../useAnswersMusic"))
   ;({ useSoundStore } = await import("../../stores/sound"))
+  ;({ useThemeStore } = await import("../../../theme/store"))
 })
 
 afterEach(async () => {
@@ -95,6 +100,24 @@ it("creates no element while muted, and follows the mute button", async () => {
 it("creates no element for a question that brings its own clip", async () => {
   await show(false)
   expect(audios).toEqual([])
+})
+
+it("uses Web Audio gain for a browser with fixed media volume and pauses in off mode", async () => {
+  const gain = { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() }
+  const createMediaElementSource = vi.fn(() => ({ connect: () => gain, disconnect: vi.fn() }))
+  fixedMediaVolume = true
+  vi.stubGlobal("AudioContext", function MockAudioContext() {
+    return { state: "running", destination: {}, createMediaElementSource, createGain: () => gain }
+  })
+
+  const saved = useThemeStore.getState().theme
+  useThemeStore.getState().setTheme({ ...saved, soundMode: "quiet" })
+  await show()
+  expect(audios[0]!.paused).toBe(false)
+  expect(createMediaElementSource).toHaveBeenCalledExactlyOnceWith(audios[0])
+  expect(gain.gain.value).toBe(0.06)
+  await flushAct(() => useThemeStore.getState().setTheme({ ...saved, soundMode: "off" }))
+  expect(audios[0]!.paused).toBe(true)
 })
 
 it("does not start on a tap after the question has gone before playback began", async () => {

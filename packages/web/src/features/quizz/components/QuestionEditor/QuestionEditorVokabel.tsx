@@ -196,6 +196,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
         <Button
           id={createButtonId}
           data-testid="vokabel-create"
+          data-issue-path="vokabel"
           data-field-message={`${createButtonId}-issue`}
           variant="secondary"
           size="sm"

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { Question } from "@razzoozle/common/types/game"
+import type { ReactNode } from "react"
 
 // Mock lucide-react with all necessary exports (before any imports)
 vi.mock("lucide-react", () => ({
@@ -34,6 +35,8 @@ vi.mock("@razzoozle/web/features/quizz/contexts/quizz-editor-context", () => ({
   useQuizzEditor: () => ({
     currentQuestion: mockQuestion,
     currentIndex: 0,
+    questions: [mockQuestion],
+    isManager: true,
     updateQuestion: mockUpdateQuestion,
   }),
 }))
@@ -55,7 +58,9 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () =>
 
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor/editorParts", () => ({
   QUESTION_TEXT_ID: "question-text",
+  Disclosure: ({ children }: { children: ReactNode }) => children,
 }))
+vi.mock("@razzoozle/web/hooks/useScreenSize", () => ({ default: () => ({ width: 1200, height: 800 }) }))
 
 // Now import the component after mocks are set up
 import QuestionEditorConfig from "./index"
@@ -85,15 +90,13 @@ describe("QuestionEditorConfig", () => {
     const html = renderToStaticMarkup(<QuestionEditorConfig />)
 
     const fragetyp = html.indexOf("question.config.questionType")
-    const slider = html.indexOf("slider.title")
     const timings = html.indexOf("timings")
     const optionen = html.indexOf("question.config.scoring")
 
     expect(fragetyp).toBeGreaterThan(-1)
     expect(timings).toBeGreaterThan(-1)
     expect(optionen).toBeGreaterThan(-1)
-    expect(fragetyp).toBeLessThan(slider)
-    expect(slider).toBeLessThan(timings)
+    expect(fragetyp).toBeLessThan(timings)
     expect(timings).toBeLessThan(optionen)
   })
 
@@ -102,23 +105,8 @@ describe("QuestionEditorConfig", () => {
     const html = renderToStaticMarkup(<QuestionEditorConfig />)
 
     expect(html).toContain('data-testid="question-type-trigger"')
-    expect(html).toContain('aria-haspopup="listbox"')
-  })
-
-  it("renders slider fields only when type === 'slider'", () => {
-    mockQuestion = { ...mockQuestion, type: "slider" }
-    const htmlSlider = renderToStaticMarkup(<QuestionEditorConfig />)
-
-    mockQuestion = { ...mockQuestion, type: "choice" }
-    const htmlChoice = renderToStaticMarkup(<QuestionEditorConfig />)
-
-    // Slider should have number inputs for slider fields
-    expect(htmlSlider).toContain('type="number"')
-
-    // Choice type has fewer number inputs (only cooldown and time)
-    const sliderCountChoice = (htmlChoice.match(/type="number"/g) || []).length
-    const sliderCountSlider = (htmlSlider.match(/type="number"/g) || []).length
-    expect(sliderCountSlider).toBeGreaterThan(sliderCountChoice)
+    expect(html).toContain('aria-haspopup="dialog"')
+    expect(html).toContain('quizz:type.selectType: quizz:type.slider')
   })
 
   it("renders one points selection with the three scoring values", () => {
@@ -144,34 +132,14 @@ describe("QuestionEditorConfig", () => {
     },
   )
 
-  it("does not render QuestionEditorType slider/checkbox controls (avoiding double render)", () => {
-    mockQuestion = { ...mockQuestion, type: "slider" }
+  it("shows slide display time and no reading time for a memo", () => {
+    mockQuestion = { ...mockQuestion, type: "micro-lesson" }
     const html = renderToStaticMarkup(<QuestionEditorConfig />)
-
-    // The spec requires these controls to be removed from QuestionEditorType.tsx
-    // so they don't appear twice. This test verifies they are in QuestionEditorConfig.
-    // QuestionEditorType should no longer render them after the migration.
-    expect(html).toContain("slider.min")
-    expect(html).toContain("slider.max")
-    expect(html).toContain("slider.correct")
-    expect(html).toContain("slider.step")
-    expect(html).toContain("slider.unit")
-  })
-
-  it("has no new local state (uses context only)", () => {
-    // Verify component receives data from context, not local state
-    renderToStaticMarkup(<QuestionEditorConfig />)
-
-    // This component should only call updateQuestion through context
-    // and read currentQuestion/currentIndex from context
-    // No useState hooks for question properties
-  })
-
-  it("maintains aside container with xl:w-72 class", () => {
-    const html = renderToStaticMarkup(<QuestionEditorConfig />)
-
-    expect(html).toContain("xl:w-72")
-    expect(html).toContain("aside")
+    expect(html).toContain("question.config.displayTime")
+    expect(html).toContain('name="time"')
+    expect(html).not.toContain('name="cooldown"')
+    expect(html).not.toContain("question.config.questionDisplayHint")
+    expect(html).toContain("question.config.unscored")
   })
 
   it("renders the type chooser and the detail fields as separate sections", () => {

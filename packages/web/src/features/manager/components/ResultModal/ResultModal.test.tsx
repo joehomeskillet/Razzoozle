@@ -7,7 +7,7 @@ import ResultModalStats from "@razzoozle/web/features/manager/components/ResultM
 import ResultModalTable from "@razzoozle/web/features/manager/components/ResultModal/ResultModalTable"
 import { ResultModalProvider, useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import { buildQuestionsCsv, buildResultCsv } from "@razzoozle/web/features/manager/utils/resultExport"
-import { byLabel, cleanup, click, render as renderDom, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { button, byLabel, cleanup, click, render as renderDom, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import type { TFunction } from "i18next"
 import german from "@razzoozle/web/locales/de/manager.json"
 import frenchGame from "@razzoozle/web/locales/fr/game.json"
@@ -20,12 +20,15 @@ import { describe, expect, it, vi } from "vitest"
 // Tests that need real texts set `translate`; all others see the keys.
 const i18n = vi.hoisted(() => ({ translate: null as null | ((_key: string) => string) }))
 
+vi.mock("@radix-ui/react-dropdown-menu", async () =>
+  (await import("@razzoozle/web/features/manager/components/results/testDropdownMenu")).dropdownMenu)
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: { value: string; index: number }) => {
       if (i18n.translate) return i18n.translate(key)
       if (key === "manager:result.stats.median") return german.result.stats.median.replace("{{value}}", options!.value)
-      if (key === "manager:result.anonymizedPlayer") return german.result.anonymizedPlayer.replace("{{index}}", String(options?.index))
+      if (key === "manager:resultView.person") return german.resultView.person.replace("{{index}}", String(options?.index))
       if (key === "manager:result.table.answer") {
         return (german.result.table as Record<string, string>)[key.split(".").at(-1)!]
       }
@@ -62,6 +65,8 @@ const makeResult = (players: number, answered: number): GameResult => {
   }
 }
 
+const header = <ResultModalHeader view="fragen" onViewChange={() => {}} onShare={() => {}} />
+
 it("exports the scored children and the separate Flower Battle team ranking", () => {
   const result = {
     ...makeResult(2, 2),
@@ -77,7 +82,7 @@ it("exports the scored children and the separate Flower Battle team ranking", ()
     rank: "Rank", player: "Player", points: "Points",
     flowerBattle: { team: "Team", growth: "Growth", name: (id: string) => id },
   }
-  const csv = buildResultCsv(result, labels, () => "Masked")
+  const csv = buildResultCsv(result, labels, () => "Masked", ",")
   expect(csv).toContain('"Rank","Player","Points"')
   expect(csv).toContain('"Masked"')
   expect(csv).toContain('"Rank","Team","Points","Growth"\r\n"1","blue","80","8"\r\n"2","red","900","4"')
@@ -113,16 +118,16 @@ it("altes Ergebnis nennt die Tiere", async () => {
     const markup = render(result, <ResultModalStats />)
     await renderDom(<RadixDialog.Root open>
       <ResultModalProvider result={result} onClose={() => {}}>
-        <ResultModalHeader />
+        {header}
       </ResultModalProvider>
     </RadixDialog.Root>)
-    await click(byLabel(french.t("manager:result.export.csv")))
+    await click(button(french.t("manager:resultView.exportTable")))
     const csv = await (createUrl.mock.calls[0][0] as Blob).text()
 
     expect(markup).toContain("1. Aigle")
     expect(markup).toContain("2. Renard")
-    expect(csv).toContain('"1","Aigle","80","8"')
-    expect(csv).toContain('"2","Renard","900","4"')
+    expect(csv).toContain('"1";"Aigle";"80";"8"')
+    expect(csv).toContain('"2";"Renard";"900";"4"')
     for (const shown of [markup, csv]) expect(shown).not.toMatch(/\b(blue|red)\b|flowerBattle|game:/)
   } finally {
     i18n.translate = null
@@ -176,7 +181,7 @@ it("shows the sequence solution, selected labels and full credit for a correct a
   const table = render(result, <ResultModalTable />)
   expect(table).toContain("Die Wurzel → Der Stamm")
   expect(table).toContain("manager:result.table.correct")
-  expect(render(result, <ResultModalStats />)).toContain("100%")
+  expect(render(result, <ResultModalStats />)).toContain("100\u00a0%")
 })
 
 it("counts legacy sequence answers stored only as answerOrder", () => {
@@ -227,7 +232,7 @@ it("shows lesson completions and missing answers in the results", () => {
 const questionsCsv = (result: GameResult) => buildQuestionsCsv(result, {
   questionNo: "No.", question: "Question", player: "Player", answer: "Answer",
   correct: "Correct", responseMs: "Time", yes: "Yes", no: "No",
-}, (name) => name, ((key: string) => key) as TFunction)
+}, (name) => name, ((key: string) => key) as TFunction, ",")
 
 it("exports lesson completions as a localized label and leaves missing answers empty", () => {
   const csv = questionsCsv(makeLessonResult())
@@ -253,6 +258,17 @@ it("exports distinct drop-pin misses as coordinates and keeps the verdict in its
     '"1","Q","P1","57 % / 21 %","No",""\r\n' +
     '"1","Q","P2","","No",""\r\n',
   )
+})
+
+it.each([
+  ["exact", 9],
+  ["rough", 10],
+  [undefined, 10],
+] as const)("shows the slider solution with precision %s", (precision, target) => {
+  const result = makeResult(1, 1)
+  Object.assign(result.questions[0], { type: "slider", min: 0, max: 10, step: 3, correct: 10, precision })
+
+  expect(render(result, <ResultModalAnswers />)).toContain(`manager:result.slider.correctAnswer ${target}<`)
 })
 
 it.each([
@@ -289,7 +305,7 @@ const ToggleNames = () => {
   return <Button aria-label="Toggle names" onClick={toggleShowNames} />
 }
 
-it("removes result lookup data and masks names from downloads by default", async () => {
+it("Namen aus: in keinem Namensfeld der drei heruntergeladenen Dateien steht ein Klartext, nirgends playerId oder Kennung", async () => {
   const result = makeResult(1, 1)
   Object.assign(result, {
     id: "public-share-id", gameId: "live-game-id", quizId: "source-quiz-id", date: "2026-12-24T15:32:47.123Z",
@@ -327,11 +343,12 @@ it("removes result lookup data and masks names from downloads by default", async
   try {
     await renderDom(<RadixDialog.Root open>
       <ResultModalProvider result={result} onClose={() => {}}>
-        <ResultModalHeader />
+        {header}
         <ToggleNames />
       </ResultModalProvider>
     </RadixDialog.Root>)
-    await click(byLabel("manager:result.export.json"))
+    await click(byLabel("Toggle names"))
+    await click(button("manager:resultView.exportJson"))
     const masked = await (createUrl.mock.calls[0][0] as Blob).text()
     expect(masked).not.toContain("Ada Beispiel")
     expect(masked).not.toContain("avatar-for-Ada")
@@ -345,26 +362,29 @@ it("removes result lookup data and masks names from downloads by default", async
     expect(masked).not.toContain("other-id")
     const exported = JSON.parse(masked) as GameResult
     expect(exported.date).toBe("2026-12-24")
-    expect(exported.players.map(({ username }) => username)).toEqual(["Spieler 1", "Spieler 2"])
-    expect(exported.questions[0].playerAnswers.map(({ playerName }) => playerName)).toEqual(["Spieler 2", "Spieler 1"])
-    expect(exported.recap?.superlatives.map((award) => award.winnerName)).toEqual(["Spieler 2", "—", "#1"])
-    expect(render(result, <ResultModalStats />)).toContain("game:recap.superlative.fastest_finger</dt><dd>Spieler 2")
+    expect(exported.players.map(({ username }) => username)).toEqual(["Person 1", "Person 2"])
+    expect(exported.questions[0].playerAnswers.map(({ playerName }) => playerName)).toEqual(["Person 2", "Person 1"])
+    expect(exported.recap?.superlatives.map((award) => award.winnerName)).toEqual(["Person 2", "—", "#1"])
+    expect(render(result, <ResultModalStats />)).toContain("game:recap.superlative.fastest_finger</dt><dd>Ada Beispiel (2)")
 
-    await click(byLabel("manager:aria.exportQuestionsCsv"))
+    await click(button("manager:resultView.exportAnswers"))
     const csv = await (createUrl.mock.calls[1][0] as Blob).text()
     expect(csv).not.toContain("Private submitter")
-    expect(csv).toContain('"Spieler 1","blau","manager:result.table.yes"')
-    expect(csv).toContain('"game:confidence.medium",""')
+    expect(csv).toContain('"Person 1";"blau";"manager:result.table.yes"')
+    expect(csv).toContain('"game:confidence.medium";""')
 
-    await click(byLabel("manager:result.export.csv"))
+    await click(button("manager:resultView.exportTable"))
     const ranking = await (createUrl.mock.calls[2][0] as Blob).text()
     expect(ranking).not.toContain("Private submitter")
-    expect(ranking).toContain('"Spieler 1"')
-    expect(ranking).toContain('"2","Spieler 2","0","game:recap.superlative.fastest_finger"')
+    expect(ranking).toContain('"Person 1"')
+    expect(ranking).toContain('"2";"Person 2";"0";"game:recap.superlative.fastest_finger"')
+    for (const file of [csv, ranking]) {
+      expect(file).not.toMatch(/Ada Beispiel|player-id|other-id|ada-id|school-id|public-share-id|live-game-id|source-quiz-id/)
+    }
     expect(filenames).toEqual(["quiz-2026-12-24.json", "quiz-2026-12-24-fragen.csv", "quiz-2026-12-24.csv"])
 
     await click(byLabel("Toggle names"))
-    await click(byLabel("manager:result.export.json"))
+    await click(button("manager:resultView.exportJson"))
     const { id: _shareId, ...namedResult } = result
     expect(JSON.parse(await (createUrl.mock.calls[3][0] as Blob).text())).toEqual(namedResult)
   } finally {
@@ -385,10 +405,10 @@ it("uses the translated Answer label in the question CSV header", async () => {
   try {
     await renderDom(<RadixDialog.Root open>
       <ResultModalProvider result={makeResult(1, 1)} onClose={() => {}}>
-        <ResultModalHeader />
+        {header}
       </ResultModalProvider>
     </RadixDialog.Root>)
-    await click(byLabel("manager:aria.exportQuestionsCsv"))
+    await click(button("manager:resultView.exportAnswers"))
 
     const csv = await (createUrl.mock.calls[0][0] as Blob).text()
     expect(csv.split("\r\n")[0]).toContain('"Antwort"')
@@ -398,7 +418,66 @@ it("uses the translated Answer label in the question CSV header", async () => {
   }
 })
 
+const correctAnswer = "manager:result.slider.correctAnswer"
+
+it.each([
+  ["Übungsfrage", { practice: true }, "bg-status-online-text"],
+  ["Übungsfrage mit Text", { practice: true, type: "type-answer", acceptedAnswers: ["Option A"] }, "Option A"],
+  ["Übungsfrage mit Regler", { practice: true, type: "slider", min: 0, max: 10, correct: 0 }, correctAnswer],
+  ["Übungsfrage mit Reihenfolge", {
+    practice: true, type: "sequencing", items: [{ id: "a", label: "Zuerst" }], correctOrder: ["a"],
+  }, `${correctAnswer} Zuerst`],
+  ["Übungsfrage mit Bild", {
+    practice: true, type: "drop-pin", hotspots: [{ x: 0, y: 0, w: 1, h: 1 }], media: { type: "image", url: "/karte.webp" },
+  }, "game:dropPin.reveal"],
+  ["Umfrage", { type: "poll", solutions: [] }, null],
+] as const)("nicht gewertet, %s: Lösung ja, Bewertung je Person und Prozent nein", (_name, question, solution) => {
+  const result = makeResult(2, 2)
+  Object.assign(result.questions[0], question)
+  result.questions[0].playerAnswers.forEach((answer, i) => {
+    Object.assign(answer, { answerId: i, answerText: '{"x":0.4,"y":0.6}', correct: i === 0 })
+  })
+  const stats = render(result, <ResultModalStats />)
+  const table = render(result, <ResultModalTable />)
+
+  expect(stats).not.toContain("%")
+  expect(stats).not.toContain("manager:result.stats.correctAnswers")
+  expect(table.match(/aria-label="quizz:question\.config\.unscored"/g)).toHaveLength(2)
+  expect(table).not.toMatch(/status-(online|offline)|table\.(correct|incorrect)\b|dropPin\./)
+  expect(questionsCsv(result)).not.toMatch(/"(Yes|No)"/)
+
+  const answers = render(result, <ResultModalAnswers />)
+  if (solution === null) {
+    expect(answers).not.toMatch(/status-(online|offline)|correctAnswer/)
+    return
+  }
+  // The distribution shows the solution exactly as in a scored question.
+  expect(answers).toContain(solution)
+  result.questions[0].practice = false
+  expect(answers).toBe(render(result, <ResultModalAnswers />))
+})
+
 describe("ResultModalAnswers distribution", () => {
+  it("shows the time limit on older results and hides it on untimed rounds", () => {
+    const result = makeResult(2, 1)
+    expect(render(result, <ResultModalAnswers />)).toContain("manager:result.timeLimitSuffix")
+
+    result.questions[0].timeLimit = false
+    const untimed = render(result, <ResultModalAnswers />)
+    expect(untimed).not.toContain("manager:result.timeLimitSuffix")
+    expect(untimed).toContain("Option A")
+  })
+
+  it("«Keine Antwort» trägt kein Kreuz", () => {
+    const html = render(makeResult(10, 2), <ResultModalAnswers />)
+    const noAnswer = html.slice(html.lastIndexOf("flex flex-col gap-1.5"))
+
+    expect(noAnswer).toContain("manager:result.noAnswer")
+    expect(noAnswer).not.toContain("<svg")
+    // Option A is right, option B is wrong: one mark each, plus the clock.
+    expect(html.match(/<svg/g)).toHaveLength(3)
+  })
+
   it("scales every bar against the no-answer row when that is the longest", () => {
     const html = render(makeResult(10, 2), <ResultModalAnswers />)
 
@@ -446,17 +525,23 @@ describe("ResultModalAnswers distribution", () => {
 
 describe("ResultModalHeader", () => {
   // Layout and focus order are checked in the browser: e2e/result-modal.spec.ts.
-  it("offers close first, then each toolbar action as its own button", () => {
-    const html = render(makeResult(2, 1), <ResultModalHeader />)
-    const labels = [...html.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map(
-      (match) => match[1],
+  it("offers close first, then sharing, one export button and the arrows", () => {
+    const html = render(makeResult(2, 1), header)
+    const labels = [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(
+      ([, attributes, content]) =>
+        /aria-label="([^"]+)"/.exec(attributes)?.[1] ?? content.replace(/<[^>]+>/g, ""),
     )
 
     expect(labels).toEqual([
       "manager:result.aria.close",
-      "manager:result.export.csv",
-      "manager:aria.exportQuestionsCsv",
-      "manager:result.export.json",
+      "manager:resultView.share",
+      "manager:resultView.export",
+      // The entries of the export menu, which the stand-in shows at once.
+      "manager:resultView.exportTable",
+      "manager:resultView.exportAnswers",
+      "manager:resultView.exportJson",
+      "manager:resultView.semicolon",
+      "manager:resultView.comma",
       "manager:result.aria.prevQuestion",
       "manager:result.aria.nextQuestion",
     ])
@@ -468,14 +553,14 @@ describe("ResultModalStats", () => {
     const result = makeResult(1, 1)
     result.questions[0].playerAnswers[0].responseMs = 604
     const html = render(result, <ResultModalStats />)
-    expect(html).toContain("Median 0.6 s")
-    expect(html).toContain("min 0.6 s · max 0.6 s")
+    expect(html).toContain("Median 0.6\u00a0s")
+    expect(html).toContain("min 0.6\u00a0s · max 0.6\u00a0s")
   })
 
   it("shows correct answers percentage for scored questions", () => {
     const html = render(makeResult(2, 1), <ResultModalStats />)
     expect(html).toContain("manager:result.stats.correctAnswers")
-    expect(html).toContain("50%")
+    expect(html).toContain("50\u00a0%")
     expect(html).toContain("1/2")
   })
 
@@ -493,7 +578,7 @@ describe("ResultModalStats", () => {
     }
     const html = render(unscored, <ResultModalStats />)
     expect(html).not.toContain("manager:result.stats.correctAnswers")
-    expect(html).not.toContain("0%")
+    expect(html).not.toContain("%")
     expect(html).toContain("manager:result.stats.playersAnswered")
     expect(html).toContain("1/2")
   })

@@ -131,7 +131,7 @@ const replyMediaList = (page: Page, items: typeof media) =>
 
 const expectConsoleTheme = async (content: Locator) => {
   await expect(content).toBeVisible()
-  await expect(content).toHaveCSS("border-top-left-radius", "16px")
+  await expect(content).toHaveCSS("border-top-left-radius", "7px")
   expect(
     await content.evaluate((el) =>
       getComputedStyle(el).getPropertyValue("--color-primary").trim(),
@@ -205,6 +205,66 @@ const expectSwitchTogglesAtEdges = async (page: Page, control: Locator) => {
 }
 
 test.describe("keyboard", () => {
+  test("game options skip the disabled scoring fieldset on reopening", async ({ page }) => {
+    await openTab(page, "play", DESKTOP)
+    await page.getByTestId("quizz-row-quiz-1").press("Enter")
+    const opener = page.getByTestId("play-options-btn")
+    await opener.press("Enter")
+    const limit = page.locator("#play-time-limit-switch")
+    await limit.press("Space")
+    await page.getByTestId("play-options-apply-btn").press("Enter")
+    await expect(opener).toBeFocused()
+    await opener.press("Enter")
+    await expect(page.getByTestId("play-scoring-mode").getByRole("radio").first()).toBeDisabled()
+    await expect(limit).toBeFocused()
+  })
+
+  test("quiz bulk delete returns to the opener on Escape and to Select all on confirmation", async ({ page }) => {
+    await openTab(page, "quiz")
+    const all = page.getByTestId("quizz-select-all")
+    await all.press("Space")
+    const opener = page.getByRole("toolbar").getByRole("button", { name: "Delete", exact: true })
+    await opener.press("Enter")
+    const dialog = page.getByRole("alertdialog")
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(opener).toBeFocused()
+    await opener.press("Enter")
+    await dialog.getByRole("button", { name: "Delete", exact: true }).press("Enter")
+    await expect(all).toBeFocused()
+  })
+
+  test("short names open a keyboard-scrollable sheet that resets and announces the next person", async ({ page }) => {
+    await openTab(page, "results")
+    await page.getByRole("button", { name: /Open result for .*Result one/ }).click()
+    await serverEvent(page, "results:data", {
+      id: "result-1", subject: "Result one", date: "2026-01-01T10:00:00.000Z",
+      players: [{ username: "Li", points: 100, rank: 1 }, { username: "Bo", points: 0, rank: 2 }],
+      questions: Array.from({ length: 30 }, (_, i) => ({
+        question: `Question ${i + 1}`, type: "choice", cooldown: 3, time: 20, answers: ["Yes", "No"], solutions: [0],
+        playerAnswers: [{ playerName: "Li", answerId: 0 }, { playerName: "Bo", answerId: 1 }],
+      })),
+    })
+    const dialog = page.getByRole("dialog")
+    const name = dialog.getByRole("button", { name: "Li", exact: true })
+    await expectTouchTarget(name)
+    await dialog.getByRole("radio", { name: "By person" }).press("Space")
+    await expectTouchTarget(name)
+    await name.press("Enter")
+    const region = dialog.getByRole("region", { name: "Li" })
+    await dialog.getByRole("button", { name: "Close" }).press("Tab")
+    await expectFocusRing(region)
+    await page.keyboard.press("End")
+    await expect(region.getByText("Question 30")).toBeInViewport()
+    const next = dialog.getByRole("button", { name: "Next person" })
+    await next.press("Enter")
+    await expect(dialog.getByRole("region", { name: "Bo" })).toHaveJSProperty("scrollTop", 0)
+    await expect(next).toBeFocused()
+    const status = dialog.getByRole("status")
+    await expect(status).toHaveAttribute("aria-atomic", "true")
+    await expect(status).toHaveText(/Bo.*0 of 30 correct/)
+  })
+
   for (const viewport of PHONE_VIEWPORTS) {
     test(`reaches every drawer entry from the profile at ${viewport.width}x${viewport.height}`, async ({ page }) => {
       await openTab(page, "profile", viewport)
@@ -310,7 +370,7 @@ test.describe("keyboard", () => {
       if (!triggerId) await editor.fill("body {}")
       await trigger.click()
       await dialog.getByRole("button", {
-        name: tab === "achievements" ? "Reset to defaults" : "Reset",
+        name: tab === "achievements" ? "Reset all to default" : "Reset",
         exact: true,
       }).click()
       await expect(dialog).toBeHidden()
@@ -349,7 +409,7 @@ test.describe("game theme stays out of the console", () => {
     const item = page.getByRole("menuitem", { name: "Delete quiz" })
     expect(await contrastRatio(item)).toBeGreaterThanOrEqual(4.5)
     await item.hover()
-    await expect(item).toHaveCSS("background-color", "rgb(254, 226, 226)")
+    await expect(item).toHaveCSS("background-color", "rgb(251, 233, 234)")
     expect(await contrastRatio(item)).toBeGreaterThanOrEqual(4.5)
   })
 
@@ -365,7 +425,7 @@ test.describe("game theme stays out of the console", () => {
     await page.keyboard.press("Tab")
     const confirm = dialog.getByRole("button").last()
     await expectFocusRing(confirm)
-    await expect(confirm).toHaveCSS("color", "rgb(153, 27, 27)")
+    await expect(confirm).toHaveCSS("color", "rgb(156, 38, 50)")
     expect(await contrastRatio(confirm)).toBeGreaterThanOrEqual(4.5)
   })
 
@@ -394,10 +454,11 @@ test.describe("game theme stays out of the console", () => {
   })
 
   test("result dialog", async ({ page }) => {
-    await openTab(page, "results")
+    // On a phone it fills the screen, without a radius (dialogSizes.spec.ts).
+    await openTab(page, "results", DESKTOP)
     // Details open only for the row the user asked for.
     await page
-      .getByRole("button", { name: "Open result for “Result one”", exact: true })
+      .getByRole("button", { name: /Open result for .*Result one/ })
       .click()
     await serverEvent(page, "results:data", {
       id: "result-1",
@@ -431,13 +492,13 @@ test.describe("game theme stays out of the console", () => {
     const pinned = await page.locator("section.console-shell").evaluate((shell) => {
       const probe = shell.appendChild(document.createElement("i"))
       probe.style.cssText =
-        "background: var(--surface-4); color: var(--ink)"
+        "background: var(--color-accent); color: var(--ink)"
       const { backgroundColor, color } = getComputedStyle(probe)
       probe.remove()
       return { backgroundColor, color }
     })
 
-    await expect(active).toHaveCSS("background-color", pinned.backgroundColor)
+    expect(await active.evaluate((el) => getComputedStyle(el, "::after").backgroundColor)).toBe(pinned.backgroundColor)
     await expect(active).toHaveCSS("color", pinned.color)
   })
 
@@ -445,12 +506,11 @@ test.describe("game theme stays out of the console", () => {
     page,
   }) => {
     await openTab(page, "design")
-    await expect(page.locator("section.console-shell")).toHaveCSS(
-      "border-top-left-radius",
-      "16px",
-    )
+    expect(await page.locator("section.console-shell").evaluate((shell) =>
+      getComputedStyle(shell).getPropertyValue("--radius-theme").trim(),
+    )).toBe("7px")
     await expect(
-      page.locator('.scene-preview[data-scene="start"]').locator(".."),
+      page.getByRole("region", { name: "Preview" }).locator('[data-scene="start"] .rounded-theme').first(),
     ).toHaveCSS("border-top-left-radius", "0px")
   })
 })
@@ -459,7 +519,7 @@ test.describe("DP14 classes, students and confirmations", () => {
   const phone = { width: 390, height: 844 }
   const tablet = { width: 820, height: 1180 }
   const laptop = { width: 1366, height: 768 }
-  const DANGER_TINT = "rgb(254, 226, 226)"
+  const DANGER_TINT = "rgb(251, 233, 234)"
 
   const shot = async (page: Page, name: string, viewports = [PHONE, laptop]) => {
     const dir = process.env.DP14_SHOTS_DIR
@@ -700,10 +760,14 @@ test.describe("DP14 classes, students and confirmations", () => {
     await openTab(page, "students", phone)
     await sendLists(page)
     await shot(page, "students-list", [PHONE, phone])
-    await page.getByTestId("student-select-1").click()
-    await expect(page.getByRole("button", { name: "Assign class" })).toBeEnabled()
+    const tick = page.getByTestId("student-select-1")
+    await tick.click()
+    await page.getByRole("toolbar").getByRole("button", { name: "More options" }).click()
+    await expect(page.getByRole("menuitem")).toHaveCount(4)
+    await expect(page.getByRole("menuitem", { name: "Assign class" })).toBeEnabled()
     await shot(page, "students-bulk", [PHONE])
-    await page.getByRole("button", { name: "More options" }).click()
+    await page.keyboard.press("Escape")
+    await tick.locator("xpath=ancestor::label/..").getByRole("button", { name: "More options" }).click()
     await expect(page.getByRole("menuitem")).toHaveCount(2)
   })
 
@@ -724,8 +788,15 @@ test.describe("DP14 classes, students and confirmations", () => {
     const column = (await field.locator("..").boundingBox())!
     expect((await field.boundingBox())!.width).toBeCloseTo(column.width, 0)
     await shot(page, "profile")
+    // On a laptop the three fields share one row across the whole column.
     await page.setViewportSize(laptop)
-    expect((await field.boundingBox())!.width).toBe(288)
+    const panel = (await page.getByRole("tabpanel").locator(":scope > div").boundingBox())!
+    const boxes = []
+    for (const id of ["current", "new", "confirm"]) {
+      boxes.push((await page.locator(`#${id}-password`).boundingBox())!)
+    }
+    expect(new Set(boxes.map((box) => box.y)).size).toBe(1)
+    for (const box of boxes) expect(box.width).toBeCloseTo((panel.width - 2 * 16) / 3, 0)
   })
 })
 
@@ -733,7 +804,12 @@ test("game mode sections follow the page heading", async ({ page }) => {
   await openTab(page, "gamemode")
   const panel = page.getByRole("tabpanel")
   await expect(panel.getByRole("heading", { level: 1 })).toHaveCount(1)
-  await expect(panel.getByRole("heading", { level: 2 })).toHaveCount(6)
+  await expect(panel.getByRole("heading", { level: 2 })).toHaveText([
+    "Game flow",
+    "Flower Battle",
+    "School",
+    "End screen",
+  ])
 })
 
 const useLanguage = (page: Page, language: string) =>
@@ -782,7 +858,7 @@ test.describe("DP10 console lists", () => {
         await page.setViewportSize(tablet)
         await capture(page, "quiz-bulk", toolbar)
       }
-      await toolbar.getByRole("button", { name: "Delete selected" }).click()
+      await toolbar.getByRole("button", { name: "Delete", exact: true }).click()
       await expect(page.getByRole("alertdialog")).toHaveAccessibleDescription(/Quiz one/)
       if (size === PHONE) {
         await page.setViewportSize(phone)
@@ -813,6 +889,71 @@ test.describe("DP10 console lists", () => {
     })
   }
 
+  const selectAllIds = {
+    quiz: "quizz", results: "results", catalog: "catalog", media: "media",
+    users: "users", classes: "classes", students: "schueler",
+  }
+  for (const [tab, id] of Object.entries(selectAllIds)) {
+    for (const size of [phone, laptop]) {
+      test(`${tab}: the first tick moves nothing at ${size.width}`, async ({ page }) => {
+        await page.route(`${ORIGIN}/api/users`, (route) => route.fulfill({
+          json: [{ id: 1, username: "alice", role: "user", active: true, created_at: "2026-01-01" }],
+        }))
+        await openTab(page, tab, size)
+        if (tab === "catalog") await serverEvent(page, "catalog:data", questions)
+        if (tab === "media") await replyMediaList(page, media)
+        if (tab === "classes" || tab === "students") {
+          await serverEvent(page, "class:data", [{ id: 1, name: "Class 1a", active: true, createdAt: "2026-01-01T10:00:00.000Z" }])
+          await serverEvent(page, "class:allStudentsData", { students: [{ id: 1, displayName: "Ada", classes: [] }] })
+        }
+        const all = page.locator(`#${id}-select-all`)
+        await expect(all).toHaveAccessibleName("Select all")
+        const bar = all.locator("xpath=ancestor::label/../..")
+        const tick = page.getByRole("tabpanel").getByRole("checkbox").nth(1)
+        const row = tab === "media"
+          ? page.getByRole("article").first()
+          : tick.locator("xpath=ancestor::label/../..")
+        const place = async () => {
+          const [barBox, rowBox] = [(await bar.boundingBox())!, (await row.boundingBox())!]
+          return { height: barBox.height, gap: rowBox.y - barBox.y - barBox.height, y: rowBox.y }
+        }
+        const before = await place()
+        expect(before).toMatchObject({ height: 44, gap: 2 })
+        await tick.click()
+        await expect(page.getByRole("toolbar")).toHaveCount(1)
+        expect(await place()).toEqual(before)
+        const inside = await bar.evaluate((el) => {
+          const { right } = el.getBoundingClientRect()
+          return [...el.querySelectorAll("button")].every((button) => button.getBoundingClientRect().right <= right)
+        })
+        expect(inside).toBe(true)
+        await capture(page, `bar-${tab}`)
+      })
+    }
+  }
+
+  test("the delete dialogs of the results give the focus back to their opener", async ({ page }) => {
+    await openTab(page, "results", phone)
+    const dialog = page.getByRole("alertdialog")
+    const row = page.getByRole("tabpanel").getByRole("button", { name: /Delete result.*Result one.*2026/ })
+    await row.click()
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(row).toBeFocused()
+
+    const all = page.locator("#results-select-all")
+    await all.click()
+    const word = page.getByRole("toolbar").getByRole("button", { name: "Delete", exact: true })
+    await word.click()
+    await page.keyboard.press("Escape")
+    await expect(word).toBeFocused()
+
+    // The button is locked while the server deletes.
+    await word.click()
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click()
+    await expect(word).toBeDisabled()
+    await expect(all).toBeFocused()
+  })
+
   for (const tab of ["catalog", "media"]) {
     test(`${tab} explains and resets an empty search`, async ({ page }) => {
       await openTab(page, tab, phone)
@@ -820,12 +961,12 @@ test.describe("DP10 console lists", () => {
       else await serverEvent(page, "catalog:data", questions)
       const search = page.locator(`#${tab}-search`)
       await search.fill("missing")
-      await expect(page.getByText(/Adjust your search or filters/)).toBeVisible()
+      await expect(page.getByText(`No matching ${tab === "media" ? "media" : "questions"}`, { exact: true })).toBeVisible()
       const reset = page.getByRole("button", { name: "Reset filters" })
       await capture(page, `${tab}-empty`, reset)
       await reset.click()
       await expect(search).toHaveValue("")
-      await expect(page.getByText(tab === "media" ? media[0].filename : "Question 1?", { exact: true })).toBeVisible()
+      await expect(page.getByText(tab === "media" ? "Mountain landscape 1" : "Question 1?", { exact: true })).toBeVisible()
     })
   }
 
@@ -857,7 +998,7 @@ test.describe("DP10 console lists", () => {
         await expect(toolbar.getByTestId("catalog-bulk-delete-btn")).toBeVisible()
         await expect(page.getByTestId("console-action-footer-host").getByTestId("catalog-create-btn")).toBeVisible()
       } else if (tab === "results") {
-        const row = page.getByRole("button", { name: "Open result for “Result one”" }).locator("../..")
+        const row = page.getByRole("button", { name: /Open result for .*Result one/ }).locator("../..")
         const tint = await row.evaluate((node) => {
           const probe = node.appendChild(document.createElement("i"))
           probe.style.backgroundColor = "var(--accent-tint)"
@@ -877,7 +1018,7 @@ test.describe("DP10 console lists", () => {
         await expect(remove.locator("..")).toHaveCSS("opacity", "1")
         await expectTouchTarget(remove)
       }
-      await toolbar.getByRole("button", { name: "Delete selected" }).click()
+      await toolbar.getByRole("button", { name: "Delete", exact: true }).click()
       const dialog = page.getByRole("alertdialog")
       if (tab === "results") {
         await expect(dialog).toHaveAccessibleDescription(/Result one.*2026/)
@@ -991,6 +1132,61 @@ test.describe("DP10 console lists", () => {
   })
 })
 
+test.describe("M004 settings rows", () => {
+  test("native segmented arrow keys skip a disabled option and keep numeric values", async ({ page }) => {
+    await page.goto(`${ORIGIN}/manager/fixture-controls`)
+    const teams = page.getByRole("group", { name: "Team count" })
+    const one = teams.getByRole("radio", { name: "One team" })
+    const two = teams.getByRole("radio", { name: "Two teams" })
+    await expect(one).toBeChecked()
+    await expect(teams.getByRole("radio", { name: "Automatic" })).toBeDisabled()
+    await one.focus()
+    await page.keyboard.press("ArrowRight")
+
+    await expect(two).toBeFocused()
+    await expect(two).toBeChecked()
+    await expect(page.getByTestId("selected-team-count")).toHaveText("number: 2")
+    const selected = teams.getByText("Two teams")
+    await expect(selected).toHaveCSS("border-top-width", "2px")
+    await expect(selected).toHaveCSS("border-top-color", await selected.evaluate((option) => getComputedStyle(option).color))
+    await expect(selected).not.toHaveCSS("background-color", CONSOLE_PRIMARY)
+    await expect(selected).toHaveCSS("outline-style", "solid")
+  })
+
+  test("stacked rows keep the label above the full-width field on desktop", async ({ page }) => {
+    await page.setViewportSize(DESKTOP)
+    await page.goto(`${ORIGIN}/manager/fixture-controls`)
+
+    for (const [rowId, control] of [
+      ["nickname-row", page.getByRole("textbox", { name: "Nickname" })],
+      ["fixture-sound", page.getByRole("switch", { name: "Sound" })],
+    ] as const) {
+      const row = page.locator(`#${rowId}`)
+      await expect(control).toBeVisible()
+      const labelBox = (await row.locator("label").boundingBox())!
+      const controlBox = (await control.boundingBox())!
+      expect(controlBox.y).toBeGreaterThanOrEqual(labelBox.y + labelBox.height)
+      expect(controlBox.x).toBeCloseTo(labelBox.x, 0)
+      const fieldBox = (await row.locator(":scope > div").first().boundingBox())!
+      expect(fieldBox.width).toBeCloseTo(labelBox.width, 0)
+    }
+  })
+
+  test("settings keep the side layout with school mode disabled", async ({ page }) => {
+    await openTab(page, "gamemode", DESKTOP)
+    await page.evaluate(() => {
+      (window as unknown as { setManagerConfig: (patch: { klassenEnabled: boolean }) => void })
+        .setManagerConfig({ klassenEnabled: false })
+    })
+    await expect(page.locator("#setting-klassen-mode-switch")).not.toBeChecked()
+
+    const scoring = page.locator("#setting-scoring-mode")
+    await expect(scoring).toHaveCSS("border-bottom-width", "1px")
+    await expect(scoring.locator("#setting-scoring-mode-title")).toHaveCSS("width", "240px")
+    await expect(scoring.getByRole("radiogroup")).toBeVisible()
+  })
+})
+
 test.describe("DP17 console settings", () => {
   const phone = { width: 390, height: 844 }
   const desktop = { width: 1366, height: 768 }
@@ -1068,7 +1264,8 @@ test.describe("DP17 console settings", () => {
       await serveUsers(page, role).route
       await openTab(page, "users", phone)
       await page.locator("#users-select-all").click()
-      await page.getByRole("button", { name: "Delete selected" }).click()
+      await page.getByRole("toolbar").getByRole("button", { name: "More options" }).click()
+      await page.getByRole("menuitem", { name: "Delete", exact: true }).click()
       const dialog = page.getByRole("alertdialog")
       await expect(dialog).toBeVisible()
       const warning = dialog.getByText(/all classes and students/i)
@@ -1079,92 +1276,19 @@ test.describe("DP17 console settings", () => {
         await expect(warning).toHaveCount(0)
       }
       await expect(dialog).toHaveAccessibleDescription(/ada, ben/)
-      await expect(dialog.getByRole("button", { name: "Delete selected" })).toBeEnabled()
+      await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeEnabled()
     })
   }
 
-  test("design preview uses independent landscapes and game colours", async ({ page }) => {
-    await useLanguage(page, "de")
-    const viewport = { width: 1600, height: 900 }
-    await openTab(page, "design", viewport)
-    const start = page.locator('.scene-preview[data-scene="start"]')
-    const question = page.locator('.scene-preview[data-scene="question"]')
-    const ranking = page.locator('.scene-preview[data-scene="ranking"]')
-    const phoneArt = 'svg[viewBox="0 0 390 214"]'
-    const stageArt = 'svg[viewBox="0 0 1366 176"]'
-    const phoneLandscape = start.locator(phoneArt)
-    const stageLandscape = ranking.locator(stageArt)
-    await expect(ranking).toBeVisible()
-    await capture(page, "design", [viewport], () => scrollTo(question))
-    await expect(phoneLandscape).toBeVisible()
-    await expect(stageLandscape).toBeVisible()
-    await expect(question.locator(`${phoneArt}, ${stageArt}`)).toHaveCount(0)
-    const pick = async (field: string, source: string) => {
-      const value = await page.getByLabel(source, { exact: true }).inputValue()
-      await page.getByLabel(field, { exact: true }).fill(value)
-      return page.evaluate(hex => {
-        const style = document.createElement("span").style
-        style.color = hex
-        return style.color
-      }, value)
-    }
-    const text = await pick("Text", "Fussleistentext")
-    const primary = await pick("Primärfarbe", "Team Adler")
-    const answer = await pick("Antwortfarben A", "Team Biber")
-    const accent = await pick("Akzent", "Abstieg")
-    // The preview must resolve the draft even if the document still uses the saved theme.
-    await page.evaluate(() => document.documentElement.style.removeProperty("--answer-1"))
-    await capture(page, "design-farben", [...PHONE_VIEWPORTS, viewport], () => scrollTo(question))
-    const first = question.getByText("Antwort A", { exact: true }).locator("..")
-    await expect(start.getByText("Mitspielen")).toHaveCSS("background-color", primary)
-    await expect(first).toHaveCSS("background-color", answer)
-    await expect(first.getByText("Antwort A")).toHaveCSS("color", text)
-    // The ring keeps its own colour, so it stays readable with every school colour.
-    await expect(question.getByRole("timer").locator("circle").last()).not.toHaveCSS("stroke", accent)
-    for (const rank of [1, 2, 3]) {
-      const row = ranking.getByText(`Spieler ${rank}`, { exact: true }).locator("..")
-      await expect(row).toHaveCSS("background-color", "rgb(255, 255, 255)")
-      await expect(row).toHaveCSS("border-top-width", "1px")
-    }
-    const phoneSwitch = page.getByRole("switch", { name: "Handys", exact: true })
-    await phoneSwitch.click()
-    await expect(phoneLandscape).toHaveCount(0)
-    await expect(stageLandscape).toHaveCount(1)
-    await phoneSwitch.click()
-    await page.getByRole("switch", { name: "Beamer", exact: true }).click()
-    await expect(phoneLandscape).toHaveCount(1)
-    await expect(stageLandscape).toHaveCount(0)
-  })
-
-  test("renders a French preview with four game shapes and tile borders", async ({ page }) => {
-    await useLanguage(page, "fr")
-    await openTab(page, "design", desktop)
-    const question = page.getByText(/Welche Farbe hat der Himmel|Quel signe vois-tu/)
-    await expect(question).toBeVisible()
-    await capture(page, "fr-design", [phone, desktop], () => scrollTo(question))
-    await expect(page.getByText("Quel signe vois-tu ?", { exact: true })).toBeVisible()
-    for (const letter of ["A", "B", "C", "D"]) {
-      const tile = page.getByText(`Réponse ${letter}`, { exact: true }).locator("..")
-      await expect(tile.locator("svg")).toBeVisible()
-      await expect(tile).toHaveCSS("border-top-width", "2px")
-    }
-  })
-
-  test("labels the theme form in German", async ({ page }) => {
+  test("labels the design page in German and shows none of the old controls", async ({ page }) => {
     await useLanguage(page, "de")
     await openTab(page, "design", tablet)
-    const question = page.getByText(/Welche Farbe hat der Himmel|Welches Symbol siehst du/)
-    const teams = page.getByRole("heading", { name: /Teams & Tiers|Teams und Stufen/ })
-    const logo = page.getByRole("heading", { name: "Logo", exact: true })
-    await capture(page, "design", [tablet], () => scrollTo(question))
-    await capture(page, "design-tokens", [tablet], () => scrollTo(teams))
-    await capture(page, "brand", [tablet, desktop, wide], () => scrollTo(logo))
-    await expect(teams).toHaveText("Teams und Stufen")
-    await expect(page.getByRole("heading", { name: "Landschaft", exact: true })).toBeVisible()
-    await expect(page.getByRole("switch", { name: "Beamer", exact: true })).toBeVisible()
-    await expect(page.getByRole("switch", { name: "Handys", exact: true })).toBeVisible()
-    await expect(page.locator("#theme-scrim")).toHaveCount(0)
-    await expect(page.getByText("Team Fuchs", { exact: true })).toBeVisible()
+    await capture(page, "design", [phone, tablet, desktop, wide])
+    const panel = page.getByRole("tabpanel")
+    await expect(panel.getByRole("heading", { level: 2 })).toHaveText(["Logo", "Hauptfarbe", "Ton", "Bewegung"])
+    await expect(panel.getByRole("radio", { name: "Tannengrün" })).toBeVisible()
+    await expect(panel.getByRole("switch")).toHaveCount(0)
+    await expect(panel.locator('input[type="color"]')).toHaveCount(1)
   })
 
   test("profile footer names its actions and clears local drafts", async ({ page }) => {
@@ -1195,8 +1319,7 @@ test.describe("DP17 console settings", () => {
       await expect(page.locator(`label[for="${id}"]`)).toBeVisible()
       await expectTouchTarget(input)
     }
-    await expect(description).toHaveAttribute("rows", "2")
-    await description.fill("A longer description\nwith a second line")
+    await description.fill("A longer description")
     await expect(page.getByTestId("achievements-save-btn")).toBeEnabled()
   })
 
@@ -1212,12 +1335,15 @@ test.describe("DP17 console settings", () => {
       }
       const panel = page.getByRole("tabpanel")
       const scrollToEnd = () => panel.evaluate((node) => { node.scrollTop = node.scrollHeight })
-      const section = panel.locator(":scope > div > div").last()
-      const content = tab === "design" ? section.locator(":scope > div").last() : section
+      // The trophies stand in a fieldset, which locks them all while saving.
+      const section = panel.locator(":scope > div > :is(div, fieldset)").last()
+      // The preview of the design page comes last in the document but stands on top.
+      const content = tab === "design" ? section.locator(":scope > div > div").last() : section
       const viewports = tab === "design" ? [phone, desktop] : tab === "profile"
         ? [PHONE] : tab === "achievements" ? [phone] : []
       await capture(page, `${tab}-end`, viewports, scrollToEnd)
-      await page.setViewportSize(phone)
+      // The short profile fits on the taller phone.
+      await page.setViewportSize(tab === "profile" ? PHONE : phone)
       await scrollToEnd()
       await expect(content).toHaveCSS("padding-bottom", "0px")
       const gap = await content.evaluate((node) => {
@@ -1225,7 +1351,7 @@ test.describe("DP17 console settings", () => {
         const bottom = node.lastElementChild!.getBoundingClientRect().bottom
         return scroller.getBoundingClientRect().bottom - bottom
       })
-      expect(gap).toBeGreaterThanOrEqual(0)
+      expect(gap).toBeGreaterThanOrEqual(16)
       await expect.poll(() => panel.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(0)
       expect(gap).toBeLessThanOrEqual(24)
     })
@@ -1250,13 +1376,6 @@ for (const viewport of PHONE_VIEWPORTS) {
         ...(await panel.locator("input").all()),
       ]) {
         await expectTouchTarget(control)
-      }
-    })
-
-    test("landscape switches", async ({ page }) => {
-      await openTab(page, "design", viewport)
-      for (const name of ["Projector", "Phones"]) {
-        await expectSwitchTogglesAtEdges(page, page.getByRole("switch", { name, exact: true }))
       }
     })
 

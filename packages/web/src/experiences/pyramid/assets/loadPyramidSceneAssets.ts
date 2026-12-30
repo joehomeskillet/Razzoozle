@@ -17,6 +17,7 @@
  */
 
 import { Texture, TextureSource } from "pixi.js"
+import { loadHtmlImage } from "../../_core/pixi-host/loadHtmlImage"
 
 import { PYRAMID_RASTER_BUDGET, targetRasterSize } from "../../_core/svg-bake"
 import type { PyramidLayerAssets } from "../rendering/pyramidLayers"
@@ -104,18 +105,6 @@ function isTexture(value: unknown): value is Texture {
   )
 }
 
-async function loadHtmlImage(src: string): Promise<HTMLImageElement> {
-  const img = new Image()
-  img.decoding = "async"
-  img.crossOrigin = "anonymous"
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve()
-    img.onerror = () => reject(new Error("Image decode failed"))
-    img.src = src
-  })
-  return img
-}
-
 /**
  * Build a correctly auto-detected Pixi source without entering global Cache.
  * `Texture.from(resource, true)` still installs a destroy listener that may
@@ -138,8 +127,9 @@ function createUncachedTexture(
 export async function loadPyramidRasterTexture(
   url: string,
   alias: PyramidSceneAssetAlias,
+  signal?: AbortSignal,
 ): Promise<Texture> {
-  const img = await loadHtmlImage(url)
+  const img = await loadHtmlImage(url, signal)
   const iw = Math.max(1, img.naturalWidth || 1)
   const ih = Math.max(1, img.naturalHeight || 1)
   const target = targetRasterSize(
@@ -216,7 +206,7 @@ function pickAliasGroup(
  * Load every licensed Pyramid vendor PNG. Safe to call once per attach;
  * concurrent callers should share externally (garden loader precedent).
  */
-export async function loadPyramidSceneAssets(): Promise<PyramidSceneLoadedAssets> {
+export async function loadPyramidSceneAssets(signal?: AbortSignal): Promise<PyramidSceneLoadedAssets> {
   const aliases = Object.keys(
     PYRAMID_SCENE_ASSET_URLS,
   ) as PyramidSceneAssetAlias[]
@@ -228,9 +218,10 @@ export async function loadPyramidSceneAssets(): Promise<PyramidSceneLoadedAssets
   const failedUrls: string[] = []
 
   for (const alias of aliases) {
+    if (signal?.aborted) break
     const url = PYRAMID_SCENE_ASSET_URLS[alias]
     try {
-      const texture = await loadPyramidRasterTexture(url, alias)
+      const texture = await loadPyramidRasterTexture(url, alias, signal)
       ownedTextures.add(texture)
       if (!isTexture(texture)) {
         missingAliases.push(alias)
@@ -243,6 +234,11 @@ export async function loadPyramidSceneAssets(): Promise<PyramidSceneLoadedAssets
       missingAliases.push(alias)
       failedUrls.push(url)
     }
+  }
+
+  if (signal?.aborted) {
+    createPyramidAssetRelease(ownedTextures)()
+    throw signal.reason
   }
 
   const requiredMissing = PYRAMID_SCENE_REQUIRED_ALIASES.filter(

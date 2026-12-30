@@ -9,6 +9,7 @@ pub mod logs;
 mod metrics;
 mod observability;
 mod plugins;
+mod quizz_preview;
 mod result_og;
 mod security_headers;
 pub mod skeleton;
@@ -317,6 +318,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/submit/:token", post(submit::handle_submit))
         .route("/api/achievements", get(achievements::handle_achievements))
         .route("/api/quizzes", get(solo::handle_get_quizzes))
+        .merge(quizz_preview::authenticated_routes(state.db_pool.clone()))
         .route("/api/quizz/:id/solo", get(solo::handle_get_quiz_solo))
         .route("/api/quizz/:id/solo-theme", get(solo::handle_solo_theme))
         .route(

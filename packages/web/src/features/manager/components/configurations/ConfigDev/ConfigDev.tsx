@@ -8,6 +8,7 @@ import ConfigSkeleton, {
 } from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
+import { latestTheme, receiveTheme } from "@razzoozle/web/features/theme/receiveTheme"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { Info, Sparkles } from "lucide-react"
 import { type ReactNode, useMemo, useRef, useState } from "react"
@@ -60,8 +61,9 @@ const ConfigDev = () => {
   const saveAnimatedCss = (css: string, successKey: string) => {
     enqueue(
       [{
-        send: () => {
-          const current = useThemeStore.getState().theme
+        send: async ({ signal }) => {
+          const current = await latestTheme()
+          if (signal.aborted) return
           socket.emit(EVENTS.MANAGER.SET_THEME, {
             ...current,
             backgrounds: { ...current.backgrounds, animatedCss: css },
@@ -69,7 +71,7 @@ const ConfigDev = () => {
         },
         replies: {
           [EVENTS.MANAGER.SET_THEME_SUCCESS]: (saved) => {
-            useThemeStore.getState().setTheme(saved)
+            void receiveTheme(saved)
             setAnimatedCss((draft) => draft === animatedCss ? saved.backgrounds.animatedCss ?? "" : draft)
             return true
           },
@@ -94,8 +96,7 @@ const ConfigDev = () => {
     <>
       <div className="mb-4">
         <PageHeader
-          title={t("dev.title")}
-          subtitle={t("dev.intro")}
+          title={t("tabs.dev")}
           action={
             <span
               className="inline-flex items-center gap-1.5 rounded-lg bg-status-pending-bg px-2.5 py-1.5 text-xs font-semibold text-status-pending-text"
@@ -169,6 +170,7 @@ const ConfigDev = () => {
             testId: "dev-reset-btn",
             label: t("manager:achievementsConfig.reset"),
             disabled: busy,
+            disabledReason: t("manager:reasons.busy"),
             onClick: (event?: { currentTarget: EventTarget | null }) => {
               resetTriggerRef.current = resetTriggerFromClick(event)
               setConfirmingReset(true)
@@ -186,7 +188,7 @@ const ConfigDev = () => {
               ? t("manager:achievementsConfig.saved", {
                   defaultValue: "Saved",
                 })
-              : undefined,
+              : t("manager:reasons.busy"),
           },
         ]}
       />

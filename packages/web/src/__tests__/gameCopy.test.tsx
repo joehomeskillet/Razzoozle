@@ -96,7 +96,5 @@ it.each([
 
   for (const text of [
     game.hud.questionOf, game.stage?.choices, game.teams.balanceShort,
-    manager.gameMode.leaderboardTitle, manager.gameMode.leaderboard?.top5, manager.gameMode.leaderboard?.all,
-    manager.theme.landscape?.title, manager.theme.landscape?.stage, manager.theme.landscape?.phone,
   ]) expect(text).toBeTruthy()
 })

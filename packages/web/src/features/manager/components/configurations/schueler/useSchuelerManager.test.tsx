@@ -52,10 +52,12 @@ vi.mock("lucide-react", () => {
   return {
     Check: Icon,
     ChevronDown: Icon,
+    GraduationCap: Icon,
     KeyRound: Icon,
     MoreVertical: Icon,
     Plus: Icon,
     Power: Icon,
+    PowerOff: Icon,
     Printer: Icon,
     RefreshCw: Icon,
     Search: Icon,

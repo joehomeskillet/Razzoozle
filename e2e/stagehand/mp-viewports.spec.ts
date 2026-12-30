@@ -147,7 +147,6 @@ async function runViewport(vp: (typeof VIEWPORTS)[number]) {
     await assertLayoutOk(player, 'pin-input-digit-0', `${vp.name} pin-input`);
     await player.locator(testIdSel('pin-input-digit-0')).click();
     await player.type(pin);
-    await player.locator(testIdSel('join-submit')).click();
     await waitForTestId(player, 'username-input');
     await assertLayoutOk(player, 'username-input', `${vp.name} username`);
     await player.locator(testIdSel('username-input')).fill(`VP-${vp.name}`);

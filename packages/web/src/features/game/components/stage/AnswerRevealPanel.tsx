@@ -1,3 +1,4 @@
+import { RichText } from "@razzoozle/web/components/RichText"
 import type { TFunction } from "i18next"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
@@ -59,6 +60,7 @@ export function AnswerRevealPanel({
     : "text-2xl md:text-3xl"
 
   const displayTitle = title ?? t("game:reveal.correctAnswer")
+  const revealText = text?.includes("\\(") ? <RichText text={text} /> : text
 
   return (
     <div className={baseClasses}>
@@ -72,12 +74,12 @@ export function AnswerRevealPanel({
       )}
 
       {variant === "text" && text && (
-        <div className={`${contentClasses} text-center font-semibold wrap-anywhere`}>{text}</div>
+        <div className={`${contentClasses} text-center font-semibold wrap-anywhere`}>{revealText}</div>
       )}
 
       {variant === "number" && text && (
         <div className={`${contentClasses} text-center font-semibold wrap-anywhere tabular-nums`}>
-          {text}
+          {revealText}
         </div>
       )}
 
@@ -88,7 +90,7 @@ export function AnswerRevealPanel({
               key={idx}
               className={`inline-flex min-h-11 max-w-full items-center wrap-anywhere rounded-theme border border-hairline bg-state-correct px-4 py-2 font-bold text-state-correct-text ${isPresenter ? "text-2xl md:text-3xl lg:text-stage-value" : "text-base"}`}
             >
-              {chip}
+              {chip.includes("\\(") ? <span><RichText text={chip} /></span> : chip}
             </div>
           ))}
         </div>
@@ -106,9 +108,9 @@ export function AnswerRevealPanel({
         >
           {pairs.map((pair, idx) => (
             <div key={idx} className={compactPairs ? "min-w-0 wrap-anywhere" : "flex flex-wrap items-center justify-center gap-2 wrap-anywhere"}>
-              <span className="font-semibold">{pair.token}</span>
+              <span className="font-semibold"><RichText text={pair.token} /></span>
               <span className="text-ink-subtle"> · </span>
-              <span className={isPresenter ? "text-ink-subtle" : "text-sm text-ink-subtle"}>{pair.pos}</span>
+              <span className={isPresenter ? "text-ink-subtle" : "text-sm text-ink-subtle"}><RichText text={pair.pos} /></span>
             </div>
           ))}
         </div>

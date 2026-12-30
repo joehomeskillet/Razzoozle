@@ -3,7 +3,7 @@ import type { ExportStickerOptions, ShareOutcome } from "./useStickerExport"
 // modern-screenshot's domToBlob options (subset we use). Typed locally so this
 // file does not statically depend on the package's types.
 interface DomToBlobOptions {
-  pixelRatio?: number
+  scale?: number
   backgroundColor?: string
   width?: number
   height?: number
@@ -147,8 +147,12 @@ export async function rasterize(
   options: ExportStickerOptions | undefined,
 ): Promise<Blob> {
   const domToBlob = await loadDomToBlob()
+  // A snapshot taken before Rubik is there shifts the layout. The text picks the
+  // subsets; a font that cannot load leaves the fallback. domToBlob embeds it on
+  // its own: a preferredFormat would drop the variable font ("woff2-variations").
+  await document.fonts?.load("700 40px Rubik Variable", node.textContent || undefined).catch(() => undefined)
   return domToBlob(node, {
-    pixelRatio: options?.pixelRatio ?? DEFAULT_PIXEL_RATIO,
+    scale: options?.pixelRatio ?? DEFAULT_PIXEL_RATIO,
     backgroundColor: options?.backgroundColor,
     type: "image/png",
   })

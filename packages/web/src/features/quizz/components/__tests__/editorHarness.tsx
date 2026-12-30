@@ -6,6 +6,7 @@
 import type { Question } from "@razzoozle/common/types/game"
 import {
   createDomDocument,
+  typedProps,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import {
@@ -77,8 +78,8 @@ export const emitted = (event: string) =>
   emit.mock.calls.filter(([name]) => name === event).map(([, data]) => data)
 
 // ---- translations ---------------------------------------------------------
-const t = (key: string, opts?: { index?: number; count?: number; value?: number }) =>
-  [key, opts?.index ?? opts?.count ?? opts?.value].filter((v) => v !== undefined).join(" ")
+const t = (key: string, opts?: { index?: number; count?: number; value?: number; solution?: string }) =>
+  [key, opts?.index ?? opts?.count ?? opts?.value ?? opts?.solution].filter((v) => v !== undefined).join(" ")
 const translation = { t, i18n: { resolvedLanguage: "fr", language: "fr-CH" } }
 export const i18nMock = { useTranslation: () => translation }
 
@@ -97,7 +98,7 @@ const walk = (el: DomElement): DomElement[] => [
 const propsOf = (el: DomElement): Props => {
   const key = Object.keys(el).find((k) => k.startsWith("__reactProps$"))
 
-  return key ? (el as unknown as Props)[key] : {}
+  return key ? typedProps(el, (el as unknown as Props)[key]) : {}
 }
 
 /** React props of every rendered element matching the predicate. */
@@ -256,6 +257,7 @@ export const setupDom = () => {
   }
 
   doc.createElement = createElement
+  doc.documentElement = createElement("html")
   doc.createElementNS = (_ns: string, tag: string) => createElement(tag)
   doc.createTextNode = (text: string) => ({
     nodeType: 3,

@@ -65,8 +65,8 @@ const ConfigLabels = () => {
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-4 pb-4">
         <PageHeader
-          title={t("manager:labels.title")}
-          subtitle={t("manager:labels.description")}
+          title={t("manager:tabs.labels")}
+          note={t("manager:labels.description")}
         />
 
         {/* Enter creates; the button sits in the footer (design.md D14). */}
@@ -103,16 +103,18 @@ const ConfigLabels = () => {
               return (
                 <ListRow
                   key={label.id}
-                  density="compact"
-                  leading={
-                    <div
-                      className="h-6 w-6 rounded-full border border-hairline"
-                      style={{
-                        backgroundColor: `var(--label-${label.color}, var(--label-gray))`,
-                      }}
-                    />
+                  title={
+                    <>
+                      <span
+                        aria-hidden
+                        className="mr-3 inline-block size-6 rounded-full border border-hairline align-middle"
+                        style={{
+                          backgroundColor: `var(--label-${label.color}, var(--label-gray))`,
+                        }}
+                      />
+                      {label.name}
+                    </>
                   }
-                  title={label.name}
                   actions={actions}
                 />
               )
@@ -154,6 +156,9 @@ const ConfigLabels = () => {
             intent: "primary",
             label: t("manager:labels.create"),
             disabled: !createInput.trim() || createInput.trim() === pendingName,
+            disabledReason: t(
+              createInput.trim() ? "manager:reasons.busy" : "manager:reasons.name",
+            ),
             onClick: createLabel,
           },
         ]}

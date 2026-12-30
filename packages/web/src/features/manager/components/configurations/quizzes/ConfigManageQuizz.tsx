@@ -2,9 +2,7 @@ import Button from "@razzoozle/web/components/Button"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
-import Select from "@razzoozle/web/components/Select"
-import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
+import { SelectionBar } from "@razzoozle/web/components/manager/SelectionBar"
 import LabelFilterPills from "@razzoozle/web/components/labels/LabelFilterPills"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { SearchField } from "@razzoozle/web/features/manager/components/console"
@@ -15,12 +13,14 @@ import { useMemo, useRef, useState } from "react"
 import { useLabelManager } from "../labels/useLabelManager"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { useDeleteFocus } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import TemplatePickerDialog from "@razzoozle/web/features/manager/components/templates/TemplatePickerDialog"
 import TemplateMetaDialog from "@razzoozle/web/features/manager/components/templates/TemplateMetaDialog"
 import QuizzDialogs from "./QuizzDialogs"
+import QuizzDrafts from "./QuizzDrafts"
 import QuizzList from "./QuizzList"
-import type { SortKey } from "./types"
+import { QuizSortSelect } from "./quizSort"
 import type { TemplateMeta } from "@razzoozle/web/lib/templatesApi"
 import ConfigAI from "../ai/ConfigAI"
 import { useQuizzManager } from "./useQuizzManager"
@@ -44,6 +44,7 @@ const ConfigManageQuizz = () => {
     setBulkDeleteOpen,
     activeQuizz,
     archivedQuizz,
+    archiveHits,
     hasMatches,
     busy,
     handleExport,
@@ -55,6 +56,8 @@ const ConfigManageQuizz = () => {
     importOpen,
     setImportOpen,
     importError,
+    importReading,
+    importSaving,
     importPreview,
     setImportTitle,
     confirmImport,
@@ -113,13 +116,27 @@ const ConfigManageQuizz = () => {
     () => filteredActive.map((quiz) => quiz.id),
     [filteredActive],
   )
-  const selection = useEntitySelection(selectableQuizIds)
+  const existingQuizIds = useMemo(
+    () => quizz.filter((quiz) => !quiz.archived).map((quiz) => quiz.id),
+    [quizz],
+  )
+  const selection = useEntitySelection(selectableQuizIds, existingQuizIds)
+  const bulkDeleteFocus = useDeleteFocus("quizz-select-all")
   const selectedSubjects = bulkDeleteOpen
-    ? filteredActive.filter((quiz) => selection.selected.has(quiz.id)).map((quiz) => quiz.subject)
+    ? quizz.filter((quiz) => selection.selected.has(quiz.id)).map((quiz) => quiz.subject)
     : []
 
   const listRef = useRef<HTMLElement>(null)
   const focusList = () => listRef.current?.focus()
+  const archiveRef = useRef<HTMLElement>(null)
+  const filteredArchiveHits = archiveHits > 0 ? filteredArchived.length : 0
+  const openArchive = () => {
+    setShowArchived(true)
+    window.requestAnimationFrame(() => {
+      archiveRef.current?.focus({ preventScroll: true })
+      archiveRef.current?.scrollIntoView({ block: "start" })
+    })
+  }
 
   const handleBulkDeleteConfirm = () => {
     handleBulkDelete(Array.from(selection.selected))
@@ -137,10 +154,7 @@ const ConfigManageQuizz = () => {
       {/* No min-h-0 here: it breaks sticky ActionFooter (sibling) — see ActionFooter.tsx */}
       <div className="flex flex-1 flex-col">
         <div className="mb-4 flex shrink-0 flex-col gap-3">
-          <PageHeader
-            title={t("manager:tabs.quizz")}
-            subtitle={t("manager:quizz.intro")}
-          />
+          <PageHeader title={t("manager:tabs.quizz")} />
         </div>
 
         <input
@@ -153,39 +167,23 @@ const ConfigManageQuizz = () => {
         />
 
         {quizz.length > 0 && (
-          <div className="mb-4 flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
-            <SearchField
-              id="quizz-search"
-              value={search}
-              onChange={setSearch}
-              placeholder={t("manager:quizz.searchPlaceholder")}
-              label={t("manager:quizz.search")}
-              className="relative min-w-0 flex-1"
-            />
-            <div className="shrink-0">
-              <label htmlFor="quizz-sort" className="sr-only">
-                {t("manager:quizz.sort")}
-              </label>
-              <Select
-                id="quizz-sort"
-                value={sortKey}
-                onChange={(event) => setSortKey(event.target.value as SortKey)}
-                aria-label={t("manager:quizz.sort")}
-              >
-                <option value="name-asc">
-                  {t("manager:quizz.sortNameAsc")}
-                </option>
-                <option value="updated-desc">
-                  {t("manager:quizz.sortLastEdited")}
-                </option>
-                <option value="count-desc">
-                  {t("manager:quizz.sortCountDesc")}
-                </option>
-                <option value="count-asc">
-                  {t("manager:quizz.sortCountAsc")}
-                </option>
-              </Select>
+          <div className="mb-4 flex shrink-0 flex-col gap-2 sm:flex-row sm:items-start">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <SearchField
+                id="quizz-search"
+                value={search}
+                onChange={setSearch}
+                placeholder={t("manager:quizz.searchPlaceholder")}
+                label={t("manager:quizz.search")}
+                className="relative"
+              />
+              {filteredArchiveHits > 0 && (
+                <Button type="button" variant="secondary" size="sm" className="self-start" onClick={openArchive}>
+                  {t("manager:quizList.archiveHits", { count: filteredArchiveHits })}
+                </Button>
+              )}
             </div>
+            <QuizSortSelect value={sortKey} onChange={setSortKey} />
           </div>
         )}
 
@@ -201,42 +199,29 @@ const ConfigManageQuizz = () => {
           </div>
         )}
 
-        {/* Bulk toolbar: inline only when ≥1 selected (not sticky; ActionFooter stays sticky) */}
-        {selection.selectionActive && (
-          <BulkActionToolbar
-            count={selection.selected.size}
-            label={t("manager:quizz.bulkSelected", {
-              count: selection.selected.size,
-            })}
-            onClear={() => selection.clear()}
-          >
-            <Button
-              size="sm"
-              variant="danger"
-              className="rounded-lg"
-              disabled={busy}
-              onClick={() => setBulkDeleteOpen(true)}
-              classNameContent="min-w-0 gap-1"
-            >
-              <Trash2 className="size-4 shrink-0" aria-hidden />
-              <span className="min-w-0 truncate">
-                {t("manager:bulk.deleteSelected")}
-              </span>
-            </Button>
-          </BulkActionToolbar>
-        )}
-
-        {filteredActive.length > 0 && (
-          <SelectAllControl
-            id="quizz-select-all"
-            data-testid="quizz-select-all"
-            allSelected={selection.allSelected}
-            someSelected={selection.someSelected}
-            selectedCount={selection.selected.size}
-            totalCount={filteredActive.length}
-            onToggleAll={selection.toggleAll}
-          />
-        )}
+        <SelectionBar
+          id="quizz-select-all"
+          label={t("manager:tabs.quizz")}
+          selectedCount={selection.selected.size}
+          totalCount={filteredActive.length}
+          allSelected={selection.allSelected}
+          someSelected={selection.someSelected}
+          onToggleAll={selection.toggleAll}
+          onClear={selection.clear}
+          actions={[
+            {
+              key: "delete",
+              icon: Trash2,
+              label: t("manager:bulk.deleteSelected"),
+              destructive: true,
+              disabled: busy,
+              onClick: (event) => {
+                bulkDeleteFocus.capture(event)
+                setBulkDeleteOpen(true)
+              },
+            },
+          ]}
+        />
 
         <section
           aria-label={t("manager:tabs.quizz")}
@@ -244,11 +229,13 @@ const ConfigManageQuizz = () => {
           tabIndex={-1}
           className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
         >
+          <QuizzDrafts />
           <QuizzList
             quizz={quizz}
             hasMatches={hasFilteredMatches}
             activeQuizz={filteredActive}
             archivedQuizz={filteredArchived}
+            archiveRef={archiveRef}
             selected={selection.selected}
             showArchived={showArchived}
             navigate={navigate}
@@ -277,11 +264,14 @@ const ConfigManageQuizz = () => {
           selectionCount={selection.selected.size}
           selectedSubjects={selectedSubjects}
           handleBulkDelete={handleBulkDeleteConfirm}
+          onBulkCloseAutoFocus={bulkDeleteFocus.onCloseAutoFocus}
           pendingDuplicate={pendingDuplicate}
           setPendingDuplicate={setPendingDuplicate}
           handleDuplicate={handleDuplicate}
           importOpen={importOpen}
           importError={importError}
+          importReading={importReading}
+          importSaving={importSaving}
           chooseFile={() => fileInputRef.current?.click()}
           importPreview={importPreview}
           setImportTitle={setImportTitle}
@@ -344,6 +334,7 @@ const ConfigManageQuizz = () => {
         open={aiOpen}
         onOpenChange={setAiOpen}
         contentId="quiz-ai-dialog"
+        size="m"
         titleId="quiz-ai-title"
         title={t("manager:ai.generate.quizTitle")}
       >
@@ -354,6 +345,7 @@ const ConfigManageQuizz = () => {
 
       <TemplatePickerDialog
         open={templatePickerOpen}
+        hidden={templateMetaOpen}
         reloadVersion={templateListVersion}
         onOpenChange={setTemplatePickerOpen}
         onRename={(template) => {

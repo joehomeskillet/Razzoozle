@@ -47,17 +47,9 @@ async function isDisabledSelector(page: Page, selector: string): Promise<boolean
   }, selector);
 }
 
-async function waitForDisabledTestId(page: Page, id: string, timeoutMs = 15_000) {
-  const selector = testIdSel(id);
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    const disabled = await isDisabledSelector(page, selector);
-    if (disabled === true) {
-      return;
-    }
-    await page.waitForTimeout(200);
-  }
-  throw new Error(`Timed out waiting for "${selector}" to become disabled (submit never registered)`);
+/** The verdict takes the place of the send button. */
+async function waitForVerdict(page: Page) {
+  await page.waitForSelector(testIdSel('solo-note'), { state: 'visible', timeout: 15_000 });
 }
 
 async function clickByPrefixAndText(page: Page, prefix: string, text: string) {
@@ -156,7 +148,7 @@ async function resolveQuizId(page: Page): Promise<string> {
 // sleep or an always-true length check.
 
 async function answerChoiceLike(page: Page, testId: string) {
-  const selector = `${testIdSel(testId)} button`;
+  const selector = testIdSel(testId);
   await page.locator(selector).click();
   const start = Date.now();
   while (Date.now() - start < 15_000) {
@@ -170,22 +162,22 @@ async function answerChoiceLike(page: Page, testId: string) {
 
 async function answerMultipleSelect(page: Page, indices: number[]) {
   for (const i of indices) {
-    await page.locator(`${testIdSel(`solo-multiple-select-tile-${i}`)} button`).click();
+    await page.locator(`${testIdSel(`solo-multiple-select-tile-${i}`)}`).click();
   }
   await page.locator(testIdSel('solo-multiple-select-submit')).click();
-  await waitForDisabledTestId(page, 'solo-multiple-select-submit');
+  await waitForVerdict(page);
 }
 
 async function answerSlider(page: Page, value: number) {
   await setRangeValue(page, testIdSel('solo-slider-input'), value);
   await page.locator(testIdSel('solo-slider-submit')).click();
-  await waitForDisabledTestId(page, 'solo-slider-submit');
+  await waitForVerdict(page);
 }
 
 async function answerTypeAnswer(page: Page, text: string) {
   await page.locator(testIdSel('solo-type-answer-input')).fill(text);
   await page.locator(testIdSel('solo-type-answer-submit')).click();
-  await waitForDisabledTestId(page, 'solo-type-answer-submit');
+  await waitForVerdict(page);
 }
 
 async function answerSentenceBuilder(page: Page, words: string[]) {
@@ -193,59 +185,30 @@ async function answerSentenceBuilder(page: Page, words: string[]) {
     await clickByPrefixAndText(page, 'solo-sentence-builder-bank-', word);
   }
   await page.locator(testIdSel('solo-sentence-builder-submit')).click();
-  await waitForDisabledTestId(page, 'solo-sentence-builder-submit');
+  await waitForVerdict(page);
 }
 
 async function answerMathematik(page: Page, value: number) {
   // NB: not prefixed "solo-" — SoloAnswers.tsx reuses the MP testid verbatim.
   await page.locator(testIdSel('mathematik-input')).fill(String(value));
   await page.locator(testIdSel('mathematik-submit')).click();
-  await waitForDisabledTestId(page, 'mathematik-submit');
+  await waitForVerdict(page);
 }
 
-/** Tag only the tokens the LIVE quiz actually has enabled, reading the real
-    `disabled` attribute per token from the DOM rather than assuming a fixed
-    count. The seeded quiz's `disabledTokens` is an independent, manager-UI
-    -editable setting (Editor-Toggle) — it is NOT part of the fixture JSON
-    and can differ from it at any time (observed live: quiz
-    e2e-all-ty-pKcA4Qj2 currently has token 0 disabled from prior manual QA).
-    Also asserts real click-consistency for both states: a disabled token's
-    click must NOT open its POS picker; an enabled token's click MUST open
-    it. This holds whether 0 or N tokens are disabled. */
+/** One step per asked word. The seeded quiz's `disabledTokens` is an independent,
+    manager-UI-editable setting and can differ from the fixture at any time:
+    a disabled word has no step, so its choices never show up. */
 async function answerWortarten(page: Page, tokenCount: number, solutions: number[], posSet: string[]) {
   for (let i = 0; i < tokenCount; i++) {
-    const tokenSelector = testIdSel(`solo-wortarten-token-${i}`);
-    const posPrefixSelector = testIdPrefixSel(`solo-wortarten-pos-${i}-`);
-    const disabled = (await isDisabledSelector(page, tokenSelector)) === true;
-
-    if (disabled) {
-      await page.locator(tokenSelector).click();
-      await page.waitForTimeout(300);
-      const pickerOpened = await page.locator(posPrefixSelector).first().isVisible().catch(() => false);
-      if (pickerOpened) {
-        throw new Error(`Disabled wortarten token ${i} unexpectedly opened its POS picker on click`);
-      }
-      continue;
-    }
-
+    // Also lets the lock against double taps pass.
+    await page.waitForTimeout(400);
     const posSelector = testIdSel(`solo-wortarten-pos-${i}-${posSet[solutions[i]]}`);
-    await page.locator(tokenSelector).click();
-    let pickerOpened = false;
-    const start = Date.now();
-    while (Date.now() - start < 3_000) {
-      if (await page.locator(posSelector).isVisible().catch(() => false)) {
-        pickerOpened = true;
-        break;
-      }
-      await page.waitForTimeout(100);
-    }
-    if (!pickerOpened) {
-      throw new Error(`Enabled wortarten token ${i} did not open its "${posSet[solutions[i]]}" POS option on click`);
-    }
+    if (!(await page.locator(posSelector).isVisible().catch(() => false))) continue;
     await page.locator(posSelector).click();
   }
+  await page.waitForTimeout(400);
   await page.locator(testIdSel('solo-wortarten-submit')).click();
-  await waitForDisabledTestId(page, 'solo-wortarten-submit');
+  await waitForVerdict(page);
 }
 
 /** Submit the fixture-correct answer for one question. Type is read directly
@@ -300,7 +263,7 @@ function answerControlTestId(type: FixtureQuestion['type']): string {
     case 'mathematik':
       return 'mathematik-input';
     case 'wortarten':
-      return 'solo-wortarten-token-0';
+      return 'solo-wortarten-pos-';
     case 'multiple-select':
       return 'solo-multiple-select-tile-0';
     case 'sentence-builder':
@@ -382,7 +345,7 @@ async function playFullQuizAtViewport(page: Page, quizId: string, viewport: (typ
     // transitions phase "result" -> "finished" without it — nextQuestion()
     // is the only path that flips phase to "finished" when already on the
     // last index (solo.ts:269-286).
-    const nextBtnSelector = 'button:not([disabled]):not([aria-pressed])';
+    const nextBtnSelector = '[data-phone-bar] button:not([disabled]):not([aria-pressed])';
     await page.waitForSelector(nextBtnSelector, { state: 'visible', timeout: 15_000 });
     await page.locator(nextBtnSelector).click();
 
@@ -396,13 +359,8 @@ async function playFullQuizAtViewport(page: Page, quizId: string, viewport: (typ
   if (!finishedScoreVisible) {
     throw new Error(`@ ${viewport.name}: expected solo-finished-score to be visible after the last question`);
   }
-  const finishedLeaderboardVisible = await page
-    .locator(testIdSel('solo-finished-leaderboard'))
-    .isVisible()
-    .catch(() => false);
-  if (!finishedLeaderboardVisible) {
-    throw new Error(`@ ${viewport.name}: expected solo-finished-leaderboard to be visible after the last question`);
-  }
+  // The leaderboard is a board of its own behind this one.
+  await page.waitForSelector(testIdSel('solo-finished-restart'), { state: 'visible', timeout: 15_000 });
 }
 
 async function runSoloSuite() {

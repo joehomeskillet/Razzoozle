@@ -12,7 +12,16 @@ import {
   type PinSpace,
 } from "@razzoozle/web/features/game/components/answers/imageContain"
 import clsx from "clsx"
-import { useContext, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react"
 import { useTranslation } from "react-i18next"
 import {
   MIN_ZONE,
@@ -124,7 +133,12 @@ function LiveReadout({ drag, zones }: { drag: Drag; zones: Hotspot[] }) {
   )
 }
 
-const QuestionEditorDropPin = () => {
+interface QuestionEditorDropPinProps {
+  /** The media line of the question. Here it chooses and changes the picture. */
+  media?: ReactNode
+}
+
+const QuestionEditorDropPin = ({ media: mediaLine }: QuestionEditorDropPinProps = {}) => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
   const frameRef = useRef<HTMLDivElement>(null)
@@ -147,6 +161,20 @@ const QuestionEditorDropPin = () => {
   const [drag, setDrag] = useState<Drag | null>(null)
   const [selected, setSelected] = useState(0)
   const [announce, setAnnounce] = useState("")
+  const [firstByNumbers, setFirstByNumbers] = useState(false)
+  // A picture that arrives takes the focus: drawing is the next step. Never out
+  // of a field somewhere else.
+  const shownUrl = useRef(mediaUrl)
+  useEffect(() => {
+    if (shownUrl.current === mediaUrl) return
+    shownUrl.current = mediaUrl
+    const canvas = frameRef.current
+    const active = document.activeElement
+    if (!canvas) return
+    if (!active || active === document.body || canvas.closest("[data-editor-fields]")?.contains(active)) {
+      canvas.focus()
+    }
+  }, [mediaUrl])
   const keptDraft = persisted.length > 0 ? keyDraft : null
   const zones = live
     ? placeLive(keptDraft ?? persisted, live)
@@ -332,14 +360,21 @@ const QuestionEditorDropPin = () => {
       h: fmt(zone.h),
     })
 
-  if (!mediaUrl) {
-    return <EditorCard title={t("type.dropPin")} hint={t("noAnswers.dropPin")} />
-  }
-
   const loadFailed = failedUrl === mediaUrl
 
+  const addByNumbers = () => {
+    apply(zonesAfterAdd)
+    setFirstByNumbers(true)
+    // The button is gone with the first area; its first field takes over.
+    window.requestAnimationFrame?.(() =>
+      document.querySelector?.<HTMLElement>('[data-testid="droppin-x-0"]')?.focus(),
+    )
+  }
+
   return (
-    <EditorCard title={t("type.dropPin")} hint={t("dropPin.editorHint")}>
+    <EditorCard title={t("type.dropPin")} hint={t(mediaUrl ? "dropPin.draw" : "dropPin.chooseFirst")}>
+      {mediaLine}
+      {mediaUrl && (<>
       <div className="sr-only" aria-live="polite">
         {announce}
       </div>
@@ -353,8 +388,12 @@ const QuestionEditorDropPin = () => {
         <div className="p-5">
           <div
             ref={frameRef}
+            id="drop-pin-canvas"
             data-testid="drop-pin-canvas"
-            className="relative isolate aspect-video w-full touch-none rounded-lg border border-line bg-surface-2"
+            tabIndex={-1}
+            role="group"
+            aria-label={t("dropPin.draw")}
+            className="relative isolate aspect-video w-full touch-none rounded-lg border border-line bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
             // Zones and grips handle their own targets; anywhere else draws.
             onPointerDown={(event) => {
               const point = pointFromEvent(event)
@@ -481,12 +520,19 @@ const QuestionEditorDropPin = () => {
       {zones.length > 0 && (
         <div className="flex flex-col gap-2">
           {zones.map((zone, index) => (
-            <div key={index} className="flex items-start gap-2">
+            <div
+              key={index}
+              role="group"
+              aria-label={t("dropPin.area", { index: index + 1 })}
+              className="flex items-start gap-2"
+            >
+              <div className="flex min-w-0 flex-1 flex-col">
+              <p className="text-sm font-semibold text-ink">{t("dropPin.area", { index: index + 1 })}</p>
               <Disclosure
-                label={t("dropPin.zonePosition", { index: index + 1 })}
-                open={issue?.path[0] === "hotspots" && issue.path[1] === index}
+                label={t("dropPin.byNumbers")}
+                open={(firstByNumbers && index === 0) || (issue?.path[0] === "hotspots" && issue.path[1] === index)}
               >
-                <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
                   {(["x", "y", "w", "h"] as const).map((key) => {
                     const fieldId = `${index}-${key}`
                     const raw = rawFields[fieldId]
@@ -556,6 +602,7 @@ const QuestionEditorDropPin = () => {
                               setRawFields(({ [fieldId]: _left, ...rest }) => rest)
                             }
                             data-testid={`droppin-${key}-${index}`}
+                            data-issue-path={`hotspots.${index}.${key}`}
                           />
                         </label>
                         {rejected?.id === fieldId && (
@@ -577,6 +624,7 @@ const QuestionEditorDropPin = () => {
                   })}
                 </div>
               </Disclosure>
+              </div>
               {zones.length > 1 && (
                 <RemoveButton label={t("dropPin.removeZone")} onClick={() => removeZone(index)} />
               )}
@@ -592,7 +640,14 @@ const QuestionEditorDropPin = () => {
           }}
         />
       )}
-      <AddButton label={t("dropPin.addZone")} onClick={() => apply(zonesAfterAdd)} data-testid="droppin-add-zone" />
+      {zones.length > 0 ? (
+        <AddButton label={t("dropPin.addZone")} onClick={() => apply(zonesAfterAdd)} data-testid="droppin-add-zone" data-issue-path="hotspots" />
+      ) : (
+        <Button variant="secondary" size="sm" className="self-start" onClick={addByNumbers} data-testid="droppin-add-zone" data-issue-path="hotspots">
+          {t("dropPin.byNumbers")}
+        </Button>
+      )}
+      </>)}
     </EditorCard>
   )
 }

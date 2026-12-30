@@ -57,7 +57,7 @@ test.beforeAll(async () => {
             import Responses from "@razzoozle/web/features/game/components/states/Responses"
             import RoundRecap from "@razzoozle/web/features/game/components/states/RoundRecap"
             import Answers from "@razzoozle/web/features/game/components/states/Answers"
-            import SoloFinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
+            import { PhoneSoloFinish } from "@razzoozle/web/features/game/phone/solo/PhoneSoloFinish"
             import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
             import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPreview"
             import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
@@ -82,8 +82,9 @@ test.beforeAll(async () => {
               await i18n.loadNamespaces(["errors", "game", "quizz", "manager", "display"])
               if (status === "preview") return root.render(h(QuestionPreview, { question: data }))
               if (status === "submit") return root.render(h(SubmitPage))
-              if (status === "solo") return root.render(h(SoloFinishedScreen, {
-                subject: "Hauptstädte", leaderboard: [], playerName: "Lena", totalPoints: 100, onReplay: () => {},
+              if (status === "solo") return root.render(h(PhoneSoloFinish, {
+                leaderboard: [], playerName: "Lena", points: 100, onReplay: () => {},
+                answers: [{ questionIndex: 0, correct: true, points: 100, achievements: [] }],
               }))
               const manager = status === "SHOW_RESPONSES" || presenter
               useAnswerStore.getState().setSubmittedChunks(data.submittedChunks)
@@ -539,7 +540,7 @@ async function checkMap(page: Page, player: boolean) {
     expect(Math.abs(point.y + point.height / 2 - image.y - image.height * 0.45)).toBeLessThanOrEqual(2)
   } else await expect(pin).toHaveCount(0)
   await expect(page.locator("body")).not.toContainText("zone(s)")
-  expect.soft(await map.textContent()).toContain("2 Zonen")
+  expect.soft(await map.textContent()).toContain("2 Trefferbereiche")
 }
 
 const phones = [[375, 667, 2], [390, 844, 3], [440, 956, 3]]
@@ -757,9 +758,9 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
       await expect(page.getByText(de.matching.fillAllSlots)).toBeInViewport()
       await shot(page, "matching")
       await show(page, "solo", {})
-      await expect(page.getByText(de.solo.noScores, { exact: true })).toBeInViewport()
       await expect(page.getByTestId("solo-finished-score")).toContainText("100")
-      await expect(page.getByTestId("solo-finished-score").locator("..")).toHaveCSS("opacity", "1")
+      await expect(page.getByTestId("solo-finished-restart")).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole("button", { name: de.solo.soloLeaderboard })).toHaveCount(0)
       await shot(page, "empty")
       const lang = width === 390 ? "fr" : "de"
       await show(page, "submit", {}, false, lang)

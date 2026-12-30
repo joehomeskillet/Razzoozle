@@ -146,16 +146,20 @@ test("Die Kopplungsseite sagt nur einmal, dass die Verbindung fehlt, und lässt 
   await expect(page.getByText(joinCopy.connection.lost)).toHaveCount(0)
 })
 
-for (const [size, view, smallest] of [
-  ["display", { ...ansicht("74a"), shows: `text=${joinCopy.connection.lost}` }, 26 * SIZES.display.width / 1366],
-  ["presenter", { ...ansicht("74a"), shows: `text=${joinCopy.connection.lost}` }, 26],
-  ["player", { ...ansicht("74a"), path: "/", shows: `text=${joinCopy.connection.lost}` }, PHONE_PX],
+const lost: Pick<Ansicht, "act"> = { act: (_page, { drop }) => drop() }
+const wrongPin: Pick<Ansicht, "act"> = { act: (_page, { receive }) => receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound") }
+
+// A phone says in its own view that the connection is gone, so it shows another notice here.
+for (const [size, path, text, cause, smallest] of [
+  ["display", "/display/play", joinCopy.connection.lost, lost, 26 * SIZES.display.width / 1366],
+  ["presenter", "/display/play", joinCopy.connection.lost, lost, 26],
+  ["player", "/", joinCopy.game.notFound, wrongPin, PHONE_PX],
 ] as const) {
   test(`Meldungen tragen Fläche und Tinte des Themas (${sizeOf(SIZES[size])})`, async ({ page }) => {
-    await open(page, { ...view, act: (_page, { drop }) => drop() },
+    await open(page, { ...ansicht("74a"), path, shows: `text=${text}`, ...cause },
       ":root { --surface: #fff7e0 !important; --ink: #402010 !important }", SIZES[size])
     await shoot(page, `meldung-${sizeOf(SIZES[size])}`)
-    const message = page.getByText(joinCopy.connection.lost)
+    const message = page.getByText(text)
     const bar = message.locator("..")
     await expect(bar).toHaveCSS("background-color", "rgb(255, 247, 224)")
     await expect(bar).toHaveCSS("color", "rgb(64, 32, 16)")
@@ -167,6 +171,17 @@ for (const [size, view, smallest] of [
     expect(right).toBeLessThanOrEqual(SIZES[size].width)
   })
 }
+
+test("Am Handy steht die verlorene Verbindung im Formular und nicht in einer Meldung darüber", async ({ page }) => {
+  await open(page, { ...ansicht("74a"), path: "/", shows: `text=${common.reconnecting}`, ...lost }, "", SIZES.player)
+  await shoot(page, `verbindung-${sizeOf(SIZES.player)}`)
+  const message = page.getByText(common.reconnecting)
+  await expect(message).toHaveRole("status")
+  await expect(message).toBeInViewport({ ratio: 1 })
+  expect(await smallestType(message)).toBeGreaterThanOrEqual(PHONE_PX)
+  await expect(page.getByText(joinCopy.connection.lost)).toHaveCount(0)
+  expect(await findings(page, false, [common.reconnecting])).toEqual([])
+})
 
 const pauseCard = (page: Page) => page.getByRole("heading", { name: game.pause.paused }).locator("../..")
 
@@ -186,29 +201,57 @@ for (const viewport of [SIZES.presenter, SIZES.display]) {
 
 for (const viewport of [SIZES.player, { width: 360, height: 640 }, { width: 320, height: 600 }]) {
   test(`Pause steht auf dem Handy bei ${sizeOf(viewport)} über der Landschaft`, async ({ page }) => {
-    await open(page, { ...ansicht("47b"), audience: "player" }, "", viewport)
+    const { lead, word, description } = game.phone.notices.paused
+    await open(page, { ...ansicht("47b"), audience: "player", shows: "h1", content: [description] }, "", viewport)
     await shoot(page, `pause-handy-${sizeOf(viewport)}`)
-    const card = pauseCard(page)
-    await expect(card).toBeInViewport({ ratio: 1 })
-    await expect(card.getByRole("button")).toHaveCount(0)
-    expect((await box(card)).bottom).toBeLessThanOrEqual((await box(page.locator(".landscape"))).y)
-    expect(await smallestType(card)).toBeGreaterThanOrEqual(PHONE_PX)
-    expect(await findings(page, false, ansicht("47b").content)).toEqual([])
+    const board = page.locator("[data-phone-board]")
+    await expect(page.getByRole("heading", { name: `${lead} ${word}` })).toBeInViewport({ ratio: 1 })
+    const text = board.getByText(description, { exact: true })
+    await expect(text).toBeInViewport({ ratio: 1 })
+    await expect(board.getByRole("button")).toHaveCount(0)
+    expect((await box(text)).bottom).toBeLessThanOrEqual((await box(page.locator(".landscape"))).y)
+    expect(await smallestType(board)).toBeGreaterThanOrEqual(PHONE_PX)
+    expect(await findings(page, false, [description])).toEqual([])
   })
 }
 
-for (const id of ["78", "79"]) {
-  for (const viewport of [SIZES.display, SIZES.presenter, SIZES.player]) {
-    test(`${ansicht(id).name} steht bei ${sizeOf(viewport)} auf dem Grund der Szene`, async ({ page }) => {
-      await open(page, ansicht(id), "", viewport)
-      await shoot(page, `${id}-${sizeOf(viewport)}`)
-      const card = page.locator("section[aria-labelledby]").locator("..")
-      await expectSceneGround(card)
-      await expectSceneGround(page.getByRole("link", { name: /Razzoozle - v/ }))
-      expect(await smallestType(page.locator("section").first())).toBeGreaterThanOrEqual(PHONE_PX)
-      expect(await findings(page, false, ansicht(id).content)).toEqual([])
-    })
-  }
+for (const viewport of [SIZES.display, SIZES.presenter, SIZES.player]) {
+  test(`Seite nicht gefunden füllt ${sizeOf(viewport)} mit einer Tafel`, async ({ page }) => {
+    await open(page, ansicht("78"), "", viewport)
+    await shoot(page, `78-${sizeOf(viewport)}`)
+    const board = page.locator("[data-phone-board]")
+    expect(await board.boundingBox()).toEqual({ x: 0, y: 0, ...viewport })
+    await expect(page.locator(".landscape")).toHaveCount(0)
+    const { lead, word, description } = common.phone.notices.notFound
+    const heading = page.getByRole("heading", { name: `${lead} ${word}` })
+    await expect(heading).toBeInViewport({ ratio: 1 })
+    const back = page.getByRole("button", { name: common.phone.notices.actions.pin })
+    await expect(back).toBeFocused()
+    await expect(back).toBeInViewport({ ratio: 1 })
+    expect((await box(back)).height).toBeGreaterThanOrEqual(44)
+    if (viewport.width >= 768) {
+      const rem = await page.locator("html").evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
+      for (const content of [heading, board.getByText(description, { exact: true }), back]) {
+        const { x, width } = await box(content)
+        expect(x).toBeCloseTo(1.25 * rem)
+        expect(width).toBeLessThanOrEqual(24 * rem)
+      }
+    }
+    expect(await smallestType(board)).toBeGreaterThanOrEqual(PHONE_PX)
+    expect(await findings(page, false, ansicht("78").content)).toEqual([])
+    await back.click()
+    await expect(page.getByTestId("pin-input-digit-0")).toBeVisible()
+  })
+
+  test(`Fehlerseite steht bei ${sizeOf(viewport)} auf dem Grund der Szene`, async ({ page }) => {
+    await open(page, ansicht("79"), "", viewport)
+    await shoot(page, `79-${sizeOf(viewport)}`)
+    const card = page.locator("section[aria-labelledby]").locator("..")
+    await expectSceneGround(card)
+    await expectSceneGround(page.getByRole("link", { name: /Razzoozle - v/ }))
+    expect(await smallestType(page.locator("section").first())).toBeGreaterThanOrEqual(PHONE_PX)
+    expect(await findings(page, false, ansicht("79").content)).toEqual([])
+  })
 }
 
 for (const connected of [false, true]) {

@@ -1,3 +1,4 @@
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import { EVENTS, isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { QuizzWithId } from "@razzoozle/common/types/game"
 import type { AllStudentsData } from "@razzoozle/common/types/game/socket"
@@ -155,7 +156,7 @@ export default function AssignmentCreateDialog({ quiz, classes, onClose }: Assig
                   : unscored.length === 1 ? "manager:assignments.unscoredQuestion"
                     : "manager:assignments.unscoredQuestions", { count: unscored.length })}</p>
                 <ul className="list-disc ps-5">
-                  {unscored.map((question, index) => <li key={index}>{question.question}</li>)}
+                  {unscored.map((question, index) => <li key={index}>{mathToPlain(question.question)}</li>)}
                 </ul>
               </div>
             )}

@@ -56,6 +56,8 @@ for (const device of playerViewports) {
         await page.goto(`${origin}${soloPath}`)
         await page.getByRole("textbox").fill("Alex")
         await page.getByRole("button", { name: "Start Game" }).click()
+        // The send button comes up below the pointer and would show its hover colour.
+        await page.mouse.move(0, 0)
 
         const input = page.getByTestId("solo-type-answer-input")
         const submit = page.getByTestId("solo-type-answer-submit")
@@ -84,7 +86,9 @@ for (const device of playerViewports) {
         ])
         expect(request.method()).toBe("POST")
         expect(request.postDataJSON()).toEqual({ questionIndex: 0, answerText: "4" })
-        await expect(submit).toBeDisabled()
+        // The verdict takes the place of the button.
+        await expect(page.getByTestId("solo-note")).toBeVisible()
+        await expect(submit).toHaveCount(0)
       })
     }
   })

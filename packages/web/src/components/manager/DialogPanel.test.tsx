@@ -229,6 +229,20 @@ describe("DialogPanel", () => {
     expect(content?.[1].split(" ")).toContain("console-shell")
   })
 
+  it("focuses Close when no other control is available", () => {
+    const close = { focus: vi.fn() }
+    const container = { querySelector: () => close, querySelectorAll: () => [close] }
+    vi.stubGlobal("document", { getElementById: () => container })
+    try {
+      renderPanel()
+      const focus = lastDialogContentProps?.onOpenAutoFocus as (event: Event) => void
+      focus(new Event("open"))
+      expect(close.focus).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("does not wire onOpenAutoFocus when no contentId is given", () => {
     renderPanel({ contentId: undefined })
 

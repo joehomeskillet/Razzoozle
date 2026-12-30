@@ -12,7 +12,72 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Migration
 
-- No new migrations since 10.0.
+- No new migrations since 10.3.
+
+## [Release 10.3] — 2026-12-30
+
+This release includes the work planned as 10.1 (phones), 10.2 (console) and 10.3 (question editor). They ship together.
+
+### Added
+
+- **Phones:** A live game joins by itself after the sixth PIN digit. Solo runs, practice and assignments use the same new screens as live games.
+- **Phones:** Sound and vibration have separate switches during a game.
+- **Phones:** Every round ends with a result of its own that shows the solution, also without an answer. At the end you see how many answers were right, and "My result" shows your place and your trophies.
+- **Console:** New game options: two to four teams, a time limit that can be switched off, and sound on the projector for each game. Without a time limit you reveal each question yourself and speed does not count.
+- **Console:** After a game you can play it again or open its result. A running game can be resumed, and the projector stays connected for the next game.
+- **Console:** A result can be read by question or by person. One person's answers can be printed on a sheet.
+- **Console:** A CSV import accepts several correct answers, and rows with mistakes can be corrected in the preview.
+- **Editor:** "Preview" shows the current question on the projector and on a phone that you can play, also before saving.
+- **Editor:** A formula help inserts fractions, roots and powers. Alt+F opens it from a text field.
+- **Editor:** Several questions can be taken at once from the catalog or from another quiz, and time or points can be changed for many questions together.
+- **Editor:** Files can be dragged or pasted onto the question. Large pictures are made smaller, and MP3, WAV and OGG files are accepted as sound.
+- **Editor:** An estimate question has three levels of precision: exact, approximate and rough.
+
+### Changed
+
+- **Phones:** All views are new. Each question fills the screen with its answers, and pairs, gaps, word classes and order are solved step by step.
+- **Phones:** Lobby, avatar, team choice, countdown, pause, removal, a full or closed room and error pages have clear screens with one next step.
+- **Phones:** When the connection drops, the answer fields make way for a notice and a typed answer is kept.
+- **Phones:** The Back button asks before you leave a game. Winner stickers and the shared result page have the new look.
+- **Phones:** Trophies are separated into collected and still to earn. Their names now say what was done, for example "3 correct in a row".
+- **Console:** The console has a calmer and wider layout. The options for the next game stand beside the quiz list and are remembered.
+- **Console:** Lists share one style with a steady selection bar, and dialogs are roomier. Short messages appear at the bottom, above the action bar.
+- **Console:** "Display" is now called "Projector", and teacher texts speak of students.
+- **Console:** Results show names at once and can hide them. CSV files use a semicolon unless you choose a comma, and sharing states that the link shows all names.
+- **Console:** "Design" is down to logo, main colour, sound and motion, with a preview of projector and phone. Further settings of an older design are kept.
+- **Console:** Trophy thresholds are typed in seconds instead of milliseconds.
+- **Editor:** The editor has three columns on large screens. On a phone the question list is a page of its own.
+- **Editor:** A new question starts with the choice of its type. The types are grouped and described in plain words.
+- **Editor:** Matching pairs stand in two columns, gaps are marked inside one sentence, and a picture question is built step by step.
+- **Editor:** The editor says whether your work is saved. It offers drafts kept in the browser and asks what to do when the quiz was saved elsewhere.
+- **Editor:** The question list can be used with the keyboard, and Alt with the arrow keys moves a question.
+- Formulas are now shown wherever question and answer texts appear, including on phones and in results.
+
+### Fixed
+
+- **Phones:** A private game no longer gives away places in the game worlds, and a rejoin keeps the personal review.
+- **Console:** A double start opens only one game.
+- **Console:** Result sheets keep the solutions of missed and practice questions and show pictures for place questions.
+- **Console:** The media search tells uploads apart by their full file name.
+- **Console:** Keyboard focus returns to a sensible place after deleting or closing a dialog.
+- **Console:** Trophy bonus points are rounded to whole numbers before they are saved.
+
+### Removed
+
+- The trophy "Perfect Round". Stored settings for it are ignored.
+- The many colour, background, sound and animation controls in "Design", its theme templates, preview window and landscape switches.
+- The test run from the question editor. "Preview" takes its place.
+- The joke lines on error pages.
+
+### Technical
+
+- The server sends additional optional fields, for example about rounds, the final standings and the projector connection.
+- A stored design keeps settings that the new "Design" page no longer shows.
+
+### Migration
+
+- **Reload manager windows that are still open after the update.**
+- No new migration: the ledger ends with `031` like in 10.0.
 
 ## [Release 10.0] — 2026-12-30
 

@@ -48,10 +48,12 @@ pub async fn generate_text(opts: GenerateTextOptions) -> Result<String, String> 
     generate_text_with_settings(&settings, opts).await
 }
 
-fn active_text_provider(settings: &Value) -> Option<(&str, &Value)> {
-    let text = &settings["text"];
-    let active_id = text["activeProvider"].as_str().filter(|id| *id != "off")?;
-    let provider = text["providers"]
+fn active_provider<'a>(settings: &'a Value, kind: &str) -> Option<(&'a str, &'a Value)> {
+    let section = &settings[kind];
+    let active_id = section["activeProvider"]
+        .as_str()
+        .filter(|id| *id != "off")?;
+    let provider = section["providers"]
         .as_array()?
         .iter()
         .find(|p| p["id"].as_str() == Some(active_id))?;
@@ -59,10 +61,15 @@ fn active_text_provider(settings: &Value) -> Option<(&str, &Value)> {
 }
 
 pub(super) fn text_provider_configured(settings: &Value) -> bool {
-    active_text_provider(settings).is_some_and(|(_, provider)| {
+    active_provider(settings, "text").is_some_and(|(_, provider)| {
         provider["model"].is_string()
             && (provider["kind"].as_str() == Some("anthropic") || provider["baseUrl"].is_string())
     })
+}
+
+/// By the rule the AI page shows as "ready". Its address comes from the environment.
+pub(super) fn image_provider_configured(settings: &Value) -> bool {
+    active_provider(settings, "image").is_some()
 }
 
 pub(super) async fn generate_text_with_settings(
@@ -70,7 +77,7 @@ pub(super) async fn generate_text_with_settings(
     opts: GenerateTextOptions,
 ) -> Result<String, String> {
     let (active_id, provider) =
-        active_text_provider(settings).ok_or("errors:ai.notConfigured".to_string())?;
+        active_provider(settings, "text").ok_or("errors:ai.notConfigured".to_string())?;
 
     let key = resolve_provider_key(active_id, opts.user_id, opts.db_pool.as_ref()).await?;
     let kind = provider["kind"].as_str().unwrap_or("openai-compatible");
@@ -616,6 +623,17 @@ mod tests {
         assert!(text_provider_configured(&settings));
         settings["text"]["providers"][0]["model"] = Value::Null;
         assert!(!text_provider_configured(&settings));
+    }
+
+    #[test]
+    fn image_provider_status_requires_an_active_known_provider() {
+        let mut settings = crate::socket::ai_config::seed_public_ai_settings();
+        assert!(image_provider_configured(&settings));
+        settings["image"]["activeProvider"] = json!("off");
+        assert!(!image_provider_configured(&settings));
+        settings["image"]["activeProvider"] = json!("missing");
+        assert!(!image_provider_configured(&settings));
+        assert!(!image_provider_configured(&json!({})));
     }
 
     #[test]

@@ -84,7 +84,9 @@ pub struct HardestQuestion {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MyRecap {
-    pub rank: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rank: Option<i32>,
     pub accuracy_pct: i32,
     pub correct: i32,
     pub wrong: i32,
@@ -183,6 +185,8 @@ pub struct QuestionResult {
     /// Serialized flat, alongside player_answers.
     #[serde(flatten)]
     pub question: serde_json::Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_limit: Option<bool>,
     pub player_answers: Vec<PlayerAnswerRecord>,
 }
 
@@ -230,6 +234,9 @@ pub struct DisplayRegisterPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub display_token: Option<String>,
 }
 
 /// Payload for DISPLAY.PAIR (C2S): manager pairs a display to a game.
@@ -272,6 +279,9 @@ pub struct DisplayPingPayload {
 #[ts(export)]
 pub struct DisplayRegisteredPayload {
     pub code: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub kept: Option<bool>,
 }
 
 /// Payload for DISPLAY.PAIR_SUCCESS (S2C): pairing confirmed.
@@ -410,6 +420,24 @@ mod tests {
         let encoded = serde_json::to_string(&result).expect("encode SharedResult");
         let reparsed: SharedResult = serde_json::from_str(&encoded).expect("re-parse SharedResult");
         assert_eq!(reparsed.id, result.id);
+    }
+
+    #[test]
+    fn display_registration_contract_accepts_cached_clients() {
+        for wire in [
+            serde_json::json!({"name": "Beamer"}),
+            serde_json::json!({"name": "Beamer", "displayToken": "pairing-token"}),
+        ] {
+            let payload: DisplayRegisterPayload = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(serde_json::to_value(payload).unwrap(), wire);
+        }
+        for wire in [
+            serde_json::json!({"code": "ABC123"}),
+            serde_json::json!({"code": "ABC123", "kept": true}),
+        ] {
+            let payload: DisplayRegisteredPayload = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(serde_json::to_value(payload).unwrap(), wire);
+        }
     }
 
     #[test]

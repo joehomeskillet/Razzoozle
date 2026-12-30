@@ -1,5 +1,4 @@
 import Room from "@razzoozle/web/features/game/components/join/Room"
-import Username from "@razzoozle/web/features/game/components/join/Username"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { prefetchGameTranslations } from "@razzoozle/web/i18n"
@@ -44,10 +43,6 @@ const PlayerAuthPage = () => {
     const timer = setTimeout(prefetchGame, 150)
     return () => clearTimeout(timer)
   }, [gameId, player])
-
-  if (player) {
-    return <Username />
-  }
 
   return <Room />
 }

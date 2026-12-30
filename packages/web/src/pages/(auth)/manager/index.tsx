@@ -5,7 +5,8 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ManagerPassword from "@razzoozle/web/features/manager/components/ManagerPassword"
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { validateConsoleSearch } from "@razzoozle/web/pages/manager/-configSearch"
+import { createFileRoute, defaultParseSearch, useNavigate } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 
 const ManagerAuthPage = () => {
@@ -35,23 +36,40 @@ const ManagerAuthPage = () => {
   useEvent(EVENTS.MANAGER.CONFIG, (data) => {
     setConfig(data)
     // Return to the page the manager was on when the session was missing, if any
-    // (forwarded as `?redirect=`). Only honor a config tab or a running game;
-    // anything else falls back to the bare dashboard, which resolves the default
-    // tab.
-    const tab = redirect?.match(/^\/manager\/config\/([^/?#]+)/)?.[1]
-    const gameId = redirect?.match(/^\/party\/manager\/([^/?#]+)/)?.[1]
-    if (gameId) {
+    // (forwarded as `?redirect=`). Only honor a config address, a running game,
+    // or a specific quiz in the editor; anything else falls back to the bare
+    // dashboard, which resolves the default tab.
+    const [, page, segment, query = ""] = redirect?.match(
+      /^\/(manager\/config|party\/manager|manager\/quizz)(?:\/([^/?#]+))?\/?(\?[^#]*)?(?:#.*)?$/,
+    ) ?? []
+    let id: string | undefined
+    try {
+      id = segment && decodeURIComponent(segment)
+    } catch {
+      // A malformed return path falls back to the default tab.
+    }
+    const safeId = id && id !== "." && id !== ".." && !id.includes("/") && !id.includes("\\") ? id : undefined
+    if (page === "party/manager" && safeId) {
       navigate({
         to: "/party/manager/$gameId",
-        params: { gameId: decodeURIComponent(gameId) },
+        params: { gameId: safeId },
         replace: true,
       })
-    } else if (tab) {
+    } else if (page === "manager/quizz" && safeId) {
       navigate({
-        to: "/manager/config/$tab",
-        params: { tab: decodeURIComponent(tab) },
+        to: "/manager/quizz/$quizzId",
+        params: { quizzId: safeId },
         replace: true,
       })
+    } else if (page === "manager/config" && (!segment || safeId)) {
+      // A session recovery must never replay an automatic game start.
+      const search = validateConsoleSearch(defaultParseSearch(query))
+      delete search.again
+      if (safeId) {
+        navigate({ to: "/manager/config/$tab", params: { tab: safeId }, search, replace: true })
+      } else {
+        navigate({ to: "/manager/config", search: () => search, replace: true })
+      }
     } else {
       navigate({ to: "/manager/config" })
     }

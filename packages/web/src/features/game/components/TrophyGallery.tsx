@@ -3,15 +3,19 @@
  * Unlocked badges are shown as full-colour <AchievementBadge size="lg"> medallions
  * with a count badge. Locked badges are greyed/desaturated. Disabled achievements
  * (manager config) are hidden entirely.
+ * The standalone page uses the collected/open list when it supplies a back link.
  * Reads the {id: count} map persisted by Result.tsx in localStorage.
  * Prefers server-provided name/description overrides when available.
  */
 
 import type { MergedAchievement } from "@razzoozle/common/achievements"
+import Button, { buttonClass } from "@razzoozle/web/components/Button"
 import AchievementBadge from "@razzoozle/web/features/game/achievements/AchievementBadge"
+import { FitText } from "@razzoozle/web/features/game/phone/FitText"
 import {
   ACHIEVEMENT_META,
   TIER_GRADIENT,
+  TIER_INDEX,
   TIER_TEXT,
   TIER_ORDER,
   getAchievementDisplay,
@@ -21,7 +25,8 @@ import {
   type AchievementTier,
 } from "@razzoozle/web/features/game/utils/achievements"
 import clsx from "clsx"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { trophyName } from "@razzoozle/web/features/game/utils/trophyName"
 import { useTranslation } from "react-i18next"
 
 // ─── localStorage helpers ─────────────────────────────────────────────────────
@@ -40,6 +45,11 @@ export function readStoredAchievements(): Record<string, number> {
 const COUNT_PILL =
   "rounded-full border border-hairline bg-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-field-ink/70"
 
+const TROPHY_ACCENT = {
+  "--field-bg": "var(--color-accent)",
+  "--field-fg": "var(--accent-contrast-text)",
+} as CSSProperties
+
 // ─── Tier section ─────────────────────────────────────────────────────────────
 
 interface TierSectionProps {
@@ -50,7 +60,7 @@ interface TierSectionProps {
 }
 
 const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   // Keep only enabled badges (treat absent merged entry as enabled)
   const visibleMetas = metas.filter((meta) => {
@@ -88,7 +98,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
           const unlocked = count > 0
           const merged = mergedList.find((m) => m.id === meta.id)
           const display = getAchievementDisplay(meta.id, merged, {
-            name: t(`game:achievements.${meta.id}.name`, { defaultValue: meta.id }),
+            name: trophyName(meta.id, merged, t, i18n.language),
             desc: t(`game:achievements.${meta.id}.desc`, { defaultValue: "" }),
           })
 
@@ -132,14 +142,19 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
 
 // ─── Gallery ─────────────────────────────────────────────────────────────────
 
-const TrophyGallery = () => {
-  const { t } = useTranslation()
-  const [counts, setCounts] = useState<Record<string, number>>({})
+const TrophyGallery = ({ back }: { back?: ReactNode }) => {
+  const { t, i18n } = useTranslation()
+  // Read before the first paint. An effect would flash the empty sentence.
+  const [counts] = useState(readStoredAchievements)
   const [mergedList, setMergedList] = useState<MergedAchievement[]>([])
+  const [open, setOpen] = useState(false)
+  const focusHeading = useRef(false)
 
   useEffect(() => {
-    setCounts(readStoredAchievements())
-  }, [])
+    if (!focusHeading.current) return
+    document.getElementById("trophies-heading")?.focus()
+    focusHeading.current = false
+  }, [open])
 
   useEffect(() => {
     loadAchievementMeta().then((list) => {
@@ -147,16 +162,122 @@ const TrophyGallery = () => {
     })
   }, [])
 
-  // Derive enabled badge ids (from merged list or fall back to all)
-  const enabledIds: Set<string> =
-    mergedList.length > 0
-      ? new Set(mergedList.filter((m) => m.enabled).map((m) => m.id))
-      : new Set(Object.keys(ACHIEVEMENT_META))
+  // An older server may still list retired trophies, so only known ids count.
+  const enabledIds = new Set(
+    Object.keys(ACHIEVEMENT_META).filter(
+      (id) => mergedList.find((m) => m.id === id)?.enabled ?? true,
+    ),
+  )
 
   const totalUnlocked = Object.entries(counts).reduce(
     (sum, [id, c]) => sum + (c > 0 && enabledIds.has(id) ? 1 : 0),
     0,
   )
+
+  if (back) {
+    const remaining = enabledIds.size - totalUnlocked
+    const showingOpen = open && remaining > 0
+    const hasCollection = totalUnlocked > 0
+    const number = new Intl.NumberFormat(i18n.language.startsWith("de") ? "de-CH" : i18n.language)
+    const format = (value: number) => number.format(value).replaceAll("'", "’")
+    const rows = Object.values(ACHIEVEMENT_META)
+      .filter(({ id }) => {
+        const earned = (counts[id] ?? 0) > 0
+        return enabledIds.has(id) && (showingOpen ? !earned : earned)
+      })
+      .sort((a, b) => TIER_INDEX[b.tier] - TIER_INDEX[a.tier])
+    const changeList = (showOpen: boolean) => {
+      focusHeading.current = true
+      setOpen(showOpen)
+    }
+    let title: string
+    let emphasis: string | undefined
+    if (showingOpen) {
+      title = t("game:phone.trophies.remaining", { count: remaining, value: format(remaining) })
+    } else if (!hasCollection) {
+      title = t("game:phone.trophies.empty")
+    } else if (remaining > 0) {
+      title = t("game:phone.trophies.collected")
+      emphasis = format(totalUnlocked)
+    } else {
+      title = t("game:phone.trophies.all")
+      emphasis = t("game:phone.trophies.allEmphasis")
+    }
+
+    return (
+      <section
+        aria-labelledby="trophies-heading"
+        className="phone-board"
+        style={{
+          "--phone-edge": emphasis ? "40%" : "auto",
+          "--field-bg": "var(--surface)",
+          "--field-fg": "var(--ink)",
+        } as CSSProperties}
+        data-phone-board
+      >
+        <div className="phone-board-fields">
+          <header className={clsx("phone-board-above", !emphasis && "pb-3")} style={showingOpen ? undefined : TROPHY_ACCENT}>
+            <h1
+              id="trophies-heading"
+              data-skip-target
+              tabIndex={-1}
+              className={clsx("phone-word wrap-anywhere", emphasis && "flex flex-1 flex-col justify-between gap-2")}
+            >
+              {title}
+              {emphasis && <> <FitText text={emphasis} max={180} className="font-extrabold leading-none" /></>}
+            </h1>
+            {!showingOpen && !hasCollection && (
+              <p className="phone-text">{t("game:phone.trophies.emptyHint")}</p>
+            )}
+          </header>
+
+          <div
+            key={String(showingOpen)}
+            role={rows.length ? "region" : undefined}
+            aria-labelledby={rows.length ? "trophies-heading" : undefined}
+            tabIndex={rows.length ? 0 : undefined}
+            className="phone-board-below touch-pan-y touch-pinch-zoom"
+          >
+            {rows.length > 0 && (
+              <ul role="list" className="phone-bleed border-t-2 border-ink">
+                {rows.map(({ id }) => (
+                  <li
+                    key={id}
+                    data-testid="trophy-row"
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink px-5 py-3"
+                  >
+                    <span className="phone-row min-w-0 grow basis-32 wrap-anywhere">
+                      {trophyName(id, mergedList.find((item) => item.id === id), t, i18n.language)}
+                    </span>
+                    {!showingOpen && (
+                      <b className="phone-text max-w-full wrap-anywhere tabular-nums">
+                        {t("game:phone.trophies.earned", { count: counts[id], value: format(counts[id]) })}
+                      </b>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <footer className="phone-board-bar" data-phone-bar>
+            {showingOpen ? (
+              <Button type="button" variant="ghost" className="min-w-11 px-0 text-ink underline underline-offset-4" onClick={() => changeList(false)}>
+                {t("common:back")}
+              </Button>
+            ) : back}
+            {showingOpen || remaining === 0 ? (
+              <a href="/" className={buttonClass("primary", "lg", "phone-button px-3 leading-tight")}>{t("game:finalResults.newGame")}</a>
+            ) : (
+              <Button type="button" size="lg" className="phone-button px-3 leading-tight" data-testid="trophies-open" onClick={() => changeList(true)}>
+                {t("game:phone.trophies.showOpen")}
+              </Button>
+            )}
+          </footer>
+        </div>
+      </section>
+    )
+  }
 
   // Group metas by tier
   const byTier: Record<AchievementTier, AchievementMeta[]> = {

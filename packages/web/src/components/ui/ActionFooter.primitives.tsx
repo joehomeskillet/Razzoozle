@@ -324,6 +324,7 @@ export function IconBarButton({
   const hasDisabledReason = Boolean(action.disabled && action.disabledReason)
   const describedBy = hasDisabledReason ? disabledDescriptionId : undefined
   const hint = hasDisabledReason ? action.disabledReason : action.label
+  const isPrimary = intent === "primary"
 
   return (
     <button
@@ -364,8 +365,9 @@ export function IconBarButton({
       className={clsx(
         // On phones the hint anchors to the dock, so it cannot leave the console.
         "inline-flex h-11 items-center justify-center rounded-lg sm:relative",
-        // Primary keeps its label beside the icon at every width, including 390px.
-        intent === "primary" ? "w-auto min-w-11 gap-2 px-3" : "w-11",
+        // Primary keeps its label beside the icon at every width. Where the row
+        // is too long, only this label gets shorter: no icon is ever cut off.
+        intent === "primary" ? "w-auto min-w-11 gap-2 px-3" : "w-11 shrink-0",
         action.showLabelOnLaptop && "lg:w-auto lg:min-w-11 lg:gap-2 lg:px-3",
         "transition-colors motion-reduce:transition-none",
         action.disabled
@@ -381,31 +383,35 @@ export function IconBarButton({
         aria-hidden
         strokeWidth={2}
       />
-      {(intent === "primary" || action.showLabelOnLaptop) && (
+      {(isPrimary || action.showLabelOnLaptop) && (
         <span
           data-footer-label="true"
           className={clsx(
-            "whitespace-nowrap text-sm font-semibold",
-            intent !== "primary" && "hidden lg:inline",
+            "min-w-0 truncate text-sm font-semibold",
+            !isPrimary && "hidden lg:inline",
           )}
         >
           {action.label}
         </span>
       )}
-      <span
-        aria-hidden="true"
-        className={clsx(
-          // The dock sits at the right console edge, so the hint grows leftwards
-          // and wraps. Otherwise the shell's overflow-hidden cuts it off.
-          "pointer-events-none absolute right-0 bottom-full mb-2 w-max max-w-48",
-          "z-10 rounded-theme text-left wrap-break-word",
-          "border border-line bg-surface-2 px-2 py-1 text-xs",
-          "text-ink transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
-          hintOpen ? "visible opacity-100" : "invisible opacity-0",
-        )}
-      >
-        {hint}
-      </span>
+      {/* A visible label needs no hint that repeats it, only the reason of a lock. */}
+      {(hasDisabledReason || !isPrimary) && (
+        <span
+          aria-hidden="true"
+          className={clsx(
+            // The dock sits at the right console edge, so the hint grows leftwards
+            // and wraps. Otherwise the shell's overflow-hidden cuts it off.
+            "pointer-events-none absolute right-0 bottom-full mb-2 w-max max-w-48",
+            "z-10 rounded-theme text-left wrap-break-word",
+            "border border-line bg-surface-2 px-2 py-1 text-xs",
+            "text-ink transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
+            hintOpen ? "visible opacity-100" : "invisible opacity-0",
+            action.showLabelOnLaptop && !hasDisabledReason && "lg:hidden",
+          )}
+        >
+          {hint}
+        </span>
+      )}
       {describedBy && (
         <span id={describedBy} className="sr-only">
           {action.disabledReason}
@@ -465,7 +471,7 @@ export function IconBarDock({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={clsx("relative flex items-center gap-2", className)}
+      className={clsx("relative flex min-w-0 items-center gap-2", className)}
     >
       {actions.map((a) => (
         <IconBarButton

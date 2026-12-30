@@ -1,3 +1,4 @@
+import { RichText } from "@razzoozle/web/components/RichText"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useWholeRankingRows } from "@razzoozle/web/features/game/hooks/useWholeRankingRows"
@@ -12,13 +13,14 @@ import { useTranslation } from "react-i18next"
 interface Props {
   textResponses: Record<string, number> | undefined
   isRight?: (text: string) => boolean
+  authoredSolutions?: readonly string[]
 }
 
 /**
  * Written answers, the most frequent first: as many whole rows as fit, and below
  * them how many are missing. The parent is a flex column that sets the height.
  */
-export function RankedAnswerList({ textResponses, isRight }: Props) {
+export function RankedAnswerList({ textResponses, isRight, authoredSolutions }: Props) {
   const reveal = useReveal()
   const { t } = useTranslation()
   const isDisplay = useGameAudience() === "display"
@@ -60,7 +62,9 @@ export function RankedAnswerList({ textResponses, isRight }: Props) {
                   index >= shown && (isDisplay ? "invisible" : "lg:invisible"),
                 )}
               >
-                <span className="min-w-0 font-semibold wrap-anywhere">{text}</span>
+                <span className="min-w-0 font-semibold wrap-anywhere">
+                  {authoredSolutions?.includes(text) ? <RichText text={text} /> : text}
+                </span>
                 <span className="ml-4 flex shrink-0 items-center gap-2 font-bold tabular-nums lg:text-stage-label">
                   {count}
                   {right && <Check aria-hidden className={RIGHT_MARK} />}

@@ -9,7 +9,9 @@ test.use({ locale: "de-DE" })
 const openDialog = async (page: Page) => {
   await page.goto("/result-modal-preview.html")
   const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("button", { name: "Schließen" })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Schliessen" })).toBeVisible()
+  // The opening animation scales the dialog and would falsify the boxes.
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))
 
   return dialog
 }
@@ -33,9 +35,14 @@ const expectInside = async (inner: Locator, outer: Locator) => {
   expect(a.y + a.height).toBeLessThanOrEqual(b.y + b.height)
 }
 
-// Scroll like a user: wheel over the answer list, not scrollIntoView.
+// Scroll like a user: wheel over the answer list, not scrollIntoView. On a
+// laptop the table is a column of its own next to it.
 const wheelToEnd = async (page: Page, dialog: Locator) => {
-  await dialog.getByText("Antwort 5", { exact: true }).first().hover()
+  const wide = (page.viewportSize()?.width ?? 0) >= 1024
+  await (wide
+    ? dialog.getByRole("cell", { name: "Person 3", exact: true })
+    : dialog.getByText("Antwort 5", { exact: true }).first()
+  ).hover()
   await page.mouse.wheel(0, 10_000)
   // Not 1: the row ends on a fractional pixel at the clipped dialog edge. Its
   // first cell, because the row itself may be wider than the dialog.
@@ -48,7 +55,7 @@ for (const viewport of [
   { width: 375, height: 667 },
   { width: 390, height: 844 },
   { width: 440, height: 956 },
-  { width: 1280, height: 720 },
+  { width: 1366, height: 768 },
 ]) {
   test.describe(`${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport })
@@ -63,9 +70,9 @@ for (const viewport of [
       await expectInside(title, dialog)
 
       for (const name of [
-        "Schließen",
-        "Als CSV exportieren",
-        "Als JSON exportieren",
+        "Schliessen",
+        "Teilen",
+        "Exportieren",
         "Vorherige Frage",
         "Nächste Frage",
       ]) {
@@ -73,18 +80,18 @@ for (const viewport of [
       }
     })
 
-    test("18 free-text answers leave the names switch and every row reachable", async ({
+    test("18 free-text answers leave the names button and every row reachable", async ({
       page,
     }) => {
       const dialog = await openDialog(page)
-      const close = dialog.getByRole("button", { name: "Schließen" })
+      const close = dialog.getByRole("button", { name: "Schliessen" })
       const closeBefore = await box(close)
-      const names = dialog.getByRole("switch")
 
       await wheelToEnd(page, dialog)
-      await names.click()
-      await expect(names).toBeChecked()
       await expect(dialog.getByRole("cell", { name: "Person 18" })).toBeVisible()
+      await dialog.getByRole("button", { name: "Namen ausblenden" }).click()
+      await expect(dialog.getByRole("button", { name: "Namen anzeigen" })).toBeFocused()
+      await expect(dialog.getByRole("cell", { name: "Maximilianahuber2026" })).toHaveCount(0)
 
       // The header is outside the scroller.
       expect(await box(close)).toEqual(closeBefore)
@@ -107,10 +114,8 @@ for (const viewport of [
       page,
     }) => {
       const dialog = await openDialog(page)
-      const names = dialog.getByRole("switch")
       const question = dialog.getByText("Hauptstadt der Schweiz")
 
-      await names.click()
       await expect(
         dialog.getByRole("cell", { name: "Maximilianahuber2026" }),
       ).toBeVisible()
@@ -156,14 +161,16 @@ for (const viewport of [
       page,
     }) => {
       const dialog = await openDialog(page)
-      const buttons = dialog.getByRole("button")
       const visited: { x: number; y: number }[] = []
 
-      await expect(buttons.first()).toBeFocused()
+      await expect(dialog.getByRole("button").first()).toBeFocused()
 
-      // Close, three exports, previous and next question.
+      // Close, view, share, export, previous and next question. The radio of the
+      // view is invisible, its label is the target.
       for (let i = 0; i < 6; i++) {
-        const { x, y } = await box(page.locator(":focus"))
+        const { x, y } = await box(
+          page.locator(":focus").locator("xpath=ancestor-or-self::*[self::button or self::label][1]"),
+        )
         visited.push({ x: Math.round(x), y: Math.round(y) })
         await page.keyboard.press("Tab")
       }
@@ -171,7 +178,63 @@ for (const viewport of [
       expect(visited).toEqual(
         [...visited].sort((a, b) => a.y - b.y || a.x - b.x),
       )
-      await expect(dialog.getByRole("switch")).toBeFocused()
+      // A browser may stop at the scrolling question column first.
+      const names = dialog.getByRole("button", { name: "Namen ausblenden" })
+      if (!(await names.evaluate((el) => el === document.activeElement))) {
+        await page.keyboard.press("Tab")
+      }
+      await expect(names).toBeFocused()
+    })
+
+    test("people by question: only the table scrolls sideways, head, names and points stay", async ({
+      page,
+    }) => {
+      const dialog = await openDialog(page)
+      await dialog.getByText("Nach Person", { exact: true }).click()
+      const table = dialog.getByRole("region", { name: "Lernendentabelle" })
+      const close = dialog.getByRole("button", { name: "Schliessen" })
+      const row = table.getByRole("row").nth(3)
+      const pinned = [
+        table.getByRole("columnheader", { name: "Name", exact: true }),
+        table.getByRole("columnheader", { name: "Punkte", exact: true }),
+        table.getByRole("rowheader", { name: "Alle", exact: true }),
+      ]
+      const closeBefore = await box(close)
+
+      expect((await box(row)).height).toBe(36)
+      await expectInside(table, dialog)
+
+      await table.hover()
+      await page.mouse.wheel(10_000, 0)
+      await page.mouse.wheel(0, 10_000)
+      await expect(table.getByRole("row").last().getByRole("rowheader")).toBeInViewport({ ratio: 0.95 })
+      for (const cell of pinned) await expectInside(cell, table)
+      await expectInside(table.getByRole("row").last().getByRole("cell").last(), table)
+      expect(await box(close)).toEqual(closeBefore)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+      // The question buttons are at least 44px on a phone, 24px on a laptop.
+      const question = await box(table.getByRole("button", { name: /^Frage 3:/ }))
+      expect(Math.min(question.width, question.height)).toBeGreaterThanOrEqual(viewport.width < 640 ? 44 : 24)
+      await table.getByRole("button", { name: /^Frage 3:/ }).click()
+      await expect(dialog.getByText("Welche Zahl")).toBeInViewport({ ratio: 1 })
+    })
+
+    test("the export menu fits the screen and Escape closes only the menu", async ({ page }) => {
+      const dialog = await openDialog(page)
+      await dialog.getByRole("button", { name: "Exportieren" }).click()
+      const menu = page.getByRole("menu")
+      await expect(menu.getByRole("menuitem")).toHaveCount(3)
+      const rect = await box(menu)
+      expect(rect.x).toBeGreaterThanOrEqual(0)
+      expect(rect.x + rect.width).toBeLessThanOrEqual(viewport.width)
+      expect(rect.y + rect.height).toBeLessThanOrEqual(viewport.height)
+
+      await menu.getByRole("menuitemradio", { name: "Komma" }).click()
+      await expect(menu.getByRole("menuitemradio", { name: "Komma" })).toBeChecked()
+      await page.keyboard.press("Escape")
+      await expect(menu).toHaveCount(0)
+      await expect(dialog.getByRole("button", { name: "Exportieren" })).toBeFocused()
     })
   })
 }

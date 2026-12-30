@@ -1,15 +1,11 @@
 {
   "join": {
-    "prompt": "Saisis le PIN du jeu",
-    "play": "Jouer",
+    "prompt": "Saisis le code PIN",
     "checking": "Vérification du PIN…",
-    "incomplete": "Saisis les six chiffres affichés à l’écran.",
-    "unknown": "PIN introuvable. Vérifie les 6 chiffres.",
     "identifier": "Identifiant (facultatif)",
     "identifierHint": "Remplis ce champ si tu as reçu un identifiant."
   },
   "joinTimeout": "Impossible de rejoindre à temps. Réessaie",
-  "usernameLabel": "Pseudo",
   "usernamePlaceholder": "Ton nom",
   "usernameRequired": "Saisis un nom",
   "classJoin": {
@@ -465,7 +461,7 @@
     "notFound": "Partie introuvable",
     "playerAlreadyConnected": "Cet appareil est déjà dans la partie. Saisis le même nom qu’avant.",
     "serverBusy": "Le serveur est occupé. Réessaie plus tard.",
-    "locked": "Cette partie est verrouillée — aucun nouveau joueur ne peut rejoindre.",
+    "locked": "La salle d’attente est verrouillée. Les nouveaux venus ne peuvent plus rejoindre.",
     "invalidCredentials": "Le nom ou le PIN ne correspond pas à la classe.",
     "alreadyJoined": "Ce nom a déjà rejoint.",
     "duplicateName": "Ce nom est déjà pris.",

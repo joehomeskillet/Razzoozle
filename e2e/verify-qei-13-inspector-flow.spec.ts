@@ -2,7 +2,7 @@ import { execFile } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { test, expect, type Page } from "@playwright/test"
-import { ensureKlassenModeEnabled } from "./helpers/flower-battle"
+import { openQuizListWithClasses, questionField } from "./helpers/editor"
 
 const E2E_USER = process.env.E2E_USER ?? "admin"
 
@@ -34,9 +34,9 @@ async function openTypePicker(page: Page) {
 }
 
 async function closeTypePicker(page: Page) {
-  const trigger = page.getByTestId("question-type-trigger")
-  await trigger.click()
+  await page.getByTestId("question-type-list").press("Escape")
   await page.getByTestId("question-type-list").waitFor({ state: "hidden", timeout: 5_000 })
+  await expect(page.getByTestId("question-type-trigger")).toBeFocused()
 }
 
 async function selectType(page: Page, typeLabel: string) {
@@ -68,10 +68,6 @@ async function selectSlide(page: Page, slideNum: number) {
   const slideBtn = page.locator(`[role="button"][aria-label="Frage ${slideNum}"]`).first()
   await slideBtn.click()
   await page.waitForLoadState("networkidle")
-}
-
-async function fillQuestionText(page: Page, text: string) {
-  await page.getByLabel("Frage", { exact: true }).fill(text)
 }
 
 async function saveQuiz(page: Page) {
@@ -146,30 +142,30 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await page.goto("/manager/quizz")
     await page.locator("#quizz-subject-input").fill(subject)
 
-    await fillQuestionText(page, "Which numbers are less than five?")
+    await questionField(page).fill("Which numbers are less than five?")
     await page.getByLabel("Antwort A", { exact: true }).fill("3")
     await page.getByLabel("Antwort B", { exact: true }).fill("4")
-    await page.getByRole("button", { name: "Antwort A als richtig markieren" }).click()
+    await page.getByRole("radio", { name: "Antwort A als richtig markieren" }).click()
 
     await openTypePicker(page)
-    await page.getByRole("option", { name: /Mehrfachauswahl/ }).click()
-    await expect(page.getByTestId("question-type-trigger")).toContainText("Mehrfachauswahl")
+    await page.getByRole("option", { name: /Mehrere richtige/ }).click()
+    await expect(page.getByTestId("question-type-trigger")).toContainText("Mehrere richtige")
     await expect(page.getByRole("alertdialog")).toHaveCount(0)
     await expect(page.getByLabel("Antwort A", { exact: true })).toHaveValue("3")
     await expect(page.getByLabel("Antwort B", { exact: true })).toHaveValue("4")
-    await expect(page.getByRole("button", { name: "Antwort A als richtig markieren" })).toHaveAttribute("aria-pressed", "true")
+    await expect(page.getByRole("checkbox", { name: "Antwort A als richtig markieren" })).toBeChecked()
     // One correct answer is not enough for this type.
-    const markB = page.getByRole("button", {
+    const markB = page.getByRole("checkbox", {
       name: "Antwort B als richtig markieren",
       exact: true,
     })
-    await expect(markB).toHaveAttribute("aria-pressed", "false")
+    await expect(markB).not.toBeChecked()
     await page.getByRole("button", { name: /^Speichern/ }).click()
     await expect(
       page.getByText("Wähle mindestens zwei richtige Antworten aus.").filter({ visible: true }),
     ).toHaveCount(1)
     await markB.click()
-    await expect(markB).toHaveAttribute("aria-pressed", "true")
+    await expect(markB).toBeChecked()
 
     await saveQuiz(page)
 
@@ -191,8 +187,8 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await page.goto("/manager/quizz")
     await page.locator("#quizz-subject-input").fill(subject)
 
-    await selectType(page, "Mehrfachauswahl")
-    await fillQuestionText(page, "What is photosynthesis?")
+    await selectType(page, "Mehrere richtige")
+    await questionField(page).fill("What is photosynthesis?")
     await page.getByLabel("Antwort A", { exact: true }).fill("Light")
     await page.getByLabel("Antwort B", { exact: true }).fill("Dark")
 
@@ -211,9 +207,9 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
       await abortBtn.click()
       await expect(dialog).not.toBeVisible({ timeout: 5_000 })
 
-      // Verify we're still on Mehrfachauswahl by checking the selected type
+      // Verify we're still on Mehrere richtige by checking the selected type
       await openTypePicker(page)
-      const multiChoice = page.getByRole("option").filter({ hasText: "Mehrfachauswahl" }).first()
+      const multiChoice = page.getByRole("option").filter({ hasText: "Mehrere richtige" }).first()
       await expect(multiChoice).toHaveAttribute("aria-selected", "true")
       await closeTypePicker(page)
 
@@ -261,8 +257,8 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await page.goto("/manager/quizz")
     await page.locator("#quizz-subject-input").fill(subject)
 
-    await selectType(page, "Zahl schätzen")
-    await fillQuestionText(page, "Rate 0–10")
+    await selectType(page, "Schätzen")
+    await questionField(page).fill("Rate 0–10")
 
     const minInput = page.getByLabel("Kleinster Wert", { exact: true })
     await expect(minInput).toBeVisible({ timeout: 10_000 })
@@ -304,8 +300,8 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await page.goto("/manager/quizz")
     await page.locator("#quizz-subject-input").fill(subject)
 
-    await selectType(page, "Mehrfachauswahl")
-    await fillQuestionText(page, "Test")
+    await selectType(page, "Mehrere richtige")
+    await questionField(page).fill("Test")
 
     const viewports = [
       { width: 1280, height: 720 },
@@ -367,27 +363,31 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
   }) => {
     test.setTimeout(120_000)
     await managerLogin(page)
-    // Vokabelliste is only offered in class mode; a fresh instance has it off.
-    await ensureKlassenModeEnabled(page)
-
-    await test.step("manager editor: vokabelliste present", async () => {
-      await page.goto("/manager/quizz")
-      await openTypePicker(page)
-      const vokOption = page.getByTestId("question-type-option-vokabelliste")
-      await expect(vokOption).toBeVisible()
-      await closeTypePicker(page)
-    })
+    // Vokabelliste is only offered in class mode.
+    await openQuizListWithClasses(page, true)
 
     await test.step("catalog editor: vokabelliste excluded", async () => {
-      await page.goto("/manager/config/catalog")
+      await page.getByRole("tab", { name: "Katalog", exact: true }).click()
       await page.getByTestId("catalog-create-btn").click()
-      const form = page.getByRole("dialog", { name: "Neue Frage anlegen" })
+      const form = page.getByRole("dialog", { name: "Neue Katalogfrage" })
       await expect(form.getByTestId("question-type-trigger")).toBeVisible()
       await openTypePicker(page)
       await expect(page.getByTestId("question-type-option-choice")).toBeVisible()
       await expect(
         page.getByTestId("question-type-option-vokabelliste"),
       ).toHaveCount(0)
+      await closeTypePicker(page)
+      await form.getByRole("button", { name: "Abbrechen", exact: true }).first().click()
+      await expect(form).toHaveCount(0)
+    })
+
+    await test.step("manager editor: vokabelliste present", async () => {
+      await page.getByRole("button", { name: "Verwaltung", exact: true }).click()
+      await page.getByRole("menuitem", { name: "Quiz", exact: true }).click()
+      await page.getByTestId("quizz-create-btn").click()
+      await openTypePicker(page)
+      const vokOption = page.getByTestId("question-type-option-vokabelliste")
+      await expect(vokOption).toBeVisible()
       await closeTypePicker(page)
     })
   })

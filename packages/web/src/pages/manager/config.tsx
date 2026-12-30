@@ -3,7 +3,6 @@ import Background from "@razzoozle/web/components/Background"
 import Loader from "@razzoozle/web/components/Loader"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { resolveDefaultManagerTab } from "@razzoozle/web/features/manager/components/configurations/tabRules"
 import { useManagerConfig } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
 import {
   createFileRoute,
@@ -44,9 +43,9 @@ const ManagerConfigLayout = () => {
   // tab. Several requests may be refused at once; the first one navigates.
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, (data?: { requestId?: string }) => {
     if (data?.requestId !== undefined) return
-    const { pathname } = router.latestLocation
+    const { pathname, href } = router.latestLocation
     if (!pathname.startsWith("/manager/config")) return
-    navigate({ to: "/manager", search: { redirect: pathname }, replace: true })
+    navigate({ to: "/manager", search: { redirect: href }, replace: true })
   })
 
   const activeTab = useMatch({
@@ -76,14 +75,14 @@ const ManagerConfigLayout = () => {
 }
 
 export const Route = createFileRoute("/manager/config")({
-  beforeLoad: ({ location }) => {
+  beforeLoad: async ({ location }) => {
     const { token, role, config } = useManagerStore.getState()
 
     if (!token) {
       // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router redirect() is thrown by design
       throw redirect({
         to: "/manager",
-        search: { redirect: location.pathname },
+        search: { redirect: location.href },
         replace: true,
       })
     }
@@ -91,6 +90,8 @@ export const Route = createFileRoute("/manager/config")({
     // Bare path only — child `$tab` paths keep their param.
     const path = location.pathname.replace(/\/+$/, "") || "/"
     if (path === "/manager/config") {
+      const { resolveDefaultManagerTab } =
+        await import("@razzoozle/web/features/manager/components/configurations/tabRules")
       const tab = resolveDefaultManagerTab({
         devMode: config?.devMode,
         klassenEnabled: config?.klassenEnabled,
@@ -100,6 +101,7 @@ export const Route = createFileRoute("/manager/config")({
       throw redirect({
         to: "/manager/config/$tab",
         params: { tab },
+        search: true,
         replace: true,
       })
     }

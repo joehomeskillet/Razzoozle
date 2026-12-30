@@ -116,6 +116,7 @@ const ConfigNumberInput = ({
       <Input
         id={id ?? field?.inputId}
         name={name}
+        data-issue-path={name}
         type="number"
         min={min}
         max={max}

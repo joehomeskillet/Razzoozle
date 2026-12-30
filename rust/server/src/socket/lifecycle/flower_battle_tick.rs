@@ -123,9 +123,12 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
             (Some(q), Some(a)) => eval::evaluate_answer(q, &a.answer_input).base,
             _ => 0.0,
         };
-        let response_time_ms = answer
-            .map(|a| a.response_time_ms)
-            .unwrap_or(i64::from(q_time) * 1000);
+        // At exactly 90% correct, even a tiny time penalty costs a growth stage.
+        let response_time_ms = if game.selected_modes.time_limit_enabled() {
+            answer.map_or(i64::from(q_time) * 1000, |a| a.response_time_ms)
+        } else {
+            0
+        };
         contributions.push(PlayerRoundContribution {
             is_bot: player.is_bot == Some(true),
             connected: match &game.window_participants {

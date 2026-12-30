@@ -7,7 +7,9 @@ use crate::socket::lifecycle::flower_battle_emit::{
 use crate::socket::lifecycle::flower_battle_votes_tick::open_target_vote_for_reconnect;
 use crate::socket::manager::game_flow::deep_sea_display::player_status_for_reconnect as deep_sea_status_for_reconnect;
 use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconnect as pyramid_status_for_reconnect;
-use crate::socket::status_emit::{build_player_finale_replay, emit_player_team_standing};
+use crate::socket::status_emit::{
+    build_player_finale_replay, build_private_finale_fallback, emit_player_team_standing,
+};
 use crate::socket::SocketOps;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -93,7 +95,7 @@ pub(super) fn register_select_team(socket: &SocketRef, ctx: HandlerCtx) {
         let db_pool = ctx.db_pool.clone();
         let socket_id = socket.id.to_string();
 
-        move |_socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let team_id_opt = payload
                 .get("teamId")
                 .and_then(|v| v.as_str())
@@ -108,68 +110,57 @@ pub(super) fn register_select_team(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 };
 
-                // #8: Team-mode gate + TEAMS enum check, mirroring Node's
-                // RoundManager.selectTeam (round-manager.ts:1459-1477): silent
-                // no-op when team mode is off or teamId isn't a real team.
-                // #8: Team-mode gate + TEAMS enum check (W1-M2): read from per-game snapshot
-                // WP #952: when team_assignment=auto, ignore requested team and
-                // re-assign to the smallest active team (same helper as login).
-                let (team_mode_enabled, auto_assign) = {
-                    let registry = registry.read().await;
-                    let candidates = registry.socket_lookup_candidates(&socket_id);
-                    // ponytail: trust ONLY a unique candidate. socket_lookup_candidates
-                    // returns ALL games when the socket isn't mapped (fail-open); fail
-                    // closed when ambiguous so team-select can't read a random game's gate.
-                    if candidates.len() == 1 {
-                        let g = candidates[0].lock().unwrap();
-                        (
-                            g.selected_modes.team_mode.unwrap_or(false),
-                            g.selected_modes.team_assignment
-                                == razzoozle_protocol::game::TeamAssignment::Auto,
-                        )
-                    } else {
-                        (false, false)
+                let registry = registry.read().await;
+                for game_ref in registry.socket_lookup_candidates(&socket_id) {
+                    // One lock from the membership check to the broadcast: the team
+                    // counts for the lobby that allowed it, and phones get the rosters
+                    // in the order of the choices. An unmapped socket gets every game
+                    // as a candidate, so only its own lobby may answer.
+                    let mut game = game_ref.lock().unwrap();
+                    if game.engine.phase != GamePhase::ShowRoom
+                        || !game.players.iter().any(|p| p.id == socket_id)
+                    {
+                        continue;
                     }
-                };
-                if !team_mode_enabled {
-                    return;
-                }
-
-                let team_id = if auto_assign {
-                    let registry = registry.read().await;
-                    let candidates = registry.socket_lookup_candidates(&socket_id);
-                    if candidates.len() != 1 {
+                    if !game.selected_modes.team_mode.unwrap_or(false) {
                         return;
                     }
-                    let counts: Vec<(bool, Option<String>)> = {
-                        let game = candidates[0].lock().unwrap();
-                        game.players
+                    let team_count = game.selected_modes.team_count();
+                    // WP #952: automatic assignment ignores the requested team.
+                    let team_id = if game.selected_modes.team_assignment
+                        == razzoozle_protocol::game::TeamAssignment::Auto
+                    {
+                        let others: Vec<(bool, Option<&str>)> = game
+                            .players
                             .iter()
                             .filter(|p| p.id != socket_id)
-                            .map(|p| (p.connected, p.team_id.clone()))
-                            .collect()
+                            .map(|p| (p.connected, p.team_id.as_deref()))
+                            .collect();
+                        crate::socket::manager::balance_teams::smallest_team(&others, team_count)
+                            .to_string()
+                    } else {
+                        let allowed =
+                            &crate::state::TEAMS[..team_count.clamp(2, crate::state::TEAMS.len())];
+                        if !allowed.contains(&requested_team.as_str()) {
+                            // The phone already shows its choice: send the real roster back.
+                            let leaderboard = game.players.iter().map(Into::into).collect();
+                            socket
+                                .emit(
+                                    constants::player::UPDATE_LEADERBOARD,
+                                    &razzoozle_protocol::player::PlayerUpdateLeaderboard {
+                                        leaderboard,
+                                        refused_team: Some(requested_team),
+                                    },
+                                )
+                                .ok();
+                            return;
+                        }
+                        requested_team
                     };
-                    let view: Vec<(bool, Option<&str>)> =
-                        counts.iter().map(|(c, t)| (*c, t.as_deref())).collect();
-                    crate::socket::manager::balance_teams::smallest_team(&view).to_string()
-                } else {
-                    if !crate::state::TEAMS.contains(&requested_team.as_str()) {
-                        return;
+                    if let Some(player) = game.set_player_team(&socket_id, team_id) {
+                        broadcast_player_update(&io_handle, &game, &player);
                     }
-                    requested_team
-                };
-
-                let registry = registry.read().await;
-                if let Some((player, game_id, manager_socket_id)) =
-                    registry.set_player_team(&socket_id, team_id)
-                {
-                    broadcast_player_update(
-                        &registry,
-                        &io_handle,
-                        &game_id,
-                        &manager_socket_id,
-                        player,
-                    );
+                    return;
                 }
             });
         }
@@ -218,13 +209,12 @@ pub(super) fn register_set_avatar(socket: &SocketRef, ctx: HandlerCtx) {
 
                 let registry = registry.read().await;
                 match registry.set_player_avatar(&socket_id, avatar) {
-                    Ok(Some((player, game_id, manager_socket_id))) => broadcast_player_update(
-                        &registry,
-                        &io_handle,
-                        &game_id,
-                        &manager_socket_id,
-                        player,
-                    ),
+                    Ok(Some((player, game_id, _))) => {
+                        if let Some(game_ref) = registry.get_game_by_id(&game_id) {
+                            let game = game_ref.lock().unwrap();
+                            broadcast_player_update(&io_handle, &game, &player);
+                        }
+                    }
                     Ok(None) => {}
                     Err(error) => {
                         socket.emit(constants::game::ERROR_MESSAGE, error).ok();
@@ -233,6 +223,19 @@ pub(super) fn register_set_avatar(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+fn is_private_finale(game: &crate::state::Game) -> bool {
+    game.engine.phase == GamePhase::Finished
+        && !game.finale_pending()
+        && (game.selected_modes.end_screen == Some(razzoozle_protocol::game::EndScreen::Private)
+            || game
+                .last_manager_status
+                .as_ref()
+                .is_some_and(|(status, data)| {
+                    *status == Status::Finished
+                        && data.get("endScreen").and_then(|value| value.as_str()) == Some("private")
+                }))
 }
 
 fn personalize_finished_reconnect(
@@ -256,21 +259,15 @@ fn personalize_finished_reconnect(
     let Some((personalized_status, transition)) =
         build_player_finale_replay(game, &player.client_id)
     else {
-        return (fallback_status, None);
+        let private = (game.engine.phase == GamePhase::Finished && !game.finale_pending())
+            .then(|| build_private_finale_fallback(game, &player.client_id))
+            .flatten();
+        return match private {
+            Some((status, transition)) => (status, Some(transition)),
+            None => (fallback_status, None),
+        };
     };
-    match serde_json::to_value(personalized_status) {
-        Ok(status) => (status, Some(transition)),
-        Err(_) => {
-            let rank = transition
-                .results_projection
-                .as_ref()
-                .and_then(|projection| projection.player_rank);
-            (
-                serde_json::json!({ "name": "FINISHED", "data": { "rank": rank } }),
-                Some(transition),
-            )
-        }
-    }
+    (personalized_status, Some(transition))
 }
 
 /// Full player state for `player:successReconnect` (parity with Node), plus the
@@ -314,22 +311,29 @@ fn build_reconnect_payload(
     let skipped = game.has_skipped_current_question(client_id);
     let already_answered = skipped || game.engine.current_answers.contains_key(client_id);
 
-    let flower_battle_vote = player
-        .team_id
-        .as_ref()
-        .and_then(|team| game.flower_battle_votes.get(team))
-        .and_then(|vote| {
-            use razzoozle_engine::flower_battle::VoteChoice;
-            use razzoozle_protocol::player::FlowerBattleVote;
-            match vote.votes.get(client_id)? {
-                VoteChoice::PowerupOption(index) => vote
-                    .candidates
-                    .get(*index)
-                    .cloned()
-                    .map(FlowerBattleVote::Powerup),
-                VoteChoice::TargetTeam(team) => Some(FlowerBattleVote::TargetTeam(team.clone())),
-            }
-        });
+    let private_finale = is_private_finale(game);
+    let flower_battle_vote = if private_finale {
+        None
+    } else {
+        player
+            .team_id
+            .as_ref()
+            .and_then(|team| game.flower_battle_votes.get(team))
+            .and_then(|vote| {
+                use razzoozle_engine::flower_battle::VoteChoice;
+                use razzoozle_protocol::player::FlowerBattleVote;
+                match vote.votes.get(client_id)? {
+                    VoteChoice::PowerupOption(index) => vote
+                        .candidates
+                        .get(*index)
+                        .cloned()
+                        .map(FlowerBattleVote::Powerup),
+                    VoteChoice::TargetTeam(team) => {
+                        Some(FlowerBattleVote::TargetTeam(team.clone()))
+                    }
+                }
+            })
+    };
     let payload = PlayerSuccessReconnect {
         game_id: game_id.to_string(),
         status,
@@ -342,11 +346,17 @@ fn build_reconnect_payload(
         already_answered: Some(already_answered),
         skipped: skipped.then_some(true),
         // Authoritative status for this player only (team from player record —
-        // never first map key / guess).
-        flower_battle_player_status: flower_battle_status_for_reconnect(game_id, game, &player),
+        // never first map key / guess). Omit rank-bearing mode statuses at private finale.
+        flower_battle_player_status: (!private_finale)
+            .then(|| flower_battle_status_for_reconnect(game_id, game, &player))
+            .flatten(),
         flower_battle_vote,
-        pyramid_player_status: pyramid_status_for_reconnect(game_id, game, &player),
-        deep_sea_player_status: deep_sea_status_for_reconnect(game_id, game, &player),
+        pyramid_player_status: (!private_finale)
+            .then(|| pyramid_status_for_reconnect(game_id, game, &player))
+            .flatten(),
+        deep_sea_player_status: (!private_finale)
+            .then(|| deep_sea_status_for_reconnect(game_id, game, &player))
+            .flatten(),
     };
     Some((payload, terminal_transition))
 }
@@ -386,18 +396,21 @@ pub(crate) fn send_player_state(
             emit_player_team_standing(socket, &game, player, &standings);
         }
     }
-    if let Some(offer) = player.and_then(|player| open_offer_for_reconnect(game_id, &game, player))
-    {
-        socket
-            .emit(constants::flower_battle::POWERUP_OFFERED, &offer)
-            .ok();
-    }
-    if let Some(selected) =
-        player.and_then(|player| open_target_vote_for_reconnect(game_id, &game, player))
-    {
-        socket
-            .emit(constants::flower_battle::POWERUP_SELECTED, &selected)
-            .ok();
+    if !is_private_finale(&game) {
+        if let Some(offer) =
+            player.and_then(|player| open_offer_for_reconnect(game_id, &game, player))
+        {
+            socket
+                .emit(constants::flower_battle::POWERUP_OFFERED, &offer)
+                .ok();
+        }
+        if let Some(selected) =
+            player.and_then(|player| open_target_vote_for_reconnect(game_id, &game, player))
+        {
+            socket
+                .emit(constants::flower_battle::POWERUP_SELECTED, &selected)
+                .ok();
+        }
     }
     if let Some(transition) = terminal_transition {
         socket
@@ -601,21 +614,11 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             // After PLAYER_RECONNECTED: the host knows the new
                             // socket id by then and fills that card.
                             if new_team {
-                                let player = game_ref
-                                    .lock()
-                                    .unwrap()
-                                    .players
-                                    .iter()
-                                    .find(|p| p.id == socket_id)
-                                    .cloned();
-                                if let Some(player) = player {
-                                    super::broadcast_player_update(
-                                        &registry,
-                                        &io_handle,
-                                        &game_id,
-                                        &manager_socket_id,
-                                        player,
-                                    );
+                                let game = game_ref.lock().unwrap();
+                                if let Some(player) =
+                                    game.players.iter().find(|p| p.id == socket_id)
+                                {
+                                    broadcast_player_update(&io_handle, &game, player);
                                 }
                             }
 
@@ -1994,14 +1997,17 @@ mod tests {
                     build_reconnect_payload(&mut restored, "g", "p4", "p4").unwrap();
                 let data = &payload.status["data"];
                 assert_eq!(data["playerCount"], 6);
-                assert_eq!(data["rank"], 5);
-                assert_eq!(data["recap"]["myRecap"]["rank"], 5);
                 assert_eq!(data["top"].as_array().unwrap().len(), size);
                 if screen == EndScreen::Private {
+                    assert!(data.get("rank").is_none());
+                    assert!(data["recap"]["myRecap"].get("rank").is_none());
                     assert_eq!(data["top"][0]["username"], "p4");
                     let projection = transition.unwrap().results_projection.unwrap();
-                    assert_eq!(projection.player_rank, Some(5));
+                    assert_eq!(projection.player_rank, None);
                     assert!(projection.display_results.is_empty());
+                } else {
+                    assert_eq!(data["rank"], 5);
+                    assert_eq!(data["recap"]["myRecap"]["rank"], 5);
                 }
                 assert_eq!(
                     data.get("quizId").and_then(|v| v.as_str()),
@@ -2433,5 +2439,1456 @@ mod tests {
             assert!(!game.players[0].connected);
         }
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn private_finale_has_no_rank() {
+        use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+        use razzoozle_protocol::game::EndScreen;
+
+        let assert_no_rank_wire = |status: &serde_json::Value,
+                                   terminal: &serde_json::Value,
+                                   mode: ExperienceMode,
+                                   phase_label: &str| {
+            assert_eq!(status["name"], "FINISHED", "{phase_label} {mode:?}");
+            let data = status["data"]
+                .as_object()
+                .unwrap_or_else(|| panic!("{phase_label} {mode:?} status data: {status}"));
+            assert!(
+                !data.contains_key("rank"),
+                "{phase_label} {mode:?} leaked data.rank: {status}"
+            );
+            assert_eq!(data["endScreen"], "private");
+            assert_eq!(data["top"].as_array().unwrap().len(), 1);
+            assert_eq!(data["top"][0]["username"], "Bob");
+            let my_recap = data["recap"]["myRecap"]
+                .as_object()
+                .unwrap_or_else(|| panic!("{phase_label} {mode:?} missing myRecap: {status}"));
+            assert!(
+                !my_recap.contains_key("rank"),
+                "{phase_label} {mode:?} leaked myRecap.rank: {status}"
+            );
+            assert_eq!(my_recap["correct"], 1);
+            assert_eq!(
+                my_recap["achievements"],
+                serde_json::json!(["first_correct"])
+            );
+
+            let projection = terminal["resultsProjection"]
+                .as_object()
+                .unwrap_or_else(|| panic!("{phase_label} {mode:?} projection: {terminal}"));
+            assert!(
+                !projection.contains_key("playerRank"),
+                "{phase_label} {mode:?} leaked playerRank: {terminal}"
+            );
+            assert_eq!(
+                projection["displayResults"],
+                serde_json::json!([]),
+                "{phase_label} {mode:?} leaked displayResults: {terminal}"
+            );
+            assert!(
+                !projection.contains_key("teamStandings"),
+                "{phase_label} {mode:?} leaked teamStandings: {terminal}"
+            );
+            assert!(
+                !projection.contains_key("winnerTeamIds"),
+                "{phase_label} {mode:?} leaked winnerTeamIds: {terminal}"
+            );
+        };
+
+        for mode in [
+            ExperienceMode::Classic,
+            ExperienceMode::FlowerBattle,
+            ExperienceMode::PyramidClimb,
+            ExperienceMode::DeepSeaEscape,
+        ] {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+            let quiz = QuizFixture::load().expect("fixture quiz loads");
+            let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+            registry.quizzes.insert("test-quiz".into(), quiz);
+            let (game_id, _invite_code, _host_token) = registry
+                .create_game(
+                    sockets[0].id.to_string(),
+                    Some("test-quiz".into()),
+                    "manager-client".into(),
+                    None,
+                    false,
+                    serde_json::json!({"enabled": false, "clockSync": true}),
+                    None,
+                )
+                .unwrap();
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            let assert_no_mode_rank_events =
+                |events: &[(String, serde_json::Value)],
+                 mode: ExperienceMode,
+                 phase_label: &str| {
+                    for (event, payload) in events {
+                        assert_ne!(
+                            event,
+                            constants::game::TEAM_STANDING,
+                            "{phase_label} {mode:?} leaked teamStanding: {payload}"
+                        );
+                        assert_ne!(
+                            event,
+                            constants::flower_battle::PLAYER_STATUS,
+                            "{phase_label} {mode:?} leaked flowerBattle:playerStatus: {payload}"
+                        );
+                        assert_ne!(
+                            event,
+                            constants::flower_battle::GAME_COMPLETED,
+                            "{phase_label} {mode:?} leaked flowerBattle:gameCompleted: {payload}"
+                        );
+                        assert_ne!(
+                            event,
+                            constants::flower_battle::SNAPSHOT,
+                            "{phase_label} {mode:?} leaked flowerBattle:snapshot: {payload}"
+                        );
+                        if event == constants::player::SUCCESS_RECONNECT {
+                            let obj = payload.as_object().unwrap();
+                            for forbidden in [
+                                "deepSeaPlayerStatus",
+                                "pyramidPlayerStatus",
+                                "flowerBattlePlayerStatus",
+                                "flowerBattleVote",
+                            ] {
+                                assert!(
+                                    !obj.contains_key(forbidden),
+                                    "{phase_label} {mode:?} leaked {forbidden} on reconnect: {payload}"
+                                );
+                            }
+                        }
+                    }
+                };
+
+            async fn poll_reconnect_bundle(
+                client: &crate::socket::status_emit::tests::PollingSocketClient,
+            ) -> Vec<(String, serde_json::Value)> {
+                let mut events = Vec::new();
+                loop {
+                    let batch = client.poll_events().await;
+                    let done = batch
+                        .iter()
+                        .any(|(event, _)| event == constants::game::TOTAL_PLAYERS);
+                    events.extend(batch);
+                    if done {
+                        break events;
+                    }
+                }
+            }
+
+            let team_mode = matches!(
+                mode,
+                ExperienceMode::FlowerBattle | ExperienceMode::PyramidClimb
+            );
+            sockets[0].join(game_id.clone()).unwrap();
+            sockets[0].join(format!("display:{game_id}")).unwrap();
+            sockets[1].join(game_id.clone()).unwrap();
+            let bob_token = {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.experience_mode = Some(mode);
+                game.selected_modes.end_screen = Some(EndScreen::Private);
+                game.selected_modes.team_mode = team_mode.then_some(true);
+                if mode == ExperienceMode::FlowerBattle {
+                    game.flower_battle_effects.set_stage("red", 5);
+                    game.flower_battle_effects.set_stage("blue", 3);
+                }
+                let alice = game
+                    .add_player(
+                        sockets[2].id.to_string(),
+                        "client-alice".into(),
+                        "Alice".into(),
+                        None,
+                    )
+                    .unwrap();
+                let bob = game
+                    .add_player(
+                        sockets[1].id.to_string(),
+                        "client-bob".into(),
+                        "Bob".into(),
+                        None,
+                    )
+                    .unwrap();
+                for (cid, name, pts, team) in [
+                    ("client-alice", "Alice", 300, "red"),
+                    ("client-bob", "Bob", 200, "blue"),
+                ] {
+                    for p in &mut game.players {
+                        if p.client_id == cid {
+                            p.points = pts;
+                            p.team_id = team_mode.then_some(team.into());
+                        }
+                    }
+                    for p in &mut game.engine.players {
+                        if p.client_id == cid {
+                            p.points = pts;
+                            p.team_id = team_mode.then_some(team.into());
+                        }
+                    }
+                    game.engine.recap_stats.insert(
+                        cid.into(),
+                        RecapStat {
+                            username: name.into(),
+                            answered: 1,
+                            correct: 1,
+                            achievement_ids: vec!["first_correct".into()],
+                            ..Default::default()
+                        },
+                    );
+                }
+                let _ = alice;
+                bob.player_token.unwrap()
+            };
+
+            // Mid-game (ShowResult) in private mode still keeps per-round mode rank.
+            if matches!(
+                mode,
+                ExperienceMode::DeepSeaEscape | ExperienceMode::PyramidClimb
+            ) {
+                let mut mid_game = game_ref.lock().unwrap();
+                let prev_phase = mid_game.engine.phase;
+                mid_game.engine.phase = GamePhase::ShowResult;
+                let (mid_payload, _) = build_reconnect_payload(
+                    &mut mid_game,
+                    &game_id,
+                    "client-bob",
+                    &sockets[1].id.to_string(),
+                )
+                .unwrap();
+                let mid_wire = serde_json::to_value(mid_payload).unwrap();
+                let field = if mode == ExperienceMode::DeepSeaEscape {
+                    "deepSeaPlayerStatus"
+                } else {
+                    "pyramidPlayerStatus"
+                };
+                assert_eq!(mid_wire[field]["rank"], 2, "mid-game {mode:?}: {mid_wire}");
+                mid_game.engine.phase = prev_phase;
+            }
+
+            // 1. Erstversand
+            crate::socket::lifecycle::finish_and_broadcast(&io, &game_ref, &game_id, None).await;
+            sockets[1].emit("test:done", &true).unwrap();
+            let mut bob_events = Vec::new();
+            loop {
+                let batch = clients[1].poll_events().await;
+                let done = batch.iter().any(|(event, _)| event == "test:done");
+                bob_events.extend(batch);
+                if done {
+                    break;
+                }
+            }
+            let live_status = bob_events
+                .iter()
+                .find(|(event, _)| event == constants::game::STATUS)
+                .map(|(_, payload)| payload)
+                .expect("live FINISHED status");
+            let live_terminal = bob_events
+                .iter()
+                .find(|(event, payload)| {
+                    event == constants::experience::TRANSITION
+                        && payload["phase"] == "game_complete"
+                })
+                .map(|(_, payload)| payload)
+                .expect("live terminal transition");
+            assert_no_rank_wire(live_status, live_terminal, mode, "live");
+            assert_no_mode_rank_events(&bob_events, mode, "live");
+
+            // Host keeps all ranks (and FlowerBattle winners).
+            let host_events = clients[0].poll_events().await;
+            let host_status = host_events
+                .iter()
+                .find(|(event, _)| event == constants::game::STATUS)
+                .map(|(_, payload)| payload)
+                .expect("host FINISHED status");
+            assert_eq!(host_status["data"]["top"].as_array().unwrap().len(), 2);
+            assert_eq!(host_status["data"]["top"][0]["username"], "Alice");
+            if mode == ExperienceMode::FlowerBattle {
+                assert!(host_events
+                    .iter()
+                    .any(|(event, _)| event == constants::flower_battle::GAME_COMPLETED));
+            }
+
+            // 2. Wiederbeitritt
+            let registry = Arc::new(RwLock::new(registry));
+            register_reconnect(
+                &sockets[1],
+                HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id: "client-bob".into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+            clients[1]
+                .emit(
+                    constants::player::RECONNECT,
+                    serde_json::json!({
+                        "gameId": game_id,
+                        "playerToken": bob_token,
+                    }),
+                )
+                .await;
+            let reconnect_events = poll_reconnect_bundle(&clients[1]).await;
+            let success = reconnect_events
+                .iter()
+                .find(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+                .map(|(_, payload)| payload)
+                .expect("player:successReconnect");
+            let reconnect_terminal = reconnect_events
+                .iter()
+                .find(|(event, payload)| {
+                    event == constants::experience::TRANSITION
+                        && payload["phase"] == "game_complete"
+                })
+                .map(|(_, payload)| payload)
+                .expect("reconnect terminal transition");
+            assert_no_rank_wire(&success["status"], reconnect_terminal, mode, "reconnect");
+            assert_no_mode_rank_events(&reconnect_events, mode, "reconnect");
+
+            // 3. Pre-10.1 snapshot with finalResultsProjection.playerRank set — full socket bundle
+            let mut snap = game_to_snapshot(&game_ref.lock().unwrap());
+            snap["finalResultsProjection"] = serde_json::json!({
+                "playerRank": 2,
+                "displayResults": [
+                    { "username": "Alice", "points": 300, "rank": 1 },
+                    { "username": "Bob", "points": 200, "rank": 2 },
+                ],
+            });
+            let mut restored = game_from_snapshot(&snap).unwrap();
+            restored.players[1].connected = true;
+            // Display/Host retains full ranking, while stale playerRank is cleared.
+            let restored_projection = restored.final_results_projection.as_ref().unwrap();
+            assert_eq!(restored_projection.player_rank, None);
+            assert_eq!(restored_projection.display_results.len(), 2);
+            *game_ref.lock().unwrap() = restored;
+
+            clients[1]
+                .emit(
+                    constants::player::RECONNECT,
+                    serde_json::json!({
+                        "gameId": game_id,
+                        "playerToken": bob_token,
+                    }),
+                )
+                .await;
+            let snapshot_events = poll_reconnect_bundle(&clients[1]).await;
+            let snapshot_success = snapshot_events
+                .iter()
+                .find(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+                .map(|(_, payload)| payload)
+                .expect("snapshot player:successReconnect");
+            let snapshot_terminal = snapshot_events
+                .iter()
+                .find(|(event, payload)| {
+                    event == constants::experience::TRANSITION
+                        && payload["phase"] == "game_complete"
+                })
+                .map(|(_, payload)| payload)
+                .expect("snapshot terminal transition");
+            assert_no_rank_wire(
+                &snapshot_success["status"],
+                snapshot_terminal,
+                mode,
+                "pre-10.1 snapshot",
+            );
+            assert_no_mode_rank_events(&snapshot_events, mode, "pre-10.1 snapshot");
+
+            // 4. Erreichbarer Rückfallpfad (ohne lastManagerStatus über den Socket)
+            game_ref.lock().unwrap().last_manager_status = None;
+            clients[1]
+                .emit(
+                    constants::player::RECONNECT,
+                    serde_json::json!({
+                        "gameId": game_id,
+                        "playerToken": bob_token,
+                    }),
+                )
+                .await;
+            let fallback_events = poll_reconnect_bundle(&clients[1]).await;
+            let fallback_success = fallback_events
+                .iter()
+                .find(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+                .map(|(_, payload)| payload)
+                .expect("fallback player:successReconnect");
+            let fallback_terminal = fallback_events
+                .iter()
+                .find(|(event, payload)| {
+                    event == constants::experience::TRANSITION
+                        && payload["phase"] == "game_complete"
+                })
+                .map(|(_, payload)| payload)
+                .expect("fallback terminal transition");
+            assert_no_rank_wire(
+                &fallback_success["status"],
+                fallback_terminal,
+                mode,
+                "fallback without manager status",
+            );
+            assert_eq!(fallback_terminal["terminalView"], "final_results");
+            let data = &fallback_success["status"]["data"];
+            assert!(data["subject"].is_string(), "{fallback_success}");
+            assert_eq!(
+                data["top"],
+                serde_json::json!([{ "id": "1", "username": "Bob", "points": 200 }])
+            );
+            assert_no_mode_rank_events(&fallback_events, mode, "fallback without manager status");
+
+            server.abort();
+        }
+
+        // Full and Top3 stay unchanged.
+        for (screen, expected_top, expected_display) in [
+            (EndScreen::Full, 2usize, 2usize),
+            (EndScreen::Top3, 2usize, 2usize),
+        ] {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+            let quiz = QuizFixture::load().expect("fixture quiz loads");
+            let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+            registry.quizzes.insert("test-quiz".into(), quiz);
+            let (game_id, _, _) = registry
+                .create_game(
+                    sockets[0].id.to_string(),
+                    Some("test-quiz".into()),
+                    "manager-client".into(),
+                    None,
+                    false,
+                    serde_json::json!({"enabled": false}),
+                    None,
+                )
+                .unwrap();
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+                game.selected_modes.end_screen = Some(screen);
+                game.selected_modes.team_mode = Some(true);
+                game.add_player(
+                    sockets[2].id.to_string(),
+                    "client-alice".into(),
+                    "Alice".into(),
+                    None,
+                )
+                .unwrap();
+                game.add_player(
+                    sockets[1].id.to_string(),
+                    "client-bob".into(),
+                    "Bob".into(),
+                    None,
+                )
+                .unwrap();
+                for (cid, name, pts, team) in [
+                    ("client-alice", "Alice", 300, "red"),
+                    ("client-bob", "Bob", 200, "blue"),
+                ] {
+                    for p in &mut game.players {
+                        if p.client_id == cid {
+                            p.points = pts;
+                            p.team_id = Some(team.into());
+                        }
+                    }
+                    for p in &mut game.engine.players {
+                        if p.client_id == cid {
+                            p.points = pts;
+                            p.team_id = Some(team.into());
+                        }
+                    }
+                    game.engine.recap_stats.insert(
+                        cid.into(),
+                        RecapStat {
+                            username: name.into(),
+                            answered: 1,
+                            correct: 1,
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+            crate::socket::lifecycle::finish_and_broadcast(&io, &game_ref, &game_id, None).await;
+            let bob_events = clients[1].poll_events().await;
+            let status = &bob_events
+                .iter()
+                .find(|(event, _)| event == constants::game::STATUS)
+                .unwrap()
+                .1;
+            let terminal = &bob_events
+                .iter()
+                .find(|(event, payload)| {
+                    event == constants::experience::TRANSITION
+                        && payload["phase"] == "game_complete"
+                })
+                .unwrap()
+                .1;
+            assert_eq!(status["data"]["rank"], 2);
+            assert_eq!(status["data"]["recap"]["myRecap"]["rank"], 2);
+            assert_eq!(
+                status["data"]["top"].as_array().unwrap().len(),
+                expected_top
+            );
+            assert_eq!(terminal["resultsProjection"]["playerRank"], 2);
+            assert_eq!(
+                terminal["resultsProjection"]["displayResults"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                expected_display
+            );
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn choosing_a_closed_team_is_ignored() {
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::game::TeamAssignment;
+        use serde_json::json;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let _server = AbortOnDrop(server);
+        let registry = empty_registry().await;
+        let (game_id, game_ref) = {
+            let mut reg = registry.write().await;
+            reg.reload_quizzes(std::collections::HashMap::from([(
+                "q".into(),
+                QuizFixture::load().unwrap(),
+            )]));
+            let (id, _, _) = reg
+                .create_game(
+                    "host".into(),
+                    Some("q".into()),
+                    "host".into(),
+                    None,
+                    false,
+                    json!(null),
+                    None,
+                )
+                .unwrap();
+            let game_ref = reg.get_game_by_id(&id).unwrap();
+            let socket_id = socket.id.to_string();
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.team_mode = Some(true);
+                game.selected_modes.team_assignment = TeamAssignment::SelfAssign;
+                game.selected_modes.team_count = Some(2);
+                game.add_player(socket_id.clone(), "client-a".into(), "Ada".into(), None)
+                    .unwrap();
+            }
+            reg.index_player_socket(socket_id, id.clone());
+            socket.join(id.clone()).unwrap();
+            (id, game_ref)
+        };
+        register_select_team(
+            &socket,
+            HandlerCtx {
+                registry,
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        for closed in ["yellow", "green"] {
+            client
+                .emit(constants::player::SELECT_TEAM, json!({ "teamId": closed }))
+                .await;
+            let events = client.poll_events().await;
+            let (_, payload) = events
+                .into_iter()
+                .find(|(event, _)| event == constants::player::UPDATE_LEADERBOARD)
+                .unwrap_or_else(|| panic!("expected UPDATE_LEADERBOARD for rejected {closed}"));
+            assert!(
+                payload["leaderboard"][0].get("teamId").is_none(),
+                "rejected {closed} must keep teamId unset: {payload:?}"
+            );
+        }
+        {
+            let game = game_ref.lock().unwrap();
+            assert_eq!(game.players[0].team_id, None);
+            assert_eq!(game.engine.players[0].team_id, None);
+        }
+
+        // Allowed team in 2-team mode works.
+        client
+            .emit(constants::player::SELECT_TEAM, json!({ "teamId": "blue" }))
+            .await;
+        let events = client.poll_events().await;
+        assert!(
+            events
+                .iter()
+                .any(|(event, _)| event == constants::player::UPDATE_LEADERBOARD),
+            "{events:?}"
+        );
+        assert_eq!(
+            game_ref.lock().unwrap().players[0].team_id.as_deref(),
+            Some("blue")
+        );
+
+        // Closed team does not overwrite an existing choice and reconciles the phone back.
+        client
+            .emit(
+                constants::player::SELECT_TEAM,
+                json!({ "teamId": "yellow" }),
+            )
+            .await;
+        let events = client.poll_events().await;
+        let (_, payload) = events
+            .into_iter()
+            .find(|(event, _)| event == constants::player::UPDATE_LEADERBOARD)
+            .expect("expected UPDATE_LEADERBOARD reconciling rejected yellow");
+        assert_eq!(payload["leaderboard"][0]["teamId"], "blue");
+        assert_eq!(
+            game_ref.lock().unwrap().players[0].team_id.as_deref(),
+            Some("blue")
+        );
+
+        // With 3 teams, green is allowed and yellow stays ignored.
+        game_ref.lock().unwrap().selected_modes.team_count = Some(3);
+        client
+            .emit(constants::player::SELECT_TEAM, json!({ "teamId": "green" }))
+            .await;
+        let events = client.poll_events().await;
+        assert!(
+            events
+                .iter()
+                .any(|(event, _)| event == constants::player::UPDATE_LEADERBOARD),
+            "{events:?}"
+        );
+        assert_eq!(
+            game_ref.lock().unwrap().players[0].team_id.as_deref(),
+            Some("green")
+        );
+
+        client
+            .emit(
+                constants::player::SELECT_TEAM,
+                json!({ "teamId": "yellow" }),
+            )
+            .await;
+        let events = client.poll_events().await;
+        let (_, payload) = events
+            .into_iter()
+            .find(|(event, _)| event == constants::player::UPDATE_LEADERBOARD)
+            .expect("expected UPDATE_LEADERBOARD reconciling rejected yellow in 3-team mode");
+        assert_eq!(payload["leaderboard"][0]["teamId"], "green");
+        assert_eq!(
+            game_ref.lock().unwrap().players[0].team_id.as_deref(),
+            Some("green")
+        );
+        let _ = game_id;
+    }
+
+    #[tokio::test]
+    async fn unjoined_socket_rejected_team_select_does_not_receive_leaderboard() {
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::game::TeamAssignment;
+        use serde_json::json;
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let _server = AbortOnDrop(server);
+        let registry = empty_registry().await;
+        let (game_id, game_ref) = {
+            let mut reg = registry.write().await;
+            reg.reload_quizzes(std::collections::HashMap::from([(
+                "q".into(),
+                QuizFixture::load().unwrap(),
+            )]));
+            let (id, _, _) = reg
+                .create_game(
+                    "host".into(),
+                    Some("q".into()),
+                    "host".into(),
+                    None,
+                    false,
+                    json!(null),
+                    None,
+                )
+                .unwrap();
+            let game_ref = reg.get_game_by_id(&id).unwrap();
+            let member_socket_id = sockets[0].id.to_string();
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.team_mode = Some(true);
+                game.selected_modes.team_assignment = TeamAssignment::SelfAssign;
+                game.selected_modes.team_count = Some(2);
+                game.add_player(
+                    member_socket_id.clone(),
+                    "client-member".into(),
+                    "Ada".into(),
+                    Some("dicebear:fox".into()),
+                )
+                .unwrap();
+                game.players[0].points = 250;
+                game.players[0].team_id = Some("red".into());
+                game.engine.players[0].points = 250;
+                game.engine.players[0].team_id = Some("red".into());
+            }
+            reg.index_player_socket(member_socket_id, id.clone());
+            sockets[0].join(id.clone()).unwrap();
+            (id, game_ref)
+        };
+
+        for (idx, socket) in sockets.iter().enumerate() {
+            register_select_team(
+                socket,
+                HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id: format!("client-{idx}"),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+        }
+        sockets[1].on("test:follow-up", |ack: socketioxide::extract::AckSender| {
+            ack.send(&true).ok();
+        });
+        let idle_handles = Arc::strong_count(&registry);
+
+        // Unjoined outsider socket must not obtain the leaderboard by sending a closed team.
+        clients[1]
+            .emit(
+                constants::player::SELECT_TEAM,
+                json!({ "teamId": "yellow" }),
+            )
+            .await;
+        clients[1].emit_with_ack("test:follow-up", None).await;
+        let mut outsider_packets = String::new();
+        while !outsider_packets.contains("431[true]") {
+            outsider_packets.push_str(&clients[1].poll_packets().await);
+        }
+        // The answered follow-up proves that the choice has reached its handler,
+        // whose task keeps a registry handle until it is done.
+        while Arc::strong_count(&registry) > idle_handles {
+            tokio::task::yield_now().await;
+        }
+        sockets[1].emit("test:done", &true).unwrap();
+        while !outsider_packets.contains("test:done") {
+            outsider_packets.push_str(&clients[1].poll_packets().await);
+        }
+        assert!(
+            !outsider_packets.contains(constants::player::UPDATE_LEADERBOARD),
+            "unjoined socket must not receive leaderboard: {outsider_packets}"
+        );
+
+        // Joined member still gets reconciled on a rejected team choice.
+        clients[0]
+            .emit(
+                constants::player::SELECT_TEAM,
+                json!({ "teamId": "yellow" }),
+            )
+            .await;
+        let member_events = clients[0].poll_events().await;
+        assert!(
+            member_events
+                .iter()
+                .any(|(e, _)| e == constants::player::UPDATE_LEADERBOARD),
+            "joined member should receive reconciliation leaderboard: {member_events:?}"
+        );
+        assert_eq!(
+            game_ref.lock().unwrap().players[0].team_id.as_deref(),
+            Some("red")
+        );
+        let _ = game_id;
+    }
+
+    #[tokio::test]
+    async fn team_choice_is_written_to_the_lobby_that_allowed_it() {
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::game::TeamAssignment;
+        use serde_json::json;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let _server = AbortOnDrop(server);
+        let socket_id = socket.id.to_string();
+        let registry = empty_registry().await;
+        let [(four_id, four_teams), (two_id, two_teams)] = {
+            let mut reg = registry.write().await;
+            reg.reload_quizzes(std::collections::HashMap::from([(
+                "q".into(),
+                QuizFixture::load().unwrap(),
+            )]));
+            [4u8, 2].map(|team_count| {
+                let host = format!("host-{team_count}");
+                let (id, _, _) = reg
+                    .create_game(
+                        host.clone(),
+                        Some("q".into()),
+                        host,
+                        None,
+                        false,
+                        json!(null),
+                        None,
+                    )
+                    .unwrap();
+                let game_ref = reg.get_game_by_id(&id).unwrap();
+                {
+                    let mut game = game_ref.lock().unwrap();
+                    game.selected_modes.team_mode = Some(true);
+                    game.selected_modes.team_assignment = TeamAssignment::SelfAssign;
+                    game.selected_modes.team_count = Some(team_count);
+                }
+                (id, game_ref)
+            })
+        };
+        let join = |game_ref: &Arc<std::sync::Mutex<crate::state::Game>>| {
+            game_ref
+                .lock()
+                .unwrap()
+                .add_player(socket_id.clone(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+        };
+        join(&four_teams);
+        registry
+            .write()
+            .await
+            .index_player_socket(socket_id.clone(), four_id);
+        register_select_team(
+            &socket,
+            HandlerCtx {
+                registry: registry.clone(),
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        let idle_handles = Arc::strong_count(&registry);
+
+        // The registry lock is fair: the choice queues first, the move to the
+        // two-team lobby second. A handler that asks for it again comes third.
+        let gate = registry.write().await;
+        client
+            .emit(
+                constants::player::SELECT_TEAM,
+                json!({ "teamId": "yellow" }),
+            )
+            .await;
+        while Arc::strong_count(&registry) == idle_handles {
+            tokio::task::yield_now().await;
+        }
+        tokio::task::yield_now().await;
+        let change_lobby = async {
+            let mut reg = registry.write().await;
+            let left = {
+                let mut game = four_teams.lock().unwrap();
+                game.engine.players.clear();
+                game.players.remove(0)
+            };
+            join(&two_teams);
+            reg.index_player_socket(socket_id.clone(), two_id.clone());
+            left
+        };
+        let (left, ()) = tokio::join!(change_lobby, async { drop(gate) });
+        while Arc::strong_count(&registry) > idle_handles {
+            tokio::task::yield_now().await;
+        }
+
+        let game = two_teams.lock().unwrap();
+        assert_eq!(game.players[0].team_id, None, "closed team in this lobby");
+        assert_eq!(game.engine.players[0].team_id, None);
+        assert_eq!(left.team_id.as_deref(), Some("yellow"));
+    }
+
+    #[tokio::test]
+    async fn late_joiner_stays_within_team_count() {
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::game::TeamAssignment;
+        use serde_json::json;
+
+        for team_count in [2u8, 3u8] {
+            let player_count = usize::from(team_count) + 2;
+            let (clients, io, sockets, server) =
+                PollingSocketClient::connect_many(player_count).await;
+            let _server = AbortOnDrop(server);
+            let registry = empty_registry().await;
+            let (game_id, game_ref) = {
+                let mut reg = registry.write().await;
+                reg.reload_quizzes(std::collections::HashMap::from([(
+                    "q".into(),
+                    QuizFixture::load().unwrap(),
+                )]));
+                let (id, _, _) = reg
+                    .create_game(
+                        "host".into(),
+                        Some("q".into()),
+                        "host".into(),
+                        None,
+                        false,
+                        json!(null),
+                        None,
+                    )
+                    .unwrap();
+                let game_ref = reg.get_game_by_id(&id).unwrap();
+                {
+                    let mut game = game_ref.lock().unwrap();
+                    game.selected_modes.team_mode = Some(true);
+                    game.selected_modes.team_assignment = TeamAssignment::Auto;
+                    game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+                    game.selected_modes.team_count = Some(team_count);
+                }
+                (id, game_ref)
+            };
+
+            for (idx, socket) in sockets.iter().enumerate() {
+                crate::socket::player::register(
+                    socket,
+                    HandlerCtx {
+                        registry: registry.clone(),
+                        io: io.clone(),
+                        client_id: format!("client-{idx}"),
+                        db_pool: None,
+                        session_token: None,
+                        satellite_token: None,
+                        user_cache: Arc::new(RwLock::new(None)),
+                    },
+                );
+            }
+
+            // First `team_count + 1` players join in the lobby before start.
+            for (idx, client) in clients[..=usize::from(team_count)].iter().enumerate() {
+                client
+                    .emit(
+                        constants::player::LOGIN,
+                        json!({ "gameId": game_id, "data": { "username": format!("P{idx}") } }),
+                    )
+                    .await;
+                let mut events = Vec::new();
+                while !events
+                    .iter()
+                    .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+                {
+                    events.extend(client.poll_events().await);
+                }
+            }
+
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.start().unwrap();
+                game.engine.show_question(0).unwrap();
+                game.engine.open_answers().unwrap();
+                game.deadline_instant =
+                    Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
+            }
+
+            // Late joiner after start must stay within the first `team_count` teams.
+            let late_client = &clients[usize::from(team_count) + 1];
+            late_client
+                .emit(
+                    constants::player::LOGIN,
+                    json!({ "gameId": game_id, "data": { "username": "Late" } }),
+                )
+                .await;
+            let mut events = Vec::new();
+            while !events
+                .iter()
+                .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+            {
+                events.extend(late_client.poll_events().await);
+            }
+
+            let allowed = &crate::state::TEAMS[..usize::from(team_count)];
+            let game = game_ref.lock().unwrap();
+            for p in &game.players {
+                let tid = p.team_id.as_deref().expect("assigned team");
+                assert!(
+                    allowed.contains(&tid),
+                    "team_count={team_count}: player {} got {tid} outside {allowed:?}",
+                    p.username
+                );
+            }
+            let late = game.players.iter().find(|p| p.username == "Late").unwrap();
+            assert!(
+                allowed.contains(&late.team_id.as_deref().unwrap()),
+                "late joiner escaped allowed teams"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn late_joiner_in_started_snapshot_with_closed_team_stays_within_team_count() {
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use crate::state::snapshot::save_snapshot;
+        use razzoozle_protocol::game::TeamAssignment;
+        use serde_json::json;
+
+        let _config = crate::state::tests::ConfigPathGuard::acquire().unwrap();
+        for (team_count, initial_teams, starting_teams, expected_late_team) in [
+            // Closed team "green" is smaller than "red" (1 vs 2), and "blue" is not open yet:
+            // must open "blue" rather than placing the late joiner into "green".
+            (
+                2u8,
+                vec!["red", "red", "green"],
+                [true, false, true, false],
+                "blue",
+            ),
+            // Both allowed teams already open (2 each) and closed "green" has fewer (1):
+            // must pick "red" instead of the smaller closed team "green".
+            (
+                2u8,
+                vec!["red", "red", "blue", "blue", "green"],
+                [true, true, true, false],
+                "red",
+            ),
+            // 3-team game with only "red" (2) and closed "yellow" (1):
+            // must open "blue" instead of placing the late joiner into "yellow".
+            (
+                3u8,
+                vec!["red", "red", "yellow"],
+                [true, false, false, true],
+                "blue",
+            ),
+            // 3-team game with "red" (2), "blue" (2) already open and closed "yellow" (1):
+            // must pick "red" instead of the smaller closed team "yellow".
+            (
+                3u8,
+                vec!["red", "red", "blue", "blue", "yellow"],
+                [true, true, false, true],
+                "red",
+            ),
+        ] {
+            let (client, io, socket, server) = PollingSocketClient::connect().await;
+            let _server = AbortOnDrop(server);
+            let setup_registry = empty_registry().await;
+            let game_id = {
+                let mut setup_reg = setup_registry.write().await;
+                setup_reg.reload_quizzes(std::collections::HashMap::from([(
+                    "q".into(),
+                    QuizFixture::load().unwrap(),
+                )]));
+                let (id, _, _) = setup_reg
+                    .create_game(
+                        "host".into(),
+                        Some("q".into()),
+                        "host".into(),
+                        None,
+                        false,
+                        json!(null),
+                        None,
+                    )
+                    .unwrap();
+                let game_ref = setup_reg.get_game_by_id(&id).unwrap();
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.team_mode = Some(true);
+                game.selected_modes.team_assignment = TeamAssignment::Auto;
+                game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+                game.selected_modes.team_count = Some(team_count);
+                for (idx, team) in initial_teams.iter().enumerate() {
+                    game.add_player(
+                        format!("p-{idx}"),
+                        format!("c-{idx}"),
+                        format!("Player{idx}"),
+                        None,
+                    )
+                    .unwrap();
+                    game.players[idx].team_id = Some((*team).to_string());
+                    game.engine.players[idx].team_id = Some((*team).to_string());
+                }
+                game.start().unwrap();
+                game.engine.show_question(0).unwrap();
+                game.engine.open_answers().unwrap();
+                game.starting_teams = starting_teams;
+                id
+            };
+            save_snapshot(&setup_registry).await.unwrap();
+
+            let registry = empty_registry().await;
+            let game_ref = {
+                let mut reg = registry.write().await;
+                reg.reload_quizzes(std::collections::HashMap::from([(
+                    "q".into(),
+                    QuizFixture::load().unwrap(),
+                )]));
+                reg.load_snapshot().await;
+                let game_ref = reg
+                    .get_game_by_id(&game_id)
+                    .expect("started snapshot restores");
+                {
+                    let mut game = game_ref.lock().unwrap();
+                    for p in &mut game.players {
+                        p.connected = true;
+                    }
+                    for p in &mut game.engine.players {
+                        p.connected = true;
+                    }
+                    game.deadline_instant =
+                        Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
+                }
+                game_ref
+            };
+
+            crate::socket::player::register(
+                &socket,
+                HandlerCtx {
+                    registry,
+                    io,
+                    client_id: "late-client".into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+
+            client
+                .emit(
+                    constants::player::LOGIN,
+                    json!({ "gameId": game_id, "data": { "username": "Late" } }),
+                )
+                .await;
+            let mut events = Vec::new();
+            while !events
+                .iter()
+                .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+            {
+                events.extend(client.poll_events().await);
+            }
+
+            let game = game_ref.lock().unwrap();
+            let late = game.players.iter().find(|p| p.username == "Late").unwrap();
+            assert_eq!(
+                late.team_id.as_deref(),
+                Some(expected_late_team),
+                "team_count={team_count} initial={initial_teams:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn late_joiner_after_manager_start_game_stays_within_team_count() {
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::game::TeamAssignment;
+        use serde_json::json;
+
+        for team_count in [2u8, 3u8] {
+            let extra_late = usize::from(team_count) + 1;
+            let (clients, io, sockets, server) =
+                PollingSocketClient::connect_many(2 + extra_late).await;
+            let _server = AbortOnDrop(server);
+            let registry = empty_registry().await;
+            let (game_id, game_ref) = {
+                let mut reg = registry.write().await;
+                reg.reload_quizzes(std::collections::HashMap::from([(
+                    "q".into(),
+                    QuizFixture::load().unwrap(),
+                )]));
+                let (id, _, _) = reg
+                    .create_game(
+                        sockets[0].id.to_string(),
+                        Some("q".into()),
+                        "host-client".into(),
+                        Some(7),
+                        false,
+                        json!(null),
+                        None,
+                    )
+                    .unwrap();
+                let game_ref = reg.get_game_by_id(&id).unwrap();
+                {
+                    let mut game = game_ref.lock().unwrap();
+                    game.selected_modes.team_mode = Some(true);
+                    game.selected_modes.team_assignment = TeamAssignment::Auto;
+                    game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+                    game.selected_modes.team_count = Some(team_count);
+                }
+                (id, game_ref)
+            };
+
+            crate::socket::manager::game_flow::register(
+                &sockets[0],
+                HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id: "host-client".into(),
+                    db_pool: None,
+                    session_token: Some(crate::socket::p1_test_session(7, "user")),
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+            for (idx, socket) in sockets[1..].iter().enumerate() {
+                crate::socket::player::register(
+                    socket,
+                    HandlerCtx {
+                        registry: registry.clone(),
+                        io: io.clone(),
+                        client_id: format!("client-{idx}"),
+                        db_pool: None,
+                        session_token: None,
+                        satellite_token: None,
+                        user_cache: Arc::new(RwLock::new(None)),
+                    },
+                );
+            }
+
+            // Only one player joins before start so only "red" is open when manager:startGame runs.
+            clients[1]
+                .emit(
+                    constants::player::LOGIN,
+                    json!({ "gameId": game_id, "data": { "username": "First" } }),
+                )
+                .await;
+            let mut events = Vec::new();
+            while !events
+                .iter()
+                .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+            {
+                events.extend(clients[1].poll_events().await);
+            }
+            assert_eq!(
+                game_ref.lock().unwrap().players[0].team_id.as_deref(),
+                Some("red")
+            );
+
+            clients[0]
+                .emit_with_ack(
+                    constants::manager::START_GAME,
+                    Some(json!({
+                        "gameId": game_id,
+                        "screen": "SHOW_ROOM",
+                        "questionIndex": 0,
+                        "confirmed": true,
+                    })),
+                )
+                .await;
+            let mut packets = String::new();
+            while !packets.contains("431[") {
+                packets.push_str(&clients[0].poll_packets().await);
+            }
+            assert!(packets.contains("431[true]"), "{packets}");
+
+            {
+                let game = game_ref.lock().unwrap();
+                assert_eq!(game.engine.phase, GamePhase::ShowStart);
+                assert_eq!(game.starting_teams, [true, false, false, false]);
+            }
+
+            // Subsequent late joiners open "blue" (and "green" only for 3 teams), never escaping.
+            let allowed = &crate::state::TEAMS[..usize::from(team_count)];
+            for (offset, client) in clients[2..].iter().enumerate() {
+                client
+                    .emit(
+                        constants::player::LOGIN,
+                        json!({ "gameId": game_id, "data": { "username": format!("Late{offset}") } }),
+                    )
+                    .await;
+                let mut events = Vec::new();
+                while !events
+                    .iter()
+                    .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+                {
+                    events.extend(client.poll_events().await);
+                }
+            }
+
+            let game = game_ref.lock().unwrap();
+            for p in &game.players {
+                let tid = p.team_id.as_deref().expect("assigned team");
+                assert!(
+                    allowed.contains(&tid),
+                    "team_count={team_count}: {} got {tid} outside {allowed:?}",
+                    p.username
+                );
+            }
+            assert_eq!(
+                game.players[1].team_id.as_deref(),
+                Some("blue"),
+                "first late joiner must open second team"
+            );
+            assert_eq!(
+                game.players[2].team_id.as_deref(),
+                Some("red"),
+                "second late joiner stays within opened allowed teams"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_team_count_means_four() {
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::game::TeamAssignment;
+        use serde_json::json;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let _server = AbortOnDrop(server);
+        let registry = empty_registry().await;
+        let (game_id, game_ref) = {
+            let mut reg = registry.write().await;
+            reg.reload_quizzes(std::collections::HashMap::from([(
+                "q".into(),
+                QuizFixture::load().unwrap(),
+            )]));
+            let (id, _, _) = reg
+                .create_game(
+                    "host".into(),
+                    Some("q".into()),
+                    "host".into(),
+                    None,
+                    false,
+                    json!(null),
+                    None,
+                )
+                .unwrap();
+            let game_ref = reg.get_game_by_id(&id).unwrap();
+            let socket_id = socket.id.to_string();
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.team_mode = Some(true);
+                game.selected_modes.team_assignment = TeamAssignment::SelfAssign;
+                assert_eq!(game.selected_modes.team_count, None);
+                assert_eq!(game.selected_modes.team_count(), 4);
+                game.add_player(socket_id.clone(), "client-a".into(), "Ada".into(), None)
+                    .unwrap();
+            }
+            reg.index_player_socket(socket_id, id.clone());
+            socket.join(id.clone()).unwrap();
+            (id, game_ref)
+        };
+        register_select_team(
+            &socket,
+            HandlerCtx {
+                registry,
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        client
+            .emit(
+                constants::player::SELECT_TEAM,
+                json!({ "teamId": "yellow" }),
+            )
+            .await;
+        let events = client.poll_events().await;
+        assert!(
+            events
+                .iter()
+                .any(|(event, _)| event == constants::player::UPDATE_LEADERBOARD),
+            "{events:?}"
+        );
+        assert_eq!(
+            game_ref.lock().unwrap().players[0].team_id.as_deref(),
+            Some("yellow")
+        );
+        let _ = game_id;
+    }
+
+    #[tokio::test]
+    async fn auto_assign_two_teams_splits_seven_players_4_3() {
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::game::TeamAssignment;
+        use serde_json::json;
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(7).await;
+        let _server = AbortOnDrop(server);
+        let registry = empty_registry().await;
+        let (game_id, game_ref) = {
+            let mut reg = registry.write().await;
+            reg.reload_quizzes(std::collections::HashMap::from([(
+                "q".into(),
+                QuizFixture::load().unwrap(),
+            )]));
+            let (id, _, _) = reg
+                .create_game(
+                    "host".into(),
+                    Some("q".into()),
+                    "host".into(),
+                    None,
+                    false,
+                    json!(null),
+                    None,
+                )
+                .unwrap();
+            let game_ref = reg.get_game_by_id(&id).unwrap();
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.team_mode = Some(true);
+                game.selected_modes.team_assignment = TeamAssignment::Auto;
+                game.selected_modes.team_count = Some(2);
+            }
+            (id, game_ref)
+        };
+
+        for (idx, socket) in sockets.iter().enumerate() {
+            crate::socket::player::register(
+                socket,
+                HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id: format!("client-{idx}"),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+            clients[idx]
+                .emit(
+                    constants::player::LOGIN,
+                    json!({ "gameId": game_id, "data": { "username": format!("Kind{idx}") } }),
+                )
+                .await;
+            let mut events = Vec::new();
+            while !events
+                .iter()
+                .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+            {
+                events.extend(clients[idx].poll_events().await);
+            }
+        }
+
+        {
+            let game = game_ref.lock().unwrap();
+            let red = game
+                .players
+                .iter()
+                .filter(|p| p.team_id.as_deref() == Some("red"))
+                .count();
+            let blue = game
+                .players
+                .iter()
+                .filter(|p| p.team_id.as_deref() == Some("blue"))
+                .count();
+            assert_eq!((red, blue), (4, 3));
+        }
+
+        // Emitting selectTeam in auto mode also stays within the two allowed teams.
+        clients[0]
+            .emit(
+                constants::player::SELECT_TEAM,
+                json!({ "teamId": "yellow" }),
+            )
+            .await;
+        let events = clients[0].poll_events().await;
+        assert!(
+            events
+                .iter()
+                .any(|(event, _)| event == constants::player::UPDATE_LEADERBOARD),
+            "{events:?}"
+        );
+
+        let game = game_ref.lock().unwrap();
+        let mut counts = std::collections::HashMap::new();
+        for p in &game.players {
+            let tid = p.team_id.as_deref().expect("assigned team");
+            assert!(
+                matches!(tid, "red" | "blue"),
+                "only red and blue allowed for team_count=2, got {tid}"
+            );
+            *counts.entry(tid.to_string()).or_insert(0usize) += 1;
+        }
+        assert_eq!(counts.get("red").copied().unwrap_or(0), 4);
+        assert_eq!(counts.get("blue").copied().unwrap_or(0), 3);
     }
 }

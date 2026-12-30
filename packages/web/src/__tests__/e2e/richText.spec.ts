@@ -55,7 +55,7 @@ test("verifyRichTextAssets with a controlling service worker", async ({ page, co
     await show("A \\(\\frac{1}{2}\\), \\(\\sqrt{9}\\), \\(x^2\\).")
     await expect(root.locator(".katex-html"), "CSP: " + csp).toHaveCount(3)
     await expect(root.locator("math")).toHaveCount(0)
-    await expect(root.getByRole("math", { name: "x^2" })).toHaveCount(1)
+    await expect(root.getByRole("math", { name: "x²" })).toHaveCount(1)
     await expect(root.locator(".sqrt svg")).toBeVisible()
     const geometry = await root.evaluate(async node => {
       await document.fonts.ready

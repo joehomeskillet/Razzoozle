@@ -2,16 +2,16 @@ import { dialogActions } from "../../console/formStyles"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Checkbox from "@razzoozle/web/components/Checkbox"
-import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
-import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
+import { SelectionBar } from "@razzoozle/web/components/manager/SelectionBar"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import { SearchField } from "@razzoozle/web/features/manager/components/console"
+import { type FocusTriggerEvent, useDeleteFocus } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
-import { Users } from "lucide-react"
+import { GraduationCap, Power, PowerOff, Trash2, Users } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -81,12 +81,13 @@ const ConfigSchueler = () => {
 
   const { t } = useTranslation()
 
-  // Selection is scoped to the currently filtered list (search + status pills).
   const studentIds = useMemo(
     () => filteredStudents.map((s) => s.id),
     [filteredStudents],
   )
-  const selection = useEntitySelection(studentIds)
+  const allStudentIds = useMemo(() => allStudents.map((s) => s.id), [allStudents])
+  const selection = useEntitySelection(studentIds, allStudentIds)
+  const deleteFocus = useDeleteFocus("schueler-select-all", "schueler-heading")
 
   // Bulk operation state (SDD §3.2 / §9.3).
   const [pendingBulkAction, setPendingBulkAction] = useState<
@@ -109,8 +110,8 @@ const ConfigSchueler = () => {
   }
 
   const selectedStudents = useMemo(
-    () => filteredStudents.filter((s) => selection.selected.has(s.id)),
-    [filteredStudents, selection.selected],
+    () => allStudents.filter((s) => selection.selected.has(s.id)),
+    [allStudents, selection.selected],
   )
 
   // SDD §9.3: bulk class dialog shows only active classes.
@@ -145,7 +146,8 @@ const ConfigSchueler = () => {
     return map
   }, [filteredActiveClasses, selectedStudents])
 
-  const openAssignDialog = () => {
+  const openAssignDialog = (event?: FocusTriggerEvent) => {
+    deleteFocus.capture(event)
     const checks: Record<number, boolean> = {}
     const indet: Record<number, boolean> = {}
     for (const cls of filteredActiveClasses) {
@@ -189,22 +191,26 @@ const ConfigSchueler = () => {
   const deleteImpact = t("manager:schueler.deleteImpactNote")
 
   const handleBulkActivate = () => {
+    deleteFocus.release()
     handleBulkSetStudentActive(Array.from(selection.selected), true)
     setPendingBulkAction(null)
   }
 
   const handleBulkDeactivate = () => {
+    deleteFocus.release()
     handleBulkSetStudentActive(Array.from(selection.selected), false)
     setPendingBulkAction(null)
   }
 
   const handleBulkDelete = () => {
+    deleteFocus.release()
     handleBulkDeleteStudents(Array.from(selection.selected))
     setPendingBulkAction(null)
   }
 
   const handleBulkAssign = () => {
     if (targetedClassIds.length === 0 || selection.selected.size === 0) return
+    deleteFocus.release()
     handleBulkAssignStudents(
       Array.from(selection.selected),
       targetedClassIds,
@@ -213,6 +219,7 @@ const ConfigSchueler = () => {
 
   const handleBulkRemove = () => {
     if (targetedClassIds.length === 0 || selection.selected.size === 0) return
+    deleteFocus.release()
     handleBulkRemoveStudents(
       Array.from(selection.selected),
       targetedClassIds,
@@ -223,10 +230,7 @@ const ConfigSchueler = () => {
     <>
     {/* No min-h-0 here: it breaks sticky ActionFooter (sibling) — see ActionFooter.tsx */}
     <div className="flex flex-1 flex-col gap-4">
-      <PageHeader
-        title={t("manager:schueler.title")}
-        subtitle={t("manager:schueler.description")}
-      />
+      <PageHeader id="schueler-heading" title={t("manager:tabs.schueler")} />
 
       {hasStudents ? (
         <>
@@ -270,83 +274,85 @@ const ConfigSchueler = () => {
             </div>
           </div>
 
-          {/* SDD §3.2 / §9.3 — bulk toolbar after filter pills, before SelectAllControl + StudentList */}
-          {selection.selected.size > 0 && (
-            <BulkActionToolbar
-              count={selection.selected.size}
-              label={t("manager:bulk.selected", {
-                count: selection.selected.size,
-              })}
+          {/* One block: the list starts right below the bar. */}
+          <div className="flex flex-1 flex-col">
+            <SelectionBar
+              id="schueler-select-all"
+              emptyFocusId="schueler-heading"
+              label={t("manager:schueler.title")}
+              selectedCount={selection.selected.size}
+              totalCount={filteredStudents.length}
+              allSelected={selection.allSelected}
+              someSelected={selection.someSelected}
+              onToggleAll={selection.toggleAll}
               onClear={() => {
                 selection.clear()
                 setPendingBulkAction(null)
                 setShowAssignDialog(false)
               }}
-            >
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setPendingBulkAction("activate")}
-                disabled={bulkActionsDisabled}
-              >
-                {t("manager:bulk.activate")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setPendingBulkAction("deactivate")}
-                disabled={bulkActionsDisabled}
-              >
-                {t("manager:bulk.deactivate")}
-              </Button>
-              {/* WP-F2d: bulk class assignment dialog (add + remove) */}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={openAssignDialog}
-                disabled={bulkActionsDisabled || filteredActiveClasses.length === 0}
-              >
-                {t("manager:schueler.assignDialogTitle")}
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                onClick={() => setPendingBulkAction("delete")}
-                disabled={bulkActionsDisabled}
-              >
-                {t("manager:bulk.deleteSelected")}
-              </Button>
-            </BulkActionToolbar>
-          )}
-
-          {/* SDD §9.2 — SelectAllControl for the currently filtered list */}
-          {filteredStudents.length > 0 && (
-            <SelectAllControl
-              id="schueler-select-all"
-              data-testid="schueler-select-all"
-              allSelected={selection.allSelected}
-              someSelected={selection.someSelected}
-              selectedCount={selection.selected.size}
-              totalCount={filteredStudents.length}
-              onToggleAll={selection.toggleAll}
+              actions={[
+                {
+                  key: "activate",
+                  icon: Power,
+                  label: t("manager:bulk.activate"),
+                  disabled: bulkActionsDisabled,
+                  onClick: (event) => {
+                    deleteFocus.capture(event)
+                    setPendingBulkAction("activate")
+                  },
+                },
+                {
+                  key: "deactivate",
+                  icon: PowerOff,
+                  label: t("manager:bulk.deactivate"),
+                  disabled: bulkActionsDisabled,
+                  onClick: (event) => {
+                    deleteFocus.capture(event)
+                    setPendingBulkAction("deactivate")
+                  },
+                },
+                {
+                  key: "assign",
+                  icon: GraduationCap,
+                  label: t("manager:schueler.assignDialogTitle"),
+                  disabled: bulkActionsDisabled || filteredActiveClasses.length === 0,
+                  onClick: openAssignDialog,
+                },
+                {
+                  key: "delete",
+                  icon: Trash2,
+                  label: t("manager:bulk.deleteSelected"),
+                  destructive: true,
+                  disabled: bulkActionsDisabled,
+                  onClick: (event) => {
+                    deleteFocus.capture(event)
+                    setPendingBulkAction("delete")
+                  },
+                },
+              ]}
             />
-          )}
 
-          <StudentList
-            students={filteredStudents}
-            classes={classes}
-            selectedIds={selection.selected}
-            onToggleSelect={selection.toggle}
-            onToggleActive={handleSetStudentActive}
-            onShowPin={handleShowPin}
-            onDelete={(student) => setPendingDeleteStudent(student)}
-            onRemoveFromClass={(data) => setPendingRemoveFromClass(data)}
-            onAddToClass={handleAddToClass}
-          />
+            <StudentList
+              students={filteredStudents}
+              classes={classes}
+              selectedIds={selection.selected}
+              onToggleSelect={selection.toggle}
+              onToggleActive={(id, active) => {
+                if (statusFilter !== null) queueMicrotask(deleteFocus.focusList)
+                handleSetStudentActive(id, active)
+              }}
+              onShowPin={handleShowPin}
+              onDelete={(student, event) => {
+                deleteFocus.capture(event)
+                setPendingDeleteStudent(student)
+              }}
+              onRemoveFromClass={(data, event) => {
+                deleteFocus.capture(event)
+                setPendingRemoveFromClass(data)
+              }}
+              onAddToClass={handleAddToClass}
+            />
+          </div>
         </>
       ) : (
         <div className="flex flex-1 flex-col justify-center">
@@ -415,7 +421,11 @@ const ConfigSchueler = () => {
           name: pendingDeleteStudent?.displayName ?? "",
         })}\n${deleteImpact}`}
         confirmLabel={t("common:delete")}
-        onConfirm={handleDeleteStudent}
+        onConfirm={() => {
+          deleteFocus.release()
+          handleDeleteStudent()
+        }}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* Remove-from-class Dialog */}
@@ -432,7 +442,11 @@ const ConfigSchueler = () => {
           className: pendingRemoveFromClass?.className ?? "",
         })}
         confirmLabel={t("manager:classes.removeStudent")}
-        onConfirm={handleRemoveFromClass}
+        onConfirm={() => {
+          deleteFocus.release()
+          handleRemoveFromClass()
+        }}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* Regenerate PIN confirm */}
@@ -463,6 +477,7 @@ const ConfigSchueler = () => {
         confirmVariant="primary"
         confirmDisabled={bulkActionsDisabled}
         onConfirm={handleBulkActivate}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* Bulk Deactivate Dialog */}
@@ -478,6 +493,7 @@ const ConfigSchueler = () => {
         confirmLabel={t("manager:bulk.deactivate")}
         confirmDisabled={bulkActionsDisabled}
         onConfirm={handleBulkDeactivate}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* Bulk Delete Dialog */}
@@ -493,6 +509,7 @@ const ConfigSchueler = () => {
         confirmLabel={t("common:delete")}
         confirmDisabled={bulkActionsDisabled}
         onConfirm={handleBulkDelete}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* WP-F2d: Class assignment dialog — active classes only, tri-state membership */}
@@ -504,6 +521,7 @@ const ConfigSchueler = () => {
         titleId="schueler-assign-dialog-title"
         title={t("manager:schueler.assignDialogTitle")}
         maxWidth="md"
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       >
         <p className="mt-2 text-sm text-ink-subtle">
           {t("manager:schueler.assignOnlyActive")}

@@ -11,6 +11,7 @@ import type { AddressInfo, Socket } from "node:net"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import toast from "react-hot-toast"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ServerToClientEvents } from "@razzoozle/common/types/game/socket"
 
@@ -34,8 +35,8 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("react-hot-toast", () => ({
   default: {
-    loading: () => {},
-    success: () => {},
+    loading: vi.fn(),
+    success: vi.fn(),
     error: () => {},
     dismiss: () => {},
   },
@@ -186,6 +187,33 @@ describe("socket context exports", () => {
     expect(typeof useEvent).toBe("function")
     expect(typeof useClockSync).toBe("function")
   })
+})
+
+it.each(["phone", "console", "stage"])("phone_surface_shows_no_connection_toast (%s)", (surface) => {
+  const doc = installDom()
+  Object.assign(doc.documentElement, { dataset: { surface } })
+  const root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+  vi.mocked(toast.loading).mockClear()
+  vi.mocked(toast.success).mockClear()
+  try {
+    act(() => root.render(<SocketProvider>{null}</SocketProvider>))
+    const [attempt] = socketClient.io.listeners("reconnect_attempt")
+    act(() => {
+      attempt(1)
+      attempt(2)
+    })
+    expect(toast.loading).not.toHaveBeenCalled()
+    act(() => attempt(3))
+    const expectedCalls = surface === "phone" ? 0 : 1
+    expect(toast.loading).toHaveBeenCalledTimes(expectedCalls)
+    act(() => {
+      for (const connect of socketClient.listeners("connect")) connect()
+    })
+    expect(toast.success).toHaveBeenCalledTimes(expectedCalls)
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
 })
 
 describe("useEvent", () => {

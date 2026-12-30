@@ -2326,18 +2326,7 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
         },
       )
       const createApplication = vi.fn(() => pendingApplication)
-      const canvasRef: { current: DomElement | null } = { current: null }
-      let sceneDestroy: ReturnType<typeof vi.fn> | undefined
-      const createScene = vi.fn((handle: GardenPixiApplicationHandle) => {
-        const procedural = createGardenScene(handle, {
-          palette: TEST_PALETTE,
-        })
-        sceneDestroy = spyOnSceneDestroyAfterProbeClear(procedural, () => {
-          if (!canvasRef.current) throw new Error("canvas unavailable")
-          return canvasRef.current
-        })
-        return procedural
-      })
+      const createScene = vi.fn()
       const container = domDocument.createElement("div")
       domDocument.body.appendChild(container)
       const root = createRoot(container as unknown as HTMLElement)
@@ -2357,7 +2346,6 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
         )
       })
       const canvas = findDomCanvas(container)
-      canvasRef.current = canvas
       installProbeSentinel(canvas)
       appFake.destroy.mockImplementation(() => {
         expect(canvasProbe(canvas).descriptor).toBeUndefined()
@@ -2373,7 +2361,7 @@ describe("WP-PIX-05B production scene factory + live snapshot", () => {
       resolveApplication(appWithStage)
       await flushAct()
 
-      expect(sceneDestroy).toHaveBeenCalledTimes(1)
+      expect(createScene).not.toHaveBeenCalled()
       expect(appFake.destroy).toHaveBeenCalledTimes(1)
     })
 

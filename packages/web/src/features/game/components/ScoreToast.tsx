@@ -15,6 +15,7 @@
  * and clip the slide-in / re-scope z-[60]).
  */
 import AnimatedPoints from "@razzoozle/web/features/game/components/AnimatedPoints"
+import { gameNumberFormat } from "../utils/score"
 import { rewardCardClass } from "@razzoozle/web/features/game/components/RewardRow"
 import { DURATION, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
@@ -31,7 +32,8 @@ interface Props {
 }
 
 const ScoreToast = ({ correct, points, visible }: Props) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameNumberFormat(i18n?.language)
   const reduced = useReducedMotion() ?? false
   const reveal = useReveal()
 
@@ -49,7 +51,7 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
       {/* Keep the live region mounted so each result updates its text once.
           The animated card is hidden from AT, including the point count-up. */}
       <span key="announcement" className="sr-only" role="status" aria-live="polite">
-        {visible && (correct || partial ? `${label} +${points}` : label)}
+        {visible && (correct || partial ? `${label} +${format(points)}` : label)}
       </span>
       {visible && (
         <motion.div
@@ -108,7 +110,7 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
                   aria-hidden
                   className="shrink-0 text-xl font-extrabold tabular-nums text-field-ink sm:text-3xl"
                 >
-                  +<AnimatedPoints to={points} className="tabular-nums slashed-zero" />
+                  +<AnimatedPoints to={points} format={format} className="tabular-nums slashed-zero" />
                 </span>
               )}
             </span>

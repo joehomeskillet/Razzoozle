@@ -153,6 +153,7 @@ export type CreateTrenchSceneFn = (
 ) => HostedTrenchScene
 
 export interface AttachTrenchPixiOptions {
+  signal?: AbortSignal
   createApplication?: CreateTrenchPixiApplication
   createScene?: CreateTrenchSceneFn
   background?: number
@@ -201,7 +202,7 @@ async function createDefaultApplication(
     resolution: options.resolution,
     autoDensity: options.autoDensity,
     antialias: options.antialias,
-    autoStart: true,
+    autoStart: false,
   })
   return app
 }
@@ -219,7 +220,7 @@ async function resolveDeepSeaSceneAssets(
   if (options.assets) return options.assets
   if (options.loadAssets === false) return undefined
   try {
-    return await loadDeepSeaSceneAssets()
+    return await loadDeepSeaSceneAssets(options.signal)
   } catch {
     return undefined
   }
@@ -245,6 +246,8 @@ export async function attachTrenchPixiApplication(
   options: AttachTrenchPixiOptions = {},
   environment: TrenchPixiEnvironment = createDefaultEnvironment(),
 ): Promise<AttachTrenchPixiResult> {
+  const { signal } = options
+  if (signal?.aborted) throw signal.reason
   const createApplication = options.createApplication ?? createDefaultApplication
   const background =
     typeof options.background === "number"
@@ -302,6 +305,7 @@ export async function attachTrenchPixiApplication(
   function cleanup(): void {
     if (cleanupRunning || cleanupComplete) return
     cleanupRunning = true
+    signal?.removeEventListener("abort", cleanup)
     try {
       runCleanupStep(() => app.ticker.stop())
       if (observingCanvas && resizeObserver) {
@@ -332,10 +336,17 @@ export async function attachTrenchPixiApplication(
   }
 
   try {
+    if (signal?.aborted) throw signal.reason
+    signal?.addEventListener("abort", cleanup)
+    ;(app as { render?: () => void }).render?.()
     if (options.createScene) {
       scene = options.createScene(app)
     } else {
       const assets = await resolveDeepSeaSceneAssets(options)
+      if (signal?.aborted) {
+        assets?.release?.()
+        throw signal.reason
+      }
       releaseAssets = assets?.release
       scene = createHostedTrenchScene(app, {
         reducedMotion: prefersReducedMotion,
@@ -370,6 +381,8 @@ export async function attachTrenchPixiApplication(
     if (options.quality === "low") (app.ticker as { maxFPS?: number }).maxFPS = 30
     if (prefersReducedMotion || environment.document.visibilityState === "hidden") {
       app.ticker.stop()
+    } else {
+      app.ticker.start()
     }
 
     options.onReady?.(app, scene)

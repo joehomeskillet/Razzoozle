@@ -11,9 +11,11 @@
   "networkError": "Netzwerkfehler",
   "bootFailure": "Razzoozle lädt nicht. Lade die Seite neu.",
   "offlinePage": {
-    "title": "Verbindung unterbrochen",
-    "description": "Die Seite lädt neu, sobald du wieder online bist.",
-    "retry": "Erneut versuchen"
+    "title": "Du bist offline.",
+    "description": "Sobald du wieder Netz hast, geht es hier weiter.",
+    "retry": "Erneut versuchen",
+    "word": "offline.",
+    "action": "Nochmals versuchen"
   },
   "cancel": "Abbrechen",
   "confirm": "Bestätigen",
@@ -48,5 +50,34 @@
   "restartRequired": "Neustart erforderlich",
   "saving": "Speichern …",
   "off": "Aus",
-  "on": "An"
+  "on": "An",
+  "phone": {
+    "notices": {
+      "notFound": {
+        "lead": "Diese Seite gibt es",
+        "word": "nicht.",
+        "description": "Der Link ist alt oder falsch abgetippt."
+      },
+      "crash": {
+        "lead": "Hier ist etwas",
+        "word": "schiefgegangen.",
+        "description": "Lade die Seite neu. Deine Punkte bleiben."
+      },
+      "actions": {
+        "pin": "PIN eingeben",
+        "reload": "Neu laden"
+      }
+    },
+    "join": {
+      "pinHint": "Sie steht vorne.",
+      "wrongPin": "Diese PIN gibt es nicht",
+      "wrongPinHint": "Schau nach vorn und tippe sie nochmals.",
+      "namePrompt": "Wie heisst du?",
+      "nameHint": "Alle sehen diesen Namen.",
+      "name": "Name",
+      "play": "Mitspielen",
+      "duplicateName": "{{name}} gibt es schon",
+      "duplicateHint": "Häng etwas an, zum Beispiel Lena B."
+    }
+  }
 }

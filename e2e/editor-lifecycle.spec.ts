@@ -7,16 +7,20 @@ import {
   type WebSocketRoute,
 } from "@playwright/test"
 import {
+  addQuestion,
   answerField,
   button,
   chooseType,
   cleanCatalog,
   cleanQuizzes,
+  correctMark,
   editQuiz,
   fillChoice,
   login,
   newQuiz,
+  openQuizListWithClasses,
   openSavedQuiz,
+  questionAction,
   questionField,
   quizListPath,
   saveButton,
@@ -161,7 +165,7 @@ test("02 two Ctrl+S saves create exactly one quiz", async ({
   ).toBeVisible()
   await page.keyboard.press("Control+s")
   // Observe the second save's outcome before reading a fresh manager list.
-  await expect(saveButton(page)).toBeEnabled()
+  await expect(page.getByTestId("editor-save-state")).toHaveText("Alles gespeichert")
   await searchQuizzes(page, title)
   await expect(editQuiz(page, title)).toHaveCount(1)
 })
@@ -182,7 +186,7 @@ test("03 reconnect keeps unsaved questions", async ({
 
   await newQuiz(page, title)
   await questionField(page).fill("Erster Entwurf")
-  await button(page, "Frage hinzufügen").click()
+  await addQuestion(page)
   await questionField(page).fill("Zweiter Entwurf")
   const editorUrl = page.url()
 
@@ -220,7 +224,7 @@ test("04 browser Back asks before leaving a dirty editor", async ({
   }
   page.on("dialog", onDialog)
   const prompt = page.getByRole("alertdialog", {
-    name: "Ungespeicherte Änderungen",
+    name: "Quiz verlassen?",
     exact: true,
   })
   try {
@@ -234,7 +238,7 @@ test("04 browser Back asks before leaving a dirty editor", async ({
     page.off("dialog", onDialog)
   }
   if (!nativePrompt) {
-    await prompt.getByRole("button", { name: "Abbrechen", exact: true }).click()
+    await prompt.getByRole("button", { name: "Weiter bearbeiten", exact: true }).click()
   }
   await expect(page).toHaveURL(editorUrl)
   await expect(questionField(page)).toHaveValue("Ungespeicherte Frage")
@@ -248,18 +252,15 @@ test("05 saves a sentence builder converted to choice", async ({
   await chooseType(page, "Satzbau")
   await questionField(page).fill("Welcher Satz ist richtig?")
   // Switching an unfinished sentence should discard its empty word chunks.
-  await chooseType(page, "Auswahl")
+  await chooseType(page, "Eine richtige Antwort")
   await answerField(page, "A").fill("Rennt Hund der.")
   await answerField(page, "B").fill("Der Hund rennt.")
-  await button(page, "Antwort B als richtig markieren").click()
+  await correctMark(page, "B").click()
   await saveQuiz(page)
   await openSavedQuiz(page, title)
-  await expect(typeTrigger(page)).toHaveText("Auswahl")
+  await expect(typeTrigger(page)).toHaveText("Eine richtige Antwort")
   await expect(answerField(page, "B")).toHaveValue("Der Hund rennt.")
-  await expect(button(page, "Antwort B als richtig markieren")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
+  await expect(correctMark(page, "B")).toBeChecked()
 })
 
 test("06 reselecting the same type keeps its content", async ({
@@ -328,16 +329,14 @@ test("09 deleting one slide keeps the other selected questions", async ({
   await newQuiz(page, title)
   await questionField(page).fill("Einzeln löschen")
   for (const prompt of ["Auswahl A", "Behalten", "Auswahl B"]) {
-    await button(page, "Frage hinzufügen").click()
+    await addQuestion(page)
     await questionField(page).fill(prompt)
   }
   await slide(page, 2).click({ modifiers: ["Control"] })
   await slide(page, 4).click({ modifiers: ["Control"] })
   await expect(slide(page, 2)).toHaveAttribute("aria-pressed", "true")
   await expect(slide(page, 4)).toHaveAttribute("aria-pressed", "true")
-  // Only the open card and the one with the keyboard focus show their actions.
-  await slide(page, 1).focus()
-  await slide(page, 1).locator("..").getByRole("button", { name: "Frage löschen" }).click()
+  await questionAction(page, 1, "Löschen")
   await expect(page.getByRole("alertdialog")).toContainText("Frage 1 «Einzeln löschen» löschen?")
   await page
     .getByRole("alertdialog")
@@ -354,17 +353,16 @@ test("10 catalog picker loads a known entry", async ({ page, fixture }) => {
   const { title, catalogPrompt, trackCatalogEntry } = fixture
   await newQuiz(page, title)
   await fillChoice(page, catalogPrompt)
-  await button(page, "Antwort D entfernen").click()
-  await button(page, "Antwort C entfernen").click()
-  await button(page, "Frage 1 in Katalog speichern").click()
+  await questionAction(page, 1, "In Katalog übernehmen")
   trackCatalogEntry()
   await expect(
     page.getByText("Frage im Katalog gespeichert", { exact: true }),
   ).toBeVisible()
   await button(page, "Schliessen").click()
+  await button(page, "Entwurf löschen …").click()
   await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Verwerfen", exact: true })
+    .getByRole("alertdialog", { name: "Entwurf löschen?", exact: true })
+    .getByRole("button", { name: "Entwurf löschen", exact: true })
     .click()
   const panel = await searchCatalog(page, catalogPrompt)
   await expect(panel.getByText(catalogPrompt, { exact: true })).toBeVisible()
@@ -372,16 +370,16 @@ test("10 catalog picker loads a known entry", async ({ page, fixture }) => {
   await newQuiz(page, title)
   await button(page, "Aus Katalog").click()
   const picker = page.getByRole("dialog", {
-    name: "Frage aus Katalog wählen",
+    name: "Frage übernehmen",
     exact: true,
   })
   await picker
     .getByRole("textbox", { name: "Suchen", exact: true })
     .fill(catalogPrompt)
-  await expect(picker.getByText(catalogPrompt, { exact: true })).toBeVisible()
-  await picker
-    .getByRole("button", { name: "Einfügen", exact: true })
-    .click()
+  await picker.getByRole("checkbox", { name: catalogPrompt }).click()
+  const insert = picker.getByTestId("picker-insert")
+  await expect(insert).toHaveText("1 Frage einfügen")
+  await insert.click()
   await expect(picker).toBeHidden()
   await expect(questionField(page)).toHaveValue(catalogPrompt)
 })
@@ -390,46 +388,12 @@ test("11 vocabulary generation leaves the following question intact", async ({
   page,
   fixture: { title },
 }) => {
-  // Enable the class-gated editor option for this browser's config only.
-  // The server's settings and the actual question editor stay untouched.
-  const enableClasses = (packet: string) => {
-    if (!packet.startsWith('42["manager:config",')) return packet
-    const [event, config] = JSON.parse(packet.slice(2))
-    return `42${JSON.stringify([event, { ...config, klassenEnabled: true }])}`
-  }
-  let socketReady = false
-  await page.routeWebSocket(
-    /\/(?:socket\.io|ws)\/?.*transport=websocket/,
-    (client) => {
-      const server = client.connectToServer()
-      client.onMessage((message) => {
-        server.send(message)
-        if (message === "5") socketReady = true
-      })
-      server.onMessage((message) => {
-        if (typeof message === "string" && message.startsWith("40"))
-          socketReady = true
-        client.send(
-          typeof message === "string" ? enableClasses(message) : message,
-        )
-      })
-    },
-  )
-  // Enter the editor after the polling-to-WebSocket upgrade, so its own
-  // configuration request uses the routed socket.
-  await page.goto(quizListPath)
-  await expect
-    .poll(() => socketReady, {
-      message: "Editor socket upgrades to WebSocket",
-      // A routed WebSocket can miss the server's flush of the open poll. The
-      // upgrade then waits for the next ping, about ten seconds later.
-      timeout: 20_000,
-    })
-    .toBe(true)
+  // This type exists with classes only.
+  await openQuizListWithClasses(page, true)
   await page.getByTestId("quizz-create-btn").click()
   await titleField(page).fill(title)
   await chooseType(page, "Vokabelliste")
-  await button(page, "Frage hinzufügen").click()
+  await addQuestion(page)
   await fillChoice(page, "Nachfolgende Frage")
   await slide(page, 1).click()
   await page.getByPlaceholder("Wort", { exact: true }).fill("Hund")
@@ -443,12 +407,12 @@ test("11 vocabulary generation leaves the following question intact", async ({
   await expect(answerField(page, "A")).toHaveValue("4")
 })
 
-test("12 solo accepts the correct half-step slider answer", async ({
+test("12 the preview accepts the correct half-step slider answer", async ({
   page,
   fixture: { title },
 }) => {
   await newQuiz(page, title)
-  await chooseType(page, "Zahl schätzen")
+  await chooseType(page, "Schätzen")
   await questionField(page).fill("Welche Zahl liegt zwischen 1 und 2?")
   for (const [name, value] of Object.entries({
     "Kleinster Wert": "0",
@@ -458,26 +422,86 @@ test("12 solo accepts the correct half-step slider answer", async ({
   })) {
     await page.getByRole("spinbutton", { name, exact: true }).fill(value)
   }
-  await saveQuiz(page)
-  await openSavedQuiz(page, title)
-  const popup = page.waitForEvent("popup")
-  await button(page, "Probe spielen").click()
-  const solo = await popup
-  // A test run starts at the first question, without a name.
-  const slider = solo.getByRole("slider", { name: "Antwort", exact: true })
+  await button(page, "Ansehen").click()
+  const phone = page.frameLocator('iframe[title="Handy der Lernenden"]')
+  const slider = phone.getByTestId("solo-slider-input")
   await slider.press("Home")
   for (let step = 0; step < 3; step++) await slider.press("ArrowRight")
   await expect(slider).toHaveValue("1.5")
-  const result = solo.waitForResponse(
+  const result = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
-      response.url().endsWith("/check-answer"),
+      response.url().endsWith("/api/quizz-preview/check-answer"),
   )
-  await button(solo, "Bestätigen").click()
+  await phone.getByRole("button", { name: "Abgeben", exact: true }).click()
   const response = await result
-  expect(response.status(), "Solo answer endpoint should accept 1.5").toBe(200)
+  expect(response.status(), "Preview should accept 1.5").toBe(200)
   expect(await response.json()).toMatchObject({ correct: true })
-  await expect(solo.getByText(/^Richtig \+\d+$/)).toBeVisible()
+  await expect(phone.getByTestId("solo-note")).toHaveText("Richtig", { useInnerText: true })
+  await button(page, "Zurück zum Editor").click()
+  await expect(questionField(page)).toBeFocused()
+})
+
+test("12b the preview plays an unfinished question without calling it right", async ({
+  page,
+  fixture: { title },
+}) => {
+  await newQuiz(page, title)
+  await chooseType(page, "Zuordnung")
+  await questionField(page).fill("Welcher Laut passt?")
+  await page.getByRole("textbox", { name: "Begriff", exact: true }).fill("Hund")
+  await button(page, "Falsche Antwort hinzufügen").click()
+  await page.getByRole("textbox", { name: "Falsche Antwort 1", exact: true }).fill("miau")
+  const checks: string[] = []
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/quizz-preview/check-answer")) checks.push(request.url())
+  })
+  const shown = page.waitForResponse((response) => response.url().endsWith("/api/quizz-preview"))
+  await button(page, "Ansehen").click()
+  expect((await shown).status(), "Preview should show an unfinished question").toBe(200)
+  const phone = page.frameLocator('iframe[title="Handy der Lernenden"]')
+  await phone.getByRole("button", { name: "miau", exact: true }).click()
+  // The review takes no second tap at once.
+  await page.waitForTimeout(400)
+  await phone.getByTestId("solo-slot-submit").click()
+  await expect(phone.getByText("Bei dieser Frage fehlt die Lösung noch.", { exact: true })).toBeVisible()
+  await expect(phone.getByTestId("solo-note")).toHaveCount(0)
+  expect(checks).toEqual([])
+  await button(page, "Zurück zum Editor").click()
+  await expect(questionField(page)).toHaveValue("Welcher Laut passt?")
+})
+
+test("12c the preview checks a sequence, also on another go", async ({
+  page,
+  fixture: { title },
+}) => {
+  await newQuiz(page, title)
+  await chooseType(page, "Reihenfolge")
+  await questionField(page).fill("Ordne die Tageszeiten.")
+  const day = ["Morgen", "Mittag", "Abend"]
+  for (const label of day) {
+    await page.getByTestId("sequencing-new-item").fill(label)
+    await button(page, "Element hinzufügen").click()
+  }
+  await button(page, "Ansehen").click()
+  const phone = page.frameLocator('iframe[title="Handy der Lernenden"]')
+  const play = async (order: string[]) => {
+    // The server shuffles the tiles and hides their ids.
+    for (const label of order) {
+      await phone.locator('[data-testid^="solo-sequencing-bank-"]').filter({ hasText: label }).click()
+    }
+    const result = page.waitForResponse((response) => response.url().endsWith("/api/quizz-preview/check-answer"))
+    await phone.getByTestId("solo-sequencing-submit").click()
+    const response = await result
+    expect(response.status(), "Preview should check the sequence").toBe(200)
+    return response.json()
+  }
+  expect(await play(day)).toMatchObject({ correct: true })
+  await expect(phone.getByTestId("solo-note")).toHaveText("Richtig", { useInnerText: true })
+  await button(page, "Nochmals").click()
+  await expect(phone.getByTestId("solo-note")).toHaveCount(0)
+  expect(await play(day.toReversed())).toMatchObject({ correct: false })
+  await expect(phone.getByTestId("solo-note")).toHaveText("Leider falsch", { useInnerText: true })
 })
 
 test("13 Save stays visible in a 375 px editor", async ({

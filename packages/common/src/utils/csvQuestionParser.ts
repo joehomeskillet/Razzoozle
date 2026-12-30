@@ -1,11 +1,26 @@
 export interface ParsedQuestionRow {
   question: string
   answers: string[]
-  correctAnswerIndex: number
+  correctAnswerIndexes: number[]
   timeLimitSeconds?: number
   type?: string
   /** 1-based line of this record in the original file. */
   line: number
+  /** The cells this question was read from. */
+  source: ImportRow
+}
+
+/** The cells of one row as text, so that a rejected row can be corrected. */
+export interface ImportRow {
+  line: number
+  question: string
+  answers: [string, string, string, string]
+  /** One or more 1-based positions, or the text of one answer. */
+  correct: string
+  time: string
+  type?: string
+  /** `correct` comes from the correctIndex column: numbers only, never text. */
+  positionsOnly?: boolean
 }
 
 export const DEFAULT_QUIZ_IMPORT_TIME = 20
@@ -27,6 +42,8 @@ export interface CsvRowError {
   line: number
   code: CsvErrorCode
   message: string
+  /** Missing when the cells cannot be trusted, e.g. a broken quote. */
+  row?: ImportRow
 }
 
 export interface ParseResult {
@@ -133,6 +150,137 @@ const hasRequiredHeaders = (record: CsvRecord | undefined) => {
     (cells.includes("correctindex") || cells.includes("richtig"))
 }
 
+type CorrectColumn = "richtig" | "position" | "correctIndex"
+
+const toNumber = (cell: string) => (/^\d+$/.test(cell) ? Number(cell) : -1)
+
+export interface ParsedCorrectCell {
+  indexes: number[]
+  complete: boolean
+  ambiguous: boolean
+  invalidParts: string[]
+}
+
+/** Parses `correct` against filled answers. Returns matched indexes and whether every part resolved cleanly. */
+export function parseCorrectCell(
+  cell: string,
+  answers: readonly string[],
+  column: CorrectColumn = "richtig",
+): ParsedCorrectCell {
+  const trimmed = cell.trim()
+  if (!trimmed || answers.length === 0) {
+    return {
+      indexes: [],
+      complete: false,
+      ambiguous: false,
+      invalidParts: trimmed ? [trimmed] : [],
+    }
+  }
+
+  const parts = trimmed.split(/[,;]/).map((part) => part.trim())
+  const literal = column === "richtig" ? answers.indexOf(trimmed) : -1
+  // An answer that reads "1,2" wins over the list of the same spelling.
+  if (parts.length > 1 && literal !== -1) {
+    return { indexes: [literal], complete: true, ambiguous: false, invalidParts: [] }
+  }
+
+  const indexes: number[] = []
+  const invalidParts: string[] = []
+  let complete = true
+
+  for (const part of parts) {
+    const number = toNumber(part)
+    let index = column === "correctIndex" || number === -1 ? number : number - 1
+    if (column === "richtig") {
+      if (answers[index] === undefined) {
+        if (parts.length > 1) {
+          complete = false
+          invalidParts.push(part)
+          continue
+        }
+        index = literal
+      } else if (parts.length === 1 && answers.some((answer, other) => answer === part && other !== index)) {
+        return { indexes: [], complete: false, ambiguous: true, invalidParts: [part] }
+      }
+    }
+    if (!answers[index]) {
+      complete = false
+      invalidParts.push(part)
+      continue
+    }
+    indexes.push(index)
+  }
+
+  if (indexes.length === 0) complete = false
+  return { indexes: [...new Set(indexes)], complete, ambiguous: false, invalidParts }
+}
+
+/** Positions count filled answers. Only Richtig accepts an answer's text. */
+function readCorrectCell(cell: string, answers: string[], column: CorrectColumn) {
+  const result = parseCorrectCell(cell, answers, column)
+  if (result.ambiguous) return "ambiguous"
+  return result.complete ? result.indexes : null
+}
+
+const rowError = (
+  row: ImportRow,
+  code: CsvErrorCode,
+  message: string,
+): CsvRowError => ({ line: row.line, code, message, row })
+
+/** Checks the cells of one row, for a file and for a row corrected by hand. */
+export function parseImportRow(
+  row: ImportRow,
+  column: CorrectColumn = row.positionsOnly ? "position" : "richtig",
+): { question: ParsedQuestionRow } | { error: CsvRowError } {
+  const question = row.question.trim()
+  if (!question) {
+    return { error: rowError(row, "emptyQuestion", "Empty question text") }
+  }
+
+  const answers = row.answers.map((answer) => answer.trim()).filter(Boolean)
+  if (answers.length < 2) {
+    return { error: rowError(row, "tooFewAnswers", "At least 2 answers required") }
+  }
+
+  const correct = row.correct.trim()
+  const indexes = readCorrectCell(correct, answers, column)
+  if (indexes === "ambiguous") {
+    return {
+      error: rowError(row, "ambiguousCorrectAnswer", "Richtig names a position and a different answer"),
+    }
+  }
+  if (!indexes) {
+    return {
+      error: column === "correctIndex"
+        ? rowError(row, "invalidCorrectIndex", `Invalid correctIndex: ${correct}`)
+        : rowError(row, "invalidCorrectAnswer", `Invalid Richtig: ${correct}`),
+    }
+  }
+
+  const time = row.time.trim()
+  const type = row.type || "choice"
+
+  return {
+    question: {
+      line: row.line,
+      source: row,
+      question,
+      answers,
+      correctAnswerIndexes: indexes,
+      timeLimitSeconds: time ? Number(time) : DEFAULT_QUIZ_IMPORT_TIME,
+      type: type === "choice" && indexes.length > 1 ? "multiple-select" : type,
+    },
+  }
+}
+
+/** correctIndex counts from 0, a corrected row from 1 like Richtig. */
+const toPositions = (cell: string) =>
+  cell
+    .split(/([,;])/)
+    .map((part) => (toNumber(part.trim()) === -1 ? part : String(Number(part) + 1)))
+    .join("")
+
 export function parseQuestionCsv(csvText: string): ParseResult {
   const questions: ParsedQuestionRow[] = []
   const errors: CsvRowError[] = []
@@ -207,62 +355,28 @@ export function parseQuestionCsv(csvText: string): ParseResult {
       })
       continue
     }
-    const questionText = cols[qIdx]
 
-    if (!questionText) {
-      errors.push({ line: record.line, code: "emptyQuestion", message: "Empty question text" })
-      continue
-    }
-
-    const answers = [a1Idx, a2Idx, a3Idx, a4Idx]
-      .map((idx) => cols[idx] ?? "")
-      .filter(Boolean)
-
-    if (answers.length < 2) {
-      errors.push({
-        line: record.line,
-        code: "tooFewAnswers",
-        message: "At least 2 answers required",
-      })
-      continue
-    }
-
-    // Positions count filled answers. Only Richtig accepts an answer's text.
-    const correctCell = cols[correctIdx === -1 ? richtigIdx : correctIdx] ?? ""
-    const position = /^\d+$/.test(correctCell) ? Number(correctCell) : -1
-    if (correctIdx === -1 && answers[position - 1] !== undefined &&
-        answers.some((answer, index) => answer === correctCell && index !== position - 1)) {
-      errors.push({
-        line: record.line,
-        code: "ambiguousCorrectAnswer",
-        message: "Richtig names a position and a different answer",
-      })
-      continue
-    }
-    const correctAnswerIndex = correctIdx !== -1
-      ? position
-      : answers[position - 1] === undefined ? answers.indexOf(correctCell) : position - 1
-    if (!answers[correctAnswerIndex]) {
-      errors.push({
-        line: record.line,
-        code: correctIdx === -1 ? "invalidCorrectAnswer" : "invalidCorrectIndex",
-        message: correctIdx === -1
-          ? `Invalid Richtig: ${correctCell}`
-          : `Invalid correctIndex: ${correctCell}`,
-      })
-      continue
-    }
-
-    const timeCell = cols[timeIdx]
-
-    questions.push({
+    const column: CorrectColumn = correctIdx === -1 ? "richtig" : "correctIndex"
+    const row: ImportRow = {
       line: record.line,
-      question: questionText,
-      answers,
-      correctAnswerIndex,
-      timeLimitSeconds: timeCell ? Number(timeCell) : DEFAULT_QUIZ_IMPORT_TIME,
-      type: cols[typeIdx] || "choice",
-    })
+      question: cols[qIdx] ?? "",
+      answers: [cols[a1Idx] ?? "", cols[a2Idx] ?? "", cols[a3Idx] ?? "", cols[a4Idx] ?? ""],
+      correct: cols[correctIdx === -1 ? richtigIdx : correctIdx] ?? "",
+      time: cols[timeIdx] || String(DEFAULT_QUIZ_IMPORT_TIME),
+      // Only an explicit type: the row keeps it while its cells are corrected.
+      ...(cols[typeIdx] && { type: cols[typeIdx] }),
+    }
+    const result = parseImportRow(row, column)
+    const editable: ImportRow = column === "correctIndex"
+      ? { ...row, correct: toPositions(row.correct), positionsOnly: true }
+      : row
+
+    if ("error" in result) {
+      errors.push({ ...result.error, row: editable })
+      continue
+    }
+
+    questions.push({ ...result.question, source: editable })
   }
 
   return { questions, errors }

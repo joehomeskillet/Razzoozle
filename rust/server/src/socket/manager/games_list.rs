@@ -9,6 +9,7 @@ use razzoozle_protocol::constants;
 use serde_json::json;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 use socketioxide::SocketIo;
+use std::time::Duration;
 use tokio::sync::RwLock;
 use tracing::{info, warn};
 
@@ -52,6 +53,7 @@ fn leave_action(phase: razzoozle_engine::state::GamePhase) -> LeaveAction {
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_list_games(socket, ctx.clone());
     register_end_game(socket, ctx.clone());
+    register_result_id(socket, ctx.clone());
     register_leave(socket, ctx);
 }
 
@@ -115,6 +117,7 @@ fn register_list_games(socket: &SocketRef, ctx: HandlerCtx) {
                                 "started": game.engine.phase != razzoozle_engine::state::GamePhase::ShowRoom,
                                 "managerConnected": manager_connected,
                                 "createdAt": game.created_at_ms,
+                                "own": game.owner_user_id == Some(user.user_id),
                             }))
                         })
                         .collect::<Vec<_>>()
@@ -192,6 +195,36 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+fn register_result_id(socket: &SocketRef, ctx: HandlerCtx) {
+    socket.on(
+        constants::manager::GET_RESULT_ID,
+        move |ack: AckSender, Data::<serde_json::Value>(payload)| {
+            let ctx = ctx.clone();
+            async move {
+                let result_id = match payload.get("gameId").and_then(|id| id.as_str()) {
+                    Some(game_id) => result_id_for_manager(&ctx, game_id).await,
+                    None => None,
+                };
+                ack.send(&result_id).ok();
+            }
+        },
+    );
+}
+
+async fn result_id_for_manager(ctx: &HandlerCtx, game_id: &str) -> Option<uuid::Uuid> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let requester = ctx.require_user().await?;
+        let result_id =
+            GameRegistry::wait_for_result_id(&ctx.registry, game_id, requester.user_id).await?;
+        // The session can expire while waiting for a shareable result.
+        let current_user = ctx.recheck_user().await.ok().flatten()?;
+        (current_user.user_id == requester.user_id).then_some(result_id)
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
@@ -449,6 +482,224 @@ mod tests {
             packets.push_str(&client.poll_packets().await);
         }
         packets
+    }
+
+    mod result_id {
+        use super::*;
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use constants::manager::{END_GAME, GET_RESULT_ID};
+
+        async fn scored_game(
+            registry: &RwLock<GameRegistry>,
+            owner: Option<i64>,
+        ) -> (String, String) {
+            let mut registry = registry.write().await;
+            registry
+                .quizzes
+                .entry("quiz".into())
+                .or_insert_with(|| crate::state::QuizFixture::load().unwrap());
+            let (game_id, _, host_token) = registry
+                .create_game(
+                    "manager-socket".into(),
+                    Some("quiz".into()),
+                    "same-browser".into(),
+                    owner,
+                    false,
+                    json!({ "enabled": false }),
+                    None,
+                )
+                .unwrap();
+            {
+                let game = registry.get_game_by_id(&game_id).unwrap();
+                let mut game = game.lock().unwrap();
+                game.add_player("player-socket".into(), "player".into(), "Ada".into(), None)
+                    .unwrap();
+                game.engine.players[0].points = 700;
+                game.engine.phase = GamePhase::ShowLeaderboard;
+            }
+            (game_id, host_token)
+        }
+
+        async fn acknowledge(registry: &RwLock<GameRegistry>, game_id: &str) -> String {
+            let mut registry = registry.write().await;
+            let result_id = registry.pending_result(game_id).unwrap().result_id;
+            registry.acknowledge_result(game_id);
+            result_id.to_string()
+        }
+
+        async fn request(client: &PollingSocketClient, game_id: &str) {
+            client
+                .emit_with_ack(GET_RESULT_ID, Some(json!({ "gameId": game_id })))
+                .await;
+        }
+
+        #[tokio::test]
+        async fn host_gets_the_result_id_after_ending_early() {
+            let registry = empty_registry().await;
+            let (game_id, _) = scored_game(&registry, Some(7)).await;
+            let (client, socket, ctx, server) =
+                connect_with_role(7, "user", "host", registry.clone()).await;
+            let _server = AbortOnDrop(server);
+            register(&socket, ctx);
+            client
+                .emit_with_ack(END_GAME, Some(json!({ "gameId": game_id })))
+                .await;
+            assert!(through_ack(&client).await.ends_with("431[true]"));
+            assert!(registry.read().await.get_game_by_id(&game_id).is_none());
+            let result_id = acknowledge(&registry, &game_id).await;
+            assert_ne!(result_id, game_id);
+            request(&client, &game_id).await;
+            assert_eq!(
+                through_ack(&client).await,
+                format!("431{}", json!([result_id]))
+            );
+        }
+
+        #[tokio::test]
+        async fn another_teacher_and_a_foreign_admin_get_null() {
+            let registry = empty_registry().await;
+            let (game_id, host_token) = scored_game(&registry, Some(7)).await;
+            assert!(registry
+                .write()
+                .await
+                .remove_game_with_reason(&game_id, "hostEnded"));
+            acknowledge(&registry, &game_id).await;
+            for (user_id, role, signed_in) in
+                [(8, "user", true), (9, "admin", true), (7, "user", false)]
+            {
+                let (client, socket, mut ctx, server) =
+                    connect_with_role(user_id, role, "same-browser", registry.clone()).await;
+                let _server = AbortOnDrop(server);
+                if !signed_in {
+                    assert!(ctx.require_user().await.is_some());
+                    ctx.session_token = None;
+                }
+                register(&socket, ctx);
+                client
+                    .emit_with_ack(
+                        GET_RESULT_ID,
+                        Some(json!({ "gameId": game_id, "hostToken": host_token })),
+                    )
+                    .await;
+                assert_eq!(through_ack(&client).await, "431[null]");
+            }
+        }
+
+        #[tokio::test]
+        async fn game_without_owner_gives_null() {
+            let registry = empty_registry().await;
+            let (game_id, _) = scored_game(&registry, None).await;
+            assert!(registry
+                .write()
+                .await
+                .remove_game_with_reason(&game_id, "hostEnded"));
+            acknowledge(&registry, &game_id).await;
+            let (client, socket, ctx, server) =
+                connect_with_role(7, "admin", "same-browser", registry).await;
+            let _server = AbortOnDrop(server);
+            register(&socket, ctx);
+            request(&client, &game_id).await;
+            assert_eq!(through_ack(&client).await, "431[null]");
+        }
+
+        #[tokio::test]
+        async fn answer_waits_for_the_database() {
+            let registry = empty_registry().await;
+            let (game_id, _) = scored_game(&registry, Some(7)).await;
+            assert!(registry
+                .write()
+                .await
+                .remove_game_with_reason(&game_id, "hostEnded"));
+            let (client, socket, ctx, server) =
+                connect_with_role(7, "user", "host", registry.clone()).await;
+            let _server = AbortOnDrop(server);
+            register(&socket, ctx);
+            request(&client, &game_id).await;
+            let answer = through_ack(&client);
+            tokio::pin!(answer);
+            assert!(tokio::time::timeout(Duration::from_millis(30), &mut answer)
+                .await
+                .is_err());
+            let result_id = acknowledge(&registry, &game_id).await;
+            assert_eq!(answer.await, format!("431{}", json!([result_id])));
+        }
+
+        #[tokio::test]
+        async fn unconfirmed_result_times_out_after_five_seconds() {
+            let registry = empty_registry().await;
+            let (game_id, _) = scored_game(&registry, Some(7)).await;
+            assert!(registry
+                .write()
+                .await
+                .remove_game_with_reason(&game_id, "hostEnded"));
+            let (_, _, ctx, server) = connect_with_role(7, "user", "host", registry).await;
+            let _server = AbortOnDrop(server);
+            tokio::time::pause();
+            let started = tokio::time::Instant::now();
+
+            assert_eq!(result_id_for_manager(&ctx, &game_id).await, None);
+            assert!(
+                (Duration::from_secs(5)..Duration::from_millis(5010)).contains(&started.elapsed())
+            );
+        }
+
+        #[tokio::test]
+        async fn only_the_last_500_confirmed_result_ids_are_retained() {
+            let registry = empty_registry().await;
+            let mut games = Vec::new();
+            for _ in 0..501 {
+                let (game_id, _) = scored_game(&registry, Some(7)).await;
+                assert!(registry.write().await.remove_game(&game_id));
+                let result_id = acknowledge(&registry, &game_id).await;
+                games.push((game_id, result_id));
+            }
+            assert_eq!(
+                GameRegistry::wait_for_result_id(&registry, &games[0].0, 7).await,
+                None
+            );
+            for (game_id, result_id) in &games[1..] {
+                let found = GameRegistry::wait_for_result_id(&registry, game_id, 7)
+                    .await
+                    .unwrap();
+                assert_eq!(&found.to_string(), result_id);
+            }
+        }
+
+        #[tokio::test]
+        async fn finished_status_never_contains_the_result_id() {
+            let registry = empty_registry().await;
+            let (game_id, _) = scored_game(&registry, Some(7)).await;
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+            let _server = AbortOnDrop(server);
+            let game = registry.read().await.get_game_by_id(&game_id).unwrap();
+            {
+                let mut game = game.lock().unwrap();
+                game.manager_socket_id = sockets[0].id.to_string();
+                game.players[0].id = sockets[1].id.to_string();
+                game.engine.players[0].id = sockets[1].id.to_string();
+            }
+            sockets[2].join(format!("display:{game_id}")).unwrap();
+            crate::socket::lifecycle::finish_and_broadcast(&io, &game, &game_id, None).await;
+
+            assert!(registry.write().await.remove_game(&game_id));
+            let result_id = acknowledge(&registry, &game_id).await;
+            for client in clients {
+                let packets = client.poll_events().await;
+                assert!(
+                    packets
+                        .iter()
+                        .any(|(event, data)| *event == constants::game::STATUS
+                            && data["name"] == "FINISHED"),
+                    "{packets:?}"
+                );
+                let wire = json!(packets).to_string();
+                assert!(
+                    !wire.contains(&result_id) && !wire.contains("resultId"),
+                    "{wire}"
+                );
+            }
+        }
     }
 
     #[tokio::test]
@@ -1020,6 +1271,59 @@ mod tests {
         assert!(admin_pins.contains(&pin_own));
         assert!(admin_pins.contains(&pin_other));
         assert!(admin_pins.contains(&pin_legacy));
+    }
+
+    /// «Spielen» only offers these to go on with. An admin also sees the others.
+    #[tokio::test]
+    async fn list_games_marks_the_games_of_the_requester() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants::manager::{GAMES_DATA, LIST_GAMES};
+        use razzoozle_protocol::quizz::Quizz;
+        use std::collections::HashMap;
+
+        let registry = empty_registry().await;
+        let mut expected = HashMap::new();
+        {
+            let mut registry = registry.write().await;
+            let quiz = Quizz {
+                subject: "Brüche".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            };
+            registry.reload_quizzes(HashMap::from([("q".into(), quiz)]));
+            for (owner, own) in [(Some(1), true), (Some(9), false), (None, false)] {
+                let (game_id, _, _) = registry
+                    .create_game(
+                        format!("sock-{owner:?}"),
+                        Some("q".into()),
+                        "shared-browser".into(),
+                        owner,
+                        false,
+                        json!({ "enabled": false }),
+                        None,
+                    )
+                    .unwrap();
+                expected.insert(game_id, own);
+            }
+        }
+
+        let (admin, socket, ctx, server) =
+            connect_with_role(1, "admin", "shared-browser", registry).await;
+        let _server = AbortOnDrop(server);
+        super::register(&socket, ctx);
+        admin.emit_without_payload(LIST_GAMES).await;
+        let games = wait_for(&admin, GAMES_DATA).await;
+        let marked: HashMap<String, bool> = games
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|game| {
+                let id = game["gameId"].as_str().unwrap().to_string();
+                (id, game["own"].as_bool().expect("own"))
+            })
+            .collect();
+        assert_eq!(marked, expected);
     }
 
     async fn wait_for(

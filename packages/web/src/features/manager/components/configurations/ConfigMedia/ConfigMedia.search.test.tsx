@@ -101,11 +101,11 @@ it("finds uploaded media across umlauts, ß, spaces, and hyphens in ConfigMedia 
 
   for (const query of ["säntis", "bed finden", "bed-finden", "bed säntis"]) {
     await act(async () => propsOf(searchInput()).onChange?.({ target: { value: query } }))
-    expect(card("bed-finden-santis-fd977569.webp"), query).toBeDefined()
-    expect(card("strasse-gross-11223344.webp"), query).toBeUndefined()
+    expect(card("bed-finden-santis"), query).toBeDefined()
+    expect(card("strasse-gross-11223344"), query).toBeUndefined()
   }
 
   await act(async () => propsOf(searchInput()).onChange?.({ target: { value: "groß straße" } }))
-  expect(card("strasse-gross-11223344.webp")).toBeDefined()
-  expect(card("bed-finden-santis-fd977569.webp")).toBeUndefined()
+  expect(card("strasse-gross-11223344")).toBeDefined()
+  expect(card("bed-finden-santis")).toBeUndefined()
 })

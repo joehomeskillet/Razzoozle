@@ -93,10 +93,10 @@ async function play(page: Page, from: number, to: number, mode: "first" | "captu
   for (let index = from; index < to; index++) {
     const q = questions[index]
     await test.step(`Question ${index + 1}: ${q.type}`, async () => {
-      await expect(page.getByText(`${index + 1} / ${questions.length}`, { exact: true })).toBeVisible()
+      await expect(page.getByText(`Frage ${index + 1} von ${questions.length}`, { exact: true })).toBeVisible()
       await expect(page.getByTestId("question-text")).toContainText(q.question, { timeout: 12_000 })
       const captureChoice = index === 0 && mode === "capture"
-      if (captureChoice) await capture(page, "question", page.getByTestId("solo-choice-tile-1").getByRole("button"))
+      if (captureChoice) await capture(page, "question", page.getByTestId("solo-choice-tile-1"))
       const response = page.waitForResponse("**/api/assignment/*/answer")
       await answer(page, q, retry)
       const verdict = assignmentRoutes.answer.response.parse(await (await response).json())
@@ -105,12 +105,33 @@ async function play(page: Page, from: number, to: number, mode: "first" | "captu
       await expect(next(page, index)).toBeVisible()
       await expect(page.getByTestId("solo-solution")).toHaveCount(0)
       if (captureChoice) {
-        await expect(page.getByTestId("solo-score-toast")).toContainText("Richtig")
+        await expect(page.getByTestId("solo-note")).toContainText("Richtig")
         await capture(page, "verdict", next(page, index))
       }
       if (index < to - 1) await next(page, index).click()
     })
   }
+}
+
+/** The server gets the answer, only its reply is lost. The fields stay locked, because the first answer counts. */
+async function playWithLostReply(page: Page, index: number) {
+  const q = questions[index]
+  await test.step(`Question ${index + 1}: ${q.type}, the reply is lost`, async () => {
+    await expect(page.getByTestId("question-text")).toContainText(q.question, { timeout: 12_000 })
+    await page.route("**/api/assignment/*/answer", async (route) => {
+      expect((await route.fetch()).status()).toBe(200)
+      await route.abort()
+    }, { times: 1 })
+    await answer(page, q, false)
+    const again = button(page, "Nochmals senden")
+    await expect(again).toBeVisible()
+    // Nothing else on the board can be used.
+    await expect(page.locator("[data-phone-board] :is(button, input):enabled")).toHaveCount(1)
+    const response = page.waitForResponse("**/api/assignment/*/answer")
+    await again.click()
+    expect(assignmentRoutes.answer.response.parse(await (await response).json())).toMatchObject({ questionIndex: index, stored: true })
+    await next(page, index).click()
+  })
 }
 
 async function submit(page: Page, number: number) {
@@ -166,7 +187,7 @@ test("Class assignment from handout to deletion on a shared device", async ({ pa
     await teacher.getByTestId("play-assignment-btn").click()
     const dialog = teacher.getByRole("dialog")
     await dialog.getByLabel("Klasse", { exact: true }).selectOption(String(classId))
-    await dialog.getByLabel("Versuche je Kind").selectOption("2")
+    await dialog.getByLabel("Versuche je Person").selectOption("2")
     const response = teacher.waitForResponse("**/api/assignment")
     await button(teacher, "Auftrag erstellen").click()
     const summary = assignmentRoutes.create.response.parse(await (await response).json())
@@ -271,7 +292,8 @@ test("Class assignment from handout to deletion on a shared device", async ({ pa
     const open = await start(final, "Weitermachen")
     expect(open.attemptId).toBe(attemptId)
     expect(open.answers).toContainEqual({ questionIndex: 1, correct: true, points: 1000 })
-    await play(final, half + 1, questions.length)
+    await playWithLostReply(final, half + 1)
+    await play(final, half + 2, questions.length)
     const first = await submit(final, 1)
     await capture(final, "result", button(final, "Nochmals versuchen"))
     const second = await start(final, "Nochmals versuchen")

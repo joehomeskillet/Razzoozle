@@ -1,6 +1,13 @@
 import type { QuizzMeta } from "@razzoozle/common/types/game"
 import commonDe from "@razzoozle/web/locales/de/common.json"
+import errorsDe from "@razzoozle/web/locales/de/errors.json"
 import managerDe from "@razzoozle/web/locales/de/manager.json"
+import quizzDe from "@razzoozle/web/locales/de/quizz.json"
+import managerEn from "@razzoozle/web/locales/en/manager.json"
+import managerEs from "@razzoozle/web/locales/es/manager.json"
+import managerFr from "@razzoozle/web/locales/fr/manager.json"
+import managerIt from "@razzoozle/web/locales/it/manager.json"
+import managerZh from "@razzoozle/web/locales/zh/manager.json"
 import {
   createDomDocument,
   flushAct,
@@ -13,7 +20,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import QuizzDialogs from "./QuizzDialogs"
+import { prepareCsvImport, prepareJsonImport } from "./importQuizzFile"
+import QuizzDialogs, { IMPORT_FIX_LIMIT } from "./QuizzDialogs"
 import QuizzList from "./QuizzList"
 
 vi.mock("motion/react", async () => {
@@ -28,30 +36,40 @@ vi.mock("motion/react", async () => {
   return { motion: { div: passthrough }, useReducedMotion: () => true }
 })
 
-vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: ({
-    open,
-    title,
-    description,
-  }: {
-    open?: boolean
-    title?: string
-    description?: ReactNode
-  }) =>
-    open ? (
-      <div role="alertdialog">
-        <h2>{title}</h2>
-        <p>{description}</p>
-        <div>
-          <button type="button">Abbrechen</button>
-          <button type="button">Loeschen</button>
-        </div>
-      </div>
-    ) : null,
+vi.mock("@radix-ui/react-alert-dialog", () => ({
+  Root: ({ open, children }: { open: boolean; children: ReactNode }) => open ? children : null,
+  Portal: ({ children }: { children: ReactNode }) => children,
+  Overlay: () => null,
+  Content: ({ children, className }: { children: ReactNode; className: string }) => (
+    <div role="alertdialog" className={className}>{children}</div>
+  ),
+  Title: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
+  Description: ({ children }: { children: ReactNode }) => <p>{children}</p>,
+  Cancel: ({ children }: { children: ReactNode }) => children,
+  Action: ({ children }: { children: ReactNode }) => children,
 }))
 
+let lastDialogOnOpenChange: ((open: boolean) => void) | undefined
+
 vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
-  default: () => null,
+  default: ({
+    open,
+    onOpenChange,
+    title,
+    contentId,
+    children,
+    footer,
+  }: {
+    open: boolean
+    onOpenChange?: (open: boolean) => void
+    title: ReactNode
+    contentId?: string
+    children: ReactNode
+    footer?: ReactNode
+  }) => {
+    lastDialogOnOpenChange = onOpenChange
+    return open ? <div role="dialog" id={contentId}><h2>{title}</h2>{children}{footer}</div> : null
+  },
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
@@ -72,20 +90,24 @@ const subjects = [
   "Bergwacht",
 ]
 
-const german = async () => {
+const dialogI18n = async (language = "de", manager: Record<string, unknown> = managerDe) => {
   const i18n = createInstance()
   await i18n.init({
-    lng: "de",
+    lng: language,
     fallbackLng: false,
-    ns: ["manager", "common"],
-    resources: { de: { manager: managerDe, common: commonDe } },
+    ns: ["manager", "common", "quizz", "errors"],
+    resources: { [language]: { manager, common: commonDe, quizz: quizzDe, errors: errorsDe } },
     interpolation: { escapeValue: false },
   })
   return i18n
 }
 
-const renderDialog = async (selectedSubjects: readonly string[]) => {
-  const i18n = await german()
+const renderDialog = async (
+  selectedSubjects: readonly string[],
+  overrides?: Partial<ComponentProps<typeof QuizzDialogs>>,
+  i18nPromise = dialogI18n(),
+) => {
+  const i18n = await i18nPromise
   const props: ComponentProps<typeof QuizzDialogs> = {
     pendingDelete: null,
     setPendingDelete: () => undefined,
@@ -111,10 +133,31 @@ const renderDialog = async (selectedSubjects: readonly string[]) => {
 
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <QuizzDialogs {...props} />
+      <QuizzDialogs {...props} {...overrides} />
     </I18nextProvider>,
   )
 }
+
+it("asks a question before deleting one quiz or several quizzes", async () => {
+  const html = await renderDialog(subjects, { pendingDelete: quiz("one", "Nordlicht") })
+  expect(html).toContain("<h2>Quiz löschen?</h2>")
+  expect(html).toContain("<h2>Quizze löschen?</h2>")
+})
+
+it.each([
+  ["de", managerDe, "Quiz duplizieren?"],
+  ["en", managerEn, "Duplicate quiz?"],
+  ["es", managerEs, "¿Duplicar quiz?"],
+  ["fr", managerFr, "Dupliquer le quiz ?"],
+  ["it", managerIt, "Duplicare il quiz?"],
+  ["zh", managerZh, "复制测验？"],
+] as const)("asks a question before duplicating a quiz in %s", async (language, manager, title) => {
+  const html = await renderDialog([], {
+    bulkDeleteOpen: false,
+    pendingDuplicate: quiz("one", "Nordlicht"),
+  }, dialogI18n(language, manager))
+  expect(html).toContain(`<h2>${title}</h2>`)
+})
 
 describe("QuizzDialogs bulk delete", () => {
   it("names the first five of seven quizzes and says und 2 weitere", async () => {
@@ -314,7 +357,8 @@ const quiz = (id: string, subject: string): QuizzMeta => ({
 })
 
 const installDom = (nativePopover = true) => {
-  const doc = createDomDocument() as HostDoc
+  const doc = createDomDocument() as HostDoc & { compatMode?: string }
+  doc.compatMode = "CSS1Compat"
   const focusIn = new Set<(event: { target: EventTarget | null }) => void>()
   const pointerDown = new Set<(event: { target: EventTarget | null }) => void>()
   const mediaListeners = new Set<() => void>()
@@ -408,7 +452,7 @@ const mount = async (node: ReactNode, nativePopover = true) => {
   const container = host.doc.createElement("div")
   host.doc.body.appendChild(container)
   const root: Root = createRoot(container as unknown as HTMLElement)
-  const i18n = await german()
+  const i18n = await dialogI18n()
   const render = (content: ReactNode) =>
     flushAct(() => root.render(<I18nextProvider i18n={i18n}>{content}</I18nextProvider>))
   await render(node)
@@ -428,6 +472,7 @@ const listProps = (
   hasMatches: true,
   activeQuizz: subjects.map((subject, index) => quiz(`q${index}`, subject)),
   archivedQuizz: [quiz("arch", "ArchiviertesQuizOhneLeerzeichen")],
+  archiveRef: null,
   selected: new Set(),
   showArchived: true,
   navigate: vi.fn() as ComponentProps<typeof QuizzList>["navigate"],
@@ -445,7 +490,7 @@ const rowsOf = (doc: HostDoc) => {
   const rows: HostNode[] = []
   walkElements(doc.body, (element) => {
     if (
-      element.className.includes("rounded-theme") &&
+      element.className.includes("px-4") &&
       element.className.includes("flex-col")
     ) {
       rows.push(element)
@@ -454,7 +499,7 @@ const rowsOf = (doc: HostDoc) => {
   return rows
 }
 
-const buttonsOf = (element: HostNode) => {
+const buttonsOf = (element: DomElement) => {
   const buttons: HostNode[] = []
   walkElements(element, (node) => {
     if (node.tagName === "BUTTON") buttons.push(node)
@@ -526,6 +571,7 @@ describe("QuizzDialogs bulk delete viewport", () => {
       await view.render(<QuizzDialogs {...dialogProps([])} />)
       expect(dialog?.className).not.toContain("max-h-dvh")
       expect(dialog?.className).not.toContain("overflow-y-auto")
+      expect(view.doc.querySelector("[data-bulk-preview]")).toBeNull()
     } finally {
       await view.unmount()
     }
@@ -568,7 +614,7 @@ describe("QuizzList narrow actions", () => {
       })
       await press(item)
       await press(trigger)
-      expect(menuItems(view.doc)).toHaveLength(4)
+      expect(menuItems(view.doc)).toHaveLength(5)
       await press(view.doc.body)
       expect(menuItems(view.doc)).toHaveLength(0)
       expect(view.pointerDown.size).toBe(0)
@@ -599,12 +645,14 @@ describe("QuizzList narrow actions", () => {
 
       const items = menuItems(view.doc)
       expect(items.map((item) => item.getAttribute("data-testid"))).toEqual([
+        "play",
         "duplicate",
         "export",
         "archive",
         "delete",
       ])
-      const duplicate = items[0]
+      expect(textOf(items[0])).toBe("Spielen")
+      const duplicate = items[1]
       if (!duplicate) throw new Error("missing duplicate item")
       expect(textOf(duplicate).trim()).toBe("Duplizieren")
       expect(textOf(duplicate)).not.toContain(longName)
@@ -612,6 +660,10 @@ describe("QuizzList narrow actions", () => {
       const onKeyDown = reactProps(duplicate.parentElement!.parentElement!)
         ?.onKeyDown
       if (typeof onKeyDown !== "function") throw new Error("menu has no keyboard handler")
+      await flushAct(() => {
+        onKeyDown({ key: "ArrowDown", preventDefault() {} })
+      })
+      expect(view.doc.activeElement).toBe(duplicate)
       await flushAct(() => {
         onKeyDown({ key: "ArrowDown", preventDefault() {} })
       })
@@ -733,6 +785,618 @@ describe("QuizzList narrow actions", () => {
       )
       expect(inline.some((button) => (button.getAttribute("aria-label") ?? "").includes("exportieren"))).toBe(true)
       expect(inline.some((button) => button.getAttribute("aria-label") === "Wiederherstellen")).toBe(true)
+    } finally {
+      await view.unmount()
+    }
+  })
+})
+
+const inputsOf = (doc: HostDoc) => {
+  const items: HostNode[] = []
+  walkElements(doc.body, (element) => {
+    if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") items.push(element)
+  })
+  return items
+}
+
+const changeInput = async (input: HostNode, value: string) => {
+  const onChange = reactProps(input)?.onChange
+  if (typeof onChange !== "function") throw new Error("input has no onChange")
+  await flushAct(() => {
+    onChange({ target: { value } })
+  })
+}
+
+const toggleCheckbox = async (checkbox: HostNode) => {
+  const onChange = reactProps(checkbox)?.onChange
+  if (typeof onChange !== "function") throw new Error("checkbox has no onChange")
+  await flushAct(() => {
+    onChange({ target: { checked: !reactProps(checkbox)?.checked } })
+  })
+}
+
+const isCheckbox = (input: HostNode) =>
+  (input as { type?: string }).type === "checkbox" || input.getAttribute("type") === "checkbox"
+
+const textInputs = (doc: HostDoc) => inputsOf(doc).filter((input) => !isCheckbox(input))
+
+const checkboxes = (doc: HostDoc) => inputsOf(doc).filter(isCheckbox)
+
+const importDialogProps = (
+  csv: string,
+  overrides?: Partial<ComponentProps<typeof QuizzDialogs>>,
+): ComponentProps<typeof QuizzDialogs> => ({
+  ...dialogProps([]),
+  bulkDeleteOpen: false,
+  importOpen: true,
+  importPreview: prepareCsvImport("Probe", csv),
+  ...overrides,
+})
+
+describe("QuizzDialogs CSV row correction", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("ambiguous_number_is_fixed_by_ticking", async () => {
+    const confirmImport = vi.fn()
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps("Frage;Antwort 1;Antwort 2;Richtig\n1 + 1?;2;1;1", { confirmImport })}
+      />,
+    )
+    try {
+      expect(textOf(view.doc.body)).toContain(managerDe.quizz.csv.ambiguousCorrectAnswer)
+      const boxes = checkboxes(view.doc)
+      expect(boxes).toHaveLength(4)
+      expect(boxes.map((box) => Boolean(reactProps(box)?.checked))).toEqual([false, false, false, false])
+
+      await toggleCheckbox(boxes[1]!)
+      expect(textOf(view.doc.body)).toContain("Zeile 2 stimmt jetzt")
+      const confirm = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      await click(confirm)
+      expect(confirmImport).toHaveBeenCalledWith([
+        expect.objectContaining({ type: "choice", answers: ["2", "1"], solutions: [1] }),
+      ])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("two_ticks_make_multiple_select", async () => {
+    const confirmImport = vi.fn()
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps("Frage;Antwort 1;Antwort 2;Antwort 3;Richtig\nWelche?;A;B;C;9", { confirmImport })}
+      />,
+    )
+    try {
+      const boxes = checkboxes(view.doc)
+      await toggleCheckbox(boxes[0]!)
+      await toggleCheckbox(boxes[1]!)
+      const confirm = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      await click(confirm)
+      expect(confirmImport).toHaveBeenCalledWith([
+        expect.objectContaining({ type: "multiple-select", answers: ["A", "B", "C"], solutions: [0, 1] }),
+      ])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("row_type_survives_the_fix", async () => {
+    const confirmImport = vi.fn()
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps("Frage;Antwort 1;Antwort 2;Richtig;Zeit;type\nErde rund?;Wahr;Falsch;1;500;boolean", { confirmImport })}
+      />,
+    )
+    try {
+      expect(textOf(view.doc.body)).toContain(errorsDe.quizz.timeRange)
+      const fields = textInputs(view.doc)
+      const timeInput = fields.at(-1)!
+      expect(reactProps(timeInput)?.value).toBe("500")
+      await changeInput(timeInput, "20")
+      expect(textOf(view.doc.body)).toContain("Zeile 2 stimmt jetzt")
+      const confirm = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      await click(confirm)
+      expect(confirmImport).toHaveBeenCalledWith([
+        expect.objectContaining({ type: "boolean", answers: ["Wahr", "Falsch"], solutions: [0], time: 20 }),
+      ])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("pre-ticks the first checkbox for correctIndex 0,9 and puts the reason under the checkboxes", async () => {
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps("question,answer1,answer2,correctIndex\nWelche?,A,B,\"0,9\"")}
+      />,
+    )
+    try {
+      const boxes = checkboxes(view.doc)
+      expect(boxes.map((box) => Boolean(reactProps(box)?.checked))).toEqual([true, false, false, false])
+      const rowSection = view.doc.querySelector("[data-testid='import-fix-line-2']")!
+      const rowText = textOf(rowSection)
+      expect(rowText).toContain(managerDe.quizz.csv.invalidCorrectIndex)
+      const lastCheckboxText = rowText.lastIndexOf(managerDe.quizz.csv.markCorrect)
+      const errorPos = rowText.indexOf(managerDe.quizz.csv.invalidCorrectIndex)
+      const timeLabelPos = rowText.lastIndexOf(quizzDe.question.config.timings)
+      expect(errorPos).toBeGreaterThan(lastCheckboxText)
+      expect(errorPos).toBeLessThan(timeLabelPos)
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("only_row_becomes_valid", async () => {
+    const confirmImport = vi.fn()
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps("Frage;Antwort 1;Antwort 2;Richtig\nEinzige?;Ja;Nein;5", { confirmImport })}
+      />,
+    )
+    try {
+      const bodyText = textOf(view.doc.body)
+      expect(bodyText).toContain("1 Zeile braucht eine Korrektur")
+      expect(bodyText).toContain("1 Zeile wird nicht importiert")
+      const confirm = () => buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      expect(textOf(confirm())).toBe("0 Fragen importieren")
+      expect(reactProps(confirm())?.disabled).toBe(true)
+
+      await toggleCheckbox(checkboxes(view.doc)[1]!)
+      expect(textOf(view.doc.body)).toContain("Zeile 2 stimmt jetzt")
+      expect(textOf(view.doc.body)).not.toContain("wird nicht importiert")
+      expect(textOf(confirm())).toBe("1 Frage importieren")
+      expect(reactProps(confirm())?.disabled).toBe(false)
+
+      await click(confirm())
+      expect(confirmImport).toHaveBeenCalledWith([
+        expect.objectContaining({ question: "Einzige?", solutions: [1] }),
+      ])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("merges fixed rows by source line, keeps unfixable errors, and preserves edits across title changes", async () => {
+    const confirmImport = vi.fn()
+    const preview = prepareCsvImport(
+      "Reihe",
+      [
+        "Frage;Antwort 1;Antwort 2;Richtig",
+        "Erste?;A;B;1",
+        "Zweite?;A;B;5",
+        "Dritte?;A;B;2",
+        '"Offen?;A;B;1',
+      ].join("\n"),
+    )
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps("", { importPreview: preview, confirmImport })}
+      />,
+    )
+    try {
+      expect(textOf(view.doc.body)).toContain(managerDe.quizz.csv.unclosedQuote)
+      expect(textOf(view.doc.body)).toContain("2 Zeilen werden nicht importiert")
+      await toggleCheckbox(checkboxes(view.doc)[0]!)
+      expect(textOf(view.doc.body)).toContain("Zeile 3 stimmt jetzt")
+      expect(textOf(view.doc.body)).toContain("1 Zeile wird nicht importiert")
+
+      await view.render(
+        <QuizzDialogs
+          {...importDialogProps("", {
+            importPreview: { ...preview, subject: "Neuer Titel" },
+            confirmImport,
+          })}
+        />,
+      )
+      expect(textOf(view.doc.body)).toContain("Zeile 3 stimmt jetzt")
+      const confirm = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      expect(textOf(confirm)).toBe("3 Fragen importieren")
+      await click(confirm)
+      expect(confirmImport).toHaveBeenCalledWith([
+        expect.objectContaining({ question: "Erste?" }),
+        expect.objectContaining({ question: "Zweite?", solutions: [0] }),
+        expect.objectContaining({ question: "Dritte?" }),
+      ])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("keeps raw formula markup in fix fields and renders KaTeX in the preview list below", async () => {
+    const formula = String.raw`\(\frac{3}{4}\)`
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps(`Frage;Antwort 1;Antwort 2;Richtig\nBerechne ${formula};5$;${formula};1,7`)}
+      />,
+    )
+    try {
+      const fields = textInputs(view.doc)
+      expect(fields.some((input) => reactProps(input)?.value === `Berechne ${formula}`)).toBe(true)
+      expect(fields.some((input) => reactProps(input)?.value === formula)).toBe(true)
+      await toggleCheckbox(checkboxes(view.doc)[1]!)
+      await vi.dynamicImportSettled()
+      const katexNodes: HostNode[] = []
+      walkElements(view.doc.body, (element) => {
+        if (element.className === "katex") katexNodes.push(element)
+      })
+      expect(katexNodes.length).toBeGreaterThanOrEqual(2)
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("focuses the affected field in the first row to fix and keeps focus when editing the title", async () => {
+    const preview = prepareCsvImport(
+      "Fokus",
+      "Frage;Antwort 1;Antwort 2;Richtig\n;Ja;Nein;1\nZweite?;Ja;Nein;5",
+    )
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps("", { importPreview: preview })}
+      />,
+    )
+    try {
+      const fields = textInputs(view.doc)
+      // fields[0] = quiz title, fields[1] = line 2 question (affected field!)
+      expect(view.doc.activeElement).toBe(fields[1])
+
+      fields[0]!.focus()
+      await view.render(
+        <QuizzDialogs
+          {...importDialogProps("", { importPreview: { ...preview, subject: "Geändert" } })}
+        />,
+      )
+      expect(view.doc.activeElement).toBe(fields[0])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("keeps the pre-ticked answer C when filling an empty middle answer with Richtig=02 and invalid time", async () => {
+    const confirmImport = vi.fn()
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps("Frage;Antwort 1;Antwort 2;Antwort 3;Antwort 4;Richtig;Zeit\nLücke?;A;;C;;02;500", {
+          confirmImport,
+        })}
+      />,
+    )
+    try {
+      expect(checkboxes(view.doc).map((box) => Boolean(reactProps(box)?.checked))).toEqual([
+        false,
+        false,
+        true,
+        false,
+      ])
+      const fields = textInputs(view.doc)
+      // fields: [0]=title, [1]=question, [2..5]=answers 1..4, [6]=time
+      await changeInput(fields[3]!, "B")
+      expect(checkboxes(view.doc).map((box) => Boolean(reactProps(box)?.checked))).toEqual([
+        false,
+        false,
+        true,
+        false,
+      ])
+      await changeInput(fields[6]!, "20")
+      const confirm = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      await click(confirm)
+      expect(confirmImport).toHaveBeenCalledWith([
+        expect.objectContaining({
+          type: "choice",
+          answers: ["A", "B", "C"],
+          solutions: [2],
+          time: 20,
+        }),
+      ])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("keeps a bound answer ticked across clearing and retyping its text", async () => {
+    const confirmImport = vi.fn()
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps("Frage;Antwort 1;Antwort 2;Antwort 3;Richtig;Zeit\nTest?;A;B;C;3;500", {
+          confirmImport,
+        })}
+      />,
+    )
+    try {
+      const fields = textInputs(view.doc)
+      // Clear answer 3 ("C"), then type "D", then fix time
+      await changeInput(fields[4]!, "")
+      expect(checkboxes(view.doc).map((box) => Boolean(reactProps(box)?.checked))).toEqual([
+        false,
+        false,
+        true,
+        false,
+      ])
+      await changeInput(fields[4]!, "D")
+      expect(checkboxes(view.doc).map((box) => Boolean(reactProps(box)?.checked))).toEqual([
+        false,
+        false,
+        true,
+        false,
+      ])
+      await changeInput(fields[6]!, "20")
+      const confirm = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      await click(confirm)
+      expect(confirmImport).toHaveBeenCalledWith([
+        expect.objectContaining({ answers: ["A", "B", "D"], solutions: [2], time: 20 }),
+      ])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("uses multiline textareas for question and answers and renders flat divided rows", async () => {
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps('Frage;Antwort 1;Antwort 2;Richtig\n"Zeile 1\nZeile 2";"Antwort\nA";Nein;5')}
+      />,
+    )
+    try {
+      const fields = textInputs(view.doc)
+      // question and all four answers are <textarea>, while title and time stay <input>
+      expect(fields[1]!.tagName).toBe("TEXTAREA")
+      expect(fields[2]!.tagName).toBe("TEXTAREA")
+      expect(fields[3]!.tagName).toBe("TEXTAREA")
+      expect(fields[4]!.tagName).toBe("TEXTAREA")
+      expect(fields[5]!.tagName).toBe("TEXTAREA")
+      const rowSection = view.doc.querySelector("[data-testid='import-fix-line-2']")!
+      expect(rowSection.className).not.toContain("rounded-theme")
+      expect(rowSection.className).not.toContain("bg-surface-2")
+      expect(rowSection.parentElement?.className).toContain("divide-line")
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("shows CSV preview with skipped error, left-out count and disabled import when only unfixable rows exist", async () => {
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps('Frage;Antwort 1;Antwort 2;Richtig\n"Offen?;Ja;Nein;1')}
+      />,
+    )
+    try {
+      const bodyText = textOf(view.doc.body)
+      expect(bodyText).toContain(managerDe.quizz.csv.unclosedQuote)
+      expect(bodyText).toContain("1 Zeile wird nicht importiert")
+      expect(view.doc.querySelector("[id='quiz-import-title']")).not.toBeNull()
+      const confirm = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      expect(textOf(confirm)).toBe("0 Fragen importieren")
+      expect(reactProps(confirm)?.disabled).toBe(true)
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("renders formulas with KaTeX in wrong answers as well as in question and right answers", async () => {
+    const wrongFormula = String.raw`\(\frac{1}{2}\)`
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps(`Frage;Antwort 1;Antwort 2;Richtig\nWahl?;Richtig;${wrongFormula};1`)}
+      />,
+    )
+    try {
+      await vi.dynamicImportSettled()
+      const katexNodes: HostNode[] = []
+      walkElements(view.doc.body, (element) => {
+        if (element.className === "katex") katexNodes.push(element)
+      })
+      expect(katexNodes).toHaveLength(1)
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("locks title, fix rows, checkboxes, and abort paths while saving and unlocks them on error", async () => {
+    const dismissImportPreview = vi.fn()
+    const baseProps = importDialogProps("Frage;Antwort 1;Antwort 2;Richtig\nTest?;A;B;5", {
+      dismissImportPreview,
+    })
+    const view = await mount(<QuizzDialogs {...baseProps} />)
+    try {
+      const fields = textInputs(view.doc)
+      await changeInput(fields[1]!, "Geänderte Frage?")
+      await toggleCheckbox(checkboxes(view.doc)[0]!)
+
+      await view.render(<QuizzDialogs {...baseProps} importSaving />)
+      for (const field of textInputs(view.doc)) {
+        expect(reactProps(field)?.disabled).toBe(true)
+      }
+      for (const box of checkboxes(view.doc)) {
+        expect(reactProps(box)?.disabled).toBe(true)
+      }
+      const cancel = buttonsOf(view.doc.body).find((button) => textOf(button) === "Abbrechen")!
+      const otherFile = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-other-file",
+      )!
+      const confirm = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      expect(reactProps(cancel)?.disabled).toBe(true)
+      expect(reactProps(otherFile)?.disabled).toBe(true)
+      expect(reactProps(confirm)?.disabled).toBe(true)
+
+      lastDialogOnOpenChange?.(false)
+      expect(dismissImportPreview).not.toHaveBeenCalled()
+
+      await view.render(<QuizzDialogs {...baseProps} importSaving={false} />)
+      for (const field of textInputs(view.doc)) {
+        expect(reactProps(field)?.disabled).toBeFalsy()
+      }
+      for (const box of checkboxes(view.doc)) {
+        expect(reactProps(box)?.disabled).toBeFalsy()
+      }
+      expect(reactProps(cancel)?.disabled).toBeFalsy()
+      expect(reactProps(otherFile)?.disabled).toBeFalsy()
+      expect(reactProps(confirm)?.disabled).toBeFalsy()
+      expect(reactProps(textInputs(view.doc)[1]!)?.value).toBe("Geänderte Frage?")
+      expect(Boolean(reactProps(checkboxes(view.doc)[0]!)?.checked)).toBe(true)
+
+      lastDialogOnOpenChange?.(false)
+      expect(dismissImportPreview).toHaveBeenCalledOnce()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("disables import and file selection while reading a replacement file", async () => {
+    const dismissImportPreview = vi.fn()
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps("Frage;Antwort 1;Antwort 2;Richtig\nA?;Ja;Nein;1", {
+          importReading: true,
+          dismissImportPreview,
+        })}
+      />,
+    )
+    try {
+      const otherFile = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-other-file",
+      )!
+      const cancel = buttonsOf(view.doc.body).find((button) => textOf(button) === "Abbrechen")!
+      const confirm = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      expect(reactProps(otherFile)?.disabled).toBe(true)
+      expect(reactProps(confirm)?.disabled).toBe(true)
+      expect(reactProps(cancel)?.disabled).toBeFalsy()
+
+      lastDialogOnOpenChange?.(false)
+      expect(dismissImportPreview).toHaveBeenCalledOnce()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  const fixableCsv = (count: number) => [
+    "Frage;Antwort 1;Antwort 2;Richtig",
+    ...Array.from({ length: count }, (_, index) => `Frage ${index + 1}?;Ja;Nein;5`),
+  ].join("\n")
+
+  const fixRowLines = (body: Parameters<typeof walkElements>[0]) => {
+    const found: string[] = []
+    walkElements(body, (element) => {
+      const testId = element.getAttribute("data-testid")
+      if (testId?.startsWith("import-fix-line-")) found.push(testId.slice("import-fix-line-".length))
+    })
+    return found
+  }
+
+  it("shows at most 50 rows to correct and moves the next one up", async () => {
+    const confirmImport = vi.fn()
+    const view = await mount(<QuizzDialogs {...importDialogProps(fixableCsv(53), { confirmImport })} />)
+    try {
+      expect(fixRowLines(view.doc.body)).toHaveLength(IMPORT_FIX_LIMIT)
+      expect(textOf(view.doc.body)).toContain("und 3 weitere")
+
+      await toggleCheckbox(checkboxes(view.doc)[0]!)
+
+      // The corrected row stays in place; row 51 of the file joins the open ones.
+      expect(textOf(view.doc.body)).toContain("Zeile 2 stimmt jetzt")
+      expect(fixRowLines(view.doc.body)).toHaveLength(IMPORT_FIX_LIMIT + 1)
+      expect(fixRowLines(view.doc.body)).toContain("52")
+      expect(textOf(view.doc.body)).toContain("und 2 weitere")
+
+      const confirm = buttonsOf(view.doc.body).find(
+        (button) => button.getAttribute("data-testid") === "quizz-csv-confirm",
+      )!
+      await click(confirm)
+      expect(confirmImport).toHaveBeenCalledWith([
+        expect.objectContaining({ question: "Frage 1?", solutions: [0] }),
+      ])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("keeps DOM bounded when a CSV has 50000 fixable rows", async () => {
+    const view = await mount(<QuizzDialogs {...importDialogProps(fixableCsv(50_000))} />)
+    try {
+      expect(fixRowLines(view.doc.body)).toHaveLength(IMPORT_FIX_LIMIT)
+      expect(textOf(view.doc.body)).toContain("und 49950 weitere")
+      expect(inputsOf(view.doc).length).toBeLessThanOrEqual(1 + IMPORT_FIX_LIMIT * 10)
+    } finally {
+      await view.unmount()
+    }
+  }, 30_000)
+
+  it("keeps readable question texts alongside errors when JSON validation fails", async () => {
+    const preview = prepareJsonImport(
+      "Geo",
+      JSON.stringify(
+        {
+          subject: "Geo",
+          questions: [
+            { question: "Erste lesbare Frage?", answers: ["A", "B"], solutions: [0] },
+            { question: String.raw`Zweite Frage mit \(\frac{3}{4}\)?`, type: "unknown" },
+          ],
+        },
+        null,
+        2,
+      ),
+    )
+    expect(preview.quizz).toBeNull()
+    const view = await mount(
+      <QuizzDialogs
+        {...dialogProps([])}
+        bulkDeleteOpen={false}
+        importOpen
+        importPreview={preview}
+      />,
+    )
+    try {
+      await vi.dynamicImportSettled()
+      const bodyText = textOf(view.doc.body)
+      expect(bodyText).toContain("Fehler in der Datei")
+      expect(bodyText).toContain("Der Fragetyp ist ungültig")
+      expect(bodyText).toContain("2 Fragen")
+      expect(bodyText).toContain("Erste lesbare Frage?")
+      expect(bodyText).toContain("Zweite Frage mit")
+      expect(buttonsOf(view.doc.body).some((button) => textOf(button) === "Datei wählen")).toBe(true)
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("makes the questions preview scroll container focusable and labelled by its heading", async () => {
+    const view = await mount(
+      <QuizzDialogs
+        {...importDialogProps(
+          String.raw`Frage;Antwort 1;Antwort 2;Richtig
+\(\frac{a+b+c+d+e}{f+g+h+i+j}\);Ja;Nein;1`,
+        )}
+      />,
+    )
+    try {
+      const region = view.doc.querySelector("[aria-labelledby='quiz-import-questions']")
+      expect(region?.getAttribute("role")).toBe("region")
+      expect((region as { tabIndex?: number } | null)?.tabIndex).toBe(0)
+      expect(region?.className).toContain("overflow-x-auto")
+      expect(region?.className).toContain("focus-visible:-outline-offset-2")
     } finally {
       await view.unmount()
     }

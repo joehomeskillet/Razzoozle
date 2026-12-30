@@ -40,25 +40,17 @@ vi.mock("motion/react", async (importOriginal) => ({
   motion: { div: ({ children }: { children: ReactNode }) => <div>{children}</div> },
 }))
 vi.mock("@razzoozle/web/features/game/utils/swAutoReload", () => ({ holdReloadForAttempt: holdReload }))
-vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
-  default: ({ children, headerAction, footerAction }: Record<"children" | "headerAction" | "footerAction", ReactNode>) => (
-    <div>{headerAction}{children}{footerAction}</div>
-  ),
-}))
 // The real dialog and the real answer boards run in soloPagesBounds.spec.ts.
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   default: ({ confirmLabel, onConfirm }: { confirmLabel: string; onConfirm: () => void }) => (
     <button type="button" onClick={onConfirm}>{confirmLabel}</button>
   ),
 }))
-vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
-  default: ({ question }: { question: { question: string } }) => <p>{question.question}</p>,
-}))
-vi.mock("@razzoozle/web/features/game/components/states/Question", () => ({
-  default: ({ data }: { data: { question: string } }) => <p>{data.question}</p>,
+vi.mock("@razzoozle/web/features/game/phone/solo/PhoneSoloQuestion", () => ({
+  PhoneSoloQuestion: ({ question, footer }: { question: { question: string }; footer: ReactNode }) => <><p>{question.question}</p>{footer}</>,
+  PhoneSoloReading: ({ question }: { question: { question: string } }) => <p>{question.question}</p>,
 }))
 vi.mock("@razzoozle/web/features/game/components/join/EmojiPinInput", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/features/game/components/ScoreToast", () => ({ default: () => null }))
 
 function readText(element: DomElement, separator = " "): string {
   // Text beside elements is its own node.
@@ -83,9 +75,10 @@ beforeEach(() => {
   const allowInsert = (element: DomElement) => {
     Object.assign(element, {
       focus: () => { focused = element },
-      // Enough for a list of tags and roles.
+      // Enough for the test selectors for tags, roles and board sections.
       querySelector: (selector: string) => findElement(element, (el) => selector.split(", ").some((part) =>
-        part === el.tagName.toLowerCase() || part === `[role=${el.getAttribute("role")}]`)) ?? null,
+        part === el.tagName.toLowerCase() || part === `[role=${el.getAttribute("role")}]` ||
+        part === `.${el.getAttribute("class")}`)) ?? null,
       insertBefore(node: unknown, before: unknown) {
         const index = before == null ? -1 : element.children.indexOf(before)
         if (node && typeof node === "object" && "parentNode" in node) {
@@ -103,7 +96,11 @@ beforeEach(() => {
   document.createElement = (tag: string) => allowInsert(createElement(tag))
   Object.assign(document, {
     createElementNS: (_namespace: string, tag: string) => document.createElement(tag),
+    documentElement: document.createElement("html"),
+    fonts: { ready: Promise.resolve() },
   })
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} })
+  vi.stubGlobal("getComputedStyle", () => ({ width: "300", fontSize: "16", paddingLeft: "0", paddingRight: "0" }))
   vi.stubGlobal("document", document)
   vi.stubGlobal("window", document.defaultView)
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
@@ -127,25 +124,6 @@ it.each([
   await flushAct(() => root.render(<StudyPage />))
 
   expect(readText(container)).toContain(message)
-})
-
-it("sets the game foreground to the ink token on the study page", async () => {
-  fetchMock.mockResolvedValue(Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }))
-  const setProperty = vi.fn()
-  const document = container.ownerDocument
-  const createElement = document.createElement
-  document.createElement = (tag) => {
-    const element = createElement(tag)
-    element.style.setProperty = setProperty
-    return element
-  }
-
-  await flushAct(() => root.render(<StudyPage />))
-
-  expect(setProperty).toHaveBeenCalledWith("--game-fg", "var(--color-field-ink)")
-  const badge = findElement(container, (el) => el.tagName === "P" && readText(el).includes(game.study.badge))
-  ok(badge)
-  expect(badge.getAttribute("class")).toBe("text-sm font-medium opacity-70")
 })
 
 it.each(["unavailable", "empty"])("offers a way home for %s quizzes", async (state) => {
@@ -197,7 +175,8 @@ it("hides the answers when a live game starts and returns to the same question",
 
   fetchMock.mockImplementation(async () => new Response("game_live", { status: 403 }))
   await flushAct(() => listeners.get("visibilitychange")!())
-  expect(readText(container)).toContain(game.study.gameLive)
+  expect(readText(findElement(container, (el) => el.getAttribute("role") === "alert")!).trim())
+    .toBe("A group is playing this quiz right now.")
   expect(readText(container)).not.toContain("Second?")
 
   const check = button(game.study.checkAgain)
@@ -270,16 +249,16 @@ it("scrolls the new study question to the top and keeps focus on Next", async ()
   const quiz = { subject: "Demo", questions: [{ question: "First?" }, { question: "Second?" }] }
   fetchMock.mockImplementation(async () => Response.json(quiz))
   await flushAct(() => root.render(<StudyPage />))
-  const panel = findElement(container, (el) => el.getAttribute("data-testid") === "study-page")!
+  const panel = findElement(container, (el) => el.getAttribute("class") === "phone-board-fields")!
   const next = button(game.study.next)!
   Object.assign(panel, { scrollTop: 500 })
   ;(next as unknown as HTMLButtonElement).focus()
   await flushAct(() => reactClick(next))
   expect(readText(container)).toContain("Second?")
   expect(panel).toHaveProperty("scrollTop", 0)
-  expect(button(game.study.next)).toBe(focused)
-  expect(next.getAttribute("disabled")).toBeNull()
-  expect(next.getAttribute("aria-disabled")).toBe("true")
+  expect(readText(focused!).trim()).toBe("Done")
+  await flushAct(() => reactClick(focused!))
+  expect(navigate).toHaveBeenCalledWith({ to: "/quizz/$id/solo", params: { id: "quiz-a" } })
 })
 
 async function study(question: object) {
@@ -290,12 +269,14 @@ async function study(question: object) {
 }
 
 it.each([
-  [{ type: "matching", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] }, ["Frankreich → Paris"]],
+  [{ type: "matching", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] }, ["Frankreich", "Paris"]],
   [{ type: "fill-blank", slots: [{ options: ["grün", "blau"], correctIndex: 1 }] }, ["blau"]],
   [{ type: "sequencing", items: [{ id: "b", label: "Ende" }, { id: "a", label: "Anfang" }], correctOrder: ["a", "b"] }, ["Anfang", "Ende"]],
   [{ type: "wortarten", tokens: ["Der", "Ball"], posSet: ["Nomen", "Artikel"], disabledTokens: [0], solutions: [1, 0] }, ["Ball", "Noun"]],
   [{ type: "slider", correct: 0, unit: "m" }, ["0 m"]],
-  [{ type: "mathematik", correct: 12, unit: "kg" }, ["12 kg"]],
+  [{ type: "mathematik", correct: 1848, unit: "kg" }, ["1848 kg"]],
+  [{ type: "slider", correct: 9999.5 }, ["9999.5"]],
+  [{ type: "slider", correct: 10000 }, ["10,000"]],
 ] as const)("shows the study solution for %o", async (question, labels) => {
   const solution = await study(question)
   ok(solution)
@@ -334,9 +315,21 @@ it("shows the whole sentence for word classes", async () => {
   expect(visibleText()).toContain("Der Ball rollt.")
 })
 
-it.each(["word-cloud", "brainstorm"])("labels the teacher's words as examples for %s", async (type) => {
-  await study({ type, answers: ["Schnee"] })
-  expect(visibleText()).toContain(`${game.examples} Schnee`)
+it.each(["poll", "word-cloud", "brainstorm", "confidence"])("shows the question, verdict note and explanation for %s", async (type) => {
+  await study({ type, answers: ["Schnee"], explanation: "Explain your choice." })
+  expect(visibleText()).toContain("There is no right or wrong answer here.")
+  expect(visibleText()).toContain("Explain your choice.")
+  expect(visibleText()).not.toContain("Schnee")
+})
+
+it("shows the study note sections in order without a verdict note", async () => {
+  const solution = await study({
+    type: "micro-lesson", question: "Swiss cantons",
+    answers: ["**First:** Uri.", "**Second:** Vaud."],
+  })
+  expect(solution).toBeUndefined()
+  expect(visibleText()).toMatch(/Swiss cantons.*First: Uri\..*Second: Vaud\./)
+  expect(visibleText()).not.toContain("There is no right or wrong answer here.")
 })
 
 it("formats question, answers and solution instead of showing Markdown signs", async () => {
@@ -344,9 +337,9 @@ it("formats question, answers and solution instead of showing Markdown signs", a
   expect(visibleText()).toContain("richtig")
   expect(visibleText()).not.toContain("**")
   expect(visibleText()).not.toContain("*Bern*")
-  // Each answer is formatted on its own, so two factors never pair up.
-  expect(visibleText().split("2*3")).toHaveLength(3)
-  expect(visibleText().split("4*5")).toHaveLength(3)
+  // Each solution is formatted on its own, so two factors never pair up.
+  expect(visibleText().split("2*3")).toHaveLength(2)
+  expect(visibleText().split("4*5")).toHaveLength(2)
 })
 
 it.each([
@@ -359,14 +352,28 @@ it.each([
   expect(readText(container)).not.toContain(game.study.noExplanation)
 })
 
-it("marks only the correct choices accessibly and shows an explanation once", async () => {
-  await study({ type: "multiple-select", answers: ["A", "B", "C"], solutions: [0, 1], explanation: "Because" })
-  for (const i of [0, 1, 2]) {
-    const answer = findElement(container, (el) => el.getAttribute("data-testid") === `study-answer-${i}`)
-    ok(answer)
-    expect(readText(answer).includes(game.study.correctAnswer)).toBe(i !== 2)
-  }
-  expect(readText(container).split("Because")).toHaveLength(2)
+it("study_board_per_type shows the question, its coloured solution and an optional formatted explanation", async () => {
+  const correct = await study({
+    type: "choice", question: "What is the capital of Switzerland?",
+    answers: ["Zurich", "*Bern*", "Geneva"], solutions: [1], explanation: "Since **1848**.",
+  })
+  const board = findElement(container, (el) => el.getAttribute("data-phone-board") !== null)
+  ok(board)
+  const above = findElement(board, (el) => el.getAttribute("class") === "phone-board-above")!
+  const below = findElement(board, (el) => el.getAttribute("class") === "phone-board-below")!
+  expect(readText(above)).toContain("Study")
+  expect(readText(above)).toContain("Question 1 of 1")
+  expect(readText(above)).toContain("What is the capital of Switzerland?")
+  expect(readText(above)).toContain("The correct answer is")
+  expect(correct).toBe(findElement(below, (el) => el.getAttribute("data-testid") === "study-correct"))
+  const answer = findElement(correct!, (el) => el.getAttribute("data-testid") === "study-answer-1")!
+  expect(readText(answer).trim()).toBe("Bern")
+  expect(findElement(answer, (el) => el.getAttribute("class")?.split(" ").includes("bg-answer-2") === true)).toBeDefined()
+  expect(readText(below)).not.toContain("Zurich")
+  expect(readText(below)).not.toContain("Geneva")
+  const explanation = findElement(below, (el) => el.tagName === "STRONG" && readText(el).includes("1848"))
+  ok(explanation)
+  expect(readText(below).split("1848")).toHaveLength(2)
 })
 
 describe("assignment page", () => {

@@ -124,6 +124,7 @@ impl GameRegistry {
         if let Some(game_ref) = self.games_by_id.get(game_id).cloned() {
             let mut game = Self::lock_game_recover(&game_ref);
             game.removal_signal.take();
+            crate::socket::display::keep_displays(&game);
             // Legacy snapshots can retain the scores without the per-round statistics.
             let partial = !matches!(game.engine.phase, GamePhase::ShowRoom | GamePhase::Finished)
                 && (!game.engine.question_stats.is_empty()
@@ -272,40 +273,9 @@ impl GameRegistry {
         None
     }
 
-    /// Updates the player's team in the lobby and returns their updated snapshot plus the
-    /// game_id/manager_socket_id a caller needs to broadcast MANAGER.NEW_PLAYER
-    /// / PLAYER.UPDATE_LEADERBOARD (the Game is locked here anyway, so reading
-    /// them out costs nothing extra). No broadcast happens here.
-    pub fn set_player_team(
-        &self,
-        socket_id: &str,
-        team_id: String,
-    ) -> Option<(Player, String, String)> {
-        for game_ref in self.socket_lookup_candidates(socket_id) {
-            let mut game = game_ref.lock().unwrap();
-            if game.engine.phase != GamePhase::ShowRoom {
-                continue;
-            }
-
-            if let Some(pos) = game.players.iter().position(|p| p.id == socket_id) {
-                game.players[pos].team_id = Some(team_id.clone());
-                if let Some(player) = game.engine.players.iter_mut().find(|p| p.id == socket_id) {
-                    player.team_id = Some(team_id);
-                }
-                return Some((
-                    game.players[pos].clone(),
-                    game.game_id.clone(),
-                    game.manager_socket_id.clone(),
-                ));
-            }
-        }
-        None
-    }
-
     /// Updates the player's avatar and returns their updated snapshot plus the
-    /// game_id/manager_socket_id (see set_player_team above). An invalid avatar
-    /// is rejected and leaves the previous one in place. No broadcast happens
-    /// here.
+    /// game_id/manager_socket_id. An invalid avatar is rejected and leaves the
+    /// previous one in place. No broadcast happens here.
     pub fn set_player_avatar(
         &self,
         socket_id: &str,

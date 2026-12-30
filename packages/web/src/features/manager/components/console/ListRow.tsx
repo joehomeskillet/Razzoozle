@@ -6,20 +6,17 @@ import {
   rowActionBase,
   rowActionGroupClass,
   rowBodyFocusState,
+  rowDestructiveAction,
   rowDisabledState,
   rowHoverState,
-  rowLeadingClass,
   rowMetaClass,
   rowRestState,
   rowSelectedState,
   rowShellBase,
-  rowShellDensity,
+  rowShellPadding,
   rowTextClass,
   rowTitleClass,
-  type ListRowDensity,
 } from "./rowStyles"
-
-export type { ListRowDensity }
 
 export interface ListRowAction {
   /** Stable key for React. */
@@ -27,14 +24,16 @@ export interface ListRowAction {
   icon: LucideIcon
   /** Required — icon-only buttons must be labelled (spec §6). */
   label: string
-  onClick: () => void
+  /** `currentTarget` is the button to return the focus to: the clicked one, or the menu's own. */
+  onClick: (event?: { currentTarget: EventTarget | null }) => void
   disabled?: boolean
   /** Optional tooltip; defaults to `label`. Use for disabled-reason hints. */
   title?: string
-  /** Tints the control red for destructive actions (delete, etc.). */
+  /** Delete and the like: a grey icon that turns red on hover and keyboard focus. */
   destructive?: boolean
-  /** Shows the label beside the icon as the row's primary button. */
+  /** Shows the label beside the icon, with a border instead of a fill. */
   showLabel?: boolean
+  testId?: string
   className?: string
   "aria-expanded"?: boolean
 }
@@ -46,25 +45,24 @@ export interface ListRowProps {
   meta?: ReactNode
   /**
    * Optional selection control (e.g. a checkbox), rendered as the very first
-   * item of the card's inner row — left of `leading`. Unlike `leading` this
-   * slot is interactive, so it is never wrapped in `aria-hidden` (spec D27).
-   * Pixel-neutral when unset.
+   * item of the row. Pixel-neutral when unset.
    */
   selection?: ReactNode
-  /** Optional leading icon/marker slot. */
+  /** No longer drawn. Still passed by StudentList, ConfigResults and ConfigCatalog. */
   leading?: ReactNode
   /** Trailing icon-button cluster (each gets aria-label + focus ring). */
   actions?: ListRowAction[]
-  /** Optional trailing overflow-menu trigger, rendered as the last item of the action cluster inside the card (spec D27). */
+  /** Optional trailing overflow-menu trigger, rendered as the last item of the action cluster (spec D27). */
   overflow?: ReactNode
   /** Makes the whole row activatable (e.g. open). When set, the row body is a button. */
   onClick?: () => void
   /** Used as the row body's accessible name when `onClick` is set. */
   bodyLabel?: string
-  /** Optional full-width second line inside the card (labels/assign row, spec D22c). */
+  /** Id of the text that describes the row body, for example its status line. */
+  bodyDescribedBy?: string
+  /** Optional full-width second line inside the row (labels/assign row, spec D22c). */
   footer?: ReactNode
   details?: ReactNode
-  density?: ListRowDensity
   hoverable?: boolean
   selected?: boolean
   expanded?: boolean
@@ -84,14 +82,13 @@ const ListRow = ({
   title,
   meta,
   selection,
-  leading,
   actions,
   onClick,
   bodyLabel,
+  bodyDescribedBy,
   footer,
   details,
   overflow,
-  density = "default",
   hoverable = true,
   selected,
   expanded,
@@ -99,22 +96,15 @@ const ListRow = ({
   className,
 }: ListRowProps) => {
   const body = (
-    <>
-      {leading && (
-        <span className={rowLeadingClass} aria-hidden>
-          {leading}
-        </span>
-      )}
-      <span className={clsx(rowTextClass, meta ? "max-sm:min-h-14" : "max-sm:min-h-10")}>
-        <span className={rowTitleClass}>{title}</span>
-        {meta &&
-          (typeof meta === "string" ? (
-            <span className={clsx("truncate", rowMetaClass)}>{meta}</span>
-          ) : (
-            <span className={rowMetaClass}>{meta}</span>
-          ))}
-      </span>
-    </>
+    <span className={clsx(rowTextClass, meta ? "max-sm:min-h-14" : "max-sm:min-h-10")}>
+      <span className={rowTitleClass}>{title}</span>
+      {meta &&
+        (typeof meta === "string" ? (
+          <span className={clsx("truncate", rowMetaClass)}>{meta}</span>
+        ) : (
+          <span className={rowMetaClass}>{meta}</span>
+        ))}
+    </span>
   )
 
   return (
@@ -122,7 +112,7 @@ const ListRow = ({
       className={clsx(
         "flex flex-col",
         rowShellBase,
-        rowShellDensity[density],
+        rowShellPadding,
         disabled
           ? clsx(rowRestState, rowDisabledState)
           : selected
@@ -134,7 +124,7 @@ const ListRow = ({
     >
       {/* Below sm the body keeps a readable minimum width; if the actions do not
           fit beside it, they move to their own line (design.md D13). The gap must
-          exceed the 8px the clickable body's -m-2 reaches below its line. */}
+          exceed the 6px the clickable body's -my-1.5 reaches below its line. */}
       <div className="flex min-h-11 items-center gap-3 max-sm:flex-wrap max-sm:gap-y-3">
         {selection}
         {onClick ? (
@@ -142,10 +132,11 @@ const ListRow = ({
             type="button"
             onClick={onClick}
             aria-label={bodyLabel}
+            aria-describedby={bodyDescribedBy}
             disabled={disabled}
             className={clsx(
-              // 1rem wider than the plain body: -m-2/p-2 take it back.
-              "-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left transition-colors max-sm:min-w-40",
+              // Fills the height of the row. 1rem wider than the plain body: -mx-2/px-2 take it back.
+              "-mx-2 -my-1.5 flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-lg px-2 py-1.5 text-left transition-colors max-sm:min-w-40",
               hoverable && !selected && rowHoverState,
               rowBodyFocusState,
             )}
@@ -168,12 +159,13 @@ const ListRow = ({
                 title,
                 destructive,
                 showLabel,
+                testId,
                 className: actionClassName,
                 "aria-expanded": ariaExpanded,
               }) => (
                 <Button
                   key={key}
-                  variant={showLabel ? "primary" : destructive ? "danger" : "ghost"}
+                  variant={showLabel ? "secondary" : "ghost"}
                   size={showLabel ? "sm" : "icon"}
                   type="button"
                   onClick={act}
@@ -181,8 +173,10 @@ const ListRow = ({
                   aria-label={title ?? label}
                   aria-expanded={ariaExpanded}
                   title={title ?? label}
+                  data-testid={testId}
                   className={clsx(
-                    showLabel || destructive ? "shrink-0" : rowActionBase,
+                    rowActionBase,
+                    destructive && rowDestructiveAction,
                     actionClassName,
                   )}
                 >

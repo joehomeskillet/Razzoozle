@@ -37,7 +37,11 @@ const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) =
   // and a reload brings the team back with the reconnect state.
   const player = usePlayerStore((s) => s.player)
   const selectedTeam = player?.teamId
-  const [roster, setRoster] = useState<LeaderboardPlayer[]>([])
+  const [teamsUnbalanced, setTeamsUnbalanced] = useState(false)
+  // Only the lobby wait (pre-game) lets the player pick an avatar; the same WAIT
+  // state is reused between questions where the picker would be out of place.
+  const isLobby = text === "game:waitingForPlayers"
+  const checkTeams = isLobby && Boolean(teamMode)
 
   // Continuous avatar reconciliation: the server-broadcast roster
   // (UPDATE_LEADERBOARD) is the single source of truth for every player's
@@ -50,10 +54,10 @@ const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) =
   // the player's own screen (picker preview) always matches the lobby. Keyed on
   // the existing socket event — no polling. Cheap: a single find + equality
   // check per broadcast; only writes the store on an actual drift.
-  // Also keeps a local roster copy for the team-imbalance badge (WP #952).
+  // Only the team-imbalance badge (WP #952) depends on other players.
   const reconcileOwnPlayer = useCallback(
     ({ leaderboard }: { leaderboard: LeaderboardPlayer[] }) => {
-      setRoster(leaderboard)
+      if (checkTeams) setTeamsUnbalanced(isTeamsUnbalanced(leaderboard))
       const own = leaderboard.find((p) => p.id === socket.id)
 
       if (!own) {
@@ -73,21 +77,16 @@ const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) =
         store.setPlayer({ teamId })
       }
     },
-    [socket],
+    [socket, checkTeams],
   )
 
   useEvent(EVENTS.PLAYER.UPDATE_LEADERBOARD, reconcileOwnPlayer)
 
-  // Only the lobby wait (pre-game) lets the player pick an avatar; the same WAIT
-  // state is reused between questions where the picker would be out of place.
-  const isLobby = text === "game:waitingForPlayers"
   useStickyActions(isLobby && showPicker)
   // The open avatar choice needs the whole screen.
   useLandscapeFit(isLobby && showPicker ? "none" : "full")
   const autoAssigned = teamAssignment === "auto"
   const assignedTeam = TEAMS.find((team) => team === selectedTeam)
-  const teamsUnbalanced =
-    isLobby && Boolean(teamMode) && isTeamsUnbalanced(roster)
 
   const toggleAvatarPicker = (open: boolean) => {
     moveAvatarFocus.current = true
@@ -179,7 +178,7 @@ const Wait = ({ data: { text, teamMode, teamAssignment }, waitAnswer }: Props) =
         </motion.div>
       )}
 
-      {isLobby && teamsUnbalanced && (
+      {checkTeams && teamsUnbalanced && (
         <motion.div
           role="status"
           data-testid="teams-unbalanced-badge"

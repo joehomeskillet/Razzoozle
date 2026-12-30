@@ -20,17 +20,17 @@ const matchItems = [
 ]
 const boards = [
   { id: "22", type: "multiple-select", control: "answer-btn-0", texts: ["2", "3", "4", "6"] },
-  { id: "24", type: "slider", control: "slider-input", size: 39, room: "beside", data: { question: "Wie lang ist dieser Wanderweg?", unit: "km" }, texts: ["1 km", "21", "40 km"] },
+  { id: "24", type: "slider", control: "slider-input", size: 39, room: "beside", data: { question: "Wie lang ist dieser Wanderweg?", min: 1000, max: 9000, unit: "m" }, texts: ["1000 m", "5000", "9000 m"] },
   { id: "26", type: "sentence-builder", control: "sentence-chunk-0", room: "below", data: { shuffledChunks: chunks }, texts: chunks },
-  { id: "27", type: "wortarten", control: "wortarten-token-0", size: 39, room: "beside", texts: ["Der Hund läuft schnell"] },
+  { id: "27", type: "wortarten", control: "wortarten-pos-0-", size: 39, room: "beside", texts: ["Der Hund läuft schnell"] },
   { id: "28", type: "sequencing", control: "sequencing-item-0", room: "below", data: {
     shuffledItems: steps.map((label, i) => ({ id: String(steps.length - i), label })),
   }, texts: steps },
-  { id: "29", type: "fill-blank", control: "slot-select-0", room: "below", data: {
+  { id: "29", type: "fill-blank", control: "slot-option-0-", room: "below", data: {
     segments: ["In ", " fliesst die ", " nach ", " durch das ", ". Dort ist ein ", ", der ist ", "."],
     slotOptions: slots,
   }, texts: ["Zur Auswahl", ...slots.flat()] },
-  { id: "30", type: "matching", control: "slot-select-0", size: 39, room: "below", data: { matchItems },
+  { id: "30", type: "matching", control: "slot-option-0-", size: 39, room: "below", data: { matchItems },
     texts: ["Frankreich", "Deutschland", "Italien", "Rom", "Paris", "Berlin", "Bern"] },
   { id: "31", type: "drop-pin", control: "hotspot-image", texts: [] },
   { id: "32", type: "brainstorm", control: "brainstorm-input", room: "below", data: { answers: ["Bewegung", "Keine Abgase"] },
@@ -117,8 +117,10 @@ for (const { id, type, control, data, texts, size = 26, room } of boards) {
   }
 
   test(`${type}: player keeps the answer control`, async ({ page }) => {
-    await open(page, { ...view, audience: "player", shows: `[data-testid="${control}"]` })
-    await expect(page.getByTestId(control)).toBeEnabled()
+    // Steps have one control per tile, so the id is a prefix.
+    const controls = `[data-testid^="${control}"]`
+    await open(page, { ...view, audience: "player", shows: controls })
+    await expect(page.locator(controls).first()).toBeEnabled()
     if (process.env.STAGE_SHOTS_DIR) {
       await page.screenshot({ path: join(process.env.STAGE_SHOTS_DIR, `${type}-390x844.png`) })
     }

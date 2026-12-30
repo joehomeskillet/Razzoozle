@@ -13,14 +13,13 @@ export const SETTINGS_SECTION_ID = "submit-section-settings"
 export type InvalidTarget = "name" | "question" | "answers" | "settings"
 
 // Inputs of the settings section. Their `name` is the field in the path.
-const SETTINGS_FIELDS = new Set<PropertyKey>([
+const SETTINGS_FIELDS = new Set<PropertyKey>(["cooldown", "time"])
+const ESTIMATE_FIELDS = new Set<PropertyKey>([
   "min",
   "max",
   "correct",
   "step",
   "unit",
-  "cooldown",
-  "time",
 ])
 
 // questionValidator's superRefine emits answer-shape errors with path
@@ -49,14 +48,15 @@ export const resolveInvalidTarget = (
 
   // path[0] === "question": answer-shape paths ("answers"/"acceptedAnswers"/
   // "solutions"/"chunks"/"sentenceDraft") AND the message-keyed superRefine answer errors → answers
-  // section. Slider numbers, unit and timings → settings. Everything else → question.
+  // section. Estimate fields are answers, timings are settings.
   if (
     path[1] === "answers" ||
     path[1] === "acceptedAnswers" ||
     path[1] === "solutions" ||
     path[1] === "chunks" ||
     path[1] === "sentenceDraft" ||
-    ANSWER_ERROR_MESSAGES.has(message)
+    ANSWER_ERROR_MESSAGES.has(message) ||
+    ESTIMATE_FIELDS.has(path[1])
   ) {
     return "answers"
   }

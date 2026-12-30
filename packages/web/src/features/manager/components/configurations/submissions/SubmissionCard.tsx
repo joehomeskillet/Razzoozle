@@ -1,3 +1,4 @@
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import { fieldLabel } from "../../console/formStyles"
 import { SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
 import type { SubmissionCategory } from "@razzoozle/common/constants"
@@ -14,7 +15,6 @@ import Select from "@razzoozle/web/components/Select"
 import {
   rowRestState,
   rowShellBase,
-  rowShellDensity,
 } from "@razzoozle/web/features/manager/components/console"
 import clsx from "clsx"
 import { ChevronDown } from "lucide-react"
@@ -110,8 +110,8 @@ const SubmissionCard = ({
     <div
       className={clsx(
         rowShellBase,
-        rowShellDensity.default,
         rowRestState,
+        "p-4",
       )}
     >
       {!isPending &&
@@ -140,7 +140,7 @@ const SubmissionCard = ({
           aria-label={t("manager:submissions.edit")}
         />
       ) : (
-        <p className="line-clamp-2 font-semibold wrap-anywhere hyphens-auto text-ink">{s.question}</p>
+        <p className="line-clamp-2 font-semibold wrap-anywhere hyphens-auto text-ink">{mathToPlain(s.question)}</p>
       )}
 
       <p className="mt-1 text-sm text-ink-subtle">

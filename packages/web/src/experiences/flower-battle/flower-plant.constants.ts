@@ -1,5 +1,6 @@
 import { getThemeTokenCssVar, type CssTokenName } from "@razzoozle/common/theme-tokens"
 import type { Team } from "@razzoozle/web/features/game/utils/teams"
+import { clampGrowthStage } from "./growthStage"
 
 import flowerHeadBell from "@razzoozle/web/assets/experiences/flower-battle/optimized/fixed/flower-head-bell.svg?raw"
 import flowerHeadRound from "@razzoozle/web/assets/experiences/flower-battle/optimized/fixed/flower-head-round.svg?raw"
@@ -201,15 +202,7 @@ export const ANCHOR_POSITIONS = {
 export const PLANT_VIEW = { x: 40, y: 16, width: 120, height: 264 } as const
 export const PLANT_VIEW_BOX = `${PLANT_VIEW.x} ${PLANT_VIEW.y} ${PLANT_VIEW.width} ${PLANT_VIEW.height}`
 
-export const GROWTH_STAGE_MIN = 0
-export const GROWTH_STAGE_MAX = 10
-
-export const clampGrowthStage = (value: unknown): number => {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return GROWTH_STAGE_MIN
-  }
-  return Math.min(GROWTH_STAGE_MAX, Math.max(GROWTH_STAGE_MIN, Math.round(value)))
-}
+export { clampGrowthStage, GROWTH_STAGE_MIN, GROWTH_STAGE_MAX } from "./growthStage"
 
 export interface PlantPalette {
   stem: string

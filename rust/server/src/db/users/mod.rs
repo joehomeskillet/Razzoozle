@@ -333,6 +333,20 @@ pub async fn session_user(pool: &PgPool, token: &str) -> Result<Option<AuthUser>
     Ok(result.map(|(user_id, role)| AuthUser { user_id, role }))
 }
 
+/// Get the role of an active session without refreshing its activity timestamp.
+pub(crate) async fn session_role_read_only(
+    pool: &PgPool,
+    token: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT u.role FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active = true",
+    )
+    .bind(hash_token(token))
+    .fetch_optional(pool)
+    .await
+}
+
 /// Delete a single session by its token (logout). Removes ONLY the session row
 /// matching this exact token — other concurrent sessions for the same user are
 /// left untouched (X2a).

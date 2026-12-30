@@ -1,5 +1,6 @@
 import clsx from "clsx"
 import { X } from "lucide-react"
+import type { MouseEventHandler } from "react"
 import { useTranslation } from "react-i18next"
 import { chipBase } from "../manager/Badge"
 import { getLabelColor } from "./labelPalette"
@@ -12,7 +13,7 @@ export interface Label {
 
 interface LabelChipProps {
   label: Label
-  onRemove?: () => void
+  onRemove?: MouseEventHandler<HTMLButtonElement>
 }
 
 export default function LabelChip({ label, onRemove }: LabelChipProps) {

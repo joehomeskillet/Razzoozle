@@ -8,7 +8,10 @@
 // not exercised here (impure I/O). Mirrors the socket package's vitest
 // conventions (describe/it/expect, 2-space indent, no semicolons).
 
+import type { MergedAchievement } from "@razzoozle/common/achievements"
+import { createInstance } from "i18next"
 import { describe, expect, it } from "vitest"
+import deGame from "../../../locales/de/game.json"
 import {
   ACHIEVEMENT_GLYPH,
   FALLBACK_GLYPH,
@@ -27,6 +30,7 @@ import {
   TIER_RING,
   TIER_TEXT,
 } from "./achievements"
+import { roundTrophy, trophyName } from "./trophyName"
 
 const ALL_TIERS: AchievementTier[] = ["bronze", "silver", "gold", "diamant"]
 
@@ -160,5 +164,36 @@ describe("getAchievementDisplay", () => {
       name: "Only Name Overridden",
       description: "Fallback Desc",
     })
+  })
+})
+
+describe("trophy rules", () => {
+  it("trophy_name_precedence", async () => {
+    const i18n = createInstance()
+    await i18n.init({ lng: "de", ns: "game", resources: { de: { game: deGame } } })
+    const name = (id: string, over: Partial<MergedAchievement> = {}) =>
+      trophyName(id, { id, name: null, threshold: null, ...over } as MergedAchievement, i18n.t, "de")
+
+    expect(name("streak_3", { name: "Blitz", threshold: 4 })).toBe("Blitz")
+    expect(trophyName("streak_3", undefined, i18n.t, "de")).toBe("3 richtig in Folge")
+    expect(name("streak_3", { threshold: 3 })).toBe("3 richtig in Folge")
+    expect(name("streak_3", { threshold: 4 })).toBe("4 richtig in Folge")
+    expect(name("speed_demon", { threshold: 1000 })).toBe("Richtig in 1\u00a0Sekunde")
+    expect(name("speed_demon", { threshold: 1500 })).toBe("Richtig in 1,5\u00a0Sekunden")
+    expect(name("speedy_gonzales", { threshold: 1000 })).toBe("Richtig in 1\u00a0Sekunde")
+    expect(name("climber", { threshold: 1 })).toBe("1 Platz aufgeholt")
+    expect(name("underdog", { threshold: 3000 })).toBe("3’000 Punkte Rückstand aufgeholt")
+    expect(name("lucky_guess", { threshold: 10 })).toBe("Kurz vor Schluss richtig")
+  })
+
+  it("round_trophy_rules", () => {
+    const later = { questionNumber: 3, seen: [] }
+
+    expect(roundTrophy(["first_correct", "streak_3"], later)).toBe("streak_3")
+    expect(roundTrophy(["first_correct", "participation"], later)).toBeNull()
+    expect(roundTrophy(["streak_3"], { questionNumber: 1, seen: [] })).toBeNull()
+    expect(roundTrophy(["streak_3"], { questionNumber: 3, seen: ["streak_3"] })).toBeNull()
+    expect(roundTrophy(["streak_3", "streak_5"], later)).toBe("streak_5")
+    expect(roundTrophy(["perfect_round"], later)).toBeNull()
   })
 })

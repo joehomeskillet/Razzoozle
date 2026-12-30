@@ -14,6 +14,7 @@
  */
 
 import { Texture, TextureSource } from "pixi.js"
+import { loadHtmlImage } from "../../_core/pixi-host/loadHtmlImage"
 import { lightenColor } from "../rendering/gardenPalette"
 
 import type { LayerAssets } from "../rendering/gardenLayers"
@@ -485,18 +486,6 @@ function isTexture(value: unknown): value is Texture {
   )
 }
 
-async function loadHtmlImage(src: string): Promise<HTMLImageElement> {
-  const img = new Image()
-  img.decoding = "async"
-  img.crossOrigin = "anonymous"
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve()
-    img.onerror = () => reject(new Error("Image decode failed"))
-    img.src = src
-  })
-  return img
-}
-
 /**
  * Build a correctly auto-detected Pixi source without entering global Cache.
  * `Texture.from(resource, true)` still installs a destroy listener that may
@@ -599,8 +588,9 @@ export function rasterUpscaleFactor(
 export async function loadRasterTexture(
   url: string,
   alias: GardenSceneAssetAlias,
+  signal?: AbortSignal,
 ): Promise<Texture> {
-  const img = await loadHtmlImage(url)
+  const img = await loadHtmlImage(url, signal)
   const iw = Math.max(1, img.naturalWidth || 64)
   const ih = Math.max(1, img.naturalHeight || 64)
   const maxSide = Math.max(iw, ih)
@@ -631,6 +621,7 @@ export async function loadRasterTexture(
 export async function rasterizeSvgToTexture(
   bakedSvg: string,
   alias: GardenSceneAssetAlias,
+  signal?: AbortSignal,
 ): Promise<Texture> {
   const vb =
     parseSvgViewBox(bakedSvg) ??
@@ -639,7 +630,7 @@ export async function rasterizeSvgToTexture(
   // Tell the browser the intrinsic pixel size before decode.
   const sized = ensureSvgIntrinsicSize(bakedSvg, target.width, target.height)
   const dataUri = toDataUri(sized)
-  const img = await loadHtmlImage(dataUri)
+  const img = await loadHtmlImage(dataUri, signal)
 
   const canvas = document.createElement("canvas")
   canvas.width = target.width
@@ -852,6 +843,7 @@ function paletteFillForAlias(
  */
 export async function loadGardenSceneAssets(
   palette: GardenPalette,
+  signal?: AbortSignal,
 ): Promise<GardenSceneLoadedAssets> {
   const aliases = Object.keys(
     GARDEN_SCENE_ASSET_URLS,
@@ -875,13 +867,14 @@ export async function loadGardenSceneAssets(
   const fallbackAliases: string[] = []
 
   for (const alias of aliases) {
+    if (signal?.aborted) break
     const url = GARDEN_SCENE_ASSET_URLS[alias]
     try {
       let texture: Texture
       if (isRasterUrl(url)) {
-        texture = await loadRasterTexture(url, alias)
+        texture = await loadRasterTexture(url, alias, signal)
       } else {
-        const response = await fetch(url)
+        const response = await fetch(url, { signal })
         if (!response.ok) {
           missingAliases.push(alias)
           failedUrls.push(url)
@@ -890,7 +883,7 @@ export async function loadGardenSceneAssets(
         }
         const raw = await response.text()
         const baked = bakeSvgForPixi(raw, paletteFillForAlias(alias, palette))
-        texture = await rasterizeSvgToTexture(baked, alias)
+        texture = await rasterizeSvgToTexture(baked, alias, signal)
       }
       ownedTextures.add(texture)
       if (!isTexture(texture)) {
@@ -907,6 +900,11 @@ export async function loadGardenSceneAssets(
       failedUrls.push(url)
       fallbackAliases.push(alias)
     }
+  }
+
+  if (signal?.aborted) {
+    createGardenAssetRelease(ownedTextures)()
+    throw signal.reason
   }
 
   const trees = [

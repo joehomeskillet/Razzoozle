@@ -1,5 +1,3 @@
-import type { Question, Quizz } from "@razzoozle/common/types/game"
-import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -7,166 +5,58 @@ import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEdi
 import QuizzEditorHeader, {
   EditorFeedbackContext,
   validateEditorQuiz,
+  type DraftSaveConfirmation,
   type EditorFieldIssue,
   type QuizzEditorHeaderProps,
   type UnconfirmedCreate,
 } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
-import QuizzEditorSidebar from "@razzoozle/web/features/quizz/components/QuizzEditorSidebar"
+import QuizzEditorSidebar, { UndoLine } from "@razzoozle/web/features/quizz/components/QuizzEditorSidebar"
 import { slideElementId } from "@razzoozle/web/features/quizz/components/QuizzEditorCard"
+import { QUESTION_TEXT_ID } from "@razzoozle/web/features/quizz/components/QuestionEditor/editorParts"
 import { useQuizzEditor, type QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
+import {
+  DRAFT_ID_KEY,
+  clearUnstoredDraft,
+  draftKey,
+  findDrafts,
+  formerDraftId,
+  lockDraftId,
+  readDraft,
+  releaseDraft,
+  removeDraft,
+  removeUnchangedDraft,
+  storeDraft,
+  type StoredDraft,
+} from "@razzoozle/web/features/quizz/drafts"
+import { EditorPreview } from "@razzoozle/web/features/quizz/preview/EditorPreview"
+import useScreenSize from "@razzoozle/web/hooks/useScreenSize"
 import clsx from "clsx"
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type SyntheticEvent } from "react"
+import {
+  Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent,
+} from "react"
 import { useTranslation } from "react-i18next"
+import toast from "react-hot-toast"
 import { v7 as uuid } from "uuid"
 // Side-effect: defines `--accent-tint` / `--accent-contrast`, the derived theme
 // tokens the header band + active type pills consume. Shared with the console.
 import "@razzoozle/web/features/manager/components/console/tokens.css"
-
-interface EditorDraft {
-  savedAt: number
-  updatedAt: string | null
-  subject: string
-  themeId: string
-  questions: Question[]
-  /** The open editor this entry belongs to. Missing once that editor is closed. */
-  instance?: string
-  unconfirmedCreate?: UnconfirmedCreate | null
-}
-
-export interface StoredDraft {
-  key: string
-  draft: EditorDraft
-}
-
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    aiQuizDraftKey?: string
-  }
-}
+import { DraftBar } from "./DraftBar"
+import { issueTarget } from "./issueTarget"
 
 interface QuizzEditorShellProps extends QuizzEditorHeaderProps {
   /** Take over this draft as a new quiz right away. */
   openDraft?: StoredDraft
 }
 
-// `draftId` keeps the drafts of several tabs apart, also of the same quiz.
-// Entries from before it existed end after the quiz id.
-const draftKey = (username: string | null, mode: "quiz" | "template", quizzId: string | null, draftId?: string) =>
-  JSON.stringify(["razzoozle:editor-draft", username, mode, quizzId, ...(draftId ? [draftId] : [])])
-
-const readDraft = (key: string): EditorDraft | null => {
-  try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return null
-    const draft: EditorDraft = JSON.parse(raw)
-    if (Number.isFinite(draft.savedAt) && typeof draft.subject === "string" &&
-      typeof draft.themeId === "string" && Array.isArray(draft.questions) &&
-      (draft.questions.length > 0 || draft.subject.trim() !== "") &&
-      draft.questions.every((item) => typeof item?.question === "string")) {
-      return draft
-    }
-  } catch {
-    // Storage may be blocked or the local entry may be damaged.
-  }
-  return null
-}
-
-const storeDraft = (key: string, draft: EditorDraft) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(draft))
-    return true
-  } catch {
-    return false
-  }
-}
-
-// Keep the handoff usable when the browser blocks local storage.
-let unstoredDraft: StoredDraft | undefined
-
-export const stageGeneratedQuizDraft = (quizz: Quizz) => {
-  const { username } = useManagerStore.getState()
-  const key = draftKey(username, "quiz", null, uuid())
-  const draft: EditorDraft = {
-    subject: quizz.subject,
-    themeId: quizz.themeId ?? "",
-    questions: quizz.questions,
-    savedAt: Date.now(),
-    updatedAt: null,
-  }
-  unstoredDraft = storeDraft(key, draft) ? undefined : { key, draft }
-  return key
-}
-
-export const readGeneratedQuizDraft = (username: string | null, key: string): StoredDraft | undefined => {
-  if (!key.startsWith(draftKey(username, "quiz", null).slice(0, -1))) return
-  const draft = readDraft(key)
-  if (draft) return { key, draft }
-  if (unstoredDraft?.key === key) return unstoredDraft
-}
-
-/** Gives up the entry of a closed editor, so that restoring may move it. */
-const releaseDraft = (key: string, instance: string) => {
-  const draft = readDraft(key)
-  if (draft?.instance === instance) storeDraft(key, { ...draft, instance: undefined })
-}
-
-const DRAFT_ID_KEY = "razzoozle:editor-draft-id"
-
-// Reload and crash keep the draft ID of a tab, but duplicating the tab copies it.
-// Only Web Locks tell the two apart; without them every editor gets a new ID.
-const formerDraftId = () => {
-  try {
-    return navigator.locks ? sessionStorage.getItem(DRAFT_ID_KEY) : null
-  } catch {
-    return null
-  }
-}
-
-/** Calls `onFree` unless an open editor holds this draft ID. The browser frees it even after a crash. */
-const lockDraftId = (id: string, onFree: () => Promise<void> | void, onHeld?: () => void) =>
-  navigator.locks.request(`razzoozle:editor:${id}`, { ifAvailable: true }, (lock) => lock ? onFree() : onHeld?.())
-
-const removeDraft = (key: string) => {
-  try {
-    localStorage.removeItem(key)
-  } catch {
-    // The editor remains usable when storage is blocked.
-  }
-}
-
-/** Every draft of a quiz, or of new quizzes without an id. Newest first. */
-export const findDrafts = (username: string | null, quizzId: string | null, mode: "quiz" | "template" = "quiz"): StoredDraft[] => {
-  const key = draftKey(username, mode, quizzId)
-  let keys: string[]
-  try {
-    keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? "")
-      .filter((item) => item.startsWith(key.slice(0, -1)))
-  } catch {
-    return []
-  }
-  return keys
-    .flatMap((item) => {
-      const draft = readDraft(item)
-      return draft ? [{ key: item, draft }] : []
-    })
-    .sort((a, b) => b.draft.savedAt - a.draft.savedAt)
-}
-
 /**
- * The editor frame: a solid white app surface holding header · sidebar ·
- * canvas · config. The page background is the single body cream gradient,
- * which shows through around the surface.
+ * The editor frame: header on top, below it the question list, the open question
+ * and its settings in three columns with a line between them. Each column
+ * scrolls on its own.
  *
- * Responsive (mobile-first):
- *  - < md (768px): everything STACKS — the slide sidebar is a horizontal
- *    scroller above the canvas, and the per-question config flows full-width
- *    below it (handled inside `QuestionEditor`).
- *  - ≥ md: the slide rail sits to the left of the canvas.
- *  - ≥ xl: the config rail moves to a third column beside the canvas.
- *
- * Never puts gray/dark text directly on the page — all content lives on the
- * white surface; the cream body only frames it (matches /submit + the console).
+ *  - ≥ lg (1024px): 300px · free · 250px, 28px apart.
+ *  - ≥ md (768px): 225px · free · 191px, 15px apart.
+ *  - < md: the open question alone. The list is a page of its own, the settings
+ *    fold out below the question (`QuestionEditorConfig`).
  */
 const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const { isConnected } = useSocket()
@@ -174,7 +64,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const username = useManagerStore((state) => state.username)
   const {
     quizzId, updatedAt, createSnapshot, isDirty, currentIndex, currentQuestion, questions, subject, themeId,
-    setSubject, setThemeId, restoreQuestions, setCurrentIndex, undoKind, undoIndex = 0, undo,
+    setSubject, setThemeId, restoreQuestions, setCurrentIndex,
   } = useQuizzEditor()
   const mode = props.templateMode ? "template" : "quiz"
   const [instance, setInstance] = useState(() => (!openDraft && formerDraftId()) || uuid())
@@ -188,11 +78,17 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
       ? "invisible opacity-50"
       : "pointer-events-none opacity-50"
   )
-  const [draftToDiscard, setDraftToDiscard] = useState<StoredDraft | null>(null)
-  const draftControls = useRef<HTMLDivElement>(null)
-  const discardTrigger = useRef<HTMLButtonElement | null>(null)
+  const isPhone = useScreenSize().width < 768
+  const [listRequested, setListOpen] = useState(false)
+  const listOpen = isPhone && listRequested
+  const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null)
+  const [previewing, setPreviewing] = useState(false)
+  const listTrigger = useRef<HTMLButtonElement>(null)
   const unconfirmedCreate = useRef<UnconfirmedCreate | null>(null)
   const [draftVersion, setDraftVersion] = useState<string | null | undefined>(undefined)
+  const baseVersion = draftVersion === undefined
+    ? (props.templateMode ? props.templateMode.meta.etag ?? null : updatedAt)
+    : draftVersion
   const [saveCount, setSaveCount] = useState(0)
   const discardCurrent = useRef<(() => void) | null>(null)
   const openedDraft = useRef(false)
@@ -201,6 +97,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const setIssues = (issues: Map<QuestionWithId, EditorFieldIssue>, focus: boolean) => {
     setSubmitted(issues)
     setIssue(focus ? issues.values().next().value ?? null : null)
+    // The mistake is in the question or, without `focus`, in the title. The list of a phone hides both.
+    if (!focus || issues.size) setListOpen(false)
+    if (issues.size) setPreviewing(false)
   }
   const invalid = useMemo(() => {
     const failedIds = new Set(Array.from(submitted.keys(), (q) => q.id))
@@ -221,6 +120,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     setIssue({ ...problem })
   }
   const questionFrame = useRef<HTMLDivElement>(null)
+  const addQuestionTrigger = useRef<HTMLButtonElement>(null)
   const issueId = useId()
   const activeIssue = issue?.questionId === currentQuestion.id ? issue : null
   const snapshot = createSnapshot()
@@ -269,26 +169,43 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     }
   }, [offeredDrafts, instance])
 
+  // A failed write counts until one succeeds: typing on does not store anything.
+  const [lastWrite, setLastWrite] = useState<{ snapshot: string; stored: boolean } | null>(null)
+  const draftState = lastWrite?.stored === false ? "failed" : lastWrite?.snapshot === snapshot ? "stored" : "pending"
+
   const removeOwnDraft = useCallback(() => {
+    setLastWrite(null)
     if (readDraft(storageKey)?.instance === instance) removeDraft(storageKey)
   }, [storageKey, instance])
 
-  const clearDraft = (saved = false) => {
-    discardCurrent.current?.()
-    removeOwnDraft()
-    if (saved) {
-      setDraftVersion(undefined)
-      setSaveCount((count) => count + 1)
-    }
-  }
+  const persistDraft = useCallback((open = true, saved?: DraftSaveConfirmation) => {
+    const key = saved?.id ? draftKey(username, mode, saved.id, instance) : storageKey
+    const stored = storeDraft(key, {
+      ...JSON.parse(snapshot),
+      currentIndex,
+      savedAt: Date.now(),
+      updatedAt: mode === "quiz" ? (saved ? saved.updatedAt ?? updatedAt : baseVersion) : null,
+      ...(mode === "template" && { templateEtag: saved ? saved.templateEtag ?? null : baseVersion }),
+      instance: open ? instance : undefined,
+      unconfirmedCreate: unconfirmedCreate.current,
+    })
+    if (stored && key !== storageKey && readDraft(storageKey)?.instance === instance) removeDraft(storageKey)
+    setLastWrite({ snapshot, stored })
+    return stored
+  }, [snapshot, currentIndex, storageKey, username, mode, updatedAt, baseVersion, instance])
 
-  const persistDraft = useCallback((open = true) => storeDraft(storageKey, {
-    ...JSON.parse(snapshot),
-    savedAt: Date.now(),
-    updatedAt: draftVersion === undefined ? updatedAt : draftVersion,
-    instance: open ? instance : undefined,
-    unconfirmedCreate: unconfirmedCreate.current,
-  }), [snapshot, storageKey, updatedAt, draftVersion, instance])
+  const clearDraft = (saved?: DraftSaveConfirmation) => {
+    discardCurrent.current?.()
+    if (saved) {
+      setDraftVersion(saved.templateEtag)
+      setSaveCount((count) => count + 1)
+      if (!saved.unchanged) {
+        persistDraft(true, saved)
+        return
+      }
+    }
+    removeOwnDraft()
+  }
 
   useEffect(() => {
     if (ownsInstance) return () => releaseDraft(storageKey, instance)
@@ -325,8 +242,10 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     const target = draftKey(username, mode, quizzId, id)
     setSubject(draft.subject)
     setThemeId(draft.themeId)
-    restoreQuestions(draft.questions)
-    setDraftVersion(draft.updatedAt)
+    restoreQuestions(draft.questions, draft.currentIndex)
+    setDraftVersion(mode === "template"
+      ? (typeof draft.templateEtag === "string" && draft.templateEtag ? draft.templateEtag : null)
+      : draft.updatedAt)
     // Only the original may repeat its create. A copy becomes a quiz of its own.
     unconfirmedCreate.current = copied ? null : draft.unconfirmedCreate ?? null
     setOfferedDrafts([])
@@ -342,92 +261,41 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     setOfferedDrafts([])
   }
 
-  const discardDraft = ({ key }: StoredDraft) => {
-    removeDraft(key)
-    setOfferedDrafts((drafts) => drafts.filter((item) => item.key !== key))
+  const discardDraft = async (item: StoredDraft) => {
+    const owner = readDraft(item.key)?.instance
+    const removeOpen = () => { toast.error(t("quizz:draft.removeOpen")) }
+    const removeUnchanged = () => {
+      if (!removeUnchangedDraft(item, { instance: owner })) {
+        toast.error(t("quizz:draft.removeChanged"))
+        setOfferedDrafts(findDrafts(username, quizzId, mode))
+        return
+      }
+      setOfferedDrafts((drafts) => drafts.filter(({ key }) => key !== item.key))
+    }
+    if (owner && navigator.locks && !(owner === instance && ownsInstance)) {
+      // Where the browser refuses locks, the time of the last change has to do.
+      await lockDraftId(owner, removeUnchanged, removeOpen).catch(removeUnchanged)
+    } else {
+      removeUnchanged()
+    }
   }
 
   useEffect(() => {
     if (!openDraft || openedDraft.current) return
     openedDraft.current = true
     restoreDraft(openDraft)
-    if (unstoredDraft?.key === openDraft.key) unstoredDraft = undefined
+    clearUnstoredDraft(openDraft.key)
   })
 
-  // Use the existing controls' labels while the question components retain
-  // their public API for the shared submission editor.
   useEffect(() => {
     const frame = questionFrame.current
     if (!activeIssue || !frame) return
     document.getElementById(slideElementId(activeIssue.questionId))
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
-    const [field, position] = activeIssue.path
-    const index = typeof position === "number" ? position : 0
-    const labelled = (name: string) => Array.from(frame.querySelectorAll<HTMLElement>("[aria-label]"))
-      .find((item) => item.getAttribute("aria-label") === name)
-    const byPlaceholder = (key: string) => Array.from(frame.querySelectorAll<HTMLInputElement>("input[placeholder]"))
-      .filter((item) => item.placeholder === t(key))[index]
-
-    const byTestId = (id: string) => frame.querySelector<HTMLElement>(`[data-testid="${id}"]`) ?? undefined
-    let control: HTMLElement | undefined
-    if (field === "answers") {
-      control = byTestId(`answer-input-${index}`)
-    } else if (field === "solutions") {
-      control = byTestId(`wortarten-editor-pos-${index}`)
-      if (!control && position === undefined) control = frame.querySelector<HTMLElement>("button[data-field-message]") ?? undefined
-      control ??= labelled(t("quizz:markAnswerCorrectLabel", { label: ANSWERS_LABELS[index] }))
-    } else if (field === "cooldown" || field === "time") {
-      control = frame.querySelectorAll<HTMLInputElement>("aside input[type=number]")[field === "time" ? 1 : 0]
-    } else if (field === "vokabel") {
-      const create = byTestId("vokabel-create")
-      control = create?.hasAttribute("disabled") ? labelled(t("quizz:vokabel.wordPlaceholder")) : create
-    } else if (field === "tolerance" || field === "decimals") {
-      control = byTestId(`mathe-${field}`)
-    } else if (field === "min" || field === "max" || field === "correct" || field === "step" || field === "unit") {
-      control = (field === "correct" ? byTestId("mathe-correct") : undefined) ?? Array.from(frame.querySelectorAll<HTMLLabelElement>("aside label"))
-        .find((item) => item.querySelector("span")?.textContent === t(`quizz:slider.${field}`))
-        ?.querySelector("input") ?? undefined
-    } else if (field === "acceptedAnswers") {
-      control = byPlaceholder("quizz:typeAnswer.acceptedAnswerPlaceholder") ?? labelled(t("quizz:typeAnswer.addAcceptedAnswer"))
-    } else if (field === "sentence") {
-      control = Array.from(frame.querySelectorAll("textarea"))
-        .find((item) => item.getAttribute("placeholder") === t("quizz:wortarten.sentencePlaceholder"))
-    } else if (field === "slots" || field === "leftItems") {
-      const prefix = field === "slots" ? `fillblank-slot-${index}` : `matching-item-${index}`
-      const option = activeIssue.path[3]
-      control = field === "leftItems" && (activeIssue.path[2] === "label" || position === undefined)
-        ? byTestId(`matching-label-${index}`)
-        : activeIssue.path[2] === "options" && typeof option === "number"
-          ? byTestId(`${prefix}-opt-${option}`)
-          : byTestId(`${prefix}-correct-0`)
-      control ??= byTestId(field === "slots" ? "fillblank-add-slot" : `matching-label-${index}`) ??
-        byTestId("matching-add-item")
-    } else if (field === "segments" || field === "hotspots") {
-      control = field === "segments"
-        ? byTestId(`fillblank-segment-${index}`) ?? byTestId("fillblank-segment-trailing")
-        : byTestId(`droppin-${String(activeIssue.path[2] ?? "x")}-${index}`) ?? byTestId("droppin-add-zone")
-    } else if (field === "sequencingDraft" || field === "sentenceDraft") {
-      control = byTestId(field === "sequencingDraft" ? "sequencing-new-item" : "sentence-builder-sentence")
-    } else if (field === "chunks" || field === "items" || field === "correctOrder") {
-      const placeholder = {
-        chunks: "quizz:sentenceBuilder.chunkPlaceholder", items: "quizz:sequencing.itemPlaceholder",
-        correctOrder: "quizz:sequencing.itemPlaceholder",
-      }[field]
-      control = (field === "items" ? byTestId(`sequencing-item-${index}`) : undefined) ??
-        byPlaceholder(placeholder) ??
-        (field === "chunks"
-          ? labelled(t("quizz:sentenceBuilder.addChunk"))
-          : byPlaceholder("quizz:sequencing.newItemPlaceholder"))
-    } else if (field === "media") {
-      control = byTestId("media-url-input") ?? byTestId("media-upload")
-      const details = control?.closest("details")
-      if (details) details.open = true
-    } else {
-      control = labelled(t("quizz:question.inputLabel"))
-    }
-    // The upload input is hidden and cannot take the focus.
-    control ??= Array.from(frame.querySelectorAll<HTMLInputElement>("input")).find((item) => item.type !== "file")
+    const control = issueTarget(frame, activeIssue.path)
     if (!control) return
+    const details = control.closest("details")
+    if (details) details.open = true
     const descriptions = control.getAttribute("aria-describedby")?.split(/\s+/) ?? []
     // Reuse the field message only when it describes this save error.
     const fieldMessageId = [control.getAttribute("data-field-message"), ...descriptions].find((id) =>
@@ -460,19 +328,47 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
       if (description) control.setAttribute("aria-describedby", description)
       else control.removeAttribute("aria-describedby")
     }
-  }, [activeIssue, issueId, t])
+  }, [activeIssue, issueId])
+
+  // Back from the list on a phone. A question just added has the cursor in its text.
+  const wasListOpen = useRef(false)
+  useLayoutEffect(() => {
+    if (wasListOpen.current && !listOpen && !questionFrame.current?.contains(document.activeElement)) {
+      listTrigger.current?.focus()
+    }
+    wasListOpen.current = listOpen
+  }, [listOpen])
+
+  // Back from the preview the cursor stands in the question text, or a moment later at a mistake.
+  const wasPreviewing = useRef(false)
+  useLayoutEffect(() => {
+    if (wasPreviewing.current && !previewing) document.getElementById(QUESTION_TEXT_ID)?.focus()
+    wasPreviewing.current = previewing
+  }, [previewing])
+
+  useEffect(() => {
+    if (draftOffered || previewing) return
+    const openTypePicker = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || event.isComposing || event.repeat || (!event.ctrlKey && !event.metaKey) ||
+        (event.target as HTMLElement | null)?.closest?.('[role="dialog"], [role="alertdialog"], [role="menu"]')) return
+      event.preventDefault()
+      event.stopPropagation()
+      addQuestionTrigger.current?.click()
+    }
+    window.addEventListener("keydown", openTypePicker, true)
+    return () => window.removeEventListener("keydown", openTypePicker, true)
+  }, [draftOffered, previewing])
 
   // Older browsers ignore inert, and disabled fieldsets do not lock custom controls.
   const blockDraftInput = draftOffered ? (event: SyntheticEvent) => event.stopPropagation() : undefined
 
   return (
-    <div className="relative flex h-svh flex-col overflow-clip p-2 sm:p-3">
-      {/* Solid app surface — content sits here, never on the page background.
-          .console-shell pins --accent-tint and related tokens for the Quiz
-          Editor's derived theme colors (active type selector, header band).
+    <div className="relative flex h-svh flex-col overflow-clip">
+      {/* .console-shell pins --accent-tint and related tokens for the Quiz
+          Editor's derived theme colors.
           overflow-clip, not hidden: focusing a mistake must not scroll the header away. */}
-      <div className="console-shell relative z-10 flex min-h-0 flex-1 flex-col overflow-clip rounded-theme bg-surface-2 shadow-flat 2xl:mx-auto 2xl:w-full 2xl:max-w-440">
-        <EditorFeedbackContext.Provider value={{ issue: activeIssue, setIssues, setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
+      <div className="console-shell relative z-10 mx-auto flex min-h-0 w-full max-w-400 flex-1 flex-col overflow-clip bg-surface">
+        <EditorFeedbackContext.Provider value={{ issue: activeIssue, setIssues, setIssue, clearDraft, persistDraft, draftState, draftVersion: baseVersion, draftOffered, unconfirmedCreate }}>
           <fieldset
             className={clsx("relative z-20 m-0 min-w-0 shrink-0 border-0 p-0", lockedStyle)}
             disabled={draftOffered}
@@ -480,88 +376,63 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
             onPointerDownCapture={blockDraftInput}
             onKeyDownCapture={blockDraftInput}
           >
-            <QuizzEditorHeader {...props} />
+            <QuizzEditorHeader
+              {...props}
+              saveSlot={listOpen ? saveSlot : undefined}
+              previewing={previewing}
+              onPreview={() => setPreviewing(true)}
+            />
           </fieldset>
         {!isConnected && (
-          <p role="status" className="shrink-0 bg-status-pending-bg px-3 py-1 text-sm text-status-pending-text">
-            {t("quizz:editor.offline")}
+          <p className="shrink-0 bg-status-pending-bg px-3 py-1 text-sm text-status-pending-text sm:px-4">
+            {/* While it is being written it keeps its room, so nothing moves with every key. */}
+            {isDirty && draftState !== "failed" && (
+              <strong className={clsx("mr-1 font-semibold", draftState !== "stored" && "invisible")}>
+                {t("quizz:draft.offlineTitle")}
+              </strong>
+            )}
+            <span role="status">{t("quizz:draft.offlineText")}</span>
           </p>
         )}
-        {draftOffered && (
-          <div ref={draftControls} className="flex max-h-60 shrink-0 flex-col items-start gap-2 overflow-y-auto border-b border-line bg-surface px-3 py-2">
-            <p role="status" className="text-sm font-medium text-ink">{t("quizz:editor.draftLocked")}</p>
-            {offeredDrafts.map((item, index) => {
-              const textId = `${issueId}-draft-${index}`
-              return (
-                <div key={item.key} className="flex flex-wrap items-center gap-2">
-                  <p id={textId} role="status" className="text-sm text-ink-muted">
-                    {!quizzId && item.draft.subject && <strong className="mr-2 text-ink">{item.draft.subject}</strong>}
-                    {t("quizz:editor.draftFound", { date: new Date(item.draft.savedAt).toLocaleString(i18n.language) })}
-                  </p>
-                  <Button size="sm" variant="secondary" className="min-h-11" aria-describedby={textId} disabled={!ownsInstance} onClick={() => restoreDraft(item)}>{t("quizz:editor.restoreDraft")}</Button>
-                  <Button size="sm" variant="secondary" className="min-h-11" aria-describedby={textId} onClick={(event) => {
-                    discardTrigger.current = event.currentTarget
-                    setDraftToDiscard(item)
-                  }}>{t("manager:editor.discard")}</Button>
-                </div>
-              )
-            })}
-            <Button size="sm" variant="secondary" className="min-h-11" onClick={continueWithoutDraft}>
-              {t(quizzId ? "quizz:editor.continueSaved" : "quizz:editor.startBlank")}
-            </Button>
-          </div>
-        )}
-        <AlertDialog
-          open={draftToDiscard !== null}
-          onOpenChange={(open) => { if (!open) setDraftToDiscard(null) }}
-          title={t("quizz:editor.discardDraftTitle")}
-          description={t("quizz:editor.discardDraftDescription")}
-          confirmLabel={t("quizz:editor.discardDraftConfirm")}
-          onConfirm={() => {
-            if (!draftToDiscard) return
-            discardDraft(draftToDiscard)
-            setDraftToDiscard(null)
-          }}
-          onCloseAutoFocus={(event) => {
-            const target = discardTrigger.current?.isConnected
-              ? discardTrigger.current
-              : draftControls.current?.querySelector<HTMLElement>("button:not(:disabled)") ??
-                questionFrame.current?.querySelector<HTMLElement>("textarea, input")
-            discardTrigger.current = null
-            if (target) {
-              event.preventDefault()
-              target.focus()
-            }
-          }}
+        <DraftBar
+          drafts={offeredDrafts}
+          saved={!!quizzId}
+          canRestore={ownsInstance}
+          onRestore={restoreDraft}
+          onDiscard={(draft) => { void discardDraft(draft) }}
+          onOpenSaved={continueWithoutDraft}
         />
+        {previewing && (
+          <EditorPreview
+            questions={questions}
+            index={currentIndex}
+            onIndexChange={setCurrentIndex}
+            onClose={() => setPreviewing(false)}
+            backLabel={t("quizz:preview.back")}
+          />
+        )}
+        {/* Only hidden meanwhile: open settings, selections and half typed numbers stay as they are. */}
         <fieldset
-          className={clsx("m-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-0 p-0 md:flex-row", lockedStyle)}
+          className={clsx("m-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-0 p-0 md:flex-row md:pl-4", lockedStyle, previewing && "hidden")}
           disabled={draftOffered}
           inert={draftOffered}
           onPointerDownCapture={blockDraftInput}
           onKeyDownCapture={blockDraftInput}
         >
-          <QuizzEditorSidebar errors={new Set(invalid.map(({ problem }) => problem.questionId))} />
-          <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => clearIssueOf(currentQuestion.id)}>
-            {undoKind && (
-              <div role="status" className="mx-4 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-lg bg-surface pl-3 text-sm text-ink sm:mx-6">
-                {{
-                  type: t("quizz:editor.slideError", { index: undoIndex + 1, message: t("quizz:editor.typeChanged") }),
-                  delete: t("quizz:editor.questionDeleted"),
-                  deleteMany: t("quizz:editor.questionsDeleted"),
-                  move: t("quizz:reorderSlide.moved", { index: undoIndex + 1 }),
-                  duplicate: t("quizz:editor.questionDuplicated"),
-                }[undoKind]}
-                <Button size="sm" variant="secondary" onClick={() => {
-                  undo()
-                  window.requestAnimationFrame(() => {
-                    document.querySelector<HTMLElement>('[id^="slide-"][aria-current="true"]')?.focus()
-                  })
-                }}>{t("quizz:editor.undo")}</Button>
-              </div>
-            )}
+          <QuizzEditorSidebar
+            addTriggerRef={addQuestionTrigger}
+            errors={new Set(invalid.map(({ problem }) => problem.questionId))}
+            open={listOpen}
+            saveSlot={setSaveSlot}
+            onClose={isPhone ? () => setListOpen(false) : undefined}
+          />
+          <div
+            ref={questionFrame}
+            className={clsx("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-line md:ml-1.75 md:border-l lg:ml-3.5", listOpen && "hidden")}
+            onChange={() => clearIssueOf(currentQuestion.id)}
+          >
             {invalid.length > 0 && (
-              <div role="alert" className="mx-4 mt-2 max-h-24 shrink-0 overflow-y-auto rounded-lg bg-status-offline-bg px-3 text-sm font-medium text-status-offline-text sm:mx-6 xl:mr-84">
+              <div role="alert" className="mx-3 mt-2 max-h-24 shrink-0 overflow-y-auto rounded-lg bg-status-offline-bg px-3 text-sm font-medium text-status-offline-text md:mr-4 md:ml-1.75 lg:ml-3.25">
                 {t("quizz:editor.incompleteQuestions", { count: invalid.length, numbers: "" })}
                 {invalid.map((entry, i) => (
                   <Fragment key={entry.problem.questionId}>
@@ -581,12 +452,39 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
               </div>
             )}
             {activeIssue && (
-              <p id={issueId} className="shrink-0 px-4 py-1 text-sm text-status-offline-text sm:px-6">
+              <p id={issueId} className="shrink-0 px-3 py-1 text-sm text-status-offline-text md:px-1.75 lg:px-3.25">
                 {t("quizz:editor.slideError", { index: currentIndex + 1, message: activeIssue.message })}
               </p>
             )}
-            <QuestionEditor />
+            <QuestionEditor
+              lead={(
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-ink-muted tabular-nums" style={{ fontSize: 13 }}>
+                    {t("quizz:canvas.counter", { index: currentIndex + 1, total: questions.length })}
+                  </p>
+                  {isPhone && (
+                    <Button ref={listTrigger} variant="secondary" size="sm" onClick={() => setListOpen(true)}>
+                      {t("quizz:list.open")}
+                    </Button>
+                  )}
+                </div>
+              )}
+            />
           </div>
+          {isPhone && !listOpen && (
+            <div className="shrink-0 border-t border-line px-3 py-1">
+              {/* Down here, an offer to undo moves nothing in the question. */}
+              <UndoLine onUndo={() => listTrigger.current?.focus({ preventScroll: true })} />
+              <div className="flex justify-between gap-2">
+                <Button variant="ghost" size="sm" disabled={currentIndex === 0} onClick={() => setCurrentIndex(currentIndex - 1)}>
+                  {t("quizz:canvas.previous")}
+                </Button>
+                <Button variant="ghost" size="sm" disabled={currentIndex >= questions.length - 1} onClick={() => setCurrentIndex(currentIndex + 1)}>
+                  {t("quizz:canvas.next")}
+                </Button>
+              </div>
+            </div>
+          )}
         </fieldset>
         </EditorFeedbackContext.Provider>
       </div>

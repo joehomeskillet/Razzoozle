@@ -6,6 +6,7 @@ import {
   type Page,
 } from "@playwright/test"
 import { io, type Socket } from "socket.io-client"
+import deManager from "../../packages/web/src/locales/de/manager.json" with { type: "json" }
 import {
   ensureExperienceModesEnabled,
   ensureTeamModeEnabled,
@@ -44,12 +45,7 @@ function demoEnvironment() {
   return { baseURL: E2E_BASE_URL, username: E2E_USER, password: E2E_PW }
 }
 
-async function login(
-  host: Page,
-  baseURL: string,
-  username: string,
-  password: string,
-) {
+async function signIn(baseURL: string, username: string, password: string) {
   let status: number | undefined
   try {
     const response = await fetch(new URL("/api/login", baseURL), {
@@ -62,20 +58,30 @@ async function login(
     if (!response.ok) throw new Error("Login rejected")
     const session = await response.json()
     if (!session.token) throw new Error("Missing session token")
-    await host.addInitScript(
-      ({ origin, session }) => {
-        if (window.location.origin !== origin) return
-        localStorage.setItem("i18nextLng", "de")
-        sessionStorage.setItem("razzoozle_auth_state", session)
-      },
-      { origin: new URL(baseURL).origin, session: JSON.stringify(session) },
-    )
-    return session.token as string
+    return session
   } catch {
     throw new Error(
       `Live-game manager login failed (HTTP ${status ?? "unavailable"})`,
     )
   }
+}
+
+async function login(
+  host: Page,
+  baseURL: string,
+  username: string,
+  password: string,
+) {
+  const session = await signIn(baseURL, username, password)
+  await host.addInitScript(
+    ({ origin, session }) => {
+      if (window.location.origin !== origin) return
+      localStorage.setItem("i18nextLng", "de")
+      sessionStorage.setItem("razzoozle_auth_state", session)
+    },
+    { origin: new URL(baseURL).origin, session: JSON.stringify(session) },
+  )
+  return session.token as string
 }
 
 function socketReply<T>(
@@ -122,10 +128,16 @@ export async function openLiveGame(
     endScreen?: EndScreen
     experienceMode?: ExperienceMode
     autoTeams?: boolean
+    timeLimit?: false
+    /** The clean-up needs a session of its own then: signing out ends that of the host. */
+    hostSignsOut?: boolean
   },
 ): Promise<LiveGame> {
   const { baseURL, username, password } = demoEnvironment()
-  const sessionToken = await login(host, baseURL, username, password)
+  const hostToken = await login(host, baseURL, username, password)
+  const sessionToken = options.hostSignsOut
+    ? ((await signIn(baseURL, username, password)).token as string)
+    : hostToken
   const title = `CX-Live-${randomUUID()}`
   const playerContexts: BrowserContext[] = []
   const socket = io(baseURL, {
@@ -256,14 +268,21 @@ export async function openLiveGame(
       if (mode === "play-team-mode" && options.autoTeams) continue
       const off = optionPanel
         .getByTestId(mode)
-        .getByRole("radio", { name: "Aus" })
-      if (await off.isVisible()) await off.check()
+        .locator('input[value="none"], input[value="off"]')
+      // A game world prescribes the teams.
+      if ((await off.count()) > 0 && (await off.isEnabled())) await off.locator("..").click()
     }
     if (options.endScreen) {
-      const endScreenLabels = { full: "Vollständig", top3: "Top 3", private: "Privat" }
+      const endScreenLabels = deManager.gameMode.endScreenMode
       await optionPanel
         .getByRole("radio", { name: endScreenLabels[options.endScreen], exact: true })
-        .check()
+        .locator("..")
+        .click()
+    }
+    if (options.timeLimit === false) {
+      const limit = optionPanel.getByRole("switch", { name: deManager.play.timeLimit })
+      if (await limit.isChecked()) await limit.click()
+      await expect(limit).not.toBeChecked()
     }
     await button(host, "Optionen übernehmen").click()
     openingGame = true
@@ -297,13 +316,12 @@ export async function openPlayerJoin(page: Page, pin: string) {
   await page.goto(new URL("/", baseURL).href)
   await page.getByTestId("pin-input-digit-0").click()
   await page.keyboard.type(pin)
-  await page.getByTestId("join-submit").click()
-  await expect(page.getByRole("textbox", { name: "Spitzname" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Wie heisst du?" })).toBeVisible()
 }
 
 export async function submitPlayerName(page: Page, name: string) {
-  await page.getByRole("textbox", { name: "Spitzname" }).fill(name)
-  await button(page, "Beitreten").click()
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(name)
+  await button(page, "Mitspielen").click()
 }
 
 export async function joinLivePlayer(
@@ -325,8 +343,6 @@ export async function joinLivePlayer(
   await submitPlayerName(page, options.name)
   const waiting = page.getByTestId("waiting-room")
   await expect(waiting).toBeVisible()
-  const done = button(page, "Fertig")
-  if (await done.isVisible()) await done.click()
   await expect(game.host.getByText(options.name, { exact: true })).toBeVisible()
   return page
 }

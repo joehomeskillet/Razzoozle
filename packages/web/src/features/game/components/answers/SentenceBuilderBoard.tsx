@@ -1,3 +1,5 @@
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
+import { RichText } from "@razzoozle/web/components/RichText"
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
@@ -35,7 +37,7 @@ export default function SentenceBuilderBoard({
       <ul role="list" className="mx-auto flex w-full max-w-6xl flex-wrap justify-center gap-3 px-4 pb-8">
         {value.bank.map((chip) => (
           <li key={chip.id} className={clsx(ANSWER_CHIP, "max-w-full text-center wrap-anywhere", ANSWERS_COLORS[chip.originalIndex % ANSWERS_COLORS.length])}>
-            {chip.text}
+            {chip.text.includes("\\(") ? <span><RichText text={chip.text} /></span> : chip.text}
           </li>
         ))}
       </ul>
@@ -101,10 +103,10 @@ export default function SentenceBuilderBoard({
               )}
               aria-label={t("game:sentenceBuilder.removeChunk", {
                 defaultValue: "Remove {{chunk}}",
-                chunk: chip.text,
+                chunk: mathToPlain(chip.text),
               })}
             >
-              {chip.text}
+              {chip.text.includes("\\(") ? <span><RichText text={chip.text} /></span> : chip.text}
             </button>
           ))
         )}
@@ -136,10 +138,10 @@ export default function SentenceBuilderBoard({
               )}
               aria-label={t("game:sentenceBuilder.addChunk", {
                 defaultValue: "Add {{chunk}}",
-                chunk: chip.text,
+                chunk: mathToPlain(chip.text),
               })}
             >
-              {chip.text}
+              {chip.text.includes("\\(") ? <span><RichText text={chip.text} /></span> : chip.text}
             </button>
           ))}
         </div>

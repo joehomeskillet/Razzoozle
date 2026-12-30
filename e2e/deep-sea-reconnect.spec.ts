@@ -4,13 +4,14 @@
 
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import type { DeepSeaPlayerState, ExperienceTransition } from "../packages/common/src/types/game/experience"
-import { hostClickStartGame, playerJoin } from "./helpers/flower-battle"
+import { hostClickStartGame } from "./helpers/flower-battle"
 import {
   answerDeepSeaRound,
   deepSeaQuestions,
   waitForDeepSeaSceneReady,
   openDeepSeaGame,
   advanceToNext,
+  joinDeepSea,
   readDeepSeaPlayerProgress,
   assertQuestionTextAbsent,
   verifyDeepSeaDisplay,
@@ -55,8 +56,8 @@ test.describe("Deep-Sea display reconnect (WP-4)", () => {
         game = await openDeepSeaGame(host)
         const { pin } = game
 
-        await playerJoin(player1, pin, DEEP_P1)
-        await playerJoin(player2, pin, DEEP_P2)
+        await joinDeepSea(player1, pin, DEEP_P1)
+        await joinDeepSea(player2, pin, DEEP_P2)
       })
 
       await test.step("Start game + display", async () => {
@@ -124,7 +125,7 @@ test.describe("Deep-Sea display reconnect (WP-4)", () => {
         await assertQuestionTextAbsent(display, [currentQuestion.question])
       })
 
-      await test.step("The phone shows the same live progress as the beamer", async () => {
+      await test.step("The phone is told the same progress as the beamer", async () => {
         await expect.poll(() => readDeepSeaPlayerProgress(player2)).toBe(progressAtReload)
       })
 

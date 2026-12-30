@@ -42,6 +42,19 @@ describe("autoGenerateChunks", () => {
     const chunks = autoGenerateChunks(sentence)
     expect(chunks.join(" ")).toBe(sentence)
   })
+
+  it("formula_is_one_chunk", () => {
+    const formula = "\\(\\frac{1}{2} + 0\\)"
+    expect(autoGenerateChunks("Die Hälfte ist " + formula + " davon")).toContain(formula)
+    const longerFormula = "\\(\\frac{1}{2} + 0 + 0\\)"
+    const long = "Das ist " + longerFormula + ", und der Rest kommt erst später dazu."
+    const chunks = autoGenerateChunks(long)
+    expect(chunks.join(" ")).toBe(long)
+    expect(chunks.some(chunk => chunk.includes(longerFormula + ","))).toBe(true)
+    const phrases = autoGenerateChunks("Eins " + longerFormula + " zwei drei vier fünf.")
+    expect(phrases).toHaveLength(4)
+    expect(phrases.filter(chunk => chunk.includes(longerFormula))).toHaveLength(1)
+  })
 })
 
 describe("shuffleChunksWithGuard", () => {

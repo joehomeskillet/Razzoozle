@@ -1,10 +1,11 @@
 import { autoGenerateChunks } from "@razzoozle/common/utils/chunks"
 import Button from "@razzoozle/web/components/Button"
+import { RichText } from "@razzoozle/web/components/RichText"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AddButton, EditorCard, EntryInput, insertAt, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
+import { AddButton, EditorCard, insertAt, MathEntry, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
 
 const MAX_CHUNKS = 16
 
@@ -78,13 +79,13 @@ const QuestionEditorSentence = () => {
           {t("quizz:sentenceBuilder.sentenceLabel")}
         </label>
         <div className="flex flex-wrap items-start gap-2">
-          <EntryInput
+          <MathEntry
             path={["sentenceDraft"]}
             id={sentenceId}
             className="basis-48"
             data-testid="sentence-builder-sentence"
-            value={localSentence}
-            onChange={(e) => changeSentence(e.target.value)}
+            text={localSentence}
+            onText={changeSentence}
             placeholder={t("quizz:sentenceBuilder.sentencePlaceholder")}
           />
           <Button variant="secondary" size="sm" onClick={handleAutoGenerate} disabled={!localSentence.trim()}>
@@ -97,12 +98,12 @@ const QuestionEditorSentence = () => {
         <p className="text-sm font-medium text-ink-muted">{t("quizz:sentenceBuilder.chunksLabel")}</p>
         {chunks.map((chunk, i) => (
           <div key={i} className="flex flex-wrap items-start gap-2">
-            <EntryInput
+            <MathEntry
               path={["chunks", i]}
               className="basis-full sm:basis-0"
               placeholder={t("quizz:sentenceBuilder.chunkPlaceholder")}
-              value={chunk}
-              onChange={(e) => updateChunk(i, e.target.value)}
+              text={chunk}
+              onText={(text) => updateChunk(i, text)}
             />
             <Button
               variant="ghost"
@@ -139,7 +140,7 @@ const QuestionEditorSentence = () => {
           />
         )}
         {chunks.length < MAX_CHUNKS && (
-          <AddButton label={t("quizz:sentenceBuilder.addChunk")} onClick={addChunk} />
+          <AddButton label={t("quizz:sentenceBuilder.addChunk")} onClick={addChunk} data-issue-path={chunks.length ? undefined : "chunks"} />
         )}
       </div>
 
@@ -152,7 +153,7 @@ const QuestionEditorSentence = () => {
                 key={i}
                 className="inline-flex max-w-full items-center rounded-full wrap-anywhere bg-surface-3 px-3 py-1 text-sm text-ink-muted"
               >
-                {chunk}
+                <RichText text={chunk} plainFallback />
               </span>
             ))}
           </div>

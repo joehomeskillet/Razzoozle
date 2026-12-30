@@ -58,18 +58,17 @@ const generate = () => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  managerStore.config.textAiConfigured = undefined
+  managerStore.config.textAiConfigured = true
   setupDom()
 })
 afterEach(cleanup)
 
 describe("QuestionEditorAIAssist", () => {
-  it("shows missing setup before sending a generation request", () => {
-    managerStore.config.textAiConfigured = false
+  it.each([false, undefined])("hides AI unless a text provider is configured (%s)", (configured) => {
+    managerStore.config.textAiConfigured = configured
     mountEditor(<QuestionEditorAIAssist />, [choice("A")])
-    click(button("manager:ai.generate.title"))
 
-    expect(hasText("manager:ai.generate.notConfigured")).toBe(true)
+    expect(findAll((p) => p["aria-haspopup"] === "dialog")).toEqual([])
     expect(findAll((p) => p.children === FROM_TOPIC)).toEqual([])
     expect(emitted(AI.GENERATE_QUESTION)).toEqual([])
   })

@@ -3,7 +3,7 @@
 // Extended: 3rd player, progress after correct answers and zero progress on wrong answers.
 // Contract: client-contract.md §3 + §6. Requires twins + E2E_PW + "E2E All Types".
 import { expect, test, type BrowserContext } from "@playwright/test"
-import { hostClickStartGame, playerJoin } from "./helpers/flower-battle"
+import { hostClickStartGame } from "./helpers/flower-battle"
 import {
   answerDeepSeaRound,
   deepSeaQuestions,
@@ -13,6 +13,7 @@ import {
   waitForDeepSeaSceneReady,
   openDeepSeaGame,
   advanceToNext,
+  joinDeepSea,
   readDeepSeaPlayerProgress,
   assertQuestionTextAbsent,
 } from "./helpers/deep-sea"
@@ -47,9 +48,9 @@ test.describe("Deep-Sea main flow with 3 players (ds-p2-d1 + WP-897)", () => {
 
       await test.step("02 join: 3 players in waiting room", async () => {
         const { pin } = game!
-        await playerJoin(player1, pin, PLAYER1)
-        await playerJoin(player2, pin, PLAYER2)
-        await playerJoin(player3, pin, PLAYER3)
+        await joinDeepSea(player1, pin, PLAYER1)
+        await joinDeepSea(player2, pin, PLAYER2)
+        await joinDeepSea(player3, pin, PLAYER3)
       })
 
       await test.step("03 host starts game", async () => {
@@ -153,9 +154,9 @@ test.describe("Deep-Sea main flow with 3 players (ds-p2-d1 + WP-897)", () => {
         game = await openDeepSeaGame(host)
         const { pin } = game
 
-        await playerJoin(player1, pin, PLAYER1)
-        await playerJoin(player2, pin, PLAYER2)
-        await playerJoin(player3, pin, PLAYER3)
+        await joinDeepSea(player1, pin, PLAYER1)
+        await joinDeepSea(player2, pin, PLAYER2)
+        await joinDeepSea(player3, pin, PLAYER3)
       })
 
       await test.step("Start game and display", async () => {

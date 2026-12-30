@@ -3,11 +3,8 @@
     "showPassword": "显示密码",
     "hidePassword": "隐藏密码",
     "signIn": "登录",
-    "title": "管理员",
-    "subtitle": "登录以管理你的游戏。",
     "signedOut": "你已退出登录。请重新登录。",
     "usernameLabel": "用户名",
-    "usernamePlaceholder": "用户名",
     "invalidInput": "需要用户名和密码",
     "invalidCredentials": "用户名或密码无效",
     "sessionsFull": "此账号的所有登录都正在主持游戏。请先结束其中一场游戏。",
@@ -21,45 +18,33 @@
   "aria": {
     "openNav": "打开导航",
     "navTitle": "导航",
-    "actionFooterCompact": "紧凑型游戏控制",
-    "exportQuestionsCsv": "将题目作答导出为 CSV",
-    "actions": {
-      "autoToggle": "切换自动前进",
-      "skipQuestion": "跳过题目",
-      "revealAnswer": "显示答案",
-      "subtractTime": "减去 10 秒",
-      "addTime": "增加 10 秒"
-    },
     "actionFooter": "页面操作"
   },
   "kickPlayer": {
     "aria": "将 {{name}} 移出游戏",
-    "title": "移除玩家？",
+    "title": "移除学生？",
     "description": "确定要将“{{name}}”移出游戏吗？",
     "confirm": "移除"
   },
   "editor": {
     "unsavedChanges": "有未保存的更改",
     "leaveTitle": "有未保存的更改",
-    "leaveDescription": "你有尚未保存的更改。是否要在离开测验前保存它们？",
     "discard": "放弃"
   },
   "mediaPicker": {
-    "title": "从媒体库选择",
     "search": "搜索",
     "searchPlaceholder": "搜索图片…",
     "empty": "媒体库中还没有图片。请在“媒体”标签页中上传一些。",
-    "noResults": "未找到匹配的图片。",
-    "openButton": "媒体库"
+    "noResults": "未找到匹配的图片。"
   },
   "quizz": {
     "withAi": "用 AI 创建",
     "aiUnavailable": "尚未为测验配置 AI。",
     "aiNeedsAdmin": "请先联系管理员启用 AI 提供商。",
     "importErrors": "文件错误",
-    "importMore": "更多题目（{{count}}）",
     "create": "创建测验",
     "delete": "删除测验",
+    "deleteTitle": "删除测验？",
     "deleteConfirm": "确定要删除“{{name}}”吗？此操作无法撤销。",
     "deleted": "测验已删除",
     "duplicate": "复制“{{name}}”",
@@ -92,44 +77,44 @@
     "sortCountDesc": "题目最多",
     "sortCountAsc": "题目最少",
     "noResults": "无匹配项",
-    "noResultsHint": "请调整你的搜索词。",
-    "duplicateTitle": "复制测验",
+    "duplicateTitle": "复制测验？",
     "duplicateConfirm": "将创建“{{name}}”的副本，并附加后缀“（副本）”。",
     "duplicateAction": "复制",
-    "bulkSelected": "已选择 {{count}} 项",
-    "bulkDelete": "删除",
-    "bulkDeleteTitle": "删除测验",
+    "bulkDeleteTitle": "删除所选测验？",
     "bulkDeleteConfirm_one": "已选择的 {{count}} 个测验将被永久删除。",
     "bulkDeleteConfirm_other": "已选择的 {{count}} 个测验将被永久删除。",
     "selectQuiz": "选择“{{name}}”",
     "moreActions": "更多选项",
-    "intro": "创建、编辑并整理测验。",
     "chooseFile": "选择文件",
     "importFormats": "选择已导出的测验（JSON）或每行一道题的 CSV 文件。CSV 必须包含 question、answer1、answer2 和 correctIndex 列。",
     "readError": "无法读取文件",
     "importTooLarge": "文件太大（最大 {{limit, number}} MB）。请选择较小的文件。",
     "imported": "测验已导入",
     "csv": {
-      "title": "检查 CSV 导入",
-      "instructions": "在 correctIndex 列中，第一个已填写的答案编号为 0。未指定时间时，每题默认 20 秒。",
-      "ready_one": "将导入 {{count}} 道题目。",
-      "ready_other": "将导入 {{count}} 道题目。",
+      "instructions": "在 correctIndex 列中，第一个已填写的答案编号为 0。多个正确答案用逗号分隔，例如 0,1。未指定时间时，每题默认 20 秒。",
       "skipped_one": "将跳过 {{count}} 行：",
       "skipped_other": "将跳过 {{count}} 行：",
       "line": "第 {{line}} 行",
-      "confirm": "导入",
       "emptyFile": "文件为空。",
       "missingHeaders": "请包含 question、answer1、answer2 和 correctIndex，或 Frage、Antwort 1、Antwort 2 和 Richtig。",
       "unclosedQuote": "有引号未闭合。从此处起的内容均未读取。",
       "textAfterQuote": "右引号后还有其他文本。",
       "extraColumns": "此行的字段数多于表头。",
-      "invalidCorrectAnswer": "Richtig 列应填写已填写答案的编号（从 1 开始）或答案文本。",
-      "ambiguousCorrectAnswer": "Richtig 列中的数字既表示一个答案的位置，又与另一个答案的文本相同。请使用 correctIndex 列明确指定正确答案。",
-      "invalidCorrectIndex": "correctIndex 列：正确答案的编号，从 0 开始，只计算已填写的答案。",
+      "invalidCorrectAnswer": "Richtig 列应填写正确答案的编号（从 1 开始，多个用逗号分隔）或答案文本。",
+      "ambiguousCorrectAnswer": "Richtig 列中的数字既表示一个位置，又与另一个答案相符。请勾选正确答案。",
+      "invalidCorrectIndex": "correctIndex 列：正确答案的编号，第一个为 0，多个用逗号分隔。只计算已填写的答案。",
       "invalidField": "“{{field}}”中的值无效。",
-      "sampleFile": "示例文件"
+      "sampleFile": "示例文件",
+      "fixed": "第 {{line}} 行现在正确了",
+      "otherFile": "选择其他文件",
+      "fix_one": "{{count}} 行需要更正",
+      "fix_other": "{{count}} 行需要更正",
+      "importCount_one": "导入 {{count}} 道题目",
+      "importCount_other": "导入 {{count}} 道题目",
+      "leftOut_one": "{{count}} 行不会导入",
+      "leftOut_other": "{{count}} 行不会导入",
+      "markCorrect": "标为正确"
     },
-    "importPreviewTitle": "导入预览",
     "sortLastEdited": "最近编辑"
   },
   "result": {
@@ -144,23 +129,19 @@
     "searchPlaceholder": "搜索结果 …",
     "dateFilter": "按日期筛选",
     "noResults": "无匹配结果",
-    "noResultsHint": "请调整搜索或日期筛选条件。",
-    "showNames": "显示名称",
-    "anonymizedPlayer": "玩家 {{index}}",
     "unassignedPoints": "无法归属",
     "stats": {
       "correctAnswers": "正确答案",
-      "playersAnswered": "已作答玩家",
+      "playersAnswered": "已作答学生",
       "avgResponseTime": "平均作答",
       "median": "中位数 {{value}}"
     },
     "table": {
-      "answered": "已作答",
       "answer": "答案",
       "correct": " 正确",
       "correctIncorrect": "正确 / 错误",
       "incorrect": " 错误",
-      "player": "玩家",
+      "player": "学生",
       "points": "分数",
       "totalPoints": "总分",
       "rank": "排名",
@@ -169,9 +150,9 @@
       "responseMs": "作答时间（毫秒）",
       "yes": "是",
       "no": "否",
-      "label": "玩家表"
+      "label": "学生表"
     },
-    "playerCount": "{{count}} 名玩家",
+    "playerCount": "{{count}} 名学生",
     "timeLimitSuffix": "秒时间限制",
     "aria": {
       "prevQuestion": "上一题",
@@ -186,17 +167,11 @@
     "share": {
       "action": "分享链接",
       "copied": "链接已复制",
-      "copyFailed": "无法复制链接",
-      "confirmTitle": "分享这个结果？",
-      "confirmDescription": "拥有此链接的人无需登录即可看到姓名和分数。",
-      "confirmAction": "复制链接"
+      "copyFailed": "无法复制链接"
     },
     "export": {
-      "csv": "导出为 CSV",
-      "done": "文件已下载",
-      "json": "导出为 JSON"
+      "done": "文件已下载"
     },
-    "intro": "查看过往游戏并分享结果。",
     "bulkDeleteTitle_one": "删除 {{count}} 条结果？",
     "bulkDeleteTitle_other": "删除 {{count}} 条结果？",
     "bulkDeleteWarning": "此操作无法撤销。",
@@ -211,7 +186,7 @@
     "ki": "AI",
     "results": "结果",
     "design": "设计",
-    "satellite": "显示屏",
+    "satellite": "投影仪",
     "submissions": "建议",
     "media": "媒体",
     "gamemode": "模式",
@@ -261,7 +236,7 @@
       "title": "可观测性",
       "description": "实时健康状况与诊断。",
       "serverHealth": "服务器健康状况",
-      "players": "玩家",
+      "players": "学生",
       "noGames": "无活跃游戏",
       "reconnects": "重新连接",
       "rejected": "被拒绝的答案",
@@ -274,8 +249,8 @@
       "grafana": "Grafana",
       "loki": "Loki",
       "prometheus": "Prometheus",
-      "players_one": "{{count}} 名玩家",
-      "players_other": "{{count}} 名玩家"
+      "players_one": "{{count}} 名学生",
+      "players_other": "{{count}} 名学生"
     },
     "logs": {
       "title": "日志",
@@ -284,23 +259,16 @@
       "client": "客户端日志",
       "download": "下载"
     },
-    "title": "开发工具",
-    "intro": "开发模式下的诊断、测试数据和 API 工具。",
     "mode": "开发模式",
     "section": {
       "debug": "调试与诊断",
       "export": "数据导出",
       "api": "API 与文档",
       "theme": "主题开发"
-    },
-    "danger": {
-      "title": "危险操作",
-      "description": "不可逆操作。需要确认。"
     }
   },
   "media": {
     "title": "媒体库",
-    "intro": "在一个地方管理图片、音频和生成的内容。",
     "empty": "暂无媒体。",
     "emptyHeadline": "媒体库为空",
     "upload": "上传",
@@ -311,7 +279,6 @@
     "search": "搜索媒体",
     "searchPlaceholder": "搜索媒体 …",
     "noResults": "无匹配媒体",
-    "noResultsHint": "请调整搜索条件或筛选条件。",
     "tooLarge": "{{name}}：文件太大",
     "uploadFailed": "上传失败",
     "filters": {
@@ -334,7 +301,6 @@
       "audio": "音频"
     },
     "bulk": {
-      "selected": "已选择 {{count}} 项",
       "delete": "删除",
       "deleteConfirm_one": "确定要删除 {{count}} 个媒体吗？",
       "deleteConfirm_other": "确定要删除 {{count}} 个媒体吗？",
@@ -364,15 +330,11 @@
   },
   "catalog": {
     "title": "题目题库",
-    "intro": "收集可复用的题目，并将它们插入任意测验。",
     "empty": "把好题目保存在这里，方便随时插入任何测验。",
     "emptyHeadline": "题库为空",
     "addManual": "创建新题目",
     "saveToCatalog": "保存到题库",
     "saved": "题目已保存到题库",
-    "insert": "插入",
-    "insertTitle": "从题库中挑选一道题目",
-    "insertSuccess": "题目已插入",
     "delete": "从题库移除",
     "deleteConfirm": "确定要从题库中移除题目“{{name}}”吗？",
     "deleted": "题目已移除",
@@ -384,7 +346,6 @@
     "search": "搜索",
     "searchPlaceholder": "搜索题库…",
     "noResults": "无匹配题目",
-    "noResultsHint": "请调整搜索条件或筛选条件。",
     "count": "{{count}} 道题目",
     "count_other": "{{count}} 道题目",
     "source": {
@@ -405,18 +366,14 @@
     "editEntry": "编辑“{{name}}”",
     "viewEntry": "查看“{{name}}”",
     "locked": "只能修改自己的题目。",
-    "bulkSelected": "已选择 {{count}} 项",
-    "bulkDelete": "删除",
     "bulkDeleteTitle": "删除题目",
     "bulkDeleteConfirm_one": "已选择的 {{count}} 道题目将从题库中永久移除。",
     "bulkDeleteConfirm_other": "已选择的 {{count}} 道题目将从题库中永久移除。",
     "savedCount": "已将 {{count}} 道题目保存到题库",
     "discardDescription": "你对这道题目的更改将会丢失。",
-    "openPicker": "从题库选取",
-    "saveQuestionToCatalog": "将第 {{index}} 题保存到题库"
+    "openPicker": "从题库选取"
   },
   "ai": {
-    "title": "AI 设置",
     "intro": "连接用于文本和图片生成的提供商。API 密钥保留在服务器上，绝不会发送到浏览器。",
     "text": {
       "title": "文本生成",
@@ -487,7 +444,6 @@
         "replaceQuestion": "替换题目和正确答案",
         "fillAnswers": "填充空白答案",
         "noChanges": "该建议不会改变现有内容。",
-        "apply": "应用",
         "discard": "放弃",
         "typeChanged": "题型已更改。请放弃该建议并重新生成。"
       },
@@ -516,13 +472,14 @@
     }
   },
   "satellite": {
-    "title": "卫星显示屏",
-    "howto": "在投影仪上打开此网址，或扫描二维码。然后在下方输入屏幕上显示的配对码。",
+    "title": "投影仪",
+    "howto": "在投影仪上打开此网址或扫描二维码，然后在此输入投影仪上显示的字符。",
     "codePlaceholder": "ABC123",
     "codeLabel": "配对码",
     "pair": "配对",
     "openHere": "在此设备上打开",
-    "paired": "显示屏已配对"
+    "paired": "投影仪已连接",
+    "kept": "投影仪将保持连接，用于你的下一场游戏。"
   },
   "sim": {
     "button": "机器人（模拟）",
@@ -541,8 +498,8 @@
   },
   "display": {
     "status": {
-      "title": "已连接的显示屏",
-      "empty": "尚无显示屏连接",
+      "title": "已连接的投影仪",
+      "empty": "尚无投影仪连接",
       "lastSeen": "最后在线于 {{seconds}} 秒前",
       "online": "在线",
       "stale": "离线",
@@ -550,146 +507,22 @@
     }
   },
   "theme": {
-    "contrast": {
-      "hint": "对比度",
-      "fail": "对比度过低"
-    },
-    "sounds": {
-      "slots": {
-        "answersMusic": "答题音乐",
-        "answersSound": "答题音效",
-        "podiumThree": "领奖台第三名",
-        "podiumSecond": "领奖台第二名",
-        "podiumFirst": "领奖台第一名",
-        "podiumSnearRoll": "领奖台鼓点",
-        "results": "结果音效",
-        "show": "揭晓音效",
-        "boump": "撞击音效",
-        "tierBronze": "青铜等级",
-        "tierSilver": "白银等级",
-        "tierGold": "黄金等级",
-        "tierDiamant": "钻石等级",
-        "flowerFertilizer": "肥料声效（花卉战役）",
-        "flowerSunbeam": "阳光束声效（花卉战役）",
-        "flowerAcidRain": "酸雨声效（花卉战役）"
-      },
-      "custom": "自定义音效",
-      "default": "默认",
-      "description": "游戏事件的音效位。",
-      "reset": "重置",
-      "test": "试听",
-      "title": "音效",
-      "toast": {
-        "uploaded": "音效已上传"
-      },
-      "upload": "上传"
-    },
-    "title": "设计",
-    "intro": "自定义你的测验外观。",
-    "default": "默认",
-    "branding": "品牌",
-    "appTitle": "应用标题",
-    "logo": "徽标",
-    "uiColors": "界面颜色",
-    "colors": {
-      "primary": "主色",
-      "background": "背景",
-      "accent": "强调色",
-      "text": "文字"
-    },
-    "answerColors": "答案颜色",
-    "contrastNote": "对比度会自动调整，以保证清晰易读。",
-    "showFooter": "显示页脚",
-    "tokens": {
-      "teamsTiers": {
-        "title": "队伍和等级"
-      },
-      "statesMisc": {
-        "title": "状态及其他颜色"
-      },
-      "fields": {
-        "teamColors": {
-          "red": "狐狸队",
-          "blue": "老鹰队",
-          "green": "狼队",
-          "yellow": "海狸队"
-        },
-        "tierColors": {
-          "bronze": "铜级",
-          "silver": "银级",
-          "gold": "金级",
-          "diamant": "钻石级"
-        },
-        "stateColors": {
-          "correct": "正确",
-          "wrong": "错误"
-        },
-        "rankColors": {
-          "up": "排名上升",
-          "down": "排名下降"
-        },
-        "timerUrgent": "计时警告",
-        "streakColor": "连胜徽章",
-        "surfaceMuted": "低调底色",
-        "footerColors": {
-          "bg": "页脚背景",
-          "text": "页脚文字"
-        }
-      }
-    },
     "preview": {
-      "sampleQuestion": "你看到了哪个图形？",
-      "sampleAnswer": "答案 {{label}}",
-      "openWindow": "打开预览窗口",
-      "join": "加入",
-      "leaderboard": "排行榜",
-      "question": "题目",
       "title": "预览"
     },
-    "templates": {
-      "delete": "删除模板",
-      "deleteConfirm": "确定要删除“{{name}}”吗？此操作无法撤销。",
-      "importError": "模板文件无效",
-      "readError": "无法读取文件",
-      "apply": "应用",
-      "edit": "编辑",
-      "emptyHeadline": "还没有模板",
-      "export": "导出",
-      "import": "导入",
-      "namePrompt": "模板名称",
-      "none": "没有可用模板",
-      "save": "保存",
-      "title": "模板",
-      "saved": "模板已保存"
-    },
     "animatedBg": {
-      "uploadDisabled": "动态背景已启用",
       "css": {
         "description": "动画背景的自定义 CSS。保存会应用当前设计。",
         "placeholder": "/* 在此输入 CSS */",
         "title": "动画 CSS"
       }
     },
-    "animation": {
-      "description": "玩家显示画面的动画设置。",
-      "previewLabel": "预览",
-      "replay": "重新播放",
-      "title": "动画"
-    },
     "toast": {
-      "imageUploaded": "图片已上传",
       "saved": "设计已保存"
     },
-    "upload": "上传",
-    "leaveDescription": "你的设计更改尚未保存，离开后将丢失。",
-    "landscape": {
-      "title": "风景",
-      "stage": "投影仪",
-      "phone": "手机"
-    }
+    "leaveDescription": "你的设计更改尚未保存，离开后将丢失。"
   },
   "submissions": {
-    "empty": "没有待处理的建议。",
     "emptyHeadline": "暂无建议",
     "approve": "批准",
     "reject": "拒绝",
@@ -734,51 +567,33 @@
       "other": "其他"
     },
     "submitLinkUnavailable": "你的个人提交链接不可用。",
-    "intro": "审核提交的题目并予以通过。",
     "approved": "建议已批准",
     "rejected": "建议已拒绝",
     "edited": "建议已保存"
   },
   "selectQuizz": {
-    "roundRecap": "每轮结束后回顾",
-    "roundRecapClassicOnly": "每轮回顾仅适用于经典模式。",
-    "copySoloLink": "复制单人链接",
+    "copySoloLink": "复制练习链接",
     "copyStudyLink": "复制学习链接",
-    "studyLinkHint": "学习链接：计分作业未结束或现场游戏进行时，孩子们看不到答案。",
+    "studyLinkHint": "学习链接：计分作业未结束或现场游戏进行时，学生看不到答案。",
     "meta": {
       "questions": "题目",
       "questions_one": "{{count}} 道题目",
       "questions_other": "{{count}} 道题目"
     },
-    "modeSelector": {
-      "scoringModeHint": "计入答题速度",
-      "teamModeHint": "玩家选择队伍",
-      "klassenModeHint": "启用班级加入"
-    },
     "selectClass": "选择班级",
-    "chooseClass": "选择一个班级 …",
     "klassenModeNeedsClass": "请选择一个班级",
     "playWithClassList": "用班级名单进行",
     "playWithClassListDescription": "学生用你班级名单里的名字加入。",
-    "intro": "选择一个测验并开始游戏。",
     "optionsTitle": "游戏选项",
     "applyOptions": "应用选项",
-    "optionsActivateHint": "打开等候室后，设置即会生效。",
     "discardChangesDialog": {
       "title": "放弃更改？",
       "description": "你修改了尚未应用的选项。要保存它们吗？",
       "discard": "放弃",
       "apply": "应用"
     },
-    "teamAssignment": {
-      "label": "队伍分配",
-      "self": "自行选择",
-      "selfHint": "玩家自己选择队伍",
-      "auto": "自动分配",
-      "autoHint": "服务器分配到人数最少的队伍"
-    },
     "experienceMode": {
-      "label": "体验模式",
+      "label": "游戏世界",
       "options": {
         "classic": {
           "name": "经典",
@@ -797,14 +612,12 @@
           "description": "各队竞相培育植物——答对问题可获得阳光点数。"
         }
       },
-      "devicesOnlyHint": "问题仅显示在玩家设备上",
       "teamsRequiredHint": "此模式在至少两个队伍时效果最佳。",
       "skippedQuestions": "此模式无法使用 {{count}} 个问题，将被跳过",
-      "lockedHint": "已锁定。管理员可在“模式”标签页中启用体验模式。"
+      "lockedHint": "已锁定。管理员可在“模式”标签页中启用游戏世界。"
     }
   },
   "gameMode": {
-    "title": "游戏模式",
     "description": "在团队模式下，分数会按队伍累加，并显示队伍排行榜。",
     "teamMode": "团队模式",
     "teamModeEnabled": "团队模式已启用",
@@ -815,14 +628,11 @@
     "lowLatencyDisabled": "低延迟模式已禁用",
     "klassenTitle": "班级模式",
     "klassenDescription": "学生用你班级名单里的名字加入。",
-    "klassenMode": "班级模式可用",
     "klassenEnabled": "班级模式已启用",
     "klassenDisabled": "班级模式已禁用",
-    "endScreenTitle": "结束画面选项",
-    "endScreenDescription": "选择教师可用的结束画面选项。",
     "endScreenModesUpdated": "结束画面选项已更新",
     "lobbyTitle": "锁定等候室",
-    "lobbyDescription": "新的孩子无法再加入。已经加入的会留在里面。",
+    "lobbyDescription": "新的学生无法再加入。已经加入的会留在里面。",
     "lobbyLocked": "等候室已锁定",
     "lobbyUnlocked": "等候室已开放",
     "randomizeAnswersTitle": "打乱答案顺序",
@@ -834,17 +644,14 @@
     "speedMode": "速度",
     "accuracyMode": "准确度",
     "endScreenMode": {
-      "full": "完整",
+      "full": "全部名次",
       "top3": "前三名",
       "private": "私密"
     },
-    "endScreenSelectTitle": "结束画面",
     "sections": {
       "flow": "游戏流程",
-      "scoring": "评分",
       "school": "学校",
-      "endScreen": "结束画面",
-      "experience": "体验模式"
+      "endScreen": "结束画面"
     },
     "endScreenModeDescription": {
       "full": "在游戏结束时显示完整排行榜。",
@@ -852,15 +659,13 @@
       "private": "游戏结束时，学生的设备上不显示排行榜。你的屏幕和投影仪上仍会显示。"
     },
     "endScreenMinOneActive": "至少一个结束画面选项必须保持激活。",
-    "experienceModesTitle": "体验模式",
-    "experienceModesDescription": "解锁更多游戏世界。之后题目只会显示在孩子们的设备上。",
-    "experienceModesEnabled": "体验模式已启用",
-    "experienceModesDisabled": "体验模式已禁用",
+    "experienceModesTitle": "游戏世界",
+    "experienceModesDescription": "解锁更多游戏世界。之后题目只会显示在学生的设备上。",
+    "experienceModesEnabled": "游戏世界已启用",
+    "experienceModesDisabled": "游戏世界已禁用",
     "flowerBattle": {
       "name": "花朵大战",
       "description": "答对题目能让你们的花长高。游戏会继续到最后一题。花长得最高的队伍获胜。等级相同时比答题分数，分数也相同就并列获胜。",
-      "recommendedParticipants": "建议：至少两个队伍（与金字塔攀登相同）。",
-      "nextGame": "更改从下一局游戏开始生效。",
       "powerupsEnabled": {
         "label": "道具",
         "description": "队伍可以获得强化道具并投票选择。"
@@ -879,35 +684,25 @@
       },
       "powerupThresholdSaved": "门槛：{{threshold}} 点阳光"
     },
-    "intro": "设定对局如何进行以及如何计分。",
-    "leaderboardTitle": "阶段排行榜",
-    "leaderboard": {
-      "top5": "前五名",
-      "all": "全部"
-    }
+    "note": "新游戏的默认设置。开始时可以为单场游戏更改。"
   },
   "achievementsConfig": {
-    "title": "奖杯",
-    "hint": "开启或关闭奖杯，并调整名称、说明和分数。",
     "enabled": "已启用",
     "name": "名称",
     "description": "描述",
-    "threshold": "阈值",
     "bonus": "奖励分",
-    "bonusHint": "解锁时额外获得的分数",
     "save": "保存",
     "saved": "已保存",
     "reset": "重置为默认值",
     "resetDone": "已重置为默认值",
-    "resetTitle": "重置奖杯？",
     "resetDescription": "阈值将恢复为默认值，已停用的奖杯将重新启用。已保存的自定义名称、描述和奖励分数将保留。未保存的编辑将被丢弃。更改将保存。",
     "thresholdHint": {
       "lastPercent": "时间窗口的最后百分比",
-      "maxMs": "最长答题时间（毫秒）",
+      "maxMs": "最长答题时间（秒）",
       "streak": "连续答对次数",
       "minAccuracyPct": "滑块最低精确度（%）",
       "minRanksUp": "排行榜上升名次",
-      "minPointsAhead": "被超越玩家的分数领先"
+      "minPointsAhead": "被超越学生的分数领先"
     },
     "unitPlaces": "个位置",
     "unitPoints": "分"
@@ -915,39 +710,29 @@
   "achievements": {
     "active": "已启用"
   },
-  "console": {
-    "resetAsset": "重置"
-  },
-  "themePreview": {
-    "playerName": "玩家 {{rank}}"
-  },
   "runningGames": {
-    "description": "管理当前进行中的游戏。",
     "refresh": "刷新",
     "emptyHeadline": "没有进行中的游戏",
     "emptyHint": "一旦你开始游戏，它就会显示在这里。",
     "pin": "PIN {{pin}}",
-    "playerCount": "{{count}} 名玩家",
+    "playerCount": "{{count}} 名学生",
     "phase": {
       "lobby": "等候室",
       "running": "进行中"
     },
-    "hostOffline": "主持人离线",
-    "takeOver": "接管",
+    "hostOffline": "你未连接",
+    "takeOver": "继续",
     "end": "结束",
-    "endConfirm": "确定要结束游戏 “{{name}}” 吗？",
+    "endConfirm": "要结束游戏“{{name}}”吗？已公布答案的题目会保存，未结束的题目不会。",
     "ended": "游戏已结束。",
-    "goToPlayTab": "转到“游玩”标签页"
+    "goToPlayTab": "转到“游玩”标签页",
+    "since": "{{time}} 开始",
+    "endTitle": "结束游戏？",
+    "playerCount_one": "{{count}} 名学生"
   },
   "auto": {
     "nextIn": "{{seconds}} 秒后继续",
     "countdownLabel": "自动前进倒计时"
-  },
-  "exit": {
-    "title": "确定要结束游戏吗？",
-    "description": "所有玩家都会收到通知，游戏将结束。",
-    "confirm": "结束游戏",
-    "keepRunning": "返回控制台，游戏继续"
   },
   "classes": {
     "create": "创建班级",
@@ -989,8 +774,6 @@
     "pickerAlreadyIn": "已在此班级中",
     "pickerHint": "选择要添加到班级“{{className}}”的学生。",
     "pickerNoResults": "未找到学生",
-    "intro": "管理班级与学生分配。",
-    "statusActive": "启用",
     "statusInactive": "已停用",
     "filterAll": "全部",
     "filterActive": "启用",
@@ -1003,14 +786,11 @@
     "deleteKeepNote": "学生账户和成绩将保留。",
     "activate": "激活",
     "deactivate": "停用",
-    "selectAll": "选择所有班级",
-    "selectFiltered": "选择所有筛选的班级",
     "studentCount_one": "{{count}} 名成员",
     "studentCount_other": "{{count}} 名成员"
   },
   "users": {
     "title": "用户管理",
-    "intro": "管理用户、教师和管理员。",
     "createTitle": "创建新用户",
     "created": "用户已创建",
     "loadFailed": "无法加载用户",
@@ -1035,7 +815,6 @@
     "passwordRequired": "密码必填",
     "passwordReset": "密码已重置",
     "resetFailed": "重置失败",
-    "enterNewPassword": "输入新密码",
     "role": {
       "user": "用户",
       "admin": "管理员",
@@ -1072,7 +851,6 @@
   },
   "profile": {
     "clearInputs": "清空输入",
-    "intro": "你的个人资料和设置",
     "changePassword": {
       "title": "修改密码",
       "description": "修改你的密码以保护你的账户。",
@@ -1103,12 +881,10 @@
       "unavailable": "此实例尚未配置个人密钥。你无需进行任何操作。",
       "removeConfirmTitle": "要移除“{{label}}”的密钥吗？",
       "removeConfirmDescription": "你为“{{label}}”保存的 API 密钥将被删除，且无法恢复。"
-    },
-    "welcome": "欢迎"
+    }
   },
   "schueler": {
     "title": "学生管理",
-    "description": "跨班级管理学生，并打印他们的登录信息。",
     "empty": "还没有学生",
     "emptyHint": "使用“创建学生”添加第一名学生。",
     "create": "创建学生",
@@ -1137,7 +913,7 @@
     "noClasses": "暂无班级",
     "created": "学生已创建",
     "pinTitle": "登录码",
-    "pinHint": "记下登录码或展示给孩子看——孩子用它登录游戏。",
+    "pinHint": "记下登录码或展示给学生看——学生用它登录游戏。",
     "showPin": "显示登录码",
     "regenPin": "重新生成",
     "regenConfirm": "确定要生成新的登录码吗？旧的登录码将失效。",
@@ -1157,15 +933,12 @@
     "filterAll": "全部",
     "filterActive": "启用中",
     "filterInactive": "已停用",
-    "removeFromClass": "从班级移除",
     "bulkConfirmTitleActivate": "要启用 {{count}} 名学生吗？",
     "bulkConfirmTitleDeactivate": "要停用 {{count}} 名学生吗？",
     "bulkConfirmTitleDelete": "要删除 {{count}} 名学生吗？",
     "deleteImpactNote": "所有班级归属、作业访问权限和作业作答记录都将被删除。游戏成绩将保留在原姓名下。",
     "assignDialogTitle": "分配班级",
     "assignOnlyActive": "仅显示启用的班级。",
-    "selectAll": "选择全部学生",
-    "selectFiltered": "选择全部筛选后的学生",
     "printCredentials": "打印登录信息",
     "printDialogTitle": "打印登录信息",
     "printSummaryTitle": "学生登录码",
@@ -1182,12 +955,10 @@
     "printFormatSummary": "教师汇总单",
     "printConfidentialNote": "机密 — 请勿外传。",
     "printLoginHint": "请使用你的 PIN 登录：",
-    "printedAt": "打印于 {{date}}",
     "printScope": "范围",
     "printFormat": "格式"
   },
   "labels": {
-    "title": "标签",
     "description": "定义全局标签（科目）以组织测验、媒体和目录条目。",
     "emptyState": "在上方输入名称，然后选择“创建标签”。",
     "create": "创建标签",
@@ -1228,11 +999,6 @@
     "deleteLabel": "删除标签"
   },
   "skeleton": {
-    "import": {
-      "title": "导入骨架？",
-      "confirm": "当前主题、CSS 和 JS 将被 ZIP 内容替换。",
-      "confirmLabel": "选择 ZIP"
-    },
     "js": {
       "confirmTitle": "保存 JavaScript？",
       "confirm": "此代码将在每个连接的设备上运行。仅保存受信任的代码。",
@@ -1240,7 +1006,7 @@
       "description": "在每个连接的设备上执行的自由格式 JavaScript。",
       "label": "JavaScript 代码",
       "placeholder": "// JavaScript 代码\nconsole.log(window.razzoozle.theme)",
-      "warning": "⚠ 此 JavaScript 在每个玩家设备上运行 — 仅粘贴受信任的代码（存储型 XSS 风险）。",
+      "warning": "⚠ 此 JavaScript 在每个学生设备上运行 — 仅粘贴受信任的代码（存储型 XSS 风险）。",
       "save": "保存 JavaScript"
     },
     "transfer": {
@@ -1280,20 +1046,15 @@
   "bulk": {
     "selected": "已选择 {{count}} 项",
     "selectAll": "全选",
-    "selectAllFiltered": "选择所有筛选结果",
     "clearSelection": "清除选择",
     "activate": "启用",
     "deactivate": "禁用",
-    "deleteSelected": "删除所选",
+    "deleteSelected": "删除",
     "andNMore": "以及其他 {{count}} 个",
-    "skippedProtected": "已跳过 {{count}} 个受保护账户",
     "resultSucceeded": "{{count}} 个成功",
     "resultSkipped": "已跳过 {{count}} 个",
     "resultFailed": "{{count}} 个失败",
-    "resultCompleted": "已完成",
-    "allSelected": "已选择全部 {{count}} 条记录",
-    "allFilteredSelected": "已选择全部 {{count}} 条筛选记录",
-    "selectedOfTotal": "已选择 {{selected}} 个（共 {{total}} 个）"
+    "resultCompleted": "已完成"
   },
   "templates": {
     "useTitle": "从模板创建测验",
@@ -1303,7 +1064,6 @@
       "history": "历史",
       "math": "数学"
     },
-    "title": "模板",
     "use": "使用",
     "draft": "草稿",
     "open": "从模板创建",
@@ -1336,18 +1096,22 @@
       "tagsHint": "用逗号分隔"
     },
     "deleteConfirm": {
-      "title": "删除模板？",
-      "confirm": "删除"
+      "title": "删除模板？"
     },
     "saved": "模板已保存",
-    "deleted": "模板已删除",
-    "createError": "无法创建模板。",
     "saveError": "无法保存模板。",
     "conflictTitle": "模板已被修改",
-    "conflictDescription": "重新加载会丢弃未保存的更改。",
     "deleteError": "无法删除模板。",
     "questionCount_one": "{{count}} 个问题",
-    "quizTitle": "测验标题"
+    "quizTitle": "测验标题",
+    "saveTitle": "创建模板",
+    "existsText": "同名模板已存在。",
+    "replace": "替换",
+    "createSecond": "另建一个模板",
+    "pickReplace": "要替换哪个模板？",
+    "replaceConflict": "模板在此期间已被修改。请检查后重新保存。",
+    "saveText_one": "模板将采用当前版本（{{count}} 道题目）。",
+    "saveText_other": "模板将采用当前版本（{{count}} 道题目）。"
   },
   "balanceTeams": "平衡队伍",
   "startWarning": {
@@ -1359,8 +1123,6 @@
   },
   "cap": {
     "invalid": "请输入 1 到 200 之间的整数。",
-    "title": "参与人数上限",
-    "unlimited": "无限制",
     "custom": "自定义"
   },
   "showLeaderboard": "排行榜",
@@ -1442,7 +1204,7 @@
     "partial": "部分正确",
     "wrong": "错误",
     "answered": "已回答",
-    "viewPin": "在“学生”标签页查看 PIN",
+    "viewPin": "在“学生管理”中查看 PIN",
     "save": "保存",
     "reopenWarning": "作业曾关闭，学生在这期间可能看过答案。",
     "confirmCloseTitle": "立即关闭作业？",
@@ -1464,5 +1226,188 @@
     "attemptDetails": "第 {{number}} 次尝试 · {{date}} · 答对 {{count}} / {{total}} 题 · {{percent}}%",
     "attemptDetailsUnscored": "第 {{number}} 次尝试 · {{date}} · 已提交",
     "actions": "作业操作"
+  },
+  "play": {
+    "points": "得分",
+    "pointsSpeed": "速度计分",
+    "pointsAccuracy": "只按正确与否计分",
+    "teams": "队伍",
+    "teamsNone": "不分队",
+    "teamsSelf": "自行选择",
+    "teamsAuto": "自动分配",
+    "teamCount": "队伍数量",
+    "ranking": "阶段排行榜",
+    "rankingTop5": "前五名",
+    "rankingAll": "全部",
+    "endScreen": "结束画面",
+    "timeLimit": "每题限时",
+    "timeLimitOff": "每道题由你公布答案。速度不计分。",
+    "sound": "投影仪声音",
+    "recap": "每题后回顾",
+    "recapClassicOnly": "仅限经典模式",
+    "cap": "人数上限",
+    "capNone": "不限",
+    "summary": "开始时生效：{{options}}",
+    "worldTeams": "使用此游戏世界时，队伍会自动组建。",
+    "withLimit": "限时",
+    "withoutLimit": "不限时",
+    "running": "你的游戏“{{name}}”仍在进行中。",
+    "resume": "继续",
+    "empty": "还没有测验。创建你的第一个吧。",
+    "create": "创建测验",
+    "onlyArchived": "你的所有测验都在归档中。",
+    "openArchive": "查看归档",
+    "nothing": "未找到与“{{query}}”相关的内容。",
+    "clearSearch": "清除搜索",
+    "more": "其他",
+    "allOptions": "全部游戏选项",
+    "nextGame": "用于下一场游戏",
+    "short": {
+      "speed": "速度计分",
+      "accuracy": "只按正确与否计分",
+      "teamsNone": "不分队",
+      "teamsSelf": "{{teams}} 队自行选择",
+      "teamsAuto": "自动分成 {{teams}} 队",
+      "top5": "前五名",
+      "all": "完整阶段排行榜",
+      "full": "全部名次",
+      "top3": "前三名",
+      "private": "结束画面私密",
+      "recap": "每题后回顾",
+      "cap": "最多 {{max}} 人",
+      "classList": "使用班级名单"
+    }
+  },
+  "after": {
+    "again": "再玩一次",
+    "result": "查看结果",
+    "exitTitle": "结束游戏？",
+    "exitText": "已公布答案的题目会保存，未结束的题目不会。你也可以让游戏继续进行，稍后再回来。",
+    "keepRunning": "继续进行",
+    "exit": "结束",
+    "ended": "游戏已结束。结果已保存。",
+    "endedNoResult": "游戏已结束。只要有一道题公布过答案，就会有结果。你可以在“结果”中找到。",
+    "top3": "前三名",
+    "allPlaces": "全部名次"
+  },
+  "quizList": {
+    "edited": "编辑于 {{day}}",
+    "play": "游玩",
+    "archiveHits_one": "归档中有 {{count}} 条匹配",
+    "archiveHits_other": "归档中有 {{count}} 条匹配",
+    "importTitle": "导入测验"
+  },
+  "resultView": {
+    "byPerson": "按人员",
+    "byQuestion": "按题目",
+    "hideNames": "隐藏姓名",
+    "showNames": "显示姓名",
+    "person": "人员 {{index}}",
+    "everyone": "全部",
+    "place": "名次",
+    "name": "姓名",
+    "correct": "正确",
+    "points": "得分",
+    "average_one": "{{count}} 名学生，平均答对 {{correct}}/{{total}}",
+    "average": "{{count}} 名学生，平均答对 {{correct}}/{{total}}",
+    "noAnswer": "未作答",
+    "chosenBy_one": "{{count}} 人选择了“{{answer}}”",
+    "chosenBy": "{{count}} 人选择了“{{answer}}”",
+    "export": "导出",
+    "exportTable": "名次和得分 (CSV)",
+    "exportAnswers": "全部答案 (CSV)",
+    "exportJson": "数据 (JSON)",
+    "separator": "分隔符",
+    "semicolon": "分号（适用于瑞士版 Excel）",
+    "comma": "逗号",
+    "share": "分享",
+    "shareTitle": "分享带姓名的结果？",
+    "shareText": "拿到链接的人无需登录即可看到所有姓名和得分。",
+    "shareAction": "复制带姓名的链接",
+    "again": "再玩一次这个测验"
+  },
+  "sheet": {
+    "back": "返回总览",
+    "score": "答对 {{correct}}/{{total}}",
+    "question": "题目",
+    "yours": "你的答案",
+    "right": "正确答案是",
+    "previous": "上一位",
+    "next": "下一位",
+    "print": "打印此页"
+  },
+  "mediaPage": {
+    "deleteTitle": "删除此媒体？"
+  },
+  "catalogPage": {
+    "edit": "编辑题库题目",
+    "create": "新建题库题目",
+    "deleteTitle": "从题库中移除此题目？",
+    "remove": "移除"
+  },
+  "trophies": {
+    "hint": "解锁时，奖励分会加到测验得分中。",
+    "from": "起点",
+    "reset": "全部恢复默认",
+    "resetTitle": "重置所有奖杯？",
+    "resetText": "阈值恢复为初始值，已停用的奖杯重新启用。自定义的名称、说明和奖励分保留。"
+  },
+  "design": {
+    "logo": "标志",
+    "logoHint": "显示在投影仪的等候室画面和手机的加入页面。",
+    "logoFormat": "PNG、JPG 或 WebP，最大 2 MB。建议 800 × 240 像素。",
+    "logoChoose": "选择标志",
+    "logoChange": "更换标志",
+    "logoRemove": "移除",
+    "logoEmpty": "没有自定义标志。将显示 Razzoozle。",
+    "tooBig": "文件过大。请选择不超过 2 MB 的图片。",
+    "tooManyPixels": "图片尺寸过大。请选择每边不超过 4096 像素的图片。",
+    "unreadable": "该文件不是可读取的 PNG、JPG 或 WebP。请选择其他图片。",
+    "color": "主色",
+    "colorHint": "用于主按钮，并标记所选项和键盘焦点。风景、答案和计时环保持原有颜色。",
+    "tones": {
+      "night": "夜蓝",
+      "lake": "深水蓝",
+      "fir": "冷杉绿",
+      "slate": "石板蓝",
+      "plum": "李紫",
+      "rust": "铁锈红"
+    },
+    "customColor": "自定义颜色",
+    "darkened": "颜色太浅。游戏中会显示得更深，以保证文字清晰可读。",
+    "sound": "声音",
+    "soundHint": "将投影仪和手机上的游戏音效关闭、调低或设为正常音量。",
+    "motion": "动效",
+    "motionHint": "关闭投影仪和手机上的动效、柔和淡入，或照常显示效果。",
+    "modes": {
+      "off": "关闭",
+      "quiet": "轻声",
+      "calm": "柔和",
+      "normal": "正常"
+    },
+    "test": "测试声音和动效",
+    "status": "声音 {{sound}} · 动效 {{motion}}",
+    "deviceReduced": "设备已减弱动效",
+    "reset": "恢复原版",
+    "resetTitle": "恢复原版？",
+    "resetText": "草稿中的标志、主色以及声音和动效设置将丢失。点击“保存”后才会保存。",
+    "resetConfirm": "使用原版",
+    "scope": "适用于所有新游戏",
+    "save": "保存",
+    "saving": "正在保存…",
+    "saved": "已保存",
+    "retry": "重新保存",
+    "failed": "保存失败。你的更改仍然保留。",
+    "stage": "投影仪",
+    "phone": "手机",
+    "legacy": "此设计还包含旧版本的其他调整。它们会保留。",
+    "resetLegacy": "旧版本的其他调整也会丢失。",
+    "changedElsewhere": "有人刚刚更改了设计。你的更改仍然保留。"
+  },
+  "reasons": {
+    "noChanges": "没有任何更改",
+    "passwordFields": "请填写全部三个字段",
+    "name": "请先输入名称",
+    "busy": "请稍候…"
   }
 }

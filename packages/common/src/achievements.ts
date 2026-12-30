@@ -77,11 +77,6 @@ export const ACHIEVEMENTS_REGISTRY = [
       max: 100000,
     },
   },
-  {
-    id: "perfect_round",
-    tier: "gold",
-    threshold: { key: "streak", default: 5, unit: "×", min: 2, max: 30 },
-  },
   // Diamant
   {
     id: "streak_10",

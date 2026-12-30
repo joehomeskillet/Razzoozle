@@ -58,7 +58,6 @@ async function playerJoin(page: Page, pin: string, username: string) {
   await page.goto("/")
   await page.getByTestId("pin-input-digit-0").click()
   await page.keyboard.type(pin)
-  await page.getByTestId("join-submit").click()
   await page.getByTestId("username-input").fill(username)
   await page.getByTestId("join-submit").click()
   await expect(page.getByTestId("waiting-room")).toBeVisible({
@@ -186,8 +185,12 @@ test.describe("Experience Display Content-Free Payload (WP #877)", () => {
           await expect.poll(() => phases).toContain("game_complete")
           await expect(beamer.getByTestId("finale-container")).toBeVisible()
           for (const [index, player] of players.entries()) {
-            await expect(player.getByTestId("finale-container").locator('[aria-current="true"]'))
-              .toContainText(`Stage-${index + 1}`)
+            const finale = player.getByTestId("finale-container")
+            await expect(finale).toContainText(`Stage-${index + 1}`)
+            // The own row stands in the table behind the button.
+            await finale.getByRole("button", { name: "Rangliste", exact: true }).click()
+            await expect(finale.locator('[aria-current="true"]')).toContainText(`Stage-${index + 1}`)
+            await finale.getByRole("button", { name: "Zurück", exact: true }).click()
           }
           await expectContentFree()
           await capture("finale")
@@ -198,3 +201,75 @@ test.describe("Experience Display Content-Free Payload (WP #877)", () => {
     })
   }
 })
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`deep sea recovers from WebGL context loss (${reducedMotion})`, async ({ page: host, browser }) => {
+    test.setTimeout(120_000)
+    const question = { ...quizFixture.questions[0], time: 60 }
+    const game = await openLiveGame(host, { questions: [question], experienceMode: "deep_sea_escape", autoTeams: false })
+    try {
+      const beamer = await openBeamer(browser, game, async (page) => {
+        await page.emulateMedia({ reducedMotion })
+        await page.addInitScript(() => {
+          // Keep the last frame readable even when reduced motion stops the ticker.
+          HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+            apply(getContext, canvas: HTMLCanvasElement, [kind, options]) {
+              if (canvas.dataset.testid === "deep-sea-pixi-canvas" && /^webgl2?$/.test(kind)) {
+                options = { ...options, preserveDrawingBuffer: true }
+              }
+              return Reflect.apply(getContext, canvas, [kind, options])
+            },
+          })
+        })
+      })
+      await joinLivePlayer(browser, game, { ...playerViewports[1], name: PLAYER1 })
+      await startLiveGame(game)
+
+      const canvas = beamer.getByTestId("deep-sea-pixi-canvas")
+      const fallback = beamer.getByTestId("deep-sea-static-fallback")
+      await expect(canvas.locator("..")).toHaveAttribute("data-ready", "true", { timeout: 30_000 })
+      const painted = () => canvas.evaluate((element: HTMLCanvasElement) => {
+        const gl = element.getContext("webgl2") ?? element.getContext("webgl")
+        if (!gl || gl.isContextLost()) return false
+        const frame = document.createElement("canvas")
+        frame.width = 1
+        frame.height = 2
+        const context = frame.getContext("2d")!
+        context.drawImage(element, 0, 0, 1, 2)
+        const pixels = context.getImageData(0, 0, 1, 2).data
+        return pixels[3] > 0 && pixels[7] > 0 && pixels.slice(0, 3).some((value, index) => value !== pixels[index + 4])
+      })
+      await expect.poll(painted).toBe(true)
+
+      const loseContext = (restore: boolean) => canvas.evaluate(async (element: HTMLCanvasElement, restore) => {
+        const gl = element.getContext("webgl2") ?? element.getContext("webgl")
+        const extension = gl?.getExtension("WEBGL_lose_context")
+        if (!extension) throw new Error("WEBGL_lose_context is unavailable on the deep sea canvas")
+        const lost = new Promise<void>((resolve) => element.addEventListener("webglcontextlost", () => resolve(), { once: true }))
+        extension.loseContext()
+        await lost
+        if (!restore) return
+
+        await new Promise((resolve) => setTimeout(resolve, 1_000))
+        const restored = new Promise<void>((resolve) => element.addEventListener("webglcontextrestored", () => resolve(), { once: true }))
+        extension.restoreContext()
+        await restored
+      }, restore)
+
+      await loseContext(true)
+      await expect.poll(painted).toBe(true)
+      // The first loss must leave no fallback timer behind.
+      await beamer.waitForTimeout(2_100)
+      await expect(fallback).toHaveCount(0)
+      await expect(canvas).toBeVisible()
+
+      await loseContext(false)
+      await beamer.waitForTimeout(2_500)
+      await expect(fallback).toHaveCount(0)
+      await expect(fallback).toBeVisible({ timeout: 2_500 })
+      await expect(canvas).toHaveCount(0)
+    } finally {
+      await game.cleanup()
+    }
+  })
+}

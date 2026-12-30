@@ -6,6 +6,8 @@ import {
   SettingRowRestartBadge,
   SettingRowStatusMessage,
   SettingRowDescription,
+  settingRowSideClass,
+  type SettingRowLayout,
 } from "./SettingRowMeta"
 
 export interface LabelRowProps {
@@ -36,6 +38,8 @@ export interface LabelRowProps {
   disabled?: boolean
   /** Optional 16px icon rendered before the label text (star-brand.md Dialog-Muster). */
   icon?: LucideIcon
+  /** Place the label beside the field (default) or above it at every width. */
+  layout?: SettingRowLayout
 }
 
 /**
@@ -63,6 +67,7 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
       className,
       disabled,
       icon: Icon,
+      layout = "side",
     },
     ref
   ) => {
@@ -72,12 +77,14 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
     const descId = id && description ? `${id}-desc` : undefined
     const statusId = id && statusMessage ? `${id}-status` : undefined
     const describedBy = clsx(descId, statusId)
+    const side = layout === "side"
 
     return (
       <div
         ref={ref}
         className={clsx(
-          "flex flex-col gap-1 sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-start sm:gap-x-4",
+          "flex flex-col gap-1",
+          side && clsx("sm:grid sm:items-start sm:gap-x-4", settingRowSideClass),
           className
         )}
         id={id}
@@ -87,8 +94,9 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
           {...(htmlFor ? { htmlFor } : {})}
           id={titleId}
           className={clsx(
-            "shrink-0 text-sm font-medium text-ink-muted sm:min-h-11 sm:py-2.5",
+            "shrink-0 text-sm font-medium text-ink-muted",
             "flex flex-wrap items-start gap-2",
+            side && "sm:min-h-11 sm:py-2.5",
             htmlFor && "cursor-pointer"
           )}
         >
@@ -119,7 +127,7 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
 
         {description && (
           <>
-            <div aria-hidden className="hidden sm:block" />
+            {side && <div aria-hidden className="hidden sm:block" />}
             <SettingRowDescription
               description={description}
               descId={descId}
@@ -129,7 +137,7 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
 
         {statusMessage && (
           <>
-            <div aria-hidden className="hidden sm:block" />
+            {side && <div aria-hidden className="hidden sm:block" />}
             <SettingRowStatusMessage
               statusMessage={statusMessage}
               statusId={statusId}

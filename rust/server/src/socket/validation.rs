@@ -12,6 +12,8 @@ use serde_json::Value;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+mod math_text;
+
 fn is_js_whitespace(c: char) -> bool {
     // ECMAScript String.prototype.trim(): WhiteSpace + LineTerminator
     // (includes U+FEFF BOM/ZWNBSP, which Rust's char::is_whitespace omits).
@@ -572,7 +574,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             if is_blank(c) {
                 return Err("errors:quizz.chunkEmpty");
             }
-            if c.chars().count() > 40 {
+            if (writing || c.chars().count() > 40) && !math_text::chunk_fits(c) {
                 return Err("errors:quizz.chunkTooLong");
             }
         }

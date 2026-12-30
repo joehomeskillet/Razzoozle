@@ -105,9 +105,11 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   },
 }))
 
-vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
-  ...(await original<object>()),
-  GAME_STATE_COMPONENTS: {
+vi.mock("@razzoozle/web/features/game/phone/PhoneFrame", () => ({
+  PhoneFrame: ({ children }: { children?: ReactNode }) => children,
+}))
+vi.mock("@razzoozle/web/features/game/phone/phoneStates", () => ({
+  PHONE_STATE_COMPONENTS: {
     WAIT: () => null,
     FINISHED: () => "finished",
     SHOW_QUESTION: () => null,
@@ -151,9 +153,9 @@ vi.mock(
   "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning",
   () => ({ default: () => null }),
 )
-vi.mock("@razzoozle/web/features/game/components/states/Ended", () => ({
-  default: (props: { onResume?: () => void }) => {
-    h.resumeHere = props.onResume
+vi.mock("@razzoozle/web/features/game/phone/PhoneNotice", () => ({
+  PhoneNotice: ({ id, onAction }: { id: string; onAction?: () => void }) => {
+    h.resumeHere = id === "otherTab" ? onAction : undefined
 
     return <p>ended</p>
   },
@@ -165,9 +167,9 @@ vi.mock(
 vi.mock("@razzoozle/web/components/Loader", () => ({
   default: () => <i data-testid="loader" />,
 }))
-vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: (props: { open?: boolean; onConfirm: () => void }) => {
-    h.playerDialog = props
+vi.mock("@razzoozle/web/features/game/phone/leave", () => ({
+  LeaveBoard: ({ open, onLeave }: { open: boolean; onLeave: () => void }) => {
+    h.playerDialog = { open, onConfirm: onLeave }
 
     return null
   },
@@ -306,8 +308,8 @@ const receive = (event: string, ...args: unknown[]) => {
 const sent = (event: string) =>
   h.socket.emit.mock.calls.filter(([name]) => name === event)
 /** The server's answer to the last command, or the error if it got lost. */
-const answer = (error: Error | null, done?: boolean) =>
-  act(async () => h.socket.emit.mock.calls.at(-1)?.[2](error, done))
+const answer = (error: Error | null, reply?: boolean | string | null) =>
+  act(async () => h.socket.emit.mock.calls.at(-1)?.[2](error, reply))
 const leave = (route: TestRoute) =>
   route.onLeave?.({
     params: { gameId: "game-a" },
@@ -525,9 +527,13 @@ describe("host route", () => {
     expect(h.navigate).not.toHaveBeenCalled()
 
     await answer(null, true)
-    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(h.navigate).not.toHaveBeenCalled()
     receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
-    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(h.navigate).not.toHaveBeenCalled()
+    await answer(null, null)
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({
+      to: "/manager/config/$tab", params: { tab: "play" }, search: { ended: "" },
+    })
     expect(h.toastError).not.toHaveBeenCalled()
   })
 
@@ -548,7 +554,11 @@ describe("host route", () => {
     expect(h.navigate).not.toHaveBeenCalled()
 
     await answer(new Error("operation has timed out"))
-    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(h.navigate).not.toHaveBeenCalled()
+    await answer(null, null)
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({
+      to: "/manager/config/$tab", params: { tab: "play" }, search: { ended: "" },
+    })
     expect(h.toastError).not.toHaveBeenCalled()
   })
 
@@ -597,7 +607,7 @@ describe("host route", () => {
     const props = Object.entries(button).find(([key]) =>
       key.startsWith("__reactProps$"),
     )?.[1] as { className: string; onClick: () => void }
-    expect(allText(container)).toContain("manager:exit.keepRunning")
+    expect(allText(container)).toContain("manager:after.keepRunning")
     act(() => props.onClick())
 
     expect(h.navigate).not.toHaveBeenCalled()
@@ -702,7 +712,11 @@ describe("host route", () => {
     expect(h.blocker.proceed).not.toHaveBeenCalled()
 
     await answer(null, true)
-    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(h.navigate).not.toHaveBeenCalled()
+    await answer(null, "result-a")
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({
+      to: "/manager/config/$tab", params: { tab: "play" }, search: { ended: "result-a" },
+    })
     expect(h.blocker.proceed).not.toHaveBeenCalled()
     expect(h.blocker.reset).toHaveBeenCalledOnce()
     expect(h.toastError).not.toHaveBeenCalled()
@@ -737,10 +751,13 @@ describe("player route", () => {
     mount(playerRoute)
   }
 
-  it("does not announce a fresh join as a reconnect", () => {
+  // Only the reply opens the answers. The server tells a fresh join by its socket.
+  it("asks for the state on every entry, first without an earlier socket", () => {
     joinLobby()
 
-    expect(sent(EVENTS.PLAYER.RECONNECT)).toEqual([])
+    expect(sent(EVENTS.PLAYER.RECONNECT)).toEqual([
+      [EVENTS.PLAYER.RECONNECT, expect.objectContaining({ automatic: true, previousSocketId: undefined })],
+    ])
   })
 
   it("asks before Back leaves the lobby", () => {
@@ -804,7 +821,7 @@ describe("player route", () => {
     mount(playerRoute)
 
     expect(usePlayerStore.getState().status).toBeNull()
-    expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(1)
+    expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(2)
   })
 
   const reconnectTo = (question: number, alreadyAnswered = false) =>
@@ -858,15 +875,16 @@ describe("player route", () => {
       },
     ],
     ["after a reconnect", () => reconnectTo(1, true)],
-  ])("keeps the answer locked when the time is extended %s", (_case, answered) => {
+  ])("keeps the answer locked when the time is extended %s", async (_case, answered) => {
     const locked = () => useAnswerStore.getState().alreadyAnswered
     mount(playerRoute)
     answered()
-    act(() =>
+    await act(async () => {
       usePlayerStore.setState({
         pyramidTeamSteps: [{ teamId: "red", step: 1 }] as never,
-      }),
-    )
+      })
+      await vi.dynamicImportSettled()
+    })
 
     // The host changes the time: the same question comes again.
     receive(EVENTS.GAME.STATUS, { name: STATUS.SELECT_ANSWER, data: {} })

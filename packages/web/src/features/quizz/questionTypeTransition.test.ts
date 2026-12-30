@@ -125,14 +125,14 @@ describe("buildTypePatch", () => {
     expect(patch.solutions).toBeUndefined()
   })
 
-  it("should transition to slider with fallback defaults when current lacks values", () => {
+  it("starts a new slider with a default scale and an empty correct number", () => {
     const current = { type: "choice" as const, question: "test" }
     const patch = buildTypePatch(current, "slider")
 
     expect(patch.type).toBe("slider")
     expect(patch.min).toBe(0)
     expect(patch.max).toBe(100)
-    expect(patch.correct).toBe(50)
+    expect(patch.correct).toBeUndefined()
     expect(patch.step).toBe(1)
     expect(patch.unit).toBe("")
   })
@@ -734,7 +734,7 @@ describe("getClearedNonEmptyFields", () => {
   })
 
 describe("isBlankQuestion", () => {
-  const slider = { type: "slider", question: "", min: 0, max: 100, correct: 50, step: 1 } as const
+  const slider = { type: "slider", question: "", min: 0, max: 100, step: 1 } as const
 
   it.each([
     [{ question: "", answers: ["", "", "", ""], solutions: [] }, true],
@@ -932,9 +932,8 @@ it.each(Object.entries({ quizzDe, quizzEn, quizzEs, quizzFr, quizzIt, quizzZh })
     const technical = /→|bulk|dropdown|en masa|desplegable|en masse|via listes|in blocco|tendina|批量|下拉/i
     expect(type.vokabellisteDesc).not.toMatch(technical)
     expect(type.matchingDesc).not.toMatch(technical)
-    // The solution field stands right below, so these two do need an answer.
+    // The solution field stands right below, so this type needs an answer.
     const [noneNeeded] = noAnswers.confidence.split(/[.。]/)
     expect(noAnswers.mathematik).not.toContain(noneNeeded)
-    expect(noAnswers.slider).not.toContain(noneNeeded)
   },
 )

@@ -2,6 +2,7 @@
 //
 // Tests verify:
 // 1. rowStyles.ts: shared row classes match the console design rules.
+//    Measured geometry and colours: __tests__/e2e/listRowHitAreas.spec.ts.
 // 2. ListRow.tsx: Interface properties match spec §3.2 (Contract frozen).
 // 3. SelectableRow.tsx: role="radio", aria-checked, semantics.
 // 4. Badge.tsx: TONES mapping, assignTriggerClass structure; rendered markup (R8).
@@ -17,11 +18,10 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import type { ListRowDensity, ListRowAction, ListRowProps } from "@razzoozle/web/features/manager/components/console"
+import type { ListRowAction, ListRowProps } from "@razzoozle/web/features/manager/components/console"
 import {
   rowShellBase,
   rowRestState,
-  rowShellDensity,
   rowHoverState,
   rowSelectedState,
   rowDisabledState,
@@ -29,12 +29,11 @@ import {
   rowBodyFocusState,
   rowTitleClass,
   rowMetaClass,
-  rowLeadingClass,
   rowActionGroupClass,
   rowActionBase,
 } from "@razzoozle/web/features/manager/components/console"
 
-import { ListRow, SelectableRow } from "@razzoozle/web/features/manager/components/console"
+import { EmptyState, ListRow, SelectableRow } from "@razzoozle/web/features/manager/components/console"
 import type { SelectableRowProps } from "@razzoozle/web/features/manager/components/console/SelectableRow"
 
 import type { BadgeTone } from "@razzoozle/web/components/manager/Badge"
@@ -45,8 +44,8 @@ import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import { Check as CheckIcon } from "lucide-react"
 
 describe("rowStyles Contract (SDD §3.1, R13)", () => {
-  it("rowShellBase contains radius and transition", () => {
-    expect(rowShellBase).toContain("rounded-theme")
+  it("rowShellBase contains the transition and no radius: rows share one surface", () => {
+    expect(rowShellBase).not.toContain("rounded")
     expect(rowShellBase).toContain("transition-colors")
   })
 
@@ -56,27 +55,18 @@ describe("rowStyles Contract (SDD §3.1, R13)", () => {
     expect(rowShellBase).not.toContain("outline-")
   })
 
-  it("rowRestState contains surface bg and line outline", () => {
-    expect(rowRestState).toContain("outline-1")
-    expect(rowRestState).toContain("-outline-offset-1")
-    expect(rowRestState).toContain("bg-surface")
-    expect(rowRestState).toContain("outline-line")
-  })
-
-  it("rowShellDensity has default and compact variants", () => {
-    expect(rowShellDensity.default).toBe("p-4")
-    expect(rowShellDensity.compact).toBe("px-4 py-2")
+  it("rowRestState is the plain surface, the lines belong to the list", () => {
+    expect(rowRestState).toBe("bg-surface")
   })
 
   it("rowHoverState only changes the interactive row surface", () => {
     expect(rowHoverState).toBe("enabled:not-aria-disabled:hover:bg-surface-2")
   })
 
-  it("rowSelectedState contains accent-tint bg and primary outline (exclusive, not additive)", () => {
+  it("rowSelectedState contains accent-tint bg and an ink bar (exclusive, not additive)", () => {
     expect(rowSelectedState).toContain("bg-accent-tint")
-    expect(rowSelectedState).toContain("outline-2")
-    expect(rowSelectedState).toContain("-outline-offset-2")
-    expect(rowSelectedState).toContain("outline-brand-primary")
+    expect(rowSelectedState).toContain("before:bg-ink")
+    expect(rowSelectedState).not.toContain("outline")
     // Selected state is EXCLUSIVE, not layered on rowRestState.
     expect(rowSelectedState).not.toContain("hover:")
   })
@@ -117,13 +107,6 @@ describe("rowStyles Contract (SDD §3.1, R13)", () => {
     expect(rowMetaClass).toContain("text-ink-subtle")
   })
 
-  it("rowLeadingClass contains flex, shrink-0, and ink-muted", () => {
-    expect(rowLeadingClass).toContain("flex")
-    expect(rowLeadingClass).toContain("shrink-0")
-    expect(rowLeadingClass).toContain("items-center")
-    expect(rowLeadingClass).toContain("text-ink-muted")
-  })
-
   it("rowActionGroupClass contains flex, shrink-0, and gap-2", () => {
     expect(rowActionGroupClass).toContain("flex")
     expect(rowActionGroupClass).toContain("shrink-0")
@@ -138,13 +121,6 @@ describe("rowStyles Contract (SDD §3.1, R13)", () => {
 })
 
 describe("ListRow — API contract (SDD §3.2, R12)", () => {
-  it("ListRowDensity type accepts 'default' | 'compact'", () => {
-    const typeDefaultVar: ListRowDensity = "default"
-    const typeCompactVar: ListRowDensity = "compact"
-    expect(typeDefaultVar).toBe("default")
-    expect(typeCompactVar).toBe("compact")
-  })
-
   it("ListRowAction interface has required key, icon, label, onClick", () => {
     const action: ListRowAction = {
       key: "test",
@@ -190,10 +166,9 @@ describe("ListRow — API contract (SDD §3.2, R12)", () => {
     expect(props.meta).toBe("5 questions")
   })
 
-  it("ListRowProps accepts new optional props: density, hoverable, selected, expanded, disabled, details, onClick, bodyLabel", () => {
+  it("ListRowProps accepts new optional props: hoverable, selected, expanded, disabled, details, onClick, bodyLabel", () => {
     const props: ListRowProps = {
       title: "Test",
-      density: "compact",
       hoverable: true,
       selected: true,
       expanded: false,
@@ -202,7 +177,6 @@ describe("ListRow — API contract (SDD §3.2, R12)", () => {
       onClick: () => {},
       bodyLabel: "Open quiz",
     }
-    expect(props.density).toBe("compact")
     expect(props.hoverable).toBe(true)
     expect(props.selected).toBe(true)
     expect(props.expanded).toBe(false)
@@ -240,15 +214,6 @@ describe("SelectableRow — Radio selection (SDD §3.2, R12)", () => {
     }
     expect(props.meta).toBe("15 questions")
   })
-
-  it("SelectableRow accepts leading icon slot", () => {
-    const props: SelectableRowProps = {
-      title: "Quiz B",
-      leading: <span>Icon</span>,
-      selected: false,
-    }
-    expect(props.leading).toBeDefined()
-  })
 })
 
 describe("Rows below sm — readable title, stable height (design.md D13)", () => {
@@ -267,14 +232,42 @@ describe("Rows below sm — readable title, stable height (design.md D13)", () =
     }
   })
 
-  it("shows the label of the row's primary action, other actions stay icons", () => {
+  it("Wort-Aktion ist nicht gefüllt", () => {
     const markup = renderToStaticMarkup(
       <ListRow title="Quiz" actions={[{ ...action, label: "Join", showLabel: true }, action]} />,
     )
     expect(markup).toContain("<span>Join</span>")
     expect(markup).toContain('aria-label="Join"')
-    expect(markup.match(/button-primary/g)).toHaveLength(1)
+    expect(markup).not.toContain("button-primary")
+    // Border and word, the other actions stay plain icons.
+    expect(markup.match(/button-secondary/g)).toHaveLength(1)
+    expect(markup.match(/button-ghost/g)).toHaveLength(1)
     expect(markup).not.toContain("<span>Edit</span>")
+  })
+
+  it("Zeile zeigt kein Symbol vor dem Titel", () => {
+    const markup = renderToStaticMarkup(<ListRow title="Quiz" leading={<i>Symbol</i>} />)
+    expect(markup).toContain("Quiz")
+    expect(markup).not.toContain("Symbol")
+    expect(markup).not.toContain("leading")
+  })
+
+  it("Löschtaste ist in Ruhe ein graues Symbol und behält Namen und testId", () => {
+    const markup = renderToStaticMarkup(
+      <ListRow title="Quiz" actions={[{ ...action, label: "Löschen", destructive: true, testId: "row-delete" }]} />,
+    )
+    expect(markup).toContain('aria-label="Löschen"')
+    expect(markup).toContain('data-testid="row-delete"')
+    expect(markup).toContain("button-ghost")
+    expect(markup).not.toContain("button-danger")
+
+    // A locked button names the reason.
+    const locked = renderToStaticMarkup(
+      <ListRow title="Quiz" actions={[{ ...action, label: "Löschen", title: "Gehört der Schule", destructive: true, disabled: true }]} />,
+    )
+    expect(locked).toContain('aria-label="Gehört der Schule"')
+    expect(locked).toContain('title="Gehört der Schule"')
+    expect(locked).toContain("disabled")
   })
 
   it("keeps a minimum body width and lets the actions wrap", () => {
@@ -290,6 +283,24 @@ describe("Rows below sm — readable title, stable height (design.md D13)", () =
       "Quiz",
     )
     expect(clickable.some((c) => c.includes("max-sm:min-w-40"))).toBe(true)
+  })
+})
+
+describe("EmptyState — ein Satz, ein Knopf", () => {
+  it("EmptyState zeigt genau einen Satz und höchstens einen Knopf", () => {
+    const props = { icon: CheckIcon, headline: "Noch keine Klassen.", hint: "Zweiter Satz." }
+    const plain = renderToStaticMarkup(<EmptyState {...props} />)
+    expect(plain.replace(/<[^>]*>/g, "")).toBe("Noch keine Klassen.")
+    expect(plain).not.toContain("<svg")
+    expect(plain).not.toContain("<button")
+
+    const withAction = renderToStaticMarkup(
+      <EmptyState {...props} action={{ label: "Klasse anlegen", onClick: () => {} }} />,
+    )
+    expect(withAction.replace(/<[^>]*>/g, "")).toBe("Noch keine Klassen.Klasse anlegen")
+    expect(withAction.match(/<button/g)).toHaveLength(1)
+    // The footer keeps the one filled button of the page.
+    expect(withAction).not.toContain("button-primary")
   })
 })
 

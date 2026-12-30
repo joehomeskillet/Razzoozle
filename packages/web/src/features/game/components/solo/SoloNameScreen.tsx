@@ -1,10 +1,11 @@
-import { motion, useReducedMotion } from "motion/react"
 import { useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { storedNameIssues, trimWhiteSpace, USERNAME_MIN_LENGTH } from "@razzoozle/common/validators/storedName"
 import Button from "@razzoozle/web/components/Button"
-import Input from "@razzoozle/web/components/Input"
-import { landscapeHeight, useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
+import { landscapeHeight } from "@razzoozle/web/components/landscapeFit"
+import { Board } from "../../phone/Board"
+import { PhoneSoloFrame } from "../../phone/solo/PhoneSoloFrame"
+import { useKeyboard } from "../../phone/useKeyboard"
 
 // ---------------------------------------------------------------------------
 // Name entry screen
@@ -14,6 +15,14 @@ import { landscapeHeight, useLandscapeFit } from "@razzoozle/web/components/land
 function parseName(value: string) {
   const name = trimWhiteSpace(value)
   return { name, errorKey: storedNameIssues(name)[0] ?? null }
+}
+
+/** What the parts of a field need, without the room the field spreads them over. */
+function neededHeight(field: Element) {
+  const { minHeight, paddingTop, paddingBottom, rowGap } = getComputedStyle(field)
+  const parts = [...field.children] as HTMLElement[]
+  return Math.max(parseFloat(minHeight) || 0, parts.reduce((sum, part) => sum + part.offsetHeight, 0) +
+    Math.max(0, parts.length - 1) * (parseFloat(rowGap) || 0) + parseFloat(paddingTop) + parseFloat(paddingBottom))
 }
 
 interface NameScreenProps {
@@ -31,29 +40,18 @@ const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameSc
   const [errorKey, setErrorKey] = useState(correcting ? parseName(invalidName).errorKey : null)
   const inputRef = useRef<HTMLInputElement>(null)
   const { t } = useTranslation()
-  const reduced = useReducedMotion() ?? false
 
-  // As on the entry, the landscape gives way to a card that needs its place.
-  const card = useRef<HTMLDivElement>(null)
+  // As on the entry, the landscape gives way to a subject or an error that needs its place.
+  const form = useRef<HTMLFormElement>(null)
   const [hasRoom, setHasRoom] = useState(true)
-  useLandscapeFit(hasRoom ? "full" : "none")
+  // Renders again when the window or the keyboard changes the height.
+  useKeyboard()
   useLayoutEffect(() => {
-    const node = card.current
-    if (!node) return
-    // 48 px: the padding around the card.
-    const resize = () => setHasRoom(
-      node.offsetHeight + 48 + landscapeHeight("start", "phone", "full", window.innerWidth, window.innerHeight) <= window.innerHeight,
-    )
-    resize()
-    // Without an observer the card is still measured, and again when an error line comes or goes.
-    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(resize)
-    observer?.observe(node)
-    window.addEventListener("resize", resize)
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener("resize", resize)
-    }
-  }, [errorKey])
+    const fields = form.current?.querySelector(".phone-board-fields")
+    if (!fields) return
+    const content = [...fields.children].reduce((sum, field) => sum + neededHeight(field), 0)
+    setHasRoom(content + landscapeHeight("start", "phone", "full", window.innerWidth, window.innerHeight) <= fields.clientHeight)
+  })
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -79,68 +77,57 @@ const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameSc
     }
   }
 
-  // The scrolling part ends above the landscape, so the card never slides over it.
   return (
-    <section className="relative flex h-dvh flex-col pb-[var(--landscape-h,0px)]">
-      <div className="flex min-h-0 flex-1 touch-pan-y touch-pinch-zoom flex-col overflow-y-auto px-4 py-6">
-        <motion.div
-          ref={card}
-          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 24 }}
-          animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
-          transition={
-            reduced
-              ? { duration: 0.3 }
-              : { type: "spring", stiffness: 300, damping: 30 }
+    <PhoneSoloFrame>
+      <form
+        ref={form}
+        // Native minLength validation would block onSubmit and our message.
+        noValidate
+        onSubmit={handleSubmit}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <Board
+          tone="scene"
+          landscape={hasRoom}
+          typing
+          above={
+            <>
+              <h1 className="phone-question mb-auto wrap-anywhere hyphens-auto">{subject}</h1>
+              <p className="phone-text">
+                {correcting ? t("game:solo.enterName") : hint ?? t("game:solo.play")}
+              </p>
+              <div className="-mx-5">
+                <input
+                  type="text"
+                  minLength={USERNAME_MIN_LENGTH}
+                  maxLength={40}
+                  ref={inputRef}
+                  value={name}
+                  onChange={(e) => handleInputChange(e.target.value)}
+                  onBlur={handleBlur}
+                  aria-label={t("game:solo.enterName")}
+                  placeholder={t("game:solo.enterName")}
+                  autoFocus
+                  autoComplete="off"
+                  enterKeyHint="go"
+                  aria-invalid={errorKey !== null}
+                  aria-describedby={errorKey ? "name-error" : undefined}
+                  className="phone-strip w-full rounded-none border-0 border-y-2 border-ink bg-surface px-5 text-ink placeholder:text-ink-muted focus:ring-0 focus-visible:outline-3 focus-visible:-outline-offset-3"
+                  style={{ outlineColor: "var(--sonne)" }}
+                />
+              </div>
+              {errorKey && <p id="name-error" role="alert" className="pb-2 text-base font-semibold">{t(errorKey)}</p>}
+            </>
           }
-          className="relative z-10 m-auto w-full max-w-md shrink-0 rounded-theme border border-hairline bg-surface p-4 shadow-flat sm:p-8"
-        >
-          <h1 className="mb-2 max-w-full text-center text-3xl font-bold text-balance wrap-anywhere hyphens-auto text-field-ink sm:text-4xl">
-            {subject}
-          </h1>
-          <p className="mb-6 text-center text-lg text-field-ink/70">
-            {correcting ? t("game:solo.enterName") : hint ?? t("game:solo.play")}
-          </p>
-
-          <form
-            // Native minLength validation would block onSubmit and our message.
-            noValidate
-            onSubmit={handleSubmit}
-            className="flex flex-col gap-4"
-          >
-            <div className="flex flex-col gap-2">
-              <Input
-                minLength={USERNAME_MIN_LENGTH}
-                maxLength={40}
-                ref={inputRef}
-                value={name}
-                onChange={(e) => handleInputChange(e.target.value)}
-                onBlur={handleBlur}
-                aria-label={t("game:solo.enterName")}
-                placeholder={t("game:solo.enterName")}
-                autoFocus
-                autoComplete="off"
-                aria-invalid={errorKey !== null}
-                aria-describedby={errorKey ? "name-error" : undefined}
-                className="w-full py-3 text-center text-lg placeholder:text-field-ink/70"
-              />
-              {errorKey && (
-                <p id="name-error" className="text-sm font-medium text-status-offline-text">
-                  {t(errorKey)}
-                </p>
-              )}
-            </div>
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-            >
+          below={studyAction}
+          bar={
+            <Button type="submit" className="phone-button w-full">
               {t(correcting ? "common:submit" : "game:startGame")}
             </Button>
-            {studyAction}
-          </form>
-        </motion.div>
-      </div>
-    </section>
+          }
+        />
+      </form>
+    </PhoneSoloFrame>
   )
 }
 

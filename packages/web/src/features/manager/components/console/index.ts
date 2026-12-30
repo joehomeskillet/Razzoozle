@@ -20,8 +20,6 @@ export { default as SectionCard } from "@razzoozle/web/features/manager/componen
 export type { SectionCardProps } from "@razzoozle/web/features/manager/components/console/SectionCard"
 export { default as SubGroup } from "@razzoozle/web/features/manager/components/console/SubGroup"
 export type { SubGroupProps } from "@razzoozle/web/features/manager/components/console/SubGroup"
-export { default as AssetPreview } from "@razzoozle/web/features/manager/components/console/AssetPreview"
-export type { AssetPreviewProps } from "@razzoozle/web/features/manager/components/console/AssetPreview"
 export * from "@razzoozle/web/features/manager/components/console/rowStyles"
 export * from "@razzoozle/web/features/manager/components/console/listMotion"
 

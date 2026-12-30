@@ -4,6 +4,7 @@ import {
   flushAct,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { cleanup, click, find, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { createElement, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -31,10 +32,15 @@ vi.mock("@razzoozle/web/features/game/stores/player", () => ({
 vi.mock("@razzoozle/web/components/Button", () => ({
   default: ({
     children,
+    classNameContent: _classNameContent,
     ...props
   }: {
     children?: ReactNode
   } & Record<string, unknown>) => createElement("button", props, children),
+}))
+
+vi.mock("../../../phone/FitText", () => ({
+  FitText: ({ text }: { text: string }) => createElement("span", null, text),
 }))
 
 function findByTestId(element: DomElement, testId: string): DomElement | undefined {
@@ -74,6 +80,34 @@ describe("PyramidConfidenceSelector (WP conf-1)", () => {
       createElement(PyramidConfidenceSelector, { gameId: "game-1" }),
     )
     expect(emitMock).not.toHaveBeenCalled()
+  })
+
+  it("ignores a tap on the newly opened confidence board for 300 ms", () => {
+    vi.useFakeTimers({ toFake: ["performance"] })
+    setupDom()
+    const create = document.createElement.bind(document)
+    const elements = vi.spyOn(document, "createElement").mockImplementation(tag =>
+      Object.assign(create(tag), { contains: () => false }),
+    )
+    vi.stubGlobal("localStorage", { getItem: () => "test-player-token" })
+    try {
+      render(createElement(PyramidConfidenceSelector, { gameId: "game-1", board: true }))
+      const vote = () => click(find(p => p["data-testid"] === "pyramid-confidence-high"))
+      vi.advanceTimersByTime(299)
+      vote()
+      expect(ackEmit).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      vote()
+      expect(ackEmit).toHaveBeenCalledExactlyOnceWith(
+        EVENTS.PLAYER.SELECT_CONFIDENCE,
+        { gameId: "game-1", confidence: "high", playerToken: "test-player-token" },
+        expect.any(Function),
+      )
+    } finally {
+      cleanup()
+      elements.mockRestore()
+      vi.useRealTimers()
+    }
   })
 
   it("marks only the selected level, independent of the themeable accent", async () => {

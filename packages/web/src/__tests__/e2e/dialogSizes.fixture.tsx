@@ -5,9 +5,11 @@ import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import DialogPanel, { type DialogSize } from "@razzoozle/web/components/manager/DialogPanel"
 import AssignmentShareDialog from "@razzoozle/web/features/manager/components/configurations/assignments/AssignmentShareDialog"
+import TemplateSaveDialog from "@razzoozle/web/features/manager/components/templates/TemplateSaveDialog"
 import common from "@razzoozle/web/locales/de/common.json"
 import manager from "@razzoozle/web/locales/de/manager.json"
 import { createInstance } from "i18next"
+import { LoaderCircle } from "lucide-react"
 import { useState } from "react"
 import { createRoot } from "react-dom/client"
 import { I18nextProvider } from "react-i18next"
@@ -17,6 +19,8 @@ const query = new URLSearchParams(window.location.search)
 const kind = query.get("kind")
 const size = (query.get("size") ?? undefined) as DialogSize | undefined
 const maxWidth = (query.get("maxWidth") ?? undefined) as "md" | "lg" | undefined
+/** Buttons of a real dialog, the main one last. */
+const labels = JSON.parse(query.get("labels") ?? '["Abbrechen","Übernehmen"]') as string[]
 const close = () => {}
 
 const Dialog = () => {
@@ -34,6 +38,14 @@ const Dialog = () => {
         confirmLabel="Löschen"
         onConfirm={close}
       />
+    )
+  }
+  if (kind === "save") {
+    return (
+      <>
+        <button id="template-save-dialog-trigger" type="button" onClick={() => setOpen(true)}>Öffnen</button>
+        <TemplateSaveDialog open={open} onOpenChange={setOpen} name="Alpen" questions={[]} />
+      </>
     )
   }
   if (kind === "share") {
@@ -61,8 +73,13 @@ const Dialog = () => {
         maxWidth={maxWidth}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>Abbrechen</Button>
-            <Button>Übernehmen und speichern</Button>
+            {labels.slice(0, -1).map((label) => (
+              <Button key={label} variant="secondary" onClick={() => setOpen(false)}>{label}</Button>
+            ))}
+            <Button>
+              {query.has("busy") && <LoaderCircle aria-hidden />}
+              {labels.at(-1)}
+            </Button>
           </>
         }
       >

@@ -5,6 +5,7 @@
 import { type ExperienceFeedbackCue } from "@razzoozle/common/experience-kit/feedbackCue"
 import { SOUND_DEFAULTS, type SoundSlot } from "@razzoozle/common/constants"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
+import { playMedia, setMediaVolume } from "@razzoozle/web/features/game/utils/mediaPlayback"
 import {
   hapticTap,
   hapticSuccess,
@@ -14,6 +15,7 @@ import {
   hapticAchievement,
 } from "@razzoozle/web/features/game/utils/haptics"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { soundGain } from "@razzoozle/web/features/theme/preferences"
 
 // Cue-to-{SoundSlot, HapticFn} mapping. Cues without dedicated sound slots use
 // generic placeholders (show, boump) — these are known gaps in SOUND_SLOTS and
@@ -119,10 +121,10 @@ export const fireFeedback = (cue: ExperienceFeedbackCue, opts?: FireFeedbackOpti
 
 // Perform audio unlock on first user gesture (click, keydown, etc.)
 // Loading is silent. A browser may still require a gesture for playback.
+// False while sound is off: the caller then has to try again on a later gesture.
 export const unlockAudio = () => {
-  if (audioUnlocked) {
-    return
-  }
+  if (audioUnlocked) return true
+  if (!soundGain()) return false
 
   audioUnlocked = true
 
@@ -133,12 +135,14 @@ export const unlockAudio = () => {
   uniqueSlots.forEach((slot) => {
     playAudio(slot, 0.6, true)
   })
+  return true
 }
 
 // Play audio from the sound slot. Falls back to SOUND_DEFAULTS if theme override
 // is absent or null. Respects the global mute toggle.
 export const playAudio = (slot: SoundSlot, volume = 0.6, preloadOnly = false) => {
-  if (typeof Audio === "undefined" || useSoundStore.getState().muted) {
+  const scaledVolume = volume * soundGain()
+  if (!scaledVolume || typeof Audio === "undefined" || useSoundStore.getState().muted) {
     return
   }
 
@@ -154,7 +158,6 @@ export const playAudio = (slot: SoundSlot, volume = 0.6, preloadOnly = false) =>
   let audio = audioCache.get(slot)
   if (!audio) {
     audio = new Audio(url)
-    audio.volume = 0.6
     audio.addEventListener("error", () => {
       // Load failure: mark as null so we don't retry repeatedly.
       audioCache.set(slot, null)
@@ -173,7 +176,20 @@ export const playAudio = (slot: SoundSlot, volume = 0.6, preloadOnly = false) =>
   activeClips.get(slot)?.()
   const clip = audio
   const doc = globalThis.document
+  const syncGain = () => {
+    const gain = soundGain()
+    if (!gain || useSoundStore.getState().muted) {
+      detach()
+      clip.pause()
+    } else {
+      setMediaVolume(clip, volume * gain)
+    }
+  }
+  const unsubscribeTheme = useThemeStore.subscribe(syncGain)
+  const unsubscribeMute = useSoundStore.subscribe(syncGain)
   const detach = () => {
+    unsubscribeTheme()
+    unsubscribeMute()
     doc?.removeEventListener("visibilitychange", stop)
     activeClips.delete(slot)
     clip.onended = null
@@ -189,7 +205,7 @@ export const playAudio = (slot: SoundSlot, volume = 0.6, preloadOnly = false) =>
     const fade = () => {
       if (clip.onended !== null) return
       const t = Math.min(1, (performance.now() - start) / 120)
-      clip.volume = volume * (1 - t)
+      setMediaVolume(clip, volume * soundGain() * (1 - t))
       if (t < 1) requestAnimationFrame(fade)
       else clip.pause()
     }
@@ -198,9 +214,9 @@ export const playAudio = (slot: SoundSlot, volume = 0.6, preloadOnly = false) =>
   activeClips.set(slot, detach)
   clip.onended = detach
   doc?.addEventListener("visibilitychange", stop)
-  audio.volume = volume
+  setMediaVolume(audio, scaledVolume)
   audio.currentTime = 0
-  void audio.play().catch((err) => {
+  void playMedia(audio).catch((err) => {
     // Log error for diagnosis (autoplay policy, 404, NotAllowedError, etc.)
     if (clip.onended === detach) detach()
     console.warn(`[audio] play rejected for slot="${slot}"`, err?.name, err?.message)

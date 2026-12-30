@@ -12,12 +12,9 @@ export interface AnimatedCssEditorProps {
 }
 
 /**
- * AnimatedCssEditor — the controlled "CSS-Editor" sub-block extracted from
- * AnimatedBackgroundControls so the exact same UI can be reused from the dev
- * console. Pure presentational/controlled: a labelled mono textarea that edits
- * the animated-background CSS override (e.g. .cb-blob, keyframe overrides). The
- * cream-token styling and i18n keys are kept byte-identical to the original
- * block so neither caller's look nor its translations drift.
+ * AnimatedCssEditor — the "CSS-Editor" block of the dev console. Controlled: a
+ * labelled mono textarea that edits the animated-background CSS override (e.g.
+ * .cb-blob, keyframe overrides).
  */
 const AnimatedCssEditor = ({ value, onChange }: AnimatedCssEditorProps) => {
   const { t } = useTranslation()

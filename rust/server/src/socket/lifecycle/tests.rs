@@ -2012,7 +2012,7 @@ impl TargetVoteRound {
             user_cache: Arc::new(RwLock::new(None)),
         };
         crate::socket::player::register(&socket, ctx.clone());
-        crate::socket::manager::game_flow::register_adjust_timer(&socket, ctx);
+        crate::socket::manager::game_flow::register(&socket, ctx);
 
         tokio::time::pause();
         let lifecycle = tokio::spawn(run_lifecycle_from(
@@ -2046,6 +2046,18 @@ impl TargetVoteRound {
             .record_answer("client-red", Some(1), None, None)
             .unwrap();
         round.pick_acid_rain("red");
+        round
+    }
+
+    async fn untimed() -> Self {
+        tokio::time::resume();
+        let round = Self::announced().await;
+        {
+            let mut game = round.game_ref.lock().unwrap();
+            game.selected_modes.time_limit = Some(false);
+            game.engine.set_time_limit(false);
+        }
+        tokio::time::sleep(Duration::from_secs(4)).await;
         round
     }
 
@@ -2278,6 +2290,231 @@ fn payload_of<'a>(
         .iter()
         .find(|(event, _)| event == name)
         .map(|(_, payload)| payload)
+}
+
+#[tokio::test(start_paused = true)]
+async fn untimed_question_waits_for_the_host() {
+    let round = TargetVoteRound::untimed().await;
+    let events = round
+        .events_until(|event, data| {
+            event == constants::game::STATUS && data["name"] == "SELECT_ANSWER"
+        })
+        .await;
+    assert!(payload_of(&events, constants::game::COOLDOWN).is_none());
+    // Jump in one step so the polling socket does not miss a heartbeat.
+    tokio::time::advance(Duration::from_secs(25 * 3600)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(round.phase(), GamePhase::SelectAnswer);
+    {
+        let mut game = round.game_ref.lock().unwrap();
+        assert!(game.answer_window_open());
+        game.engine
+            .record_answer("client-red", Some(1), None, None)
+            .unwrap();
+    }
+    assert!(round.blue_answers().await);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(round.game_ref.lock().unwrap().answer_window_open());
+
+    let host_token = {
+        let mut game = round.game_ref.lock().unwrap();
+        game.manager_socket_id = game.players[1].id.clone();
+        game.host_token.clone()
+    };
+    tokio::time::resume();
+    for (command, expected) in [
+        (
+            constants::manager::ADJUST_TIMER,
+            serde_json::json!("errors:game.commandOutdated"),
+        ),
+        (constants::manager::ABORT_QUIZ, serde_json::json!(true)),
+    ] {
+        round
+            .client
+            .emit_with_ack(
+                command,
+                Some(serde_json::json!({
+                    "gameId": round.game_id, "hostToken": host_token, "deltaSeconds": 10
+                })),
+            )
+            .await;
+        loop {
+            let packets = round.client.poll_packets().await;
+            assert!(!packets.contains(constants::game::COOLDOWN));
+            if let Some(ack) = packets.split('\u{1e}').find_map(|p| p.strip_prefix("431")) {
+                assert_eq!(
+                    serde_json::from_str::<serde_json::Value>(ack).unwrap()[0],
+                    expected
+                );
+                break;
+            }
+        }
+    }
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let game = round.game_ref.lock().unwrap();
+    assert_eq!(game.engine.phase, GamePhase::ShowResult);
+    assert_eq!(game.engine.result_for("client-blue").unwrap().points, 1000);
+}
+
+fn assert_untimed(data: &serde_json::Value) {
+    assert_eq!(data["timeLimit"], false);
+    assert_eq!(data["time"], 3600);
+    assert!(data.get("answerDeadlineAtServerMs").is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn untimed_target_vote_closes_the_question_without_a_countdown() {
+    let round = TargetVoteRound::untimed().await;
+    round.pick_acid_rain("red");
+    assert!(request_abort(&round.game_ref, GamePhase::SelectAnswer));
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let events = round
+        .events_until(|event, data| {
+            event == constants::game::STATUS && is_waiting_for_answers(data)
+        })
+        .await;
+    assert!(payload_of(&events, constants::game::COOLDOWN).is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn untimed_select_answer_is_safe_for_old_phones() {
+    let round = TargetVoteRound::untimed().await;
+    let events = round
+        .events_until(|event, data| {
+            event == constants::game::STATUS && data["name"] == "SELECT_ANSWER"
+        })
+        .await;
+    let (_, open) = events
+        .iter()
+        .find(|(_, status)| status["name"] == "SELECT_ANSWER")
+        .unwrap();
+    assert_untimed(&open["data"]);
+    let reconnect = round.blue_reconnects().await;
+    assert_untimed(&reconnect[0].1["status"]["data"]);
+    let game = round.game_ref.lock().unwrap();
+    assert_untimed(&game.manager_reconnect_status().1);
+    let display = crate::socket::status_emit::build_current_experience_transition(
+        &game,
+        ExperienceMode::FlowerBattle,
+    );
+    assert_eq!(display.phase_duration_ms, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn timed_select_answer_is_unchanged() {
+    let (_, game, task) = reading_round(None, false).await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let game = game.lock().unwrap();
+    for (name, data) in [game.player_reconnect_status(), game.display_join_status()] {
+        assert_eq!(name, "SELECT_ANSWER");
+        assert!(data.get("timeLimit").is_none());
+        assert_eq!(data["time"], 10);
+        assert_eq!(
+            data["answerDeadlineAtServerMs"],
+            data["questionStartAtServerMs"].as_i64().unwrap() + 10_000
+        );
+    }
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn restored_untimed_question_stays_open() {
+    use crate::state::snapshot::{game_from_snapshot, game_to_snapshot, resume_plan_from_snapshot};
+    use razzoozle_protocol::status::RoundRecapKey;
+
+    let (registry, game_ref, task) = reading_round(None, false).await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.auto_mode = false;
+        game.selected_modes.round_recap = Some(true);
+        game.selected_modes.time_limit = Some(false);
+        game.engine.set_time_limit(false);
+    }
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
+    task.abort();
+    let _ = task.await;
+    tokio::time::advance(Duration::from_secs(2 * 86_400)).await;
+    let (_, io) = SocketIo::builder().build_layer();
+    io.ns("/", || {});
+    let resume = |snapshot: &serde_json::Value| {
+        let plan = resume_plan_from_snapshot(snapshot).unwrap();
+        *game_ref.lock().unwrap() = game_from_snapshot(snapshot).unwrap();
+        tokio::spawn(resume_game_lifecycle(io.clone(), registry.clone(), plan))
+    };
+    let task = resume(&snapshot);
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    let closed = {
+        let mut game = game_ref.lock().unwrap();
+        assert!(game.answer_window_open());
+        assert_untimed(&game.display_join_status().1);
+        game.engine.set_clock_ms(timing::now_ms() + 600_000);
+        game.engine
+            .record_answer("ada", Some(1), None, None)
+            .unwrap();
+        game.close_answer_window();
+        game_to_snapshot(&game)
+    };
+    task.abort();
+    let _ = task.await;
+    let task = resume(&closed);
+    assert!(!game_ref.lock().unwrap().answer_window_open());
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    let game = game_ref.lock().unwrap();
+    assert_eq!(game.engine.phase, GamePhase::ShowResult);
+    assert_eq!(game.engine.result_for("ada").unwrap().points, 1000);
+    let GameStatus::ShowResponses(manager) = build_manager_show_responses(&game) else {
+        panic!("expected ShowResponses");
+    };
+    let phone = &game.last_show_result_data[&game.players[0].id];
+    for recap in [&manager.round_recap, &phone.round_recap] {
+        let keys: Vec<_> = recap
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|award| award.key)
+            .collect();
+        assert_eq!(keys, [RoundRecapKey::HighestRoundScore]);
+    }
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn untimed_flower_growth_ignores_speed() {
+    let (_, io) = SocketIo::builder().build_layer();
+    io.ns("/", || {});
+    for elapsed in [1_000, 600_000] {
+        let (_, id, game_ref) = registered_game().await;
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+            game.selected_modes.time_limit = Some(false);
+            game.engine.set_time_limit(false);
+            for i in 0..10 {
+                let name = format!("p{i}");
+                game.add_player(name.clone(), name.clone(), name, None)
+                    .unwrap();
+                game.engine.players[i].team_id = Some("red".into());
+            }
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine.set_clock_ms(elapsed);
+            for i in 0..10 {
+                game.engine
+                    .record_answer(&format!("p{i}"), Some(i32::from(i < 9)), None, None)
+                    .unwrap();
+            }
+        }
+        perform_reveal_and_broadcast(game_ref.clone(), id, io.clone(), true).await;
+        let game = game_ref.lock().unwrap();
+        assert_eq!(game.flower_battle_effects.stage_of("red"), 3);
+        assert_eq!(
+            game.engine.players.iter().map(|p| p.points).sum::<i32>(),
+            9000
+        );
+    }
 }
 
 /// Blue has not answered when time is up and must not keep an open question on

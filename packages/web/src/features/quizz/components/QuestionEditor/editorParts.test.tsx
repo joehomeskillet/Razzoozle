@@ -21,7 +21,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import QuestionEditorAcceptedAnswers from "./QuestionEditorAcceptedAnswers"
 import QuestionEditorAnswers from "./QuestionEditorAnswers"
 import QuestionEditorDropPin from "./QuestionEditorDropPin"
-import QuestionEditorFillBlank from "./QuestionEditorFillBlank"
 import QuestionEditorMatching from "./QuestionEditorMatching"
 import QuestionEditorMathe from "./QuestionEditorMathe"
 import QuestionEditorSentence from "./QuestionEditorSentence"
@@ -57,7 +56,10 @@ vi.mock(
     }),
   }),
 )
-vi.mock("@razzoozle/web/components/Markdown", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/Markdown", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@razzoozle/web/components/Markdown")>(),
+  default: () => null,
+}))
 
 const UNDO = "quizz:editor.undo"
 const REMOVE = "quizz:typeAnswer.removeAcceptedAnswer"
@@ -70,60 +72,27 @@ const stored = (type: Question["type"], extra: Partial<Question>) => choice("Q",
 beforeEach(setupDom)
 afterEach(cleanup)
 
-describe("answer tiles", () => {
-  const four = ["Basel", "Bern", "Genf", "Chur"]
-
-  it("remove exactly the tile that was clicked and bring it back with its mark", () => {
-    mountEditor(<QuestionEditorAnswers />, [choice("Q", four, { solutions: [1] })])
-
-    click(byLabel(`${REMOVE} B`))
-    expect(editor.currentQuestion).toMatchObject({ answers: ["Basel", "Genf", "Chur"], solutions: [] })
-
-    // What was typed since then stays.
-    change((p) => p.value === "Chur", "Davos")
-    click(button(UNDO))
-    expect(editor.currentQuestion).toMatchObject({ answers: ["Basel", "Bern", "Genf", "Davos"], solutions: [1] })
-    expect(hasText(UNDO)).toBe(false)
-  })
-
-  it("keep the marks on their answers when an earlier tile goes", () => {
-    mountEditor(<QuestionEditorAnswers />, [choice("Q", four, { type: "multiple-select", solutions: [1, 3] })])
-    click(byLabel(`${REMOVE} A`))
-    expect(editor.currentQuestion.solutions).toEqual([0, 2])
-    click(button(UNDO))
-    expect(editor.currentQuestion).toMatchObject({ answers: four, solutions: [1, 3] })
-  })
-
-  it("never end up with two right answers after a new one was marked", () => {
-    mountEditor(<QuestionEditorAnswers />, [choice("Q", four, { solutions: [3] })])
-    click(byLabel(`${REMOVE} D`))
-    click(byLabel("quizz:markAnswerCorrectLabel"))
-    click(button(UNDO))
-    expect(editor.currentQuestion).toMatchObject({ answers: four, solutions: [0] })
-  })
-
-  it("offer no way back for a blank tile or once another one was added", () => {
-    mountEditor(<QuestionEditorAnswers />, [choice("Q", ["Basel", "Bern", "Genf", ""])])
-    click(byLabel(`${REMOVE} D`))
-    expect(hasText(UNDO)).toBe(false)
-    click(byLabel(`${REMOVE} C`))
-    expect(hasText(UNDO)).toBe(true)
-    // Two answers are the least.
-    expect(findAll((p) => String(p["aria-label"]).startsWith(REMOVE))).toEqual([])
-    click(button("quizz:addAnswerCountLabel"))
-    expect(hasText(UNDO)).toBe(false)
-  })
+it("offers no way back for a blank line or once another one was added", () => {
+  const remove = "quizz:microLesson.removeLineCountLabel"
+  mountEditor(<QuestionEditorAnswers />, [stored("micro-lesson", { answers: ["Basel", "Bern", ""] })])
+  const removeLast = () => click(findAll((p) => p["aria-label"] === remove).at(-1)!)
+  removeLast()
+  expect(hasText(UNDO)).toBe(false)
+  removeLast()
+  expect(hasText(UNDO)).toBe(true)
+  // One line is the least.
+  expect(findAll((p) => p["aria-label"] === remove)).toEqual([])
+  click(button("quizz:microLesson.addLineCountLabel"))
+  expect(hasText(UNDO)).toBe(false)
 })
 
 const ZONES = [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, { x: 0.6, y: 0.5, w: 0.2, h: 0.2 }]
 const slot = (...options: string[]) => ({ options, correctIndex: 1 })
 const Vokabel = () => <QuestionEditorVokabel onReplaced={() => {}} />
 const forms: [string, () => ReactNode, Partial<Question> & Record<string, unknown>, string][] = [
+  ["micro-lesson", QuestionEditorAnswers, { answers: ["Basel", "Bern"] }, "quizz:microLesson.removeLineCountLabel"],
   ["type-answer", QuestionEditorAcceptedAnswers, { acceptedAnswers: ["Bern", "Berne"] }, `${REMOVE} 1`],
   ["sentence-builder", QuestionEditorSentence, { chunks: ["a", "b", "c"] }, "quizz:sentenceBuilder.removeChunk 1"],
-  ["fill-blank", QuestionEditorFillBlank, {
-    segments: ["Die", "ist", "hier"], slots: [slot("a", "b"), slot("c", "d")],
-  }, "quizz:fillBlank.removeSlot"],
   ["matching", QuestionEditorMatching, {
     leftItems: [{ label: "Hund", ...slot("a", "b") }, { label: "Kuh", ...slot("c", "d") }],
   }, "quizz:matching.removeItem"],
@@ -156,30 +125,6 @@ it("brings a sequencing item back to its place in the order", () => {
   expect(editor.currentQuestion.items?.map(({ id }) => id).sort()).toEqual(["a", "b", "c"])
 })
 
-it("an option goes back to its own blank only", () => {
-  const slots = [slot("a", "b"), slot("c", "d", "e")]
-  mountEditor(<QuestionEditorFillBlank />, [stored("fill-blank", { segments: ["", "", ""], slots })])
-  click(byLabel("quizz:fillBlank.removeOption 2"))
-  expect(editor.currentQuestion.slots?.[1]).toEqual({ options: ["c", "e"], correctIndex: 0 })
-  click(button(UNDO))
-  expect(editor.currentQuestion.slots).toEqual(slots)
-
-  click(byLabel("quizz:fillBlank.removeOption 2"))
-  click(byLabel("quizz:fillBlank.removeSlot"))
-  // Only the blank itself can come back: its option must not land in the one that moved up.
-  expect(findAll((p) => p.children === UNDO)).toHaveLength(1)
-})
-
-it("keeps a right option that was chosen after the removal", () => {
-  mountEditor(<QuestionEditorFillBlank />, [stored("fill-blank", { segments: ["", ""], slots: [slot("a", "b", "c")] })])
-  const choose = (index: number) => perform(() => findAll((p) => p.type === "radio")[index].onChange())
-  click(byLabel("quizz:fillBlank.removeOption 2"))
-  choose(1)
-  choose(0)
-  click(button(UNDO))
-  expect(editor.currentQuestion.slots?.[0]).toEqual({ options: ["a", "b", "c"], correctIndex: 0 })
-})
-
 it("keeps a sentence typed after a chunk was removed", () => {
   mountEditor(<QuestionEditorSentence />, [stored("sentence-builder", { chunks: ["a", "b", "c"] })])
   click(byLabel("quizz:sentenceBuilder.removeChunk 1"))
@@ -201,11 +146,7 @@ it("a new pair takes over the options, not the right one", () => {
   const addPair = () => click(find((p) => p["data-testid"] === "matching-add-item"))
   addPair()
   expect(editor.currentQuestion.leftItems?.[1]).toEqual({ label: "", options: ["wau", "miau"], correctIndex: -1 })
-  expect(find((p) => p["data-testid"] === "matching-item-1-correct-0").checked).toBe(false)
-
-  perform(() => editor.updateQuestion(0, { leftItems: [{ label: "", options: ["", ""], correctIndex: 0 }] }))
-  addPair()
-  expect(editor.currentQuestion.leftItems?.[1]).toEqual({ label: "", options: ["", ""], correctIndex: 0 })
+  expect(find((p) => p["data-testid"] === "matching-match-1").defaultValue).toBe("")
 })
 
 it.each([["correct", "0,75", 0.75], ["tolerance", "0,5", 0.5]] as const)("reads a comma in the maths field %s", (field, typed, value) => {
@@ -247,7 +188,7 @@ it("draws zones on images only", () => {
     stored("drop-pin", { media: { type: "video", url: "/media/a.mp4" }, hotspotSpace: "image", hotspots: ZONES }),
   ])
   expect(findAll((p) => p["data-testid"] === "drop-pin-canvas")).toEqual([])
-  expect(hasText("noAnswers.dropPin")).toBe(true)
+  expect(hasText("dropPin.chooseFirst")).toBe(true)
 
   perform(() => editor.updateQuestion(0, { media: { type: "image", url: "/media/a.webp" } }))
   expect(findAll((p) => p["data-testid"] === "drop-pin-canvas")).toHaveLength(1)

@@ -1514,3 +1514,184 @@ async fn player_names_stay_out_of_the_login_log() {
     assert!(!logs.contains("Zebrafink"), "{logs}");
     server.abort();
 }
+
+#[tokio::test]
+async fn the_teams_reach_a_phone_on_join_and_on_reconnect() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.selected_modes.team_mode = Some(true);
+        game.selected_modes.team_count = Some(2);
+    }
+    let registry = Arc::new(RwLock::new(registry));
+    // The fourth connection is Lena's phone again, after a break.
+    for (socket, name) in sockets.iter().zip(["Ben", "Mia", "Lena", "Lena"]) {
+        crate::socket::player::register(socket, handler_ctx(&registry, &io, name, None));
+    }
+    let login = |name| json!({ "gameId": game_id, "data": { "username": name } });
+    let payload = |events: &[(String, Value)], wanted: &str| {
+        events
+            .iter()
+            .find(|(event, _)| event == wanted)
+            .unwrap_or_else(|| panic!("no {wanted}: {events:?}"))
+            .1
+            .clone()
+    };
+
+    for (client, name) in clients.iter().zip(["Ben", "Mia"]) {
+        client.emit(constants::player::LOGIN, login(name)).await;
+        let events = poll_through(client, &[constants::game::TOTAL_PLAYERS]).await;
+        // Nobody has a team yet.
+        let wait = payload(&events, constants::game::STATUS);
+        assert_eq!(wait["data"].get("teamRoster"), None, "{wait}");
+    }
+    clients[0]
+        .emit(constants::player::SELECT_TEAM, json!({ "teamId": "red" }))
+        .await;
+    let events = poll_through(&clients[0], &[constants::player::UPDATE_LEADERBOARD]).await;
+    let roster = payload(&events, constants::player::UPDATE_LEADERBOARD);
+    assert_eq!(roster.get("refusedTeam"), None, "{roster}");
+
+    // Names and teams only, and nothing about a child without a team.
+    let teams = json!([{ "username": "Ben", "teamId": "red" }]);
+    let lena = &clients[2];
+    lena.emit(constants::player::LOGIN, login("Lena")).await;
+    let events = poll_through(lena, &[constants::game::TOTAL_PLAYERS]).await;
+    let wait = payload(&events, constants::game::STATUS);
+    assert_eq!(wait["name"], "WAIT");
+    assert_eq!(wait["data"]["teamCount"], 2);
+    assert_eq!(wait["data"]["teamRoster"], teams, "{wait}");
+    // The login itself sends no roster, so the state above is all the phone has.
+    assert!(
+        !events
+            .iter()
+            .any(|(event, _)| event == constants::player::UPDATE_LEADERBOARD),
+        "{events:?}"
+    );
+    let token = payload(&events, constants::game::SUCCESS_JOIN)["playerToken"].clone();
+
+    // Only the phone that asked learns which team was refused.
+    lena.emit(
+        constants::player::SELECT_TEAM,
+        json!({ "teamId": "yellow" }),
+    )
+    .await;
+    let events = poll_through(lena, &[constants::player::UPDATE_LEADERBOARD]).await;
+    let refused = payload(&events, constants::player::UPDATE_LEADERBOARD);
+    assert_eq!(refused["refusedTeam"], "yellow", "{refused}");
+    lena.emit(constants::player::SELECT_TEAM, json!({ "teamId": "red" }))
+        .await;
+    let events = poll_through(lena, &[constants::player::UPDATE_LEADERBOARD]).await;
+    let accepted = payload(&events, constants::player::UPDATE_LEADERBOARD);
+    assert_eq!(accepted.get("refusedTeam"), None, "{accepted}");
+
+    // The page asks for its state once it is open, and again after every break.
+    // The list leaves Lena out, also when her socket is a new one.
+    for (client, socket) in clients[2..].iter().zip(&sockets[2..]) {
+        client
+            .emit(
+                constants::player::RECONNECT,
+                json!({ "gameId": game_id, "playerToken": token }),
+            )
+            .await;
+        let events = poll_through(client, &[constants::player::SUCCESS_RECONNECT]).await;
+        let state = payload(&events, constants::player::SUCCESS_RECONNECT);
+        assert_eq!(state["player"]["teamId"], "red");
+        assert_eq!(state["status"]["name"], "WAIT");
+        assert_eq!(state["status"]["data"]["teamRoster"], teams, "{state}");
+        assert_eq!(
+            game_ref.lock().unwrap().players[2].id,
+            socket.id.to_string()
+        );
+    }
+
+    // Without teams there is nothing to tell.
+    game_ref.lock().unwrap().selected_modes.team_mode = Some(false);
+    let (_, data) = game_ref.lock().unwrap().player_reconnect_status_for("");
+    assert_eq!(data.get("teamRoster"), None, "{data}");
+}
+
+#[tokio::test]
+async fn waiting_phones_hear_who_joins_their_team() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(6).await;
+    let _server = crate::socket::test_support::AbortOnDrop(server);
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        // The server gives the teams, although the host left the team choice off.
+        game.selected_modes.team_mode = Some(false);
+        game.selected_modes.experience_mode =
+            Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle);
+        game.selected_modes.team_count = Some(2);
+    }
+    let registry = Arc::new(RwLock::new(registry));
+    let names = ["Ben", "Mia", "Lena", "Noah", "Zoe", "Tim"];
+    for (socket, name) in sockets.iter().zip(names) {
+        crate::socket::player::register(socket, handler_ctx(&registry, &io, name, None));
+    }
+    let waits = |events: &[(String, Value)]| -> Vec<Value> {
+        events
+            .iter()
+            .filter(|(event, _)| event == constants::game::STATUS)
+            .map(|(_, status)| status["data"].clone())
+            .collect()
+    };
+    let join = |index: usize| {
+        let (client, game_id) = (&clients[index], &game_id);
+        async move {
+            client
+                .emit(
+                    constants::player::LOGIN,
+                    json!({ "gameId": game_id, "data": { "username": names[index] } }),
+                )
+                .await;
+            poll_through(client, &[constants::game::TOTAL_PLAYERS]).await
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let first = waits(&join(0).await);
+    assert_eq!(first[0]["teamMode"], false, "{first:?}");
+    assert_eq!(first[0]["teamId"], "red", "{first:?}");
+    assert_eq!(first[0].get("teamRoster"), None, "{first:?}");
+    for index in 1..4 {
+        let own = waits(&join(index).await);
+        // Only the own team: the phone shows no other.
+        let mates = match index {
+            2 => json!([{ "username": "Ben", "teamId": "red" }]),
+            3 => json!([{ "username": "Mia", "teamId": "blue" }]),
+            _ => Value::Null,
+        };
+        assert_eq!(own[0]["teamRoster"], mates, "{own:?}");
+    }
+
+    // Ben waits. He hears of Lena without a change of team or avatar.
+    let mut heard = Vec::new();
+    while heard.last().map(|wait: &Value| &wait["teamRoster"])
+        != Some(&json!([{ "username": "Lena", "teamId": "red" }]))
+    {
+        heard.extend(waits(&clients[0].poll_events().await));
+    }
+    assert!(
+        heard.iter().all(|wait| wait["teamId"] == "red"),
+        "{heard:?}"
+    );
+    assert!(
+        heard.len() as u64 <= started.elapsed().as_secs(),
+        "more than one message per second: {heard:?}"
+    );
+
+    // Nobody goes back to the lobby once the game has started.
+    join(4).await;
+    game_ref.lock().unwrap().engine.start().unwrap();
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    sockets[0].emit("test:done", &true).unwrap();
+    let late = waits(&poll_through(&clients[0], &["test:done"]).await);
+    assert!(late.is_empty(), "{late:?}");
+}

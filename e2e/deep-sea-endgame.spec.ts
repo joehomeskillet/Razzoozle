@@ -15,6 +15,7 @@ import {
   selectQuizRow,
   setTeamModeAuto,
   startQuizAndReadPin,
+  pickStep,
   waitForAnswerControl,
 } from "./helpers/flower-battle"
 import {
@@ -75,11 +76,7 @@ async function answerQuestionWrong(q: any, page: Page) {
       if (posSet.length > 0) {
         for (let i = 0; i < (q.solutions?.length ?? 1); i++) {
           const wrongIdx = (i + 1) % posSet.length
-          await page
-            .getByTestId(`wortarten-token-${i}`)
-            .getByTestId(`wortarten-pos-${wrongIdx}`)
-            .click()
-            .catch(() => {})
+          await pickStep(page, `wortarten-pos-${i}-${posSet[wrongIdx]}`)
         }
       }
       return
@@ -195,11 +192,7 @@ test.describe("Deep-Sea endgame with failure (WP-3)", () => {
               case "wortarten":
                 for (let i = 0; i < question.solutions!.length; i++) {
                   const correct = question.solutions![i]
-                  await player1
-                    .getByTestId(`wortarten-token-${i}`)
-                    .getByTestId(`wortarten-pos-${correct}`)
-                    .click()
-                    .catch(() => {})
+                  await pickStep(player1, `wortarten-pos-${i}-${question.posSet![correct]}`)
                 }
                 break
               case "sequencing":

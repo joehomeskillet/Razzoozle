@@ -50,6 +50,16 @@ const readBody = (options?: RequestInit) => {
 
 afterEach(resetHarness)
 
+it("reads formulas in unscored questions as plain text", async () => {
+  const quiz = { id: "quiz", subject: "Quiz" }
+  const container = await mount(<AssignmentCreateDialog quiz={quiz} classes={[]} onClose={vi.fn()} />)
+  await reply(EVENTS.QUIZZ.DATA, { ...quiz, questions: [
+    { type: "micro-lesson", question: "Berechne \\(\\frac{3}{4}\\)" },
+  ] })
+  const item = getElement(container, "LI") as (DomElement & { textContent?: string }) | undefined
+  expect(item?.textContent).toBe("Berechne 3/4")
+})
+
 it("posts the contract defaults and retries an uncertain request with the identical body", async () => {
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(new Date(2027, 0, 11, 12))

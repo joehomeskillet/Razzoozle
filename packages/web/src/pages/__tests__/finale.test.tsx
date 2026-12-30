@@ -18,24 +18,73 @@ import { mount, resetHarness } from "@razzoozle/web/features/manager/components/
 import gameDe from "@razzoozle/web/locales/de/game.json"
 import managerDe from "@razzoozle/web/locales/de/manager.json"
 import { createInstance, type i18n as I18n } from "i18next"
-import { act, type ComponentType, type CSSProperties, type ReactNode } from "react"
+import { act, type ComponentProps, type ComponentType, type CSSProperties, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 
+const playerStoreListeners = vi.hoisted(() => new Set<() => void>())
+let playerStoreSnapshot: typeof playerStore
+const notifyPlayerStore = () => {
+  playerStoreSnapshot = { ...playerStore }
+  for (const listener of playerStoreListeners) listener()
+}
+
 const playerStore = vi.hoisted(() => ({
+  gameId: "game-1" as string | null,
   player: null as { username: string; points: number } | null,
   status: null as { name: string; data: unknown } | null,
   experienceTransition: null as unknown,
-  flowerBattlePlayerStatus: null,
+  flowerBattlePlayerStatus: null as unknown,
   flowerBattlePowerup: { offer: null, selection: null },
-  pyramidPlayerStatus: null,
-  deepSeaPlayerStatus: null,
+  pyramidPlayerStatus: null as unknown,
+  pyramidStepCount: 10 as number | null,
+  deepSeaPlayerStatus: null as unknown,
+  setGameId(gameId: string | null) {
+    playerStore.gameId = gameId
+    notifyPlayerStore()
+  },
+  setPlayer(player: { username?: string; points?: number }) {
+    playerStore.player = { ...playerStore.player, ...player } as { username: string; points: number }
+    notifyPlayerStore()
+  },
+  updatePoints(points: number) {
+    playerStore.player = { ...playerStore.player, points } as { username: string; points: number }
+    notifyPlayerStore()
+  },
   setStatus(name: string, data: unknown) {
     playerStore.status = { name, data }
+    notifyPlayerStore()
   },
   setExperienceTransition(transition: unknown) {
     playerStore.experienceTransition = transition
+    notifyPlayerStore()
+  },
+  hydratePyramidPlayerStatus(status: unknown) {
+    playerStore.pyramidPlayerStatus = status ?? null
+    notifyPlayerStore()
+  },
+  hydrateDeepSeaPlayerStatus(status: unknown) {
+    playerStore.deepSeaPlayerStatus = status ?? null
+    notifyPlayerStore()
+  },
+  receiveFlowerBattlePlayerStatus(status: unknown) {
+    playerStore.flowerBattlePlayerStatus = status ?? null
+    notifyPlayerStore()
+  },
+  clearFlowerBattlePlayerStatus() {
+    playerStore.flowerBattlePlayerStatus = null
+    notifyPlayerStore()
+  },
+  receiveFlowerBattlePowerupApplied() {},
+  receivePyramidExperienceTransition() {},
+  reset() {
+    playerStore.status = null
+    playerStore.experienceTransition = null
+    playerStore.flowerBattlePlayerStatus = null
+    playerStore.pyramidPlayerStatus = null
+    playerStore.deepSeaPlayerStatus = null
+    notifyPlayerStore()
   },
 }))
 
@@ -61,14 +110,36 @@ vi.mock("@razzoozle/web/features/game/stores/manager", async (importOriginal) =>
   return { useManagerStore: Object.assign(useStore, store) }
 })
 
-vi.mock("@razzoozle/web/features/game/stores/player", () => ({
-  usePlayerStore: (selector?: (_s: typeof playerStore) => unknown) =>
-    selector ? selector(playerStore) : playerStore,
-}))
+vi.mock("@razzoozle/web/features/game/stores/player", async () => {
+  const { useSyncExternalStore } = await import("react")
+  const subscribe = (listener: () => void) => {
+    playerStoreListeners.add(listener)
+    return () => {
+      playerStoreListeners.delete(listener)
+    }
+  }
+  const usePlayerStore = (selector?: (_s: typeof playerStore) => unknown) => {
+    const snapshot = useSyncExternalStore(
+      subscribe,
+      () => (playerStoreSnapshot ??= { ...playerStore }),
+      () => playerStore,
+    )
+    return selector ? selector(snapshot) : snapshot
+  }
+  return {
+    usePlayerStore: Object.assign(usePlayerStore, {
+      getState: () => playerStore,
+      setState: (patch: Record<string, unknown>) => {
+        Object.assign(playerStore, patch)
+        notifyPlayerStore()
+      },
+    }),
+  }
+})
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   socketClient: socket,
-  useSocket: () => ({ isConnected: true, socket }),
+  useSocket: () => ({ isConnected: true, socket, clientId: "client-1" }),
   useClockSync: vi.fn(),
   useEvent: (event: string, handler: (_payload: unknown) => void) => {
     socketHandlers.set(event, handler)
@@ -110,6 +181,9 @@ vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOr
         createElement: (tag: string) =>
           Object.assign(createElement(tag), {
             compareDocumentPosition: () => 0,
+            replaceChildren(this: DomElement) {
+              this.children.length = 0
+            },
             insertBefore(this: DomElement, child: DomElement, sibling: DomElement) {
               child.parentNode?.removeChild(child)
               child.parentNode = this
@@ -319,7 +393,7 @@ it("replays the host finale and both toolbar toggles without remounting the podi
     const podiumHtml = renderPage("host")
     expect(podiumHtml).toContain("Fuchs")
     expect(podiumHtml).toContain("600")
-    expectToolbar(podiumHtml, "Rangliste")
+    expectToolbar(podiumHtml, managerDe.after.allPlaces)
     expectNoJson(podiumHtml)
 
     await toggle()
@@ -454,6 +528,19 @@ describe("classic finale", () => {
       expectNoJson(html)
     },
   )
+
+  it("labels the host switch Beste drei and leaves the beamer and satellite toolbar free of host actions", () => {
+    const status = finished({ endScreen: "top3", quizId: "quiz-1" })
+    const transition = envelope("classic", "final_results")
+
+    expect(render("host", transition, status)).toContain(managerDe.after.top3)
+    for (const route of ["beamer", "satellite", "player"] as const) {
+      const html = render(route, transition, status)
+      for (const label of [managerDe.after.again, managerDe.after.result, managerDe.after.top3, managerDe.after.allPlaces]) {
+        expect(html).not.toContain(`>${label}<`)
+      }
+    }
+  })
 
   it("keeps endScreen=top3 to three players in both views", () => {
     for (const view of ["final_results", "recap_leaderboard"] as const) {
@@ -636,105 +723,86 @@ const PLAYER_WIRE = {
     '["game:experience",{"mode":"classic","phase":"game_complete","phaseStartedAtServerMs":1798155460215,"revision":1,"answered":2,"total":2,"terminalView":"final_results","resultsProjection":{"playerRank":2,"displayResults":[{"username":"Fuchs","points":2111,"rank":1},{"username":"Igel","points":1861,"rank":2},{"username":"Dachs","points":1755,"rank":3}]},"payload":{"mode":"classic"}}]',
   ],
   private: [
-    '["game:status",{"name":"FINISHED","data":{"subject":"F1 Kurzquiz","top":[{"id":"s2","clientId":"c2","connected":true,"username":"Igel","points":1861,"streak":2}],"rank":2,"recap":{"myRecap":{"accuracyPct":100,"achievements":["first_correct"],"correct":2,"fastestMs":1302,"peakStreak":2,"rank":2,"wrong":0}},"endScreen":"private"}}]',
-    '["game:experience",{"mode":"classic","phase":"game_complete","phaseStartedAtServerMs":1798155460215,"revision":1,"answered":2,"total":2,"terminalView":"final_results","resultsProjection":{"playerRank":2,"displayResults":[{"username":"Igel","points":1861,"rank":2}]},"payload":{"mode":"classic"}}]',
+    '["game:status",{"name":"FINISHED","data":{"subject":"F1 Kurzquiz","top":[{"id":"1","username":"Igel","points":1861}],"recap":{"myRecap":{"accuracyPct":100,"achievements":["first_correct"],"correct":2,"fastestMs":1302,"peakStreak":2,"wrong":0}},"endScreen":"private"}}]',
+    '["game:experience",{"mode":"classic","phase":"game_complete","phaseStartedAtServerMs":1798155460215,"revision":1,"answered":2,"total":2,"terminalView":"final_results","resultsProjection":{"displayResults":[]},"payload":{"mode":"classic"}}]',
   ],
 }
 
-describe("player end screen in classic games", () => {
-  it.each(["full", "private"] as const)(
-    "shows the own rank and points with endScreen=%s",
-    (endScreen) => {
-      playerStore.player = { username: "Igel", points: 1861 }
-      playerStore.status = null
-      playerStore.experienceTransition = null
-      renderPage("player")
+const MODES = ["classic", "flowerBattle", "pyramidClimb", "deepSeaEscape"] as const
 
-      for (const message of PLAYER_WIRE[endScreen]) {
-        const [event, payload] = JSON.parse(message) as [string, unknown]
-        receive(event, payload)
-      }
-      const html = renderPage("player")
+/** The finale as it arrives on the player page. */
+const playerFinale = (endScreen: keyof typeof PLAYER_WIRE, mode: (typeof MODES)[number]) => {
+  playerStore.player = { username: "Igel", points: 1861 }
+  playerStore.status = null
+  playerStore.experienceTransition = null
+  renderPage("player")
+  for (const message of PLAYER_WIRE[endScreen]) {
+    const [event, payload] = JSON.parse(message) as [string, Record<string, unknown>]
+    receive(event, event === EVENTS.EXPERIENCE.TRANSITION ? { ...payload, mode } : payload)
+  }
+  return renderPage("player")
+}
 
-      expect(html).toContain("F1 Kurzquiz")
-      expect(html).toContain("2. Platz")
-      expect(html).toContain("1861 Pkt.")
-      expect(html).toContain(`>${gameDe.achievements.first_correct.name}<`)
-      if (endScreen === "full") {
-        expect(html).toContain(`>${gameDe.achievements.perfect_game.name}<`)
-      }
-      expect(html).toContain('href="/"')
-      expect(html).toContain(gameDe.finalResults.newGame)
-      const marker = 'data-testid="player-finished-new-game"'
-      const markerAt = html.indexOf(marker)
-      expect(markerAt).toBeGreaterThan(-1)
-      const newGameTag = html.slice(html.lastIndexOf("<", markerAt), html.indexOf(">", markerAt))
-      expect(newGameTag).toContain("button-stage")
-      expect(newGameTag).not.toContain("surface-2")
-      expect(html).toContain('href="/submit"')
-      expect(html).not.toContain("Fuchs")
-      expect(html.includes("Rangliste anzeigen")).toBe(endScreen === "full")
-      // The experience block would push PlayerFinished off the screen.
-      expect(html).not.toContain('data-testid="finale-container"')
-      expect(html).not.toContain("displayResults")
-    },
-  )
-})
+describe("player end screen", () => {
+  it.each(MODES)("shows the own place and points once in %s", (mode) => {
+    const html = playerFinale("full", mode)
+    expect(html.split('data-testid="finale-container"')).toHaveLength(2)
+    expect(html).toContain("Igel, Platz ")
+    expect(html).toContain("mit 1’861 Punkten")
+    expect(html).toContain('data-testid="player-finished-new-game"')
+    expect(html).toContain('href="/"')
+    // The names of the others stand behind the table.
+    expect(html).toContain('id="finish-ranking"')
+    expect(html).not.toContain("Fuchs")
+    expect(html).not.toContain("displayResults")
+  })
 
-describe.each(["classic", "flowerBattle", "pyramidClimb", "deepSeaEscape"])(
-  "player standings in %s",
-  (mode) => {
-    it.each([
-      ["full", 6],
-      ["top3", 3],
-      ["private", 0],
-    ] as const)("shows %s as one list with %i rows", async (endScreen, visible) => {
-      const top = [...PLAYERS, player("Reh", 0)]
-      const transition = envelope(mode, "final_results")
-      const status = finished({ top, endScreen, rank: 6 })
-      transition.resultsProjection = {
-        playerRank: 6,
-        displayResults: top.map(({ username, points }, index) => ({
-          username,
-          points,
-          rank: index + 1,
-        })),
-      }
-      playerStore.player = { username: "Reh", points: 0 }
-      playerStore.status = status
-      playerStore.experienceTransition = transition
-      const html = renderPage("player")
-
-      if (mode === "classic" && visible) {
-        expect(html).not.toContain("Fuchs")
-        const container = await mount(
-          <I18nextProvider i18n={i18n}>
-            <PlayerFinished data={{ subject: FINISHED.subject, top, endScreen, rank: 6 }} />
-          </I18nextProvider>,
-        )
-        try {
-          await click(findElement(container, (node) => node.getAttribute("aria-expanded") === "false"))
-          for (const [index, { username }] of top.entries()) {
-            expect(!!findElement(container, (node) => Reflect.get(node, "textContent") === username)).toBe(index < visible)
-          }
-        } finally {
-          await resetHarness()
-        }
-      } else {
-        for (const [index, { username }] of top.entries()) {
-          expect(html.split(`>${username}<`)).toHaveLength(index < visible ? 2 : 1)
-        }
-      }
-      expect(html.split("6. Platz")).toHaveLength(2)
-      // Experience modes: points are in the own row and in the name bar.
-      expect(html.includes("0 Pkt.")).toBe(mode === "classic")
-      expect(html).not.toContain(">#")
-
-      // Without an own rank in the projection the result card stays.
-      delete transition.resultsProjection.playerRank
-      const fallback = renderPage("player")
-      expect(fallback.split("6. Platz")).toHaveLength(2)
-      expect(fallback).toContain("0 Pkt.")
+  it.each(MODES)("shows no place in a private %s game, whatever the last round left behind", (mode) => {
+    Object.assign(playerStore, {
+      flowerBattlePlayerStatus: mode === "flowerBattle"
+        ? { gameId: "game-1", teamId: "red", growthStage: 4, maxGrowthStage: 10, activeEffects: [], victoryResolved: false } : null,
+      pyramidPlayerStatus: mode === "pyramidClimb"
+        ? { gameId: "game-1", teamId: "red", stepCount: 10, rank: 2, step: 5, targetTeamIds: [] } : null,
+      deepSeaPlayerStatus: mode === "deepSeaEscape" ? { gameId: "game-1", playerId: "p1", rank: 2, progress: 0.8 } : null,
     })
-  },
-)
+    try {
+      const html = playerFinale("private", mode)
+      expect(html).toContain("Plätze werden heute nicht gezeigt.")
+      expect(html).not.toMatch(/Platz \d|\d\. Platz/)
+      expect(html).not.toContain('id="finish-ranking"')
+      expect(html).toContain('data-testid="player-finished-new-game"')
+    } finally {
+      playerStore.reset()
+    }
+  })
+
+  // A phone that was open before the update still runs the old end screen.
+  it("old_phone_survives_private_finale", () => {
+    playerStore.player = { username: "Igel", points: 1861 }
+    const [, { data }] = JSON.parse(PLAYER_WIRE.private[0]!) as [string, { data: ComponentProps<typeof PlayerFinished>["data"] }]
+    const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><PlayerFinished data={data} /></I18nextProvider>)
+    expect(html).toContain("—")
+    expect(html).toContain("1’861 Pkt.")
+    expect(html).not.toContain("Platz")
+  })
+
+  it("old_phone_lists_everyone_or_the_first_three", async () => {
+    playerStore.player = { username: "Reh", points: 0 }
+    const top = [...PLAYERS, player("Reh", 0)]
+    for (const [endScreen, visible] of [["full", 6], ["top3", 3]] as const) {
+      const container = await mount(
+        <I18nextProvider i18n={i18n}>
+          <PlayerFinished data={{ subject: FINISHED.subject, top, endScreen, rank: 6 }} />
+        </I18nextProvider>,
+      )
+      try {
+        await click(findElement(container, (node) => node.getAttribute("aria-expanded") === "false"))
+        for (const [index, { username }] of top.entries()) {
+          expect(!!findElement(container, (node) => Reflect.get(node, "textContent") === username)).toBe(index < visible)
+        }
+      } finally {
+        await resetHarness()
+      }
+    }
+  })
+})

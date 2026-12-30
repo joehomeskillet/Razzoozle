@@ -19,6 +19,10 @@ const ui = vi.hoisted(() => ({
   views: {} as Record<string, { active: boolean; onClick: () => void }>,
   assignments: vi.fn(() => null),
   toggleAll: () => {},
+  search: (_value: string) => {},
+  selectedCount: 0,
+  bulkTitle: "",
+  confirmDisabled: false,
   toggleRow: {} as Record<string, () => void>,
   openBulk: () => {},
   description: null as ReactNode,
@@ -28,6 +32,8 @@ const ui = vi.hoisted(() => ({
   rowActions: [] as { key: string; onClick: () => void }[],
   selectConsoleTab: vi.fn(),
   emptyAction: undefined as undefined | { label: string; onClick: () => void },
+  klassenEnabled: false,
+  notice: null as ReactNode,
   results: [] as Array<{ id: string; subject: string; date: string; playerCount: number }>,
 }))
 const results = vi.hoisted(() =>
@@ -40,34 +46,41 @@ const results = vi.hoisted(() =>
 )
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("./testHarness")).socketContext)
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  ...(await import("./testHarness")).router,
+}))
+vi.mock("@razzoozle/web/components/manager/InlineNotice", () => ({
+  InlineNotice: ({ children }: { children: ReactNode }) => {
+    ui.notice = children
+    return null
+  },
+}))
 vi.mock("react-i18next", async () => (await import("./testHarness")).i18n)
 vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness")).toast }))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
-  useConfig: () => ({ results: ui.results, klassenEnabled: false }),
+  useConfig: () => ({ results: ui.results, klassenEnabled: ui.klassenEnabled }),
 }))
 vi.mock("@razzoozle/web/features/manager/contexts/select-console-tab", () => ({
   useSelectConsoleTab: () => ui.selectConsoleTab,
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: (props: { title: string; onConfirm: () => void; open: boolean; description: ReactNode }) => {
+  default: (props: { title: string; onConfirm: () => void; open: boolean; description: ReactNode; confirmDisabled?: boolean }) => {
     ui.dialogs[props.title.split("=")[0]] = props.onConfirm
-    if (props.open) ui.description = props.description
+    if (props.open) {
+      ui.description = props.description
+      ui.bulkTitle = props.title
+      ui.confirmDisabled = Boolean(props.confirmDisabled)
+    }
     return null
   },
 }))
-vi.mock("@razzoozle/web/components/manager/SelectAllControl", () => ({
-  default: (props: { onToggleAll: () => void }) => {
+vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({
+  SelectionBar: (props: { selectedCount: number; onToggleAll: () => void; actions: { disabled?: boolean; onClick: () => void }[] }) => {
+    ui.selectedCount = props.selectedCount
     ui.toggleAll = props.onToggleAll
-    return null
-  },
-}))
-vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
-  default: ({ children }: { children: ReactNode }) => children,
-}))
-vi.mock("@razzoozle/web/components/Button", () => ({
-  default: (props: { disabled?: boolean; onClick: () => void }) => {
-    ui.bulkDisabled = Boolean(props.disabled)
-    ui.openBulk = props.onClick
+    ui.bulkDisabled = Boolean(props.actions[0].disabled)
+    ui.openBulk = props.actions[0].onClick
     return null
   },
 }))
@@ -99,7 +112,10 @@ vi.mock("@razzoozle/web/features/manager/components/console", () => ({
     ui.openRow = props.onClick
     return null
   },
-  SearchField: () => null,
+  SearchField: (props: { onChange: (value: string) => void }) => {
+    ui.search = props.onChange
+    return null
+  },
 }))
 vi.mock("motion/react", () => ({
   motion: { div: ({ children }: { children: ReactNode }) => children },
@@ -116,12 +132,23 @@ const deleteAll = async () => {
 beforeEach(() => {
   ui.results = results
   ui.emptyAction = undefined
+  ui.klassenEnabled = false
+  ui.notice = null
+  ui.views = {}
   ui.selectConsoleTab.mockReset()
   return mount(<ConfigResults />)
 })
 afterEach(resetHarness)
 
-it("switches to assignments with class management off and keeps game selection on return", async () => {
+it("offers no assignments with class management off", () => {
+  expect(ui.views).toEqual({})
+  expect(ui.assignments).not.toHaveBeenCalled()
+})
+
+it("switches to assignments with class management on and keeps game selection on return", async () => {
+  await unmount()
+  ui.klassenEnabled = true
+  await mount(<ConfigResults />)
   expect(ui.views["manager:assignments.gamesTab"]?.active).toBe(true)
   expect(ui.assignments).not.toHaveBeenCalled()
   await act(async () => ui.toggleRow["Quiz 1"]())
@@ -154,6 +181,35 @@ it("previews five of six selected results with dates and the remaining count", a
   expect(html).not.toContain("Quiz 6")
   expect(html).toContain("2026")
   expect(html).toContain("manager:bulk.andNMore=1")
+})
+
+it("keeps hidden results selected and names all of them before deleting", async () => {
+  for (const name of ["Quiz 1", "Quiz 2"]) await act(async () => ui.toggleRow[name]())
+  await act(async () => ui.search("Quiz 24"))
+  expect(ui.selectedCount).toBe(2)
+  // «Alle» adds the visible rows: 24 and 240 to 249.
+  await act(async () => ui.toggleAll())
+  expect(ui.selectedCount).toBe(13)
+  await act(async () => ui.toggleAll())
+  expect(ui.selectedCount).toBe(2)
+
+  await act(async () => ui.openBulk())
+  expect(ui.bulkTitle).toBe("manager:result.bulkDeleteTitle=2")
+  const html = renderToStaticMarkup(ui.description)
+  expect(html).toContain("Quiz 1 · ")
+  expect(html).toContain("Quiz 2 · ")
+  // Two results outside the filter: naming it would promise too little.
+  expect(html).not.toContain("manager:result.bulkDeleteFilterHint")
+  await act(async () => ui.dialogs["manager:result.bulkDeleteTitle"]())
+  expect(sent(EVENTS.RESULTS.BULK_DELETE)).toEqual([{ ids: ["r1", "r2"] }])
+})
+
+it("asks for the phrase when all results are selected, also behind a filter", async () => {
+  await act(async () => ui.toggleAll())
+  await act(async () => ui.search("Quiz 24"))
+  await act(async () => ui.openBulk())
+  expect(ui.bulkTitle).toBe("manager:result.bulkDeleteTitle=250")
+  expect(ui.confirmDisabled).toBe(true)
 })
 
 it("deletes 250 results in blocks of at most 200", async () => {
@@ -190,7 +246,8 @@ it("reports a missing result read without ending the pending delete block", asyn
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["r249"])
   await deleteAll()
   await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:results.notFound")
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:results.notFound")
+  expect(ui.notice).toBe("errors:results.notFound")
+  expect(toast.error).not.toHaveBeenCalled()
   expect(ui.bulkDisabled).toBe(true)
 
   await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ["r0"], failed: [] })
@@ -199,6 +256,18 @@ it("reports a missing result read without ending the pending delete block", asyn
   await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ids(0, 200), failed: [] })
   await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ids(200, 250), failed: [] })
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:bulk.resultSucceeded=250")
+})
+
+it("reports a read without a reply and lets the row be opened again", async () => {
+  vi.useFakeTimers()
+  await act(async () => ui.openRow())
+  await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
+  expect(ui.bulkDisabled).toBe(false)
+
+  await act(async () => ui.openRow())
+  await setConnected(true)
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["r249", "r249"])
 })
 
 it("unlocks the delete button on a disconnect", async () => {

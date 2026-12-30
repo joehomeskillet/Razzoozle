@@ -27,6 +27,7 @@ import { SequencingBoard } from "@razzoozle/web/features/game/components/answers
 import type { SequencingItem } from "@razzoozle/web/features/game/components/answers/SequencingBoard"
 import SliderInput from "@razzoozle/web/features/game/components/answers/SliderInput"
 import { sliderMidpoint } from "@razzoozle/web/features/game/utils/slider"
+import { formatGameSolution, gameNumberFormat, gameValueFormat } from "../../utils/score"
 import SubmitButton from "@razzoozle/web/features/game/components/answers/SubmitButton"
 import TypeAnswerInput from "@razzoozle/web/features/game/components/answers/TypeAnswerInput"
 import WortartenPicker from "@razzoozle/web/features/game/components/answers/WortartenPicker"
@@ -131,7 +132,7 @@ function SoloQuestionClock({
 const SoloAnswers = ({ quizzId, question }: Props) => {
   const { submitAnswer, lastResult, phase, submissionId, currentIndex, answers, mode, answerEndsAt } = useSoloStore()
   const muted = useSoundStore((s) => s.muted)
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const reveal = useReveal()
   const reduced = reveal.reduced
 
@@ -527,7 +528,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const correctAnswer = revealed?.correctAnswer
   const solution = correctAnswer && question.type === "wortarten"
     ? correctAnswer.split(", ").map((pos) => posLabel(pos, t)).join(", ")
-    : correctAnswer
+    : correctAnswer && (isSlider || isMathematik)
+      ? formatGameSolution(correctAnswer, gameValueFormat(i18n?.language))
+      : correctAnswer
 
   const verdict = resultReady && !isUnscored ? { correct: lastResult.correct } : undefined
   const boardFeedback = partial ? undefined : verdict
@@ -545,7 +548,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       : !verdictLine || !resultReady || isUnscored
         ? undefined
         : partial
-          ? `${t("game:partlyCorrect")} +${lastResult.points}`
+          ? `${t("game:partlyCorrect")} +${gameNumberFormat(i18n?.language)(lastResult.points)}`
           : t(lastResult.correct ? "game:correct" : "game:wrong")
 
   // On low screens the verdict and the solution start below the fold.

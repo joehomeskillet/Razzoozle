@@ -1,15 +1,11 @@
 {
   "join": {
-    "prompt": "Introduce el PIN del juego",
-    "play": "Jugar",
+    "prompt": "Introduce el PIN",
     "checking": "Comprobando PIN…",
-    "incomplete": "Introduce los seis dígitos de la pantalla.",
-    "unknown": "PIN no encontrado. Revisa los 6 dígitos.",
     "identifier": "Identificador (opcional)",
     "identifierHint": "Rellénalo solo si te dieron un código."
   },
   "joinTimeout": "No se pudo unir a tiempo. Inténtalo de nuevo",
-  "usernameLabel": "Apodo",
   "usernamePlaceholder": "Tu nombre",
   "usernameRequired": "Introduce un nombre",
   "classJoin": {
@@ -465,7 +461,7 @@
     "notFound": "Partida no encontrada",
     "playerAlreadyConnected": "Este dispositivo ya está en la partida. Escribe el mismo nombre que antes.",
     "serverBusy": "Servidor ocupado, inténtalo más tarde",
-    "locked": "Esta partida está bloqueada — no pueden unirse nuevos jugadores.",
+    "locked": "La sala de espera está bloqueada. Quien sea nuevo ya no puede unirse.",
     "invalidCredentials": "El nombre o el PIN no coinciden con la clase.",
     "alreadyJoined": "Este nombre ya se ha unido.",
     "duplicateName": "Este nombre ya está en uso.",

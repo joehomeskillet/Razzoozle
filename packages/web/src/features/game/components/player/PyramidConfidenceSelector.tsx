@@ -1,7 +1,9 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import type { PyramidConfidenceLevel } from "@razzoozle/common/types/game/experience"
 import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import type { AnswerClock } from "@razzoozle/web/features/game/phone/AnswerRing"
+import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
@@ -19,6 +21,8 @@ const VOTE_ACK_TIMEOUT_MS = 4000
 export interface PyramidConfidenceSelectorProps {
   /** Optional override; defaults to player-store gameId. */
   gameId?: string | null
+  board?: boolean
+  clock?: AnswerClock
 }
 
 /**
@@ -33,10 +37,13 @@ export interface PyramidConfidenceSelectorProps {
  */
 export function PyramidConfidenceSelector({
   gameId: gameIdProp,
+  board = false,
+  clock,
 }: PyramidConfidenceSelectorProps) {
   const { t } = useTranslation()
   const { socket } = useSocket()
   const storeGameId = usePlayerStore((s) => s.gameId)
+  const teamId = usePlayerStore((s) => s.pyramidPlayerStatus?.teamId)
   const gameId = gameIdProp ?? storeGameId
 
   const [selected, setSelected] = useState<PyramidConfidenceLevel | null>(null)
@@ -68,8 +75,8 @@ export function PyramidConfidenceSelector({
     setStatus("idle")
   }
 
-  const handleSubmit = () => {
-    if (!selected || cardsDisabled || requestRef.current) return
+  const handleSubmit = (choice: PyramidConfidenceLevel | null) => {
+    if (!choice || cardsDisabled || requestRef.current) return
 
     // SEC-01: required on the wire — no token → no doomed emit.
     const playerToken = localStorage.getItem(`player_token:${gameId}`)
@@ -84,17 +91,44 @@ export function PyramidConfidenceSelector({
 
     const request = Symbol("confidence vote")
     requestRef.current = request
+    if (board) setSelected(choice)
     setStatus("sending")
     // Flat { gameId, confidence, playerToken } — PlayerSelectConfidence.
     socket.timeout(VOTE_ACK_TIMEOUT_MS).emit(EVENTS.PLAYER.SELECT_CONFIDENCE, {
       gameId,
-      confidence: selected,
+      confidence: choice,
       playerToken,
     }, (error, accepted) => {
       if (requestRef.current !== request) return
       requestRef.current = null
       setStatus(error ? "unconfirmed" : accepted ? "confirmed" : "rejected")
     })
+  }
+
+  if (board) {
+    const copy = "game:phone.worlds.confidence"
+    return (
+      <VoteBoard
+        title={t(`${copy}.title`)}
+        band={TEAMS.find(team => team === teamId)}
+        seconds={clock?.seconds}
+        total={clock?.total}
+        testId="pyramid-confidence-selector"
+        options={(["high", "medium", "low"] as const).map(id => ({
+          id,
+          name: t(`${copy}.${id}.name`),
+          note: t(`${copy}.${id}.note`),
+          testId: `pyramid-confidence-${id}`,
+        }))}
+        onPick={handleSubmit}
+        status={{
+          selected,
+          locked: cardsDisabled,
+          message: cardsDisabled ? submitLabel : undefined,
+          error: errorMessage ?? undefined,
+        }}
+      />
+    )
   }
 
   return (
@@ -172,7 +206,7 @@ export function PyramidConfidenceSelector({
           type="button"
           data-testid="pyramid-confidence-submit"
           disabled={!selected || cardsDisabled}
-          onClick={handleSubmit}
+          onClick={() => handleSubmit(selected)}
         >
           {submitLabel}
         </Button>

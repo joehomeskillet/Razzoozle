@@ -6,12 +6,12 @@ use crate::socket::manager::game_flow::{pyramid_confidence, pyramid_items};
 use crate::socket::status_emit::{emit_plugin_lifecycle, send_locked_status_to_manager};
 use crate::state::Game;
 use crate::{match_mode_from_str, question_type_wire};
-use razzoozle_engine::eval::normalize_text;
+use razzoozle_engine::eval::{normalize_text, slider_selectable_value};
 use razzoozle_engine::round_recap::{compute_round_recap, RoundRecapRow};
 use razzoozle_engine::scoring::competition_ranks;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
-use razzoozle_protocol::quizz::{Question, QuestionType, SequencingItem};
+use razzoozle_protocol::quizz::{Question, QuestionType, SequencingItem, SliderPrecision};
 use razzoozle_protocol::status::{
     DropPinPoint, DropPinRevealData, GameStatus, ShowResponsesData, TokenPos,
 };
@@ -75,6 +75,14 @@ fn public_text_responses(engine: &razzoozle_engine::state::GameState) -> HashMap
         .collect()
 }
 
+fn slider_reveal_value(question: &Question) -> Option<f64> {
+    let target = question.correct?;
+    if question.precision == Some(SliderPrecision::Exact) {
+        return Some(slider_selectable_value(question, target).unwrap_or(target));
+    }
+    Some(target)
+}
+
 /// Format the correct answer for a question, handling type-specific formatting
 /// (decimals for mathematik, unit concatenation for slider/mathematik, etc.).
 /// Returns None for unscored questions; used by both player SHOW_RESULT and manager SHOW_RESPONSES.
@@ -86,10 +94,12 @@ pub fn format_correct_answer(question: &Question) -> Option<String> {
     }
 
     match question.r#type.as_ref() {
-        Some(QuestionType::Slider) => question.correct.map(|c| match &question.unit {
-            Some(u) => format!("{} {}", c, u),
-            None => format!("{}", c),
-        }),
+        Some(QuestionType::Slider) => {
+            slider_reveal_value(question).map(|shown| match &question.unit {
+                Some(unit) => format!("{shown} {unit}"),
+                None => shown.to_string(),
+            })
+        }
         Some(QuestionType::TypeAnswer) => question
             .accepted_answers
             .as_ref()
@@ -423,7 +433,7 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
                 avatar: player.avatar.clone(),
                 is_bot: player.is_bot.unwrap_or(false),
                 correct: result.correct,
-                response_time_ms: if result.answered {
+                response_time_ms: if result.answered && game.selected_modes.time_limit_enabled() {
                     Some(result.response_time_ms)
                 } else {
                     None
@@ -474,7 +484,11 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
             .r#type
             .as_ref()
             .map(|t| question_type_wire(t).to_string()),
-        correct: question.correct,
+        correct: if is_slider {
+            slider_reveal_value(question)
+        } else {
+            question.correct
+        },
         correct_answer: format_correct_answer(question),
         unit: question.unit.clone(),
         // WP-H gap 4: Node parity (results-broadcast.ts spreads `...question`).
@@ -727,7 +741,9 @@ pub async fn perform_reveal_and_broadcast(
                         avatar: player.avatar.clone(),
                         is_bot: player.is_bot.unwrap_or(false),
                         correct: result.correct,
-                        response_time_ms: if result.answered {
+                        response_time_ms: if result.answered
+                            && game.selected_modes.time_limit_enabled()
+                        {
                             Some(result.response_time_ms)
                         } else {
                             None
@@ -1512,6 +1528,27 @@ mod tests {
         q.r#type = Some(QuestionType::Poll);
         let result = format_correct_answer(&q);
         assert_eq!(result, None, "poll returns None");
+    }
+
+    #[test]
+    fn exact_slider_reveal_shows_an_accepted_selectable_value() {
+        let game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"?","type":"slider","min":0,"max":10,"step":3,"correct":10,"precision":"exact","unit":"cm","time":30,"cooldown":5}]}"#,
+        );
+        let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
+            panic!("expected ShowResponses");
+        };
+        let question = game.engine.current_question();
+        let solution = format_correct_answer(question).unwrap();
+        assert_eq!(solution, "9 cm");
+        assert_eq!(data.correct_answer.as_deref(), Some("9 cm"));
+        assert_eq!(data.correct, Some(9.0));
+        let answer = razzoozle_engine::eval::AnswerInput {
+            answer_key: data.correct,
+            answer_keys: None,
+            answer_text: None,
+        };
+        assert!(razzoozle_engine::eval::evaluate_answer(question, &answer).correct);
     }
 
     #[test]

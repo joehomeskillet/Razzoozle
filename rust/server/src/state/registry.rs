@@ -4,7 +4,7 @@ use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::quizz::Quizz;
 use socketioxide::SocketIo;
 use sqlx::PgPool;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -13,6 +13,8 @@ use tracing::warn;
 use uuid::Uuid;
 
 use super::{Game, AVATAR_MAX_CHARS, MAX_ACTIVE_GAMES, USERNAME_MAX_LEN, USERNAME_MIN_LEN};
+
+const RECENT_RESULT_LIMIT: usize = 500;
 
 /// A game whose manager has left but may reconnect within the grace window.
 pub struct EmptyGame {
@@ -29,7 +31,7 @@ pub struct GameRegistry {
     pub(super) games_by_id: HashMap<String, Arc<Mutex<Game>>>,
     pub quizzes: HashMap<String, Quizz>,
     // O(1) socket_id -> game_id lookup for the hot per-connection paths
-    // (remove/mark-disconnected/set_player_team/set_player_avatar), which
+    // (remove/mark-disconnected/select_team/set_player_avatar), which
     // used to scan every active game and lock its Mutex on every call.
     // Maintained at player join/reconnect/disconnect and game eviction; a
     // miss (e.g. an edge case that didn't update it) falls back to the old
@@ -40,6 +42,8 @@ pub struct GameRegistry {
     // Pending results survive game removal. A None entry marks a completed write
     // for a game still in the registry, so later checkpoints cannot enqueue it again.
     pub(super) result_outbox: HashMap<String, Option<Arc<PendingGameResult>>>,
+    // Confirmed results in write order. This lookup is deliberately absent from snapshots.
+    recent_results: VecDeque<(String, Option<i64>, Uuid)>,
     pub(crate) finale_snapshot_saved: Arc<Notify>,
     result_persisted: Arc<Notify>,
 }
@@ -107,6 +111,7 @@ impl GameRegistry {
             socket_to_game: HashMap::new(),
             empty_games: Vec::new(),
             result_outbox: HashMap::new(),
+            recent_results: VecDeque::new(),
             finale_snapshot_saved: Arc::new(Notify::new()),
             result_persisted: Arc::new(Notify::new()),
         }
@@ -486,13 +491,58 @@ impl GameRegistry {
         }
     }
 
-    pub(super) fn acknowledge_result(&mut self, game_id: &str) {
-        if self.games_by_id.contains_key(game_id) {
-            self.result_outbox.insert(game_id.to_owned(), None);
+    pub(crate) fn acknowledge_result(&mut self, game_id: &str) {
+        let pending = if self.games_by_id.contains_key(game_id) {
+            self.result_outbox.insert(game_id.to_owned(), None)
         } else {
-            self.result_outbox.remove(game_id);
+            self.result_outbox.remove(game_id)
+        };
+        if let Some(result) = pending.flatten() {
+            if self.recent_results.len() == RECENT_RESULT_LIMIT {
+                self.recent_results.pop_front();
+            }
+            self.recent_results.push_back((
+                game_id.to_owned(),
+                result.owner_user_id,
+                result.result_id,
+            ));
         }
         self.result_persisted.notify_waiters();
+    }
+
+    pub(crate) async fn wait_for_result_id(
+        registry: &RwLock<Self>,
+        game_id: &str,
+        user_id: i64,
+    ) -> Option<Uuid> {
+        let result_persisted = registry.read().await.result_persisted.clone();
+        loop {
+            let next_write = result_persisted.notified();
+            let state = registry.read().await;
+            if let Some((_, owner, result_id)) = state
+                .recent_results
+                .iter()
+                .rev()
+                .find(|(id, _, _)| id == game_id)
+            {
+                return (*owner == Some(user_id)).then_some(*result_id);
+            }
+            let awaiting_write = match state.result_outbox.get(game_id) {
+                Some(pending) => pending
+                    .as_ref()
+                    .is_some_and(|result| result.visible_to(Some(user_id))),
+                // A finale can broadcast after the snapshot deadline, before it has queued a write.
+                None => state.games_by_id.get(game_id).is_some_and(|game| {
+                    let game = game.lock().unwrap();
+                    game.owner_user_id == Some(user_id) && game.engine.phase == GamePhase::Finished
+                }),
+            };
+            if !awaiting_write {
+                return None;
+            }
+            drop(state);
+            next_write.await;
+        }
     }
 
     pub(crate) async fn wait_for_result_writes(registry: &RwLock<Self>, me: Option<i64>) {

@@ -5,6 +5,8 @@ import {
   SettingRowRestartBadge,
   SettingRowStatusMessage,
   SettingRowDescription,
+  settingRowSideClass,
+  type SettingRowLayout,
 } from "./SettingRowMeta"
 
 export interface ToggleFieldProps {
@@ -32,6 +34,8 @@ export interface ToggleFieldProps {
   id?: string
   /** Additional className for responsive width/padding. */
   className?: string
+  /** Place the label beside the switch (default) or above it at every width. */
+  layout?: SettingRowLayout
 }
 
 /**
@@ -60,6 +64,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
       disabledReason,
       id,
       className,
+      layout = "side",
     },
     ref
   ) => {
@@ -73,6 +78,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
     const activeReason = disabled ? disabledReason : undefined
     const reasonId = activeReason ? `${baseId}-reason` : undefined
     const describedBy = clsx(descId, statusId, reasonId)
+    const side = layout === "side"
 
     const isInteractionDisabled = disabled || pending
     const cursorClass = pending ? "cursor-wait" : disabled ? "cursor-not-allowed" : "cursor-pointer"
@@ -81,13 +87,14 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
       <div
         ref={ref}
         className={clsx(
-          "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 sm:grid-cols-[15rem_minmax(0,1fr)]",
+          side
+            ? clsx("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1", settingRowSideClass)
+            : "flex flex-col gap-1",
           className
         )}
         id={id}
         title={activeReason || undefined}
       >
-        {/* Row 1: Label (col 1) + Toggle Control (col 2) */}
         <label
           id={titleId}
           htmlFor={switchId}
@@ -106,7 +113,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           )}
         </label>
 
-        <div className="contents sm:flex sm:min-h-11 sm:items-center sm:gap-3">
+        <div className={side ? "contents sm:flex sm:min-h-11 sm:items-center sm:gap-3" : "flex min-h-11 flex-wrap items-center gap-x-3"}>
           <button
             id={switchId}
             type="button"
@@ -141,10 +148,9 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           )}
         </div>
 
-        {/* Row 2: Description with hidden spacer in col 1 + description in col 2 */}
         {description && (
           <>
-            <div aria-hidden className="hidden sm:block" />
+            {side && <div aria-hidden className="hidden sm:block" />}
             <SettingRowDescription
               description={description}
               descId={descId}
@@ -152,10 +158,9 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           </>
         )}
 
-        {/* Row 3: Status with hidden spacer in col 1 + status in col 2 */}
         {statusMessage && (
           <>
-            <div aria-hidden className="hidden sm:block" />
+            {side && <div aria-hidden className="hidden sm:block" />}
             <SettingRowStatusMessage
               statusMessage={statusMessage}
               statusId={statusId}

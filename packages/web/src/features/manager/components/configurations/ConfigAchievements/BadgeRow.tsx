@@ -2,15 +2,18 @@ import { BONUS_MAX, type AchievementId } from "@razzoozle/common/achievements"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import { fieldLabel } from "../../console/formStyles"
 import Button from "@razzoozle/web/components/Button"
-import Input, { fieldClasses } from "@razzoozle/web/components/Input"
+import Input from "@razzoozle/web/components/Input"
 import NumberInput from "@razzoozle/web/components/NumberInput"
 import { type AchievementTier } from "@razzoozle/web/features/game/utils/achievements"
-import { type RowState } from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/types"
+import {
+  ROW_COLUMNS,
+  type RowState,
+} from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/types"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 // ---------------------------------------------------------------------------
-// Achievement badge editor card
+// Achievement editor: one line per trophy from 1024 px, stacked below
 // ---------------------------------------------------------------------------
 
 interface BadgeRowProps {
@@ -38,170 +41,187 @@ const BadgeRow = ({
   thresholdHint,
   onChange,
 }: BadgeRowProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const hasThreshold =
     thresholdUnit !== undefined &&
     thresholdMin !== undefined &&
     thresholdMax !== undefined
 
-  // Draft string for the threshold input so the user can clear it while editing
-  // (an empty string) without it snapping to min. Coerced + clamped on blur.
-  const [thresholdDraft, setThresholdDraft] = useState<string | null>(null)
+  // The server counts in milliseconds, the manager reads and types seconds.
+  const isMs = thresholdUnit === "ms"
+  const scale = isMs ? 1000 : 1
+  const ThresholdInput = isMs ? Input : NumberInput
+  const showThreshold = (value: number): string =>
+    isMs
+      ? new Intl.NumberFormat(i18n.language, {
+          useGrouping: false,
+          maximumFractionDigits: 3,
+        }).format(value / scale)
+      : String(value)
+
+  // What is being typed, plus the value from before, so that the field can be
+  // cleared and retyped without the text snapping to a limit.
+  const [draft, setDraft] = useState<{ text: string; before: number } | null>(null)
 
   const nameId = `ach-name-${id}`
   const descId = `ach-desc-${id}`
   const threshId = `ach-thresh-${id}`
   const bonusId = `ach-bonus-${id}`
+  const shownName = state.name || defaultName
 
   // Translate unit if it's an i18n key, otherwise render as-is
   const getUnitDisplay = (unit?: string): string => {
     if (!unit) return ""
     if (unit === "places") return t("manager:achievementsConfig.unitPlaces")
     if (unit === "points") return t("manager:achievementsConfig.unitPoints")
-    return unit // "%", "×", "ms" etc. render as-is
+    if (unit === "ms") return "s"
+    return unit // "%", "×" render as-is
   }
+
+  // A switched-off trophy stays editable and legible, only quieter.
+  const dimmed = state.enabled ? "" : "bg-surface-2 text-ink-subtle"
+  const inputClass = `w-full placeholder:text-ink-subtle ${dimmed}`
+  // The column header replaces the visible labels on the single line.
+  const labelClass = `${fieldLabel} lg:sr-only`
 
   return (
     <div
-      className={`rounded-theme p-4 outline-1 -outline-offset-1 outline-line transition-colors duration-150 ${
+      role="group"
+      aria-label={shownName}
+      className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-4 rounded-theme p-4 outline-1 -outline-offset-1 outline-line ${ROW_COLUMNS} lg:rounded-none lg:border-b lg:border-line lg:px-2 lg:py-2 lg:outline-0 ${
         state.enabled ? "bg-surface" : "bg-surface-2"
       }`}
     >
-      {/* Header: medal + name/description + enable toggle */}
-      <div className="flex items-center gap-2">
+      <div className="col-start-1 row-start-1">
         <AchievementMedal id={id} tier={tier} size="sm" />
-        <div className="min-w-0 flex-1">
-          <p className="text-base font-semibold wrap-anywhere hyphens-auto text-ink">
-            {defaultName}
-          </p>
-          <p className="text-xs leading-snug text-ink-subtle">{defaultDesc}</p>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          role="switch"
-          aria-checked={state.enabled}
-          aria-label={t("manager:achievementsConfig.enabled")}
-          onClick={() => onChange(id, { enabled: !state.enabled })}
-          className="w-12 shrink-0"
-        >
-          <span
-            aria-hidden="true"
-            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
-              state.enabled ? "bg-brand-primary" : "bg-surface-5"
-            }`}
-          >
-            <span
-              className={`inline-block size-5 rounded-full bg-surface shadow transition-transform ${
-                state.enabled ? "translate-x-6" : "translate-x-1"
-              }`}
-            />
-          </span>
-        </Button>
+      </div>
+      <div className="col-start-2 row-start-1 min-w-0 lg:hidden">
+        <p className="text-base font-semibold wrap-anywhere hyphens-auto text-ink">
+          {shownName}
+        </p>
+        <p className="text-xs leading-snug text-ink-subtle">
+          {state.description || defaultDesc}
+        </p>
       </div>
 
-      {/* Compact name + description override inputs */}
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <div className="min-w-0 space-y-1">
-          <label htmlFor={nameId} className={fieldLabel}>
-            {t("manager:achievementsConfig.name")}
-          </label>
-          <Input
-            id={nameId}
-            className="w-full"
-            placeholder={defaultName}
-            value={state.name}
-            onChange={(e) => onChange(id, { name: e.target.value })}
-          />
-        </div>
-        <div className="min-w-0 space-y-1">
-          <label htmlFor={descId} className={fieldLabel}>
-            {t("manager:achievementsConfig.description")}
-          </label>
-          <textarea
-            id={descId}
-            rows={2}
-            className={`${fieldClasses} block w-full resize-y px-3 placeholder:font-normal`}
-            placeholder={defaultDesc || "—"}
-            value={state.description}
-            onChange={(e) => onChange(id, { description: e.target.value })}
-          />
-        </div>
+      <div className="col-span-3 min-w-0 space-y-1 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+        <label htmlFor={nameId} className={labelClass}>
+          {t("manager:achievementsConfig.name")}
+        </label>
+        <Input
+          id={nameId}
+          className={inputClass}
+          placeholder={defaultName}
+          value={state.name}
+          onChange={(e) => onChange(id, { name: e.target.value })}
+        />
+      </div>
+      <div className="col-span-3 min-w-0 space-y-1 lg:col-span-1 lg:col-start-3 lg:row-start-1">
+        <label htmlFor={descId} className={labelClass}>
+          {t("manager:achievementsConfig.description")}
+        </label>
+        <Input
+          id={descId}
+          className={inputClass}
+          placeholder={defaultDesc || "—"}
+          value={state.description}
+          onChange={(e) => onChange(id, { description: e.target.value })}
+        />
       </div>
 
       {/* Threshold + explanation of what the value controls */}
       {hasThreshold && state.threshold !== null && (
-        <div className="mt-4">
+        <div className="col-span-3 min-w-0 space-y-1 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:space-y-0">
+          <label htmlFor={threshId} className={labelClass}>
+            {t("manager:trophies.from")}
+          </label>
           <div className="flex items-center gap-2">
-            <NumberInput
+            <ThresholdInput
               id={threshId}
-              min={thresholdMin}
-              max={thresholdMax}
-              className="max-w-28 tabular-nums"
-              aria-label={
-                thresholdHint ?? t("manager:achievementsConfig.threshold")
-              }
-              value={thresholdDraft ?? String(state.threshold)}
+              {...(isMs
+                ? { inputMode: "decimal" as const }
+                : { min: thresholdMin, max: thresholdMax })}
+              className={`${inputClass} min-w-0 max-w-28 tabular-nums`}
+              aria-describedby={thresholdHint ? `${threshId}-hint` : undefined}
+              title={thresholdHint}
+              value={draft?.text ?? showThreshold(state.threshold)}
               onChange={(e) => {
-                // Keep whatever the user types (including an empty string) in the
-                // draft; only commit/clamp on blur so clearing the field works.
-                setThresholdDraft(e.target.value)
+                const text = e.target.value
+                const before = draft?.before ?? state.threshold!
+                setDraft({ text, before })
+                // Committed at once so that saving is possible while typing;
+                // the server takes whole numbers only.
+                const raw = Number(text.replace(",", "."))
+                onChange(id, {
+                  threshold:
+                    text.trim() === "" || Number.isNaN(raw)
+                      ? before
+                      : Math.min(
+                          Math.max(Math.round(raw * scale), thresholdMin!),
+                          thresholdMax!,
+                        ),
+                })
               }}
-              onBlur={() => {
-                if (thresholdDraft === null) {
-                  return
-                }
-                const raw = Number(thresholdDraft)
-                if (thresholdDraft.trim() !== "" && !Number.isNaN(raw)) {
-                  onChange(id, {
-                    threshold: Math.min(
-                      Math.max(raw, thresholdMin!),
-                      thresholdMax!,
-                    ),
-                  })
-                }
-                // Reset the draft so the committed (clamped) value shows.
-                setThresholdDraft(null)
-              }}
+              // Shows the committed (rounded, clamped) value again.
+              onBlur={() => setDraft(null)}
             />
-            <span className="text-xs font-medium text-ink-subtle">
+            <span className="shrink-0 text-xs font-medium text-ink-subtle">
               {getUnitDisplay(thresholdUnit)}
             </span>
           </div>
           {thresholdHint && (
-            <p className="mt-1 text-xs text-ink-subtle">{thresholdHint}</p>
+            <p id={`${threshId}-hint`} className="text-xs text-ink-subtle lg:sr-only">
+              {thresholdHint}
+            </p>
           )}
         </div>
       )}
 
       {/* Bonus points awarded when the badge unlocks — shown for every badge */}
-      <div className="mt-4">
-        <div className="flex items-center gap-2">
-          <NumberInput
-            id={bonusId}
-            min={0}
-            max={BONUS_MAX}
-            className="max-w-28 tabular-nums"
-            aria-label={t("manager:achievementsConfig.bonus")}
-            value={state.bonus}
-            onChange={(e) => {
-              const raw = Number(e.target.value)
-              if (!Number.isNaN(raw)) {
-                onChange(id, {
-                  bonus: Math.min(Math.max(raw, 0), BONUS_MAX),
-                })
-              }
-            }}
-          />
-          <span className="text-xs font-medium text-ink-subtle">
-            {t("manager:achievementsConfig.bonus")}
-          </span>
-        </div>
-        <p className="mt-1 text-xs text-ink-subtle">
-          {t("manager:achievementsConfig.bonusHint")}
-        </p>
+      <div className="col-span-3 min-w-0 space-y-1 lg:col-span-1 lg:col-start-5 lg:row-start-1">
+        <label htmlFor={bonusId} className={labelClass}>
+          {t("manager:achievementsConfig.bonus")}
+        </label>
+        <NumberInput
+          id={bonusId}
+          min={0}
+          max={BONUS_MAX}
+          className={`${inputClass} max-w-28 tabular-nums`}
+          value={state.bonus}
+          onChange={(e) => {
+            const raw = Number(e.target.value)
+            if (!Number.isNaN(raw)) {
+              onChange(id, {
+                bonus: Math.min(Math.max(Math.round(raw), 0), BONUS_MAX),
+              })
+            }
+          }}
+        />
       </div>
+
+      <Button
+        variant="ghost"
+        size="icon"
+        type="button"
+        role="switch"
+        aria-checked={state.enabled}
+        aria-label={t("manager:achievementsConfig.enabled")}
+        onClick={() => onChange(id, { enabled: !state.enabled })}
+        className="col-start-3 row-start-1 w-12 justify-self-end lg:col-start-6"
+      >
+        <span
+          aria-hidden="true"
+          className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
+            state.enabled ? "bg-brand-primary" : "bg-surface-5"
+          }`}
+        >
+          <span
+            className={`inline-block size-5 rounded-full bg-surface shadow transition-transform ${
+              state.enabled ? "translate-x-6" : "translate-x-1"
+            }`}
+          />
+        </span>
+      </Button>
     </div>
   )
 }

@@ -72,6 +72,12 @@ it("offers only preview, save and cancel while a draft is open", () => {
   expect(html.match(/bg-brand-primary/g)).toHaveLength(1)
 })
 
+it("shows a plain formula in the submission summary", () => {
+  const html = render({ s: { ...pending, question: "Berechne \\(\\frac{3}{4}\\)" } })
+  expect(html).toContain("Berechne 3/4")
+  expect(html).not.toContain("\\frac")
+})
+
 it("blocks editing another card while a draft is open", () => {
   expect(render({ editingId: "s2" })).toMatch(
     /<button[^>]* disabled=""[^>]*><div[^>]*>manager:submissions.edit</,

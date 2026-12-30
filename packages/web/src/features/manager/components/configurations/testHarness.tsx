@@ -1,5 +1,6 @@
 import {
   createDomDocument,
+  typedProps,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { act, type ReactNode, useEffect, useSyncExternalStore } from "react"
@@ -89,11 +90,47 @@ export const acknowledge = (event: string, data: unknown) =>
     callback(null, data)
   })
 
+// The search values of the address, without a router.
+let search: Record<string, unknown> = {}
+const searchListeners = new Set<() => void>()
+const navigate = (options: { search?: Record<string, unknown> }) => {
+  search = options.search ?? {}
+  for (const notify of searchListeners) notify()
+}
+const useSearch = () =>
+  useSyncExternalStore(
+    (notify) => {
+      searchListeners.add(notify)
+      return () => searchListeners.delete(notify)
+    },
+    () => search,
+    () => search,
+  )
+export const router = {
+  useNavigate: () => navigate,
+  useRouter: () => ({ get latestLocation() { return { search } } }),
+  useSearch,
+}
+
 let root: Root | undefined
 
 export const mount = async (node: ReactNode) => {
   const doc = createDomDocument()
+  const { createElement } = doc
+  // Tests read the React props straight from the element.
+  doc.createElement = (tag) => {
+    const element = createElement(tag)
+    return /^(?:input|textarea)$/i.test(tag)
+      ? new Proxy(element, {
+          get: (node, key) => {
+            const value: unknown = Reflect.get(node, key)
+            return typeof key === "string" && key.startsWith("__reactProps$") ? typedProps(node, value) : value
+          },
+        })
+      : element
+  }
   Object.assign(doc, {
+    createElementNS: (_namespace: string, tag: string) => doc.createElement(tag),
     createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text }),
   })
   vi.stubGlobal("window", doc.defaultView)
@@ -129,6 +166,7 @@ export const resetHarness = async () => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
   io.connected = true
+  search = {}
 }
 
 /** FileReader stand-in: Node has none. */

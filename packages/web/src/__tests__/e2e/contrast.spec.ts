@@ -6,14 +6,13 @@
 //
 //   pnpm contrast                          all inventory views, reports only
 //   CONTRAST_VIEWS=44,69 pnpm contrast     some lines of the inventory (69 = 69a to 69c)
-//   CONTRAST_VIEWS=83,84 pnpm contrast     the optional design previews and switches
 //   CONTRAST_STRICT=1 pnpm contrast        findings fail the run
 //
 // The findings are in packages/web/test-results/contrast/contrast.{json,txt}.
 import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type Browser } from "@playwright/test"
-import { ANSICHTEN, AUSNAHMEN, DESIGN_VIEWS, NICHT_DARSTELLBAR, type Ansicht } from "./fixtures/ansichten"
+import { ANSICHTEN, AUSNAHMEN, NICHT_DARSTELLBAR, type Ansicht } from "./fixtures/ansichten"
 import { app, buildApp, COLOR_MIX, open, SIZES } from "./fixtures/app"
 import { freeze, measure, measureRing, preparePage, takeFallbacks, type Finding, type Measurement, type Ring } from "./fixtures/kontrast"
 
@@ -92,7 +91,7 @@ test("PIN und Zähler bleiben lesbar, wenn die Szene dunkel ist", async ({ brows
   }
 })
 
-test("Antwortkacheln und Teamwahl reagieren nur mit Maus auf Hover", async ({ browser }) => {
+test("Antwortkacheln und Teamwahl am Handy behalten beim Überfahren ihr Aussehen", async ({ browser }) => {
   test.setTimeout(60_000)
   const question = ANSICHTEN.find(({ id }) => id === "16")!
   const answer = '[data-testid="answer-btn-0"]'
@@ -101,21 +100,23 @@ test("Antwortkacheln und Teamwahl reagieren nur mit Maus auf Hover", async ({ br
     const context = await browser.newContext({ locale: "de-CH", hasTouch })
     try {
       const page = await context.newPage()
-      for (const { view, selector, style } of [
-        { view: { ...question, audience: "player", shows: answer }, selector: answer, style: "box-shadow" },
+      for (const { view, selector } of [
+        { view: { ...question, audience: "player", shows: answer }, selector: answer },
         {
           view: { id: "teamwahl", name: "Teamwahl", audience: "player", status: "WAIT",
             data: { text: "game:waitingForPlayers", teamMode: true }, shows: team, content: [] },
-          selector: team, style: "outline-style",
+          selector: team,
         },
-      ] satisfies { view: Ansicht; selector: string; style: string }[]) {
+      ] satisfies { view: Ansicht; selector: string }[]) {
         await open(page, view)
         const button = page.locator(selector).first()
-        const paint = () => button.evaluate((element, prop) => getComputedStyle(element).getPropertyValue(prop), style)
+        const paint = () => button.evaluate((element) => {
+          const { backgroundColor, boxShadow, outlineStyle, transform } = getComputedStyle(element)
+          return [backgroundColor, boxShadow, outlineStyle, transform]
+        })
         const before = await paint()
         await button.hover()
-        if (hasTouch) expect(await paint(), view.name).toBe(before)
-        else await expect.poll(paint, { message: view.name }).not.toBe(before)
+        expect(await paint(), view.name).toEqual(before)
         const dir = process.env.STAGE_SHOTS_DIR
         if (dir && hasTouch) await page.screenshot({ path: join(dir, `handy-${view.id}-390.png`) })
       }
@@ -130,7 +131,7 @@ const inventoryLine = ({ id }: Ansicht) => String(parseInt(id, 10))
 
 test("every line of the inventory has a view or a reason", () => {
   const lines = new Set([...ANSICHTEN.map(inventoryLine), ...Object.keys(NICHT_DARSTELLBAR)])
-  expect([...lines].map(Number).sort((a, b) => a - b)).toEqual([...Array.from({ length: 82 }, (_, i) => i + 1), 85])
+  expect([...lines].map(Number).sort((a, b) => a - b)).toEqual([...Array.from({ length: 83 }, (_, i) => i + 1), 85])
   expect(new Set(ANSICHTEN.map(({ id }) => id)).size).toBe(ANSICHTEN.length)
 })
 
@@ -356,7 +357,7 @@ test("a view without its content is not measured, and never counts as good", asy
   const rows = await measureAll(browser, [
     offline,
     { ...reveal, id: "ohne Lösung", data: { ...reveal.data, correctAnswer: undefined } },
-    { ...offline, id: "leer", shows: "body", content: [], act: (page) => page.evaluate(() => document.querySelector("h1")!.parentElement!.childNodes.forEach((node) => { node.textContent = "" })) },
+    { ...offline, id: "leer", shows: "body", content: [], act: (page) => page.evaluate(() => document.querySelector("main")!.replaceChildren()) },
     { ...offline, id: "abgebrochen", act: () => Promise.reject(new Error("kein Bild")) },
     { ...offline, id: "ohne Ring", ring: true },
   ])
@@ -398,7 +399,7 @@ test("der strenge Lauf scheitert bei falschem erwartetem Text", async ({ browser
 
 test("a phone is measured at its own size", async ({ browser }) => {
   const { modern } = await measureView(browser, {
-    id: "handy", name: "Handy, Frage", audience: "player", status: "SELECT_ANSWER", shows: '[data-testid="player-footer"]',
+    id: "handy", name: "Handy, Frage", audience: "player", status: "SELECT_ANSWER", shows: '[data-testid="question-text"]',
     data: { type: "choice", question: "Wie heisst die Bundesstadt der Schweiz?", answers: ["Zürich", "Bern", "Genf", "Basel"], time: 60, totalPlayer: 24 },
     content: ["Zürich", "Basel"],
     act: async (page) => { expect(page.viewportSize()).toEqual({ width: 390, height: 844 }) },
@@ -418,7 +419,7 @@ test("Ergebnis und Schluss bleiben auf dem Handy lesbar", async ({ browser }) =>
       shows: "text=Bern", content: ["Bern"] },
     { id: "handy-schluss", name: "Handy, Schluss", audience: "player", status: "FINISHED",
       data: { subject: "Schweizer Geografie", top: [], rank: 2 },
-      shows: '[data-testid="player-finished-new-game"]', content: ["Schweizer Geografie"] },
+      shows: '[data-testid="player-finished-new-game"]', content: [] },
   ]
   for (const shot of shots) {
     const result = await measureView(browser, shot)
@@ -501,11 +502,10 @@ const details = (row: Row) => {
 
 test("contrast run over every view", async ({ browser }, { project }) => {
   test.setTimeout(900_000)
-  const selectableViews = [...ANSICHTEN, ...DESIGN_VIEWS]
   const wanted = process.env.CONTRAST_VIEWS?.split(",").map((id) => id.trim()).filter(Boolean)
   const matches = (want: string) => (view: Ansicht) => want === view.id || want === inventoryLine(view)
-  expect(wanted?.filter((want) => !selectableViews.some(matches(want))) ?? [], "CONTRAST_VIEWS without a view").toEqual([])
-  const views = wanted ? selectableViews.filter((view) => wanted.some((want) => matches(want)(view))) : ANSICHTEN
+  expect(wanted?.filter((want) => !ANSICHTEN.some(matches(want))) ?? [], "CONTRAST_VIEWS without a view").toEqual([])
+  const views = wanted ? ANSICHTEN.filter((view) => wanted.some((want) => matches(want)(view))) : ANSICHTEN
 
   const rows = await measureAll(browser, views)
   const out = join(project.outputDir, "contrast")

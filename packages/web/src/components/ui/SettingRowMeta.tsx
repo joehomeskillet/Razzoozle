@@ -2,6 +2,10 @@ import clsx from "clsx"
 import { type ReactNode } from "react"
 import Badge from "@razzoozle/web/components/manager/Badge"
 
+export type SettingRowLayout = "side" | "stacked"
+
+export const settingRowSideClass = "sm:grid-cols-[15rem_minmax(0,1fr)] border-b border-line pb-2"
+
 /**
  * Maps tone to status message classname.
  * Centralizes tone → color mapping for consistency.

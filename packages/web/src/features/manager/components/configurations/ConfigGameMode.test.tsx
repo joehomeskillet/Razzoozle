@@ -1,14 +1,19 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
 import managerDe from "@razzoozle/web/locales/de/manager.json"
 
 import ConfigGameMode from "./ConfigGameMode"
+import { mount, reply, resetHarness, sent } from "./testHarness"
 import { useOptimisticConfigToggle } from "./useOptimisticConfigToggle"
 
 vi.mock("./useOptimisticConfigToggle", { spy: true })
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("./testHarness")).socketContext)
+vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness")).toast }))
 
 // Node-env SSR render (no jsdom — see vitest.config.ts). Same convention as
 // ParticipantCapSetting.test.tsx: i18next mocked to return the raw key (or
@@ -146,23 +151,24 @@ describe("ConfigGameMode — Blüten-Battle mode card (WP-FLB-18)", () => {
     expect(html).toContain("<h2 class=\"text-base font-semibold wrap-anywhere hyphens-auto text-balance text-ink\">manager:gameMode.flowerBattle.name</h2>")
     expect(html).not.toContain("manager:gameMode.sections.flowerBattle")
     expect(html).toContain("manager:gameMode.flowerBattle.description")
-    expect(html).toContain("manager:selectQuizz.experienceMode.devicesOnlyHint")
+    // One hint only: the team requirement. The page note covers when it applies.
     expect(html).toContain(
       "manager:selectQuizz.experienceMode.teamsRequiredHint",
     )
-    expect(html).toContain(
+    expect(html).not.toContain("manager:selectQuizz.experienceMode.devicesOnlyHint")
+    expect(html).not.toContain(
       "manager:gameMode.flowerBattle.recommendedParticipants",
     )
+    expect(html).not.toContain("manager:gameMode.flowerBattle.nextGame")
     expect(html).not.toContain("manager:gameMode.flowerBattle.backgroundHint")
     expect(html).not.toContain("<img")
     // No background/seed selector — only the power-up settings.
     expect(html).not.toContain('id="setting-flower-battle-background"')
   })
 
-  it("hides the legacy target level and explains when settings take effect", () => {
+  it("hides the legacy target level", () => {
     const html = renderGameMode({ ...baseConfig, flowerBattleTargetLevel: 20 })
     expect(html).not.toContain('id="flower-battle-target-level"')
-    expect(html).toContain("manager:gameMode.flowerBattle.nextGame")
   })
 
   it("provides concise, value-specific messages for acknowledged saves", () => {
@@ -230,21 +236,21 @@ function elementText(html: string, openAt: number): string | null {
   return html.slice(openEnd + 1, close)
 }
 
-describe("ConfigGameMode — page subtitle", () => {
-  it("describes the whole page and stays distinct from the team-mode switch", () => {
+describe("ConfigGameMode — page note", () => {
+  it("says what the defaults are for and stays distinct from the team-mode switch", () => {
     const html = renderGameMode(baseConfig)
     const heading = html.indexOf("<h1")
-    const subtitle = elementText(html, html.indexOf("<p", heading))
+    const note = elementText(html, html.indexOf("<p", heading))
     const teamDescription = elementText(
       html,
       html.indexOf('id="setting-team-mode-desc"'),
     )
 
-    expect(subtitle).toBe("manager:gameMode.intro")
+    expect(note).toBe("manager:gameMode.note")
     expect(teamDescription).toBe("manager:gameMode.description")
-    expect(subtitle).not.toBe(teamDescription)
-    expect(managerDe.gameMode.intro).toBe(
-      "Lege fest, wie Spiele ablaufen und gewertet werden.",
+    expect(note).not.toBe(teamDescription)
+    expect(managerDe.gameMode.note).toBe(
+      "Vorgaben für neue Spiele. Beim Start lassen sie sich für ein einzelnes Spiel ändern.",
     )
     expect(managerDe.gameMode.description).toBe(
       "Im Team-Modus werden Punkte pro Team aufsummiert und eine Team-Rangliste angezeigt.",
@@ -255,5 +261,120 @@ describe("ConfigGameMode — page subtitle", () => {
     const html = renderGameMode(baseConfig)
     expect(html).not.toContain("restartRequired")
     expect(html).not.toContain("common:restartRequired")
+  })
+})
+
+const german = (key: string): string =>
+  String(
+    key
+      .replace("manager:", "")
+      .split(".")
+      .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], managerDe),
+  )
+
+interface Node {
+  id?: string
+  textContent?: string
+  nodeValue?: string
+  children?: Node[]
+  getAttribute?: (name: string) => string | null
+}
+
+const all = (node: Node): Node[] => [node, ...(node.children ?? []).flatMap(all)]
+const textOf = (node: Node): string =>
+  node.nodeValue ?? (node.children?.length ? node.children.map(textOf).join("") : (node.textContent ?? ""))
+
+describe("ConfigGameMode — calmer defaults page", () => {
+  afterEach(resetHarness)
+
+  const everything: ManagerConfig = {
+    ...baseConfig,
+    experienceModesEnabled: "classic",
+    teamMode: true,
+  }
+
+  it("Gespeichert erscheint nur an der geänderten Zeile", async () => {
+    const container = (await mount(
+      <ConfigProvider data={baseConfig}>
+        <ConfigGameMode />
+      </ConfigProvider>,
+    )) as unknown as Node
+    const find = (id: string) => {
+      const node = all(container).find((n) => (n.id || n.getAttribute?.("id")) === id)
+      if (!node) throw new Error(`Missing ${id}`)
+      return node
+    }
+    const click = (id: string) =>
+      act(async () => {
+        const node = find(id)
+        const key = Object.keys(node).find((name) => name.startsWith("__reactProps$"))!
+        ;(node as unknown as Record<string, { onClick: () => void }>)[key].onClick()
+      })
+    const savedRows = () =>
+      all(container)
+        .filter((n) => (n.id || n.getAttribute?.("id") || "").startsWith("setting-"))
+        .filter((n) => !/-(switch|title|desc|status|reason)$/.test(n.id || n.getAttribute?.("id") || ""))
+        .filter((n) => textOf(n).includes("manager:design.saved"))
+        .map((n) => n.id || n.getAttribute?.("id"))
+
+    await click("setting-lobby-locked-switch")
+    expect(savedRows()).toEqual([])
+    await reply(EVENTS.MANAGER.CONFIG, { joinLocked: true })
+    expect(savedRows()).toEqual(["setting-lobby-locked"])
+
+    await click("setting-end-screen-top3-switch")
+    expect(savedRows()).toEqual([])
+    await reply(EVENTS.MANAGER.CONFIG, { endScreenModes: "full,private" })
+    expect(savedRows()).toEqual(["setting-end-screen-top3"])
+
+    // A refused change leaves no claim behind.
+    await click("setting-lobby-locked-switch")
+    await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:manager.saveFailed")
+    expect(sent(EVENTS.MANAGER.SET_GAME_CONFIG)).toHaveLength(3)
+    expect(savedRows()).toEqual([])
+    expect(german("manager:design.saved")).toBe("Gespeichert")
+  })
+
+  it("letztes Schlussbild lässt sich nicht ausschalten, der Grund ist sichtbar", () => {
+    const html = renderGameMode({ ...baseConfig, endScreenModes: "top3" })
+    const last = /<button[^>]*id="setting-end-screen-top3-switch"[^>]*>/.exec(html)?.[0]
+    expect(last).toContain('disabled=""')
+    expect(html).toMatch(
+      /<span id="setting-end-screen-top3-reason"[^>]*>manager:gameMode.endScreenMinOneActive<\/span>/,
+    )
+  })
+
+  it("kein Abschnittstitel gleicht seiner einzigen Zeile", () => {
+    for (const config of [baseConfig, everything]) {
+      const sections = renderGameMode(config).split("<h2").slice(1)
+      expect(sections.length).toBeGreaterThan(1)
+      for (const section of sections) {
+        const title = />([^<]*)<\/h2>/.exec(section)![1]
+        const rows = [...section.matchAll(/id="setting-[^"]*-title"[^>]*>(?:<[^>]*>)*([^<]+)</g)]
+        if (rows.length === 1) expect(german(rows[0][1])).not.toBe(german(title))
+      }
+    }
+    const html = renderGameMode(baseConfig)
+    expect(html).not.toContain("manager:gameMode.sections.experience")
+    expect(html).not.toContain("manager:gameMode.sections.scoring")
+  })
+
+  it("Reihenfolge der Schalter wie bisher", () => {
+    const ids = [...renderGameMode(everything).matchAll(/id="(setting-[^"]*?)-title"/g)].map((m) => m[1])
+    expect(ids).toEqual([
+      "setting-team-mode",
+      "setting-low-latency",
+      "setting-lobby-locked",
+      "setting-randomize-answers",
+      "setting-experience-modes",
+      "setting-flower-battle-powerups",
+      "setting-flower-battle-acid-rain",
+      "setting-flower-battle-powerup-threshold",
+      "setting-scoring-mode",
+      "setting-klassen-mode",
+      "setting-end-screen-full",
+      "setting-end-screen-top3",
+      "setting-end-screen-private",
+    ])
   })
 })

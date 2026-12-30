@@ -7,11 +7,9 @@ import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useAckQueue } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import { useQuizRefusalRequestId, type DraftGuard } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
-import QuizzEditorShell, {
-  findDrafts,
-  type StoredDraft,
-} from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
+import QuizzEditorShell from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { findDrafts, type StoredDraft } from "@razzoozle/web/features/quizz/drafts"
 import { useNavigate } from "@tanstack/react-router"
 import { AlertCircle } from "lucide-react"
 import { useEffect, useEffectEvent, useState, type RefObject } from "react"

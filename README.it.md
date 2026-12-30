@@ -23,7 +23,7 @@
 
 ## Cos'è Razzoozle?
 
-Razzoozle è una piattaforma di quiz in tempo reale self-hosted per aule, eventi e serate di gioco. Un conduttore apre una partita sul grande schermo, i giocatori si uniscono dai loro telefoni con un PIN e le risposte corrette più veloci ottengono più punti. È un fork amichevole di [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) con una cabina di temi controllata dal conduttore, gamification, gioco in squadra e in solitaria, e immagini IA locali — mantenendo l'esperienza classica del presentatore di tessere colorate + telefono.
+Razzoozle è una piattaforma di quiz in tempo reale self-hosted per aule, eventi e serate di gioco. Un conduttore apre una partita sul grande schermo, i giocatori si uniscono dai loro telefoni con un PIN e le risposte corrette più veloci ottengono più punti. È un fork amichevole di [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) con una scheda Design per il conduttore, gamification, gioco in squadra e in solitaria, e immagini IA locali — mantenendo l'esperienza classica del presentatore di tessere colorate + telefono.
 
 > Progetto open source indipendente. Non affiliato a, approvato da, o collegato a Kahoot!® o qualsiasi altra piattaforma commerciale di quiz.
 
@@ -67,11 +67,11 @@ Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socke
 
 | | Caratteristica |
 | --- | --- |
-| 🎨 | **Cabina di temi** — una scheda "Design" dell'host dal vivo con colori, sfondi per vista, logo, raggio, preset e selettori di colore consapevoli del contrasto. |
-| 🏔️ | **Design lago di montagna** — un aspetto piatto e tranquillo: blu notte con un paesaggio di lago di montagna per l'accesso e la sala d'attesa, colori chiari diurni per domande e risultati, tessere di risposta con testo e contorno scuri. Il paesaggio si può disattivare separatamente per il proiettore e i telefoni. |
+| 🎨 | **Scheda Design** — logo, colore principale, suono e movimento con anteprima di proiettore e telefono. I colori troppo chiari per un testo leggibile vengono scuriti. |
+| 🏔️ | **Design lago di montagna** — un aspetto piatto e tranquillo: blu notte con un paesaggio di lago di montagna per l'accesso e la sala d'attesa, colori chiari diurni per domande e risultati, tessere di risposta con testo e contorno scuri. |
 | 🎯 | **Schermi di gioco fedeli a Kahoot** — tessere di risposta con le icone di forma classiche (triangolo / diamante / cerchio / quadrato), timer di conto alla rovescia circolare, contatore di risposte ricevute e podio animato. |
 | 🧑‍🎨 | **Avatar dei giocatori** — ogni giocatore ottiene un avatar DiceBear generato (scegli uno stile + rinnova o carica il tuo); gli avatar circondano il codice QR nella lobby e appaiono su classifiche, podio e premi. |
-| 🏆 | **Gamification** — 14 successi, medaglie, serie, coriandoli e campanelli sonori, più una galleria di trofei personale. |
+| 🏆 | **Gamification** — 13 successi, medaglie, serie, coriandoli e campanelli sonori, più una galleria di trofei personale. |
 | 🥇 | **Riepilogo premi di fine partita** — una sequenza animata di superlativi (dito più veloce, scalatore più grande, serie più lunga, bambino che ritorna…) che mostra avatar e nome di ogni vincitore, auto-ritmo in autoplay. |
 | 👥 | **Modalità di gioco e squadra** — quiz classico più 3 modalità visive (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), modalità squadra rosso / blu / verde / giallo (`self` o `auto` + bilanciamento), punteggio (`speed` vs `accuracy`), schermate finali (`full`/`top3`/`private`) e modalità bassa latenza (`lowLatencyMode`). |
 | 📱 | **Solitaria, pratica e studio** — gioca da solo in `/quizz/:id/solo` (con storico dei punteggi) o `/quizz/:id/practice`. Lo studio (`/quizz/:id/study`) mostra le soluzioni fin dall’inizio. In solitaria appaiono dopo un errore. Proprietari e amministratori hanno sempre accesso. Con l’ID di un quiz `public`, `link` o `org` puoi vedere le soluzioni senza accedere, salvo quando è aperto un compito con voto o è in corso una partita dal vivo, già dalla sala d’attesa. L’elenco pubblico mostra solo i quiz `public`. |
@@ -111,7 +111,7 @@ L'host controlla il gioco su uno schermo grande con le tessere di risposta in st
 
 ### Telefoni dei giocatori e client desktop
 
-I giocatori si uniscono da dispositivi mobili o desktop e vedono la stessa domanda con tessere, il loro punteggio attuale e un timer di conto alla rovescia:
+I giocatori si uniscono da dispositivi mobili o desktop e rispondono su una schermata propria, con la domanda, le risposte e un conto alla rovescia:
 
 <div align="center">
 
@@ -143,9 +143,9 @@ Assegna un quiz a una classe con una scadenza e un numero di tentativi. Gli alun
 
 ---
 
-## Cabina di temi dell'host
+## Scheda Design
 
-Personalizza completamente l'aspetto e la sensazione in tempo reale — colori, sfondi, animazioni e tipografia — senza toccare il codice:
+Imposta logo, colore principale, suono e movimento, con anteprima di proiettore e telefono:
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Pannello di controllo della progettazione dell'host con impostazioni di tema e anteprima dal vivo" />

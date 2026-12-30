@@ -1,33 +1,29 @@
 // Unit test for the shared in-game animation hook's reduced-motion behaviour
 // (presets.ts → useReveal).
 //
-// Pure TS — no jsdom, no Testing Library (the web package runs vitest under the
-// `node` env, see vitest.config.ts). useReveal's only two dependencies are the
-// `useReducedMotion` hook from motion/react and the `useThemeStore` selector;
-// both are mocked here with plain functions, so calling useReveal() executes no
-// real React hook machinery and can run outside a renderer. We drive the
-// reduced-motion flag through the mocked useReducedMotion and assert that the
-// hook collapses stagger, drops the `y` rise, and falls back to instant tweens.
+// The store selector and external-store snapshot let these tests exercise
+// the reveal presets without a DOM or React renderer.
 //
 // Mirrors the existing web/socket vitest conventions (describe/it/expect,
 // 2-space indent, no semicolons).
 
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { Transition, Variants } from "motion/react"
+import type { Theme } from "@razzoozle/common/types/theme"
 
-// Mutable flag the mocked useReducedMotion reads — flip it per test.
-let mockReducedMotion: boolean | null = false
+let motionMode: Theme["motionMode"] = "normal"
 
-vi.mock("motion/react", () => ({
-  useReducedMotion: () => mockReducedMotion,
+vi.mock("react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("react")>(),
+  useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => boolean) => getSnapshot(),
 }))
 
 // Mock the theme store: it's a selector hook `useThemeStore(s => s.theme.animation)`.
 // Returning `undefined` animation tokens exercises the FALLBACK_TOKENS path, so the
 // non-reduced spring uses the known fallback stiffness/damping.
 vi.mock("@razzoozle/web/features/theme/store", () => ({
-  useThemeStore: <T,>(selector: (s: { theme: { animation: undefined } }) => T): T =>
-    selector({ theme: { animation: undefined } }),
+  useThemeStore: <T,>(selector: (s: { theme: { animation: undefined; motionMode: Theme["motionMode"] } }) => T): T =>
+    selector({ theme: { animation: undefined, motionMode } }),
 }))
 
 import { actorLand, tilePopped, useReveal } from "./presets"
@@ -40,12 +36,13 @@ const asObject = (value: unknown): Record<string, unknown> => {
 }
 
 afterEach(() => {
-  mockReducedMotion = false
+  motionMode = "normal"
+  vi.unstubAllGlobals()
 })
 
 describe("useReveal — reduced motion ON", () => {
   it("collapses stagger, drops rise, and falls back to instant tweens", () => {
-    mockReducedMotion = true
+    vi.stubGlobal("matchMedia", () => ({ matches: true }))
     const reveal = useReveal()
 
     expect(reveal.reduced).toBe(true)
@@ -86,7 +83,6 @@ describe("useReveal — reduced motion ON", () => {
 
 describe("useReveal — reduced motion OFF", () => {
   it("uses real springs, staggered children, and a rise offset", () => {
-    mockReducedMotion = false
     const reveal = useReveal()
 
     expect(reveal.reduced).toBe(false)
@@ -147,10 +143,19 @@ describe("useReveal — reduced motion OFF", () => {
     expect(stagger(40) * 40).toBeCloseTo(0.4)
   })
 
-  it("honours useReducedMotion returning null as not-reduced", () => {
-    mockReducedMotion = null
+  it("keeps normal motion without matchMedia", () => {
     const reveal = useReveal()
     expect(reveal.reduced).toBe(false)
     expect((reveal.spring as { type?: string }).type).toBe("spring")
   })
+})
+
+it("keeps opacity in calm mode and uses static reveals in off mode", () => {
+  motionMode = "calm"
+  expect(useReveal().item().hidden).toEqual({ opacity: 0 })
+  expect(useReveal().tween()).toEqual({ duration: 0.12 })
+  motionMode = "off"
+  expect(useReveal().item().hidden).toEqual({})
+  expect(useReveal().tween()).toEqual({ duration: 0 })
+  expect(useReveal({ durationScale: 1 }).reduced).toBe(false)
 })

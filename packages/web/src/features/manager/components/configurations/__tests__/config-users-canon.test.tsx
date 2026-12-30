@@ -2,9 +2,8 @@
 // self-guards that the WP 191 structural extraction (commit c00052715)
 // silently regressed and that commits 350e1c23c/c69962925/ac722d4c4/
 // 7905d5b90 restored (issue 499). Locks:
-// 1. UserManagementList wraps rows in `space-y-3 p-0.5`, never a `divide-y`
-//    list (ListRow already brings its own card chrome — a second list
-//    border produced a border-in-a-border).
+// 1. UserManagementList wraps rows in the shared `rowListClass`: one surface
+//    with lines, no cards and no gaps.
 // 2. `user-select-<id>` test-id per row (e2e/stagehand/admin-self-delete-
 //    guard.spec.ts:180 hangs off it).
 // 3. The two distinct EmptyState copies (no-matches vs. truly-empty) stay
@@ -23,6 +22,7 @@
 // scoped to the list/row canon and self-guards, not the filter bar), so the
 // mocking cost isn't worth it for this test file.
 
+import { rowListClass } from "@razzoozle/web/features/manager/components/console/rowStyles"
 import { createInstance } from "i18next"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
@@ -146,8 +146,8 @@ async function openUserMenu(component: React.ReactNode) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe("UserManagementList — card container canon (issue 499)", () => {
-  it("wraps rows in space-y-3 p-0.5, never a divide-y list", async () => {
+describe("UserManagementList — list container canon (issue 499)", () => {
+  it("wraps rows in the shared list surface, never in cards", async () => {
     const users = [makeUser({ id: 1, username: "alice" }), makeUser({ id: 2, username: "bob" })]
     const markup = await renderWithI18n(
       <UserManagementList
@@ -165,8 +165,9 @@ describe("UserManagementList — card container canon (issue 499)", () => {
       />,
     )
 
-    expect(/<div[^>]*class="[^"]*\bspace-y-3\b[^"]*\bp-0\.5\b[^"]*"/.test(markup)).toBe(true)
-    expect(markup).not.toContain("divide-y")
+    expect(markup).toContain(rowListClass)
+    expect(markup).not.toContain("space-y")
+    expect(markup).not.toContain("rounded-theme")
   })
 
   it("renders a user-select-<id> test-id per row", async () => {
@@ -211,7 +212,6 @@ describe("UserManagementList — two-state EmptyState (issue 499)", () => {
     )
 
     expect(markup).toContain(managerDe.users.noMatchesHeadline)
-    expect(markup).toContain(managerDe.users.noMatches)
     expect(markup).not.toContain(managerDe.users.emptyHeadline)
   })
 
@@ -233,7 +233,6 @@ describe("UserManagementList — two-state EmptyState (issue 499)", () => {
     )
 
     expect(markup).toContain(managerDe.users.emptyHeadline)
-    expect(markup).toContain(managerDe.users.empty)
     expect(markup).not.toContain(managerDe.users.noMatchesHeadline)
   })
 })
@@ -307,6 +306,53 @@ describe("UserManagementRow — self-guard (issue 499)", () => {
       const deleteBtn = findBtn(managerDe.users.delete)
       expect(deleteBtn, "delete button (other)").toBeDefined()
       expect(deleteBtn?.hasAttribute("disabled")).toBe(false)
+    } finally {
+      await cleanup()
+    }
+  })
+})
+
+describe("UserManagementRow — ruhige Zeile (M023)", () => {
+  const row = (username: string, currentUsername: string) => (
+    <UserManagementRow
+      user={makeUser({ id: 3, username, active: true })}
+      isSelected={false}
+      onToggleSelect={noop}
+      isPending={false}
+      busy={false}
+      currentUsername={currentUsername}
+      onToggleActive={noop}
+      onCopyUser={noop}
+      onOpenResetPassword={noop}
+      onOpenDelete={noop}
+    />
+  )
+  const classOf = (node: DomElement) =>
+    String(Reflect.get(propsOf(node), "className") ?? "")
+
+  it("eigenes Konto: Löschen und Deaktivieren gesperrt mit Grund", async () => {
+    const { buttons, cleanup } = await openUserMenu(row("alice", "alice"))
+    try {
+      for (const reason of [
+        managerDe.users.cannot_delete_self,
+        managerDe.users.cannot_deactivate_self,
+      ]) {
+        const button = buttons.find((b) => b.getAttribute("title") === reason)
+        expect(button, reason).toBeDefined()
+        expect(button?.hasAttribute("disabled")).toBe(true)
+      }
+    } finally {
+      await cleanup()
+    }
+  })
+
+  it("Deaktivieren ist nicht destructive", async () => {
+    const { buttons, cleanup } = await openUserMenu(row("bob", "alice"))
+    try {
+      const byLabel = (label: string) =>
+        buttons.find((b) => b.getAttribute("aria-label") === label)!
+      expect(classOf(byLabel(managerDe.users.delete))).toContain("text-status-offline-text")
+      expect(classOf(byLabel(managerDe.users.disable))).not.toContain("text-status-offline-text")
     } finally {
       await cleanup()
     }

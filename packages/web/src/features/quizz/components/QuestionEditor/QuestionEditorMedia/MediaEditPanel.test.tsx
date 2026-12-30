@@ -42,14 +42,13 @@ vi.mock("@razzoozle/web/components/Button", () => ({
 
 type PanelProps = React.ComponentProps<typeof MediaEditPanel>
 
-const UPLOAD_LABEL = "Bild ersetzen"
+const REPLACE_LABEL = "Ersetzen"
 const UPLOADING_LABEL = quizzDe.question.media.uploading
 const EDIT_LABEL = quizzDe.question.media.applyEdit
 const EDITING_LABEL = quizzDe.question.media.editing
-const DELETE_LABEL = "Bild entfernen"
+const DELETE_LABEL = "Entfernen"
 
 const baseProps = (): PanelProps => ({
-  mediaType: "image",
   canEditImage: true,
   editPrompt: "mach den Himmel blau",
   setEditPrompt: vi.fn(),
@@ -57,7 +56,7 @@ const baseProps = (): PanelProps => ({
   handleEdit: vi.fn(),
   handleRemoveMedia: vi.fn(),
   uploading: false,
-  handleUploadClick: vi.fn(),
+  handleReplace: vi.fn(),
 })
 
 const renderPanel = async (overrides: Partial<PanelProps> = {}) => {
@@ -93,21 +92,15 @@ describe("MediaEditPanel — existing media upload/replace", () => {
     vi.clearAllMocks()
   })
 
-  it("renders an enabled upload button and delegates activation once", async () => {
-    const handleUploadClick = vi.fn()
-    const markup = await renderPanel({ handleUploadClick })
-    const uploadButton = buttonByLabel(UPLOAD_LABEL)
+  it("renders an enabled replace button and delegates activation once", async () => {
+    const handleReplace = vi.fn()
+    const markup = await renderPanel({ handleReplace })
+    const uploadButton = buttonByLabel(REPLACE_LABEL)
 
-    expect(markup).toContain(UPLOAD_LABEL)
+    expect(markup).toContain(REPLACE_LABEL)
     expect(uploadButton.disabled).not.toBe(true)
     uploadButton.onClick?.()
-    expect(handleUploadClick).toHaveBeenCalledTimes(1)
-  })
-
-  it("names the actions correctly when the existing media is a video", async () => {
-    const markup = await renderPanel({ mediaType: "video", canEditImage: false })
-    expect(markup).toContain("Bild hochladen")
-    expect(markup).toContain("Medium entfernen")
+    expect(handleReplace).toHaveBeenCalledTimes(1)
   })
 
   it("keeps edit and delete callbacks wired exactly once", async () => {
@@ -133,7 +126,7 @@ describe("MediaEditPanel — existing media upload/replace", () => {
     const markup = await renderPanel({ editing: true })
 
     expect(markup).toContain(EDITING_LABEL)
-    for (const label of [EDITING_LABEL, UPLOAD_LABEL, DELETE_LABEL])
+    for (const label of [EDITING_LABEL, REPLACE_LABEL, DELETE_LABEL])
       expect(buttonByLabel(label).disabled).toBe(true)
   })
 })

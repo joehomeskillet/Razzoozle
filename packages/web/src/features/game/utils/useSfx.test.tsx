@@ -6,6 +6,7 @@ import { createDomDocument, flushAct } from "@razzoozle/web/experiences/shared/t
 // The clip cache lives as long as the page, so every test loads a fresh module.
 let useSfx: typeof import("./useSfx").useSfx
 let useSoundStore: typeof import("../stores/sound").useSoundStore
+let useThemeStore: typeof import("../../theme/store").useThemeStore
 let doc: ReturnType<typeof createDomDocument>
 let root: Root | null = null
 let state: "running" | "suspended"
@@ -55,15 +56,15 @@ class FakeAudioContext {
 
 let play: () => void
 
-function Screen() {
-  play = useSfx("/sounds/pop.mp3", 0.1)
+function Screen({ volume = 0.1 }: { volume?: number }) {
+  play = useSfx("/sounds/pop.mp3", volume)
   return null
 }
 
-const show = () =>
+const show = (volume?: number) =>
   flushAct(() => {
     root = createRoot(doc.createElement("div") as unknown as HTMLElement)
-    root.render(<Screen />)
+    root.render(<Screen volume={volume} />)
   })
 
 const leave = () => act(() => root?.unmount())
@@ -81,6 +82,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", fetchClip)
   ;({ useSfx } = await import("./useSfx"))
   ;({ useSoundStore } = await import("../stores/sound"))
+  ;({ useThemeStore } = await import("../../theme/store"))
 })
 
 afterEach(() => {
@@ -101,6 +103,27 @@ it("decodes a clip once for ten questions and still plays it on each of them", a
   expect(fetchClip).toHaveBeenCalledTimes(1)
   expect(decode).toHaveBeenCalledTimes(1)
   expect(started.mock.calls).toEqual(Array(10).fill(["/sounds/pop.mp3", 0.1]))
+})
+
+it("quiet plays a 0.5 effect at 0.15 and the speaker button still mutes it", async () => {
+  useThemeStore.getState().initializeTheme({ ...useThemeStore.getState().theme, soundMode: "quiet" })
+  await show(0.5)
+  play()
+  expect(started).toHaveBeenCalledExactlyOnceWith("/sounds/pop.mp3", 0.15)
+  await flushAct(() => useSoundStore.setState({ muted: true }))
+  play()
+  expect(started).toHaveBeenCalledOnce()
+})
+
+it("off does not load, unlock or play an effect", async () => {
+  useThemeStore.getState().initializeTheme({ ...useThemeStore.getState().theme, soundMode: "off" })
+  const { unlockSfx } = await import("./useSfx")
+  await show()
+  await unlockSfx()
+  play()
+  expect(contexts).not.toHaveBeenCalled()
+  expect(fetchClip).not.toHaveBeenCalled()
+  expect(started).not.toHaveBeenCalled()
 })
 
 it("plays a sound once when it was asked for several times before it had loaded", async () => {

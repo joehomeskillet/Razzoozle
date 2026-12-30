@@ -39,7 +39,7 @@ it("renders the full child URL and visibility notice from a summary alone", asyn
     </I18nextProvider>,
   )
   expect(html).toContain(`${origin}/quizz/bruchrechnen-1/assignment/${assignment.id}`)
-  expect(html).toContain("Wer ihn hat, sieht die Namen der Kinder.")
+  expect(html).toContain("Wer ihn hat, sieht die Namen der Lernenden.")
   expect(html).toContain(manager.assignments.noDeadline)
 })
 

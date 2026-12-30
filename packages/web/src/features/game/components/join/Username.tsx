@@ -13,7 +13,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { type PendingRoom, usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { FIELD_ERROR } from "@razzoozle/web/features/game/utils/answers"
 import { AVATAR_STYLES } from "@razzoozle/web/features/game/utils/avatarStyles"
 import EmojiPinInput from "./EmojiPinInput"
@@ -79,7 +79,7 @@ function classServerErrorKey(message: string): string {
   return GENERAL_JOIN_ERROR_KEY
 }
 
-const Username = () => {
+const Username = ({ onBlocked }: { onBlocked?: (_reason: NonNullable<PendingRoom["joinBlocked"]>) => void }) => {
   const { socket, isConnected } = useSocket()
   const { gameId, login, setAvatar, pendingRoom, setPendingRoom } =
     usePlayerStore()
@@ -141,6 +141,10 @@ const Username = () => {
       } else {
         setClassError(classServerErrorKey(message))
       }
+      return
+    }
+    if (onBlocked && (message === "errors:game.gameFull" || message === "errors:game.locked")) {
+      onBlocked(message === "errors:game.gameFull" ? "full" : "locked")
       return
     }
     setErrorKey(serverErrorKey(message))
@@ -362,34 +366,45 @@ const Username = () => {
     )
   }
 
-  // Free-text flow (original)
   const isNameError = errorKey !== null && NAME_ERROR_KEYS.has(errorKey)
+  const duplicate = errorKey === "errors:game.duplicateName"
   // Sits under the name if it is about the name, otherwise before the button.
   const errorAlert = errorKey && (
     <p
       id="username-error"
       role="alert"
-      className={FIELD_ERROR}
+      className={requireIdentifier ? `${FIELD_ERROR} text-base` : "entry-error join-error"}
     >
       <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
-      {t([errorKey, GENERAL_JOIN_ERROR_KEY])}
+      {duplicate ? (
+        <span className="min-w-0 wrap-break-word">
+          <strong>{t("common:phone.join.duplicateName", { name: trimWhiteSpace(username) })}</strong>
+          <br />{t("common:phone.join.duplicateHint")}
+        </span>
+      ) : t([errorKey, GENERAL_JOIN_ERROR_KEY])}
     </p>
   )
 
+  const NameForm = requireIdentifier ? Card : "div"
   return (
-    <Card className="max-w-80 gap-0">
-      {/* With two fields the placeholders alone no longer tell them apart once filled. */}
+    <NameForm className={requireIdentifier ? "max-w-md gap-0 p-3 text-field-ink" : "w-full max-w-80"}>
+      <h1 className={requireIdentifier ? "text-center text-xl font-bold" : "entry-heading"}>
+        {t("common:phone.join.namePrompt")}
+      </h1>
+      <p id="name-hint" className={requireIdentifier ? "mb-2 text-center text-base" : "mb-4 mt-1 text-center text-base"}>
+        {t("common:phone.join.nameHint")}
+      </p>
       <label
         htmlFor="username"
-        className={requireIdentifier ? "mb-1 text-sm font-semibold text-field-ink" : "sr-only"}
+        className={requireIdentifier ? "mb-1 text-base font-semibold text-field-ink" : "sr-only"}
       >
-        {t("join:usernameLabel")}
+        {t("common:phone.join.name")}
       </label>
       <Input
         data-testid="username-input"
         id="username"
         ref={inputRef}
-        className="text-center text-lg placeholder:text-field-ink/70"
+        className="w-full text-center text-lg"
         value={username}
         readOnly={isSubmitting}
         onChange={(e) => {
@@ -400,17 +415,16 @@ const Username = () => {
           }
         }}
         onKeyDown={handleKeyDown}
-        placeholder={t("join:usernamePlaceholder")}
         minLength={USERNAME_MIN_LENGTH}
         autoComplete="nickname"
         autoCapitalize="words"
         aria-invalid={isNameError}
-        aria-describedby={errorKey ? "username-error" : undefined}
+        aria-describedby={errorKey ? "username-error" : "name-hint"}
       />
       {isNameError && errorAlert}
       {requireIdentifier && (
         <>
-          <label htmlFor="identifier" className="mt-4 mb-1 text-sm font-semibold text-field-ink">
+          <label htmlFor="identifier" className="mt-2 mb-1 text-base font-semibold text-field-ink">
             {t("join:join.identifier")}
           </label>
           <Input
@@ -423,7 +437,7 @@ const Username = () => {
             autoComplete="off"
             aria-describedby="identifier-hint"
           />
-          <p id="identifier-hint" className="mt-1 text-sm text-field-ink/70">
+          <p id="identifier-hint" className="mt-1 text-base text-field-ink/70">
             {t("join:join.identifierHint")}
           </p>
         </>
@@ -431,14 +445,14 @@ const Username = () => {
       {!isNameError && errorAlert}
       <Button
         data-testid="join-submit"
-        className="mt-4"
+        className={requireIdentifier ? "mt-2" : "entry-send"}
         onClick={handleLoginFreeText}
         disabled={isSubmitting || !isConnected}
         aria-busy={isSubmitting}
       >
-        {t(isConnected ? "join:classJoin.submit" : "common:reconnecting")}
+        {t(isConnected ? "common:phone.join.play" : "common:reconnecting")}
       </Button>
-    </Card>
+    </NameForm>
   )
 }
 

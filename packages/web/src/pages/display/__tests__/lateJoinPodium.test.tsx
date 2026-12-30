@@ -82,7 +82,7 @@ afterEach(() => {
 it("plays the fanfare with the winner on a display that joined during the last question", async () => {
   // SELECT_ANSWER already preloads the default fanfare for the first correct answer.
   const fanfare = "/theme/school-winner.mp3"
-  useThemeStore.getState().setSound("podiumFirst", fanfare)
+  useThemeStore.setState(({ theme }) => ({ theme: { ...theme, sounds: { ...theme.sounds, podiumFirst: fanfare } } }))
   render(<Page />)
   // The order of emit_join_snapshot in rust/server/src/socket/display.rs.
   fire(EVENTS.GAME.UPDATE_QUESTION, { current: 2, total: 2 })

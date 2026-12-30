@@ -16,7 +16,7 @@ pub struct MergedAchievement {
 
 pub const BONUS_MAX: i32 = 5000;
 
-// Registry: 14 achievements with their tier and threshold config (default, min, max).
+// Registry: 13 achievements with their tier and threshold config (default, min, max).
 // This is the shipped default state; overrides from DB will clamp to these bounds.
 struct ThresholdDef {
     default: f64,
@@ -88,11 +88,6 @@ static ACHIEVEMENTS_REGISTRY: &[RegistryEntry] = &[
         tier: "gold",
         threshold: t(2000.0, 100.0, 100000.0),
     },
-    RegistryEntry {
-        id: "perfect_round",
-        tier: "gold",
-        threshold: t(5.0, 2.0, 30.0),
-    },
     // Diamant
     RegistryEntry {
         id: "streak_10",
@@ -156,7 +151,7 @@ pub fn merge_config(overrides: &Map<String, Value>) -> HashMap<String, MergedAch
     result
 }
 
-/// Default config: all 14 achievements with factory settings (no overrides).
+/// Default config: all 13 achievements with factory settings (no overrides).
 pub fn default_config() -> HashMap<String, MergedAchievement> {
     merge_config(&Map::new())
 }
@@ -194,9 +189,9 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn test_default_config_all_14_achievements() {
+    fn test_default_config_all_13_achievements() {
         let cfg = default_config();
-        assert_eq!(cfg.len(), 14);
+        assert_eq!(cfg.len(), 13);
 
         // Check all IDs exist with expected tiers
         assert_eq!(cfg["first_correct"].tier, "bronze");
@@ -209,7 +204,6 @@ mod tests {
         assert_eq!(cfg["first_responder"].tier, "gold");
         assert_eq!(cfg["streak_5"].tier, "gold");
         assert_eq!(cfg["underdog"].tier, "gold");
-        assert_eq!(cfg["perfect_round"].tier, "gold");
         assert_eq!(cfg["streak_10"].tier, "diamant");
         assert_eq!(cfg["speedy_gonzales"].tier, "diamant");
         assert_eq!(cfg["perfect_game"].tier, "diamant");
@@ -226,6 +220,16 @@ mod tests {
         assert_eq!(threshold(&cfg, "streak_3", 3.0), 3.0);
         assert_eq!(threshold(&cfg, "underdog", 2000.0), 2000.0);
         assert_eq!(threshold(&cfg, "first_correct", 999.0), 999.0); // no threshold
+    }
+
+    #[test]
+    fn stored_retired_achievement_is_ignored() {
+        let rows = [
+            json!({"id": "perfect_round", "name": "perfect_round", "description": "", "threshold": 5}),
+        ];
+        let cfg = merge_config(&rows_to_overrides(&rows));
+        assert_eq!(cfg.len(), 13);
+        assert!(!cfg.contains_key("perfect_round"));
     }
 
     #[test]

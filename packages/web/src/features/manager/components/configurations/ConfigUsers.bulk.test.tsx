@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import ConfigUsers from "./ConfigUsers"
 import { mount, resetHarness, toast } from "./testHarness"
 import type { ManagedUser } from "./users/userManagementApi"
+import type { FocusTriggerEvent } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 
 const admin: ManagedUser = {
   id: 1,
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   t: (key: string, options?: { count?: number }) =>
     options?.count === undefined ? key : `${key}=${options.count}`,
   fetchUsers: vi.fn(async (): Promise<ManagedUser[]> => []),
+  toggleUserActiveApi: vi.fn<() => Promise<Response>>(),
   bulkUserActionApi: vi.fn(),
   buttons: new Map<string, (() => void) | undefined>(),
   confirmBulk: undefined as (() => Promise<void>) | undefined,
@@ -26,6 +28,9 @@ const mocks = vi.hoisted(() => ({
     | { toggle: (id: number) => void; selected: Set<number> }
     | undefined,
   listed: 0,
+  toggleActive: (_user: ManagedUser, _event?: FocusTriggerEvent): void => {},
+  search: (_value: string) => {},
+  title: "",
 }))
 
 vi.mock("react-i18next", () => ({
@@ -44,7 +49,7 @@ vi.mock("./users/userManagementApi", () => ({
   deleteUserApi: vi.fn(),
   fetchUsers: mocks.fetchUsers,
   resetUserPasswordApi: vi.fn(),
-  toggleUserActiveApi: vi.fn(),
+  toggleUserActiveApi: mocks.toggleUserActiveApi,
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   default: (props: {
@@ -57,6 +62,7 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
     if (String(props.title ?? "").startsWith("manager:users.bulkConfirm")) {
       mocks.confirmBulk = props.onConfirm
       if (props.open) {
+        mocks.title = props.title ?? ""
         mocks.confirmLabel = props.confirmLabel
         mocks.confirmVariant = props.confirmVariant ?? "danger"
       }
@@ -70,22 +76,25 @@ vi.mock("@razzoozle/web/components/Button", () => ({
     return <button type="button">{children}</button>
   },
 }))
-vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
-  default: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-}))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/components/manager/SelectAllControl", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/ui", () => ({ ActionFooterCompact: () => null }))
-vi.mock("./users/UserFilterPanel", () => ({ default: () => null }))
+vi.mock("./users/UserFilterPanel", () => ({
+  default: (props: { onSearchChange: (value: string) => void }) => {
+    mocks.search = props.onSearchChange
+    return null
+  },
+}))
 vi.mock("./users/CreateUserDialog", () => ({ default: () => null }))
 vi.mock("./users/ResetPasswordDialog", () => ({ default: () => null }))
 vi.mock("./users/UserManagementList", () => ({
   default: (props: {
     filteredUsers: ManagedUser[]
     selection: { toggle: (id: number) => void; selected: Set<number> }
+    onToggleActive: (user: ManagedUser, event?: FocusTriggerEvent) => void
   }) => {
     mocks.listed = props.filteredUsers.length
     mocks.selection = props.selection
+    mocks.toggleActive = props.onToggleActive
     return null
   },
 }))
@@ -99,6 +108,7 @@ beforeEach(() => {
   mocks.listed = 0
   mocks.fetchUsers.mockReset()
   mocks.fetchUsers.mockResolvedValue([admin])
+  mocks.toggleUserActiveApi.mockReset()
   mocks.bulkUserActionApi.mockReset()
   mocks.bulkUserActionApi.mockResolvedValue({
     succeeded: [],
@@ -108,6 +118,52 @@ beforeEach(() => {
 })
 
 afterEach(resetHarness)
+
+it("moves focus to the user list only after a successful status change", async () => {
+  const user = { ...admin, id: 2, username: "ben" }
+  mocks.fetchUsers.mockResolvedValue([admin, user])
+  await mount(<ConfigUsers />)
+  const focus = vi.fn()
+  const trigger = document.createElement("button")
+  Object.assign(document, { activeElement: trigger })
+  Object.assign(document, { getElementById: (id: string) => id === "users-select-all" ? { focus } : null })
+
+  let reply!: (response: Response) => void
+  mocks.toggleUserActiveApi.mockReturnValueOnce(new Promise((resolve) => { reply = resolve }))
+  await act(async () => { mocks.toggleActive(user, { currentTarget: trigger }) })
+  expect(focus).not.toHaveBeenCalled()
+  await act(async () => reply(new Response(null, { status: 409 })))
+  expect(focus).not.toHaveBeenCalled()
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:users.toggleFailed")
+  expect(mocks.fetchUsers).toHaveBeenCalledOnce()
+
+  mocks.toggleUserActiveApi.mockResolvedValueOnce(new Response(null, { status: 204 }))
+  await act(async () => mocks.toggleActive(user, { currentTarget: trigger }))
+  expect(focus).toHaveBeenCalledOnce()
+  expect(focus.mock.invocationCallOrder[0]).toBeLessThan(mocks.fetchUsers.mock.invocationCallOrder[1])
+})
+
+it("keeps focus in the search field while a status change finishes", async () => {
+  const user = { ...admin, id: 2, username: "ben" }
+  mocks.fetchUsers.mockResolvedValue([admin, user])
+  await mount(<ConfigUsers />)
+  const trigger = document.createElement("button")
+  const search = document.createElement("input")
+  Object.assign(document, {
+    activeElement: trigger,
+    getElementById: () => ({ focus: () => Object.assign(document, { activeElement: null }) }),
+  })
+
+  let reply!: (response: Response) => void
+  mocks.toggleUserActiveApi.mockReturnValueOnce(new Promise((resolve) => { reply = resolve }))
+  await act(async () => { mocks.toggleActive(user, { currentTarget: trigger }) })
+  Object.assign(document, { activeElement: search })
+  await act(async () => mocks.search("ben"))
+  await act(async () => reply(new Response(null, { status: 204 })))
+
+  expect(mocks.fetchUsers).toHaveBeenCalledTimes(2)
+  expect(document.activeElement).toBe(search)
+})
 
 it("keeps a skipped account selected and does not report success", async () => {
   await mount(<ConfigUsers />)
@@ -129,6 +185,25 @@ it("keeps a skipped account selected and does not report success", async () => {
   expect(mocks.selection?.selected.has(1)).toBe(true)
 })
 
+it("keeps accounts selected that the search hides, and counts them before deleting", async () => {
+  mocks.fetchUsers.mockResolvedValue([admin, { ...admin, id: 2, username: "ben" }])
+  await mount(<ConfigUsers />)
+  await act(async () => {
+    await mocks.fetchUsers.mock.results[0]?.value
+  })
+  await act(async () => mocks.selection?.toggle(1))
+  await act(async () => mocks.selection?.toggle(2))
+  await act(async () => mocks.search("nobody"))
+  expect(mocks.listed).toBe(0)
+
+  await act(async () => mocks.buttons.get("manager:bulk.deleteSelected")?.())
+  expect(mocks.title).toBe("manager:users.bulkConfirmTitleDelete=2")
+  await act(async () => {
+    await mocks.confirmBulk?.()
+  })
+  expect(mocks.bulkUserActionApi).toHaveBeenCalledExactlyOnceWith("delete", [1, 2])
+})
+
 it("labels the activate dialog with primary Aktivieren and the deactivate dialog with Deaktivieren", async () => {
   await mount(<ConfigUsers />)
   await act(async () => {
@@ -142,5 +217,5 @@ it("labels the activate dialog with primary Aktivieren and the deactivate dialog
 
   await act(async () => mocks.buttons.get("manager:bulk.deactivate")?.())
   expect(mocks.confirmLabel).toBe("manager:bulk.deactivate")
-  expect(mocks.confirmVariant).toBe("danger")
+  expect(mocks.confirmVariant).toBe("primary")
 })

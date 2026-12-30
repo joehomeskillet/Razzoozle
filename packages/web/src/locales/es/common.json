@@ -11,9 +11,11 @@
   "networkError": "Error de red",
   "bootFailure": "Razzoozle no se carga. Recarga la página.",
   "offlinePage": {
-    "title": "Conexión interrumpida",
-    "description": "La página se recargará cuando vuelvas a tener conexión.",
-    "retry": "Volver a intentar"
+    "title": "Estás sin conexión.",
+    "description": "Podrás seguir en cuanto recuperes la conexión.",
+    "retry": "Volver a intentar",
+    "word": "sin conexión.",
+    "action": "Volver a intentar"
   },
   "cancel": "Cancelar",
   "confirm": "Confirmar",
@@ -48,5 +50,34 @@
   "restartRequired": "Reinicio requerido",
   "saving": "Guardando…",
   "off": "Desactivado",
-  "on": "Activado"
+  "on": "Activado",
+  "phone": {
+    "notices": {
+      "notFound": {
+        "lead": "Esta página no",
+        "word": "existe.",
+        "description": "El enlace es antiguo o está mal escrito."
+      },
+      "crash": {
+        "lead": "Algo ha",
+        "word": "fallado.",
+        "description": "Recarga la página. Conservarás tus puntos."
+      },
+      "actions": {
+        "pin": "Introducir un PIN",
+        "reload": "Recargar"
+      }
+    },
+    "join": {
+      "pinHint": "Está en la pantalla de delante.",
+      "wrongPin": "Este PIN no existe",
+      "wrongPinHint": "Mira la pantalla y vuelve a introducirlo.",
+      "namePrompt": "¿Cómo te llamas?",
+      "nameHint": "Todo el mundo verá este nombre.",
+      "name": "Nombre",
+      "play": "Jugar",
+      "duplicateName": "El nombre {{name}} ya está en uso",
+      "duplicateHint": "Añade algo a tu nombre, por ejemplo, Lena B."
+    }
+  }
 }

@@ -282,6 +282,14 @@ describe("Podium badge carousel", () => {
     perform(() => void vi.advanceTimersByTime(3000))
     expect(badges() !== before).toBe(moves)
   })
+
+  it("draws no medal for a retired trophy from an older result", () => {
+    setupDom()
+    const achievements = ["perfect_round", "streak_5"]
+    renderDom(<Podium data={{ ...base, top: [{ ...basePlayer("Alice", 300), achievements }] }} />)
+
+    expect(badges()).toBe("streak_5")
+  })
 })
 
 describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {

@@ -58,8 +58,7 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   },
 }))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/components/manager/SelectAllControl", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({ SelectionBar: () => null }))
 vi.mock("@razzoozle/web/components/manager/FilterPill", () => ({ default: () => null }))
 vi.mock("./CreateStudentDialog", () => ({ default: () => null }))
 vi.mock("./CreateStudentsDialog", () => ({ default: () => null }))

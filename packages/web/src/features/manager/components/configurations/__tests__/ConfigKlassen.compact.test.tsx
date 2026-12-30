@@ -117,6 +117,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 vi.mock("../klassen/useClassManager", () => ({
   useClassManager: () => ({
     classes: [],
+    allClasses: [],
     allStudents: [],
     search: "",
     setSearch: vi.fn(),
@@ -147,12 +148,7 @@ vi.mock("@razzoozle/web/features/manager/hooks/useEntitySelection", () => ({
   }),
 }))
 
-vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
-  default: () => null,
-}))
-vi.mock("@razzoozle/web/components/manager/SelectAllControl", () => ({
-  default: () => null,
-}))
+vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({ SelectionBar: () => null }))
 vi.mock("../klassen/ClassList", () => ({ default: () => null }))
 vi.mock("../klassen/StudentPicker", () => ({ default: () => null }))
 

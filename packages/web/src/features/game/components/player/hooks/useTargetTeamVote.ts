@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { PowerupTargetCandidate } from "@razzoozle/common/types/game/socket"
+import { STATUS } from "@razzoozle/common/types/game/status"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
@@ -11,7 +12,7 @@ import {
   VOTE_CLOSE_DELAY_MS,
   type TargetTeamVoteProps,
 } from "../flower-battle.types"
-import { remainingSecondsUntil } from "../voteDialog"
+import { capVoteDeadline, remainingSecondsUntil } from "../voteDialog"
 import { useVoteAck, VOTE_CLOSED_REASON } from "./useVoteAck"
 
 // Live: server handler rust/server/src/socket/player/powerup_vote.rs requires
@@ -47,6 +48,7 @@ export interface UseTargetTeamVoteResult {
   awaiting: boolean
   /** The server never answered the vote — it may or may not count. */
   unconfirmed: boolean
+  chipsDisabled: boolean
   cooldownSec: number
   totalSec: number
   statusMessage: string
@@ -54,6 +56,7 @@ export interface UseTargetTeamVoteResult {
   errorMessage: string
   selectTeam: (_teamId: string) => void
   submit: () => void
+  pickTeam: (_teamId: string) => void
   /** Closes the dialog without casting a vote. */
   dismiss: () => void
 }
@@ -68,11 +71,12 @@ export interface UseTargetTeamVoteResult {
 export function useTargetTeamVote({
   mode,
   selection,
-}: TargetTeamVoteProps): UseTargetTeamVoteResult {
+}: TargetTeamVoteProps, board = false): UseTargetTeamVoteResult {
   const { t } = useTranslation()
   const { socket } = useSocket()
-  const { gameId } = usePlayerStore()
-  const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
+  const { gameId, status } = usePlayerStore()
+  const paused = board && status?.name === STATUS.PAUSED
+  const clockOffsetMs = useLowLatencyStore((s) => board && !s.synced ? undefined : s.offsetMs)
   const clockOffsetRef = useRef(clockOffsetMs)
 
   useEffect(() => {
@@ -89,16 +93,19 @@ export function useTargetTeamVote({
 
   const deadlineMs = selection?.targetVote?.deadlineAtServerMs
   const candidates = selection?.targetVote?.candidates ?? []
+  const windowKey = selection ? `${selection.offerId}:${deadlineMs}` : null
+  const deadline = useRef<number | null>(null)
+  const frozen = useRef<{ window: string; left: number } | null>(null)
 
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null)
-  // Keyed by offer id, so a new selection never inherits the previous outcome.
-  const [expiredOfferId, setExpiredOfferId] = useState<string | null>(null)
+  // Expiration belongs to the current deadline, which can change after a pause.
+  const [expiredWindow, setExpiredWindow] = useState<string | null>(null)
   const [closedOfferId, setClosedOfferId] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState("")
   const [errorMessage, setErrorMessage] = useState("")
   const [cooldownSec, setCooldownSec] = useState(TARGET_VOTE_WINDOW_SEC)
 
-  const timeUp = !!selection && expiredOfferId === selection.offerId
+  const timeUp = !!selection && expiredWindow === windowKey
   const {
     pending,
     awaiting,
@@ -107,19 +114,20 @@ export function useTargetTeamVote({
     begin,
   } = useVoteAck(selection?.offerId, timeUp, (reason) => {
     if (reason === VOTE_CLOSED_REASON) {
-      setExpiredOfferId(selection?.offerId ?? null)
+      setExpiredWindow(windowKey)
       return
     }
     setErrorMessage(t("game:flowerBattle.targetVote.status.rejected"))
-  })
+  }, board)
   const expired = timeUp && !locked && !pending && !unconfirmed
-  const isOver = locked || expired || unconfirmed
+  const isOver = locked || expired || (unconfirmed && (!board || timeUp))
   const chipsDisabled = pending || isOver
 
   // New selection opened: reset the vote UI.
   useEffect(() => {
     if (!selection) return
 
+    frozen.current = null
     setSelectedTeam(null)
     setStatusMessage("")
     setErrorMessage("")
@@ -129,9 +137,19 @@ export function useTargetTeamVote({
   // Server-authoritative countdown, capped at the vote window since arrival.
   // Locks the chips once time runs out — no late emit is possible after this.
   useEffect(() => {
-    if (!selection || deadlineMs === undefined) return
+    if (!windowKey || deadlineMs === undefined) return
+    if (paused) {
+      if (deadline.current !== null && !frozen.current) {
+        frozen.current = { window: windowKey, left: Math.max(0, deadline.current - monoNow()) }
+      }
+      return
+    }
+    if (frozen.current?.window === windowKey) return
 
-    const windowEnd = monoNow() + TARGET_VOTE_WINDOW_MS
+    const localEnd = monoNow() + (frozen.current?.left ?? TARGET_VOTE_WINDOW_MS)
+    const windowEnd = board ? capVoteDeadline(deadlineMs, localEnd, clockOffsetRef.current) : localEnd
+    frozen.current = null
+    deadline.current = windowEnd
     const tick = () => {
       const remaining = Math.min(
         remainingSecondsUntil(deadlineMs, clockOffsetRef.current),
@@ -139,32 +157,33 @@ export function useTargetTeamVote({
       )
       setCooldownSec(remaining)
       if (remaining <= 0) {
-        setExpiredOfferId(selection.offerId)
+        setExpiredWindow(windowKey)
       }
     }
 
     tick()
     const id = setInterval(tick, 250)
     return () => clearInterval(id)
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only offerId is read; the full object churns every render.
-  }, [selection?.offerId, deadlineMs])
+  }, [windowKey, deadlineMs, paused, board])
 
   // Confirmed, unconfirmed or expired: show the outcome briefly, then uncover the game.
   useEffect(() => {
     if (!selection || !isOver) return
 
     const id = setTimeout(
-      () => setClosedOfferId(selection.offerId),
+      () => setClosedOfferId(board && (expired || unconfirmed) ? windowKey : selection.offerId),
       VOTE_CLOSE_DELAY_MS,
     )
     return () => clearTimeout(id)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only offerId is read; the full object churns every render.
-  }, [selection?.offerId, isOver])
+  }, [selection?.offerId, isOver, board, expired, unconfirmed, windowKey])
 
   // Without a selectable team the dialog would be a dead end.
   const isOpen =
     isTargetedSelection &&
     closedOfferId !== selection.offerId &&
+    closedOfferId !== windowKey &&
+    (!board || (!paused && status?.name !== STATUS.SHOW_QUESTION && frozen.current?.window !== windowKey)) &&
     candidates.some((team) => team.selectable)
 
   const selectTeam = (teamId: string) => {
@@ -180,16 +199,17 @@ export function useTargetTeamVote({
     )
   }
 
-  const submit = () => {
+  const submit = (teamId: string | null) => {
     // R31: Log every early return to diagnose silent drops (Issue #1388).
     // Validate conditions in order, separating each guard.
-    if (!selectedTeam) {
+    if (!teamId || (board && !candidates.some(team => team.teamId === teamId && team.selectable))) {
       console.warn("[TargetTeamVote] Submit blocked: no team selected")
       return
     }
 
     // A closed dialog keeps the focus while it fades out: no vote after Escape.
-    if (!isOpen || chipsDisabled) {
+    if (!isOpen || chipsDisabled || (board && (deadlineMs === undefined ||
+      monoNow() >= (deadline.current ?? 0) || remainingSecondsUntil(deadlineMs, clockOffsetRef.current) === 0))) {
       console.warn("[TargetTeamVote] Submit blocked: dialog closed, vote window expired or locked")
       return
     }
@@ -219,17 +239,18 @@ export function useTargetTeamVote({
       return
     }
     setErrorMessage("")
+    if (board) setSelectedTeam(teamId)
 
     if (TARGET_VOTE_HANDLER_LIVE) {
       // Flat { gameId, targetTeamId, playerToken, offerId, … } — TargetVotePayload;
       // the server re-derives the attacker team from the socket's own player.
       console.debug("[TargetTeamVote] Emitting SUBMIT_POWERUP_TARGET_VOTE", {
         gameId,
-        targetTeamId: selectedTeam,
+        targetTeamId: teamId,
       })
       socket.emit(EVENTS.FLOWER_BATTLE.SUBMIT_POWERUP_TARGET_VOTE, {
         gameId,
-        targetTeamId: selectedTeam,
+        targetTeamId: teamId,
         playerToken,
         clientMessageId,
         offerId: selection.offerId,
@@ -248,12 +269,14 @@ export function useTargetTeamVote({
     expired,
     awaiting,
     unconfirmed,
+    chipsDisabled,
     cooldownSec,
     totalSec: TARGET_VOTE_WINDOW_SEC,
     statusMessage,
     errorMessage,
     selectTeam,
-    submit,
+    submit: () => submit(selectedTeam),
+    pickTeam: submit,
     dismiss,
   }
 }

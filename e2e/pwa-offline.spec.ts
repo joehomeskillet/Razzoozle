@@ -3,6 +3,8 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { extname } from "node:path"
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
+import de from "../packages/web/src/locales/de/common.json" with { type: "json" }
+import fr from "../packages/web/src/locales/fr/common.json" with { type: "json" }
 
 const dist = new URL("../packages/web/dist/", import.meta.url)
 const contentTypes: Record<string, string> = {
@@ -146,10 +148,10 @@ test("keeps the game open offline and retries a navigation without a cached shel
     }))
   }, game)
   await page.reload()
-  await expect(page.getByRole("heading", { name: "Verbindung unterbrochen" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: de.offlinePage.title })).toBeVisible()
   await expect(page).toHaveURL(game)
 
-  const retryButton = page.getByRole("button", { name: "Erneut versuchen" })
+  const retryButton = page.getByRole("button", { name: de.offlinePage.action })
   for (const [width, height] of [[375, 667], [390, 844], [440, 956]]) {
     await page.setViewportSize({ width, height })
     await expect(retryButton).toBeInViewport()
@@ -158,7 +160,7 @@ test("keeps the game open offline and retries a navigation without a cached shel
   const retry = page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame())
   await retryButton.click()
   await retry
-  await expect(page.getByRole("heading", { name: "Connexion interrompue" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: fr.offlinePage.title })).toBeVisible()
 
   await context.setOffline(false)
   await expect(question).toBeVisible()
@@ -348,9 +350,23 @@ test.describe("a short outage while a chunk loads", () => {
     await serveGame(page, "route-regression")
     const outage = await dropAsset(page, playRoute)
     await page.goto(`${origin()}/party/route-regression`)
-    await expect(page.getByRole("heading", { name: "Une erreur est survenue" })).toBeVisible()
+    const { lead, word } = fr.phone.notices.crash
+    await expect(page.getByRole("heading", { name: `${lead} ${word}` })).toBeVisible()
     await outage.restore()
     await expect(page.getByText(questionText, { exact: true })).toBeVisible({ timeout: 15_000 })
+  })
+
+  test("keeps the reload action if both the game route and the phone notice fail to load", async ({ page }) => {
+    await serveGame(page, "route-regression")
+    const route = await dropAsset(page, playRoute)
+    const notice = await dropAsset(page, /^src\/features\/game\/phone\/PhoneNotice\.tsx$/u)
+    await page.goto(`${origin()}/party/route-regression`)
+    const { lead, word } = fr.phone.notices.crash
+    const alert = page.getByRole("alert")
+    await expect(alert.getByRole("heading", { name: `${lead} ${word}` })).toBeVisible()
+    await expect(alert.getByRole("button", { name: fr.phone.notices.actions.reload })).toBeVisible()
+    expect(route.requests()).toBeGreaterThan(0)
+    await expect.poll(notice.requests).toBeGreaterThan(0)
   })
 
   test("shows the address until the QR code can load", async ({ page }) => {

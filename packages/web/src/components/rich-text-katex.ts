@@ -1,8 +1,10 @@
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import katex from "katex"
 import "katex/dist/katex.css"
 
-export function renderFormula(source: string, target: HTMLElement): void {
-  katex.render(source, target, {
+/** `largeFractions` sets numerator and denominator in the size of the formula, not smaller. */
+export function renderFormula(raw: string, target: HTMLElement, largeFractions = false): void {
+  katex.render((largeFractions ? "\\displaystyle " : "") + raw.slice(2, -2), target, {
     output: "html",
     trust: false,
     throwOnError: true,
@@ -14,5 +16,5 @@ export function renderFormula(source: string, target: HTMLElement): void {
   const smallest = target.querySelector(".katex-sizing.size1") ? 0.5 : target.querySelector(".katex-sizing.size3") ? 0.7 : 1
   target.style.setProperty("--formula-smallest", String(smallest))
   target.setAttribute("role", "math")
-  target.setAttribute("aria-label", source)
+  target.setAttribute("aria-label", mathToPlain(raw))
 }

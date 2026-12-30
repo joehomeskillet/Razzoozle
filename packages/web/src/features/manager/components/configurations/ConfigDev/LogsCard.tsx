@@ -1,6 +1,7 @@
 import {
   ListRow,
   SectionCard,
+  rowListClass,
 } from "@razzoozle/web/features/manager/components/console"
 import { Download, ScrollText } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -20,10 +21,9 @@ export const LogsCard = ({ withToken }: LogsCardProps) => {
       title={t("dev.logs.title")}
       description={t("dev.logs.description")}
     >
-      <div className="space-y-2">
+      <div className={rowListClass}>
         <ListRow
           title={t("dev.logs.server")}
-          leading={<ScrollText className="size-5" />}
           actions={[
             {
               key: "download-server",
@@ -37,7 +37,6 @@ export const LogsCard = ({ withToken }: LogsCardProps) => {
         />
         <ListRow
           title={t("dev.logs.client")}
-          leading={<ScrollText className="size-5" />}
           actions={[
             {
               key: "download-client",

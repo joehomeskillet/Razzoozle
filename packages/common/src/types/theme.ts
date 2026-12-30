@@ -41,6 +41,8 @@ export const getCustomLogo = (logo: Theme["logo"]): Theme["logo"] =>
 
 export const DEFAULT_THEME: Theme = {
   designVersion: 2,
+  soundMode: "normal",
+  motionMode: "normal",
   colorPrimary: "#0C3149",
   colorSecondary: "#00696C",
   colorText: "#ffffff",

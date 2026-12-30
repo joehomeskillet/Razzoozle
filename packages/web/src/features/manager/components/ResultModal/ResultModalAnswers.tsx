@@ -1,7 +1,8 @@
 import { isUnscoredQuestionType, MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { QuestionResult } from "@razzoozle/common/types/game"
-import { decimalPlaces, sliderDefaultStep } from "@razzoozle/common/utils/slider"
+import { decimalPlaces, sliderDefaultStep, sliderNearestTarget } from "@razzoozle/common/utils/slider"
 import Markdown from "@razzoozle/web/components/Markdown"
+import { RichText } from "@razzoozle/web/components/RichText"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
 import { normalizeText } from "@razzoozle/web/features/game/utils/text-match"
@@ -24,7 +25,7 @@ const MediaPreview = ({ media }: { media?: QuestionResult["media"] }) => {
       <img
         src={media.url}
         alt=""
-        className="h-12 w-auto rounded-lg object-contain md:h-full"
+        className="h-12 w-auto rounded-lg object-contain md:h-full lg:h-auto lg:max-h-56"
       />
     )
   }
@@ -54,13 +55,14 @@ const ResultModalAnswers = () => {
 
   // Clamped: a player who left the roster can still have an answer on record.
   const noAnswerCount = Math.max(0, totalPlayers - answeredCount)
-  const isUnscored = isUnscoredQuestionType(questionResult.type)
   const isSlider = questionResult.type === "slider"
   const isTypeAnswer = questionResult.type === "type-answer"
   const isFreeText =
     isTypeAnswer || questionResult.type === "word-cloud" || questionResult.type === "brainstorm"
   const isLesson = questionResult.type === "micro-lesson"
   const zones = questionResult.type === "drop-pin" ? questionResult.hotspots : undefined
+  // Practice questions keep their solution here, only opinions have none.
+  const hasSolution = !isUnscoredQuestionType(questionResult.type)
   const showZones = Boolean(zones?.length && questionResult.media?.url)
   const solution = formatResultSolution(questionResult)
 
@@ -78,7 +80,7 @@ const ResultModalAnswers = () => {
             continue
           }
 
-          const isMatch = !isUnscored && isAnswerCorrect(pa)
+          const isMatch = hasSolution && isAnswerCorrect(pa)
           const key = `${isMatch}:${normalizeText(pa.answerText)}`
 
           if (!buckets[key]) {
@@ -107,6 +109,10 @@ const ResultModalAnswers = () => {
     sliderAvg = places > 100 ? mean : Number(mean.toFixed(places))
   }
   const unit = questionResult.unit ? ` ${questionResult.unit}` : ""
+  const { min, max, correct, precision, step } = questionResult
+  const sliderTarget = isSlider && precision === "exact" && min != null && max != null && correct != null
+    ? sliderNearestTarget(min, max, correct, step ?? undefined) ?? correct
+    : correct
 
   const rows: AnswerRow[] = [
     ...(solution || showZones || isFreeText || isLesson ? [] : resultAnswerOptions(questionResult, t) ?? []).map((label, ai) => ({
@@ -116,7 +122,7 @@ const ResultModalAnswers = () => {
         // poll keep the scalar answerId, so fall back to that when absent.
         (pa) => pa.answerIds?.includes(ai) ?? pa.answerId === ai,
       ).length,
-      isCorrect: (questionResult.solutions ?? []).includes(ai),
+      isCorrect: hasSolution && (questionResult.solutions ?? []).includes(ai),
       answerLabel: answerLabel(ai),
     })),
     {
@@ -127,26 +133,31 @@ const ResultModalAnswers = () => {
     },
   ]
   const maxRowCount = Math.max(...rows.map((row) => row.count))
+  const showTimeLimit = questionResult.timeLimit !== false
+  const showMedia = !showZones && Boolean(questionResult.media)
 
   return (
-    <div className={clsx("flex flex-col border-b border-line", questionResult.media && "md:flex-row")}>
-      <div
-        className={clsx(
-          "flex shrink-0 flex-row items-center gap-4 border-b border-line bg-surface-2 px-4 py-2",
-          questionResult.media && "md:w-66 md:flex-col md:justify-center md:border-r md:border-b-0 md:py-4",
-        )}
-      >
-        {!showZones && <MediaPreview media={questionResult.media} />}
-        <div className="flex items-center gap-1.5 text-xs text-ink-medium">
-          <Clock className="size-3.5" />
-          <span>
-            {questionResult.time}
-            {t("manager:result.timeLimitSuffix")}
-          </span>
+    <div className={clsx("flex flex-col border-b border-line", questionResult.media && "md:max-lg:flex-row")}>
+      {(showTimeLimit || showMedia) && (
+        <div
+          className={clsx(
+            "flex shrink-0 flex-row items-center gap-4 border-b border-line bg-surface-2 px-5 py-2",
+            questionResult.media && "md:flex-col md:justify-center md:py-4 md:max-lg:w-66 md:max-lg:border-r md:max-lg:border-b-0",
+          )}
+        >
+          {showMedia && <MediaPreview media={questionResult.media} />}
+          {showTimeLimit && (
+            <div className="flex items-center gap-1.5 text-xs text-ink-medium">
+              <Clock className="size-3.5" />
+              <span>
+                {`${questionResult.time}\u00a0${t("manager:result.timeLimitSuffix")}`}
+              </span>
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 overflow-hidden px-4 py-3 md:gap-2 md:px-5 md:py-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 overflow-hidden px-5 py-3 md:gap-2 md:py-4">
         <p className="mb-1 text-base font-semibold text-ink">
           <Markdown>{questionResult.question}</Markdown>
         </p>
@@ -154,14 +165,14 @@ const ResultModalAnswers = () => {
         {isFreeText ? (
           <div className="flex flex-col gap-2">
             {/* Accepted answers legend */}
-            {isTypeAnswer && (
+            {isTypeAnswer && hasSolution && (
               <div className="mb-2 flex flex-wrap gap-2">
                 {(questionResult.acceptedAnswers ?? []).map((a) => (
                   <Badge
                     key={a}
                     className="bg-status-online-bg text-status-online-text"
                   >
-                    {a}
+                    <span><RichText text={a} /></span>
                   </Badge>
                 ))}
               </div>
@@ -173,13 +184,15 @@ const ResultModalAnswers = () => {
                 key={`${isMatch}:${display}`}
                 className="flex items-center gap-3 rounded-lg border border-line px-3 py-2"
               >
-                {!isUnscored && (isMatch ? (
+                {hasSolution && (isMatch ? (
                   <Check className="size-5 shrink-0 rounded-full bg-status-online-bg p-0.5 text-status-online-text" />
                 ) : (
                   <X className="size-5 shrink-0 rounded-full bg-status-offline-bg p-0.5 text-status-offline-text" />
                 ))}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
-                  {display}
+                  {isTypeAnswer && questionResult.acceptedAnswers?.includes(display)
+                    ? <RichText text={display} />
+                    : display}
                 </span>
                 <span className="shrink-0 text-sm font-semibold text-ink-medium">
                   {count}
@@ -201,11 +214,13 @@ const ResultModalAnswers = () => {
           </div>
         ) : isSlider ? (
           <div className="flex flex-col gap-1 text-sm">
-            <div className="font-semibold text-ink">
-              {t("manager:result.slider.correctAnswer")}{" "}
-              {questionResult.correct}
-              {unit}
-            </div>
+            {hasSolution && (
+              <div className="font-semibold text-ink">
+                {t("manager:result.slider.correctAnswer")}{" "}
+                {sliderTarget}
+                {unit}
+              </div>
+            )}
             {sliderAvg !== null && (
               <div className="text-ink-medium">
                 {t("manager:result.slider.average")} {sliderAvg}
@@ -223,7 +238,7 @@ const ResultModalAnswers = () => {
           <div className="flex flex-col gap-1 text-sm">
             {solution && (
               <p className="break-words font-semibold text-ink">
-                {t("manager:result.slider.correctAnswer")} {solution}
+                {t("manager:result.slider.correctAnswer")} <RichText text={solution} />
               </p>
             )}
             {showZones && (
@@ -261,13 +276,9 @@ const ResultModalAnswers = () => {
             return (
               <div key={`${questionIndex}:${i}`} className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-3">
-                  {row.answerLabel ? (
+                  {row.answerLabel && (
                     <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-xs font-bold text-ink">
                       {row.answerLabel}
-                    </div>
-                  ) : (
-                    <div className="flex size-6 shrink-0 items-center justify-center rounded-lg border border-line bg-surface">
-                      <X className="size-3 text-ink-faint" />
                     </div>
                   )}
 
@@ -279,7 +290,8 @@ const ResultModalAnswers = () => {
                     <Markdown>{row.label}</Markdown>
                   </span>
 
-                  {!isUnscored && (
+                  {/* No answer is neither right nor wrong, so it gets no mark. */}
+                  {hasSolution && row.answerLabel && (
                     <div className="shrink-0">
                       {row.isCorrect ? (
                         <Check className="size-5 rounded-full bg-status-online-bg p-0.5 text-status-online-text" />

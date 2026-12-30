@@ -1,6 +1,7 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
+import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
 import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 import clsx from "clsx"
 import { Check, CircleAlert, LoaderCircle, Umbrella } from "lucide-react"
@@ -211,7 +212,7 @@ export function TargetTeamChips({
 }
 
 /**
- * TargetTeamVote — player-facing target-team selection modal (WP-FLB-17).
+ * TargetTeamVote — player-facing target-team selection (WP-FLB-17).
  *
  * Opens only while the server holds a target vote for this selection (Props-
  * getrieben, same pattern as WP-941's FlowerPowerupVote). Shows the opposing
@@ -223,7 +224,8 @@ export function TargetTeamChips({
  * All state/timing/socket logic lives in {@link useTargetTeamVote} — this
  * component is purely the Radix AlertDialog shell + wiring.
  */
-export function TargetTeamVote(props: TargetTeamVoteProps) {
+export function TargetTeamVote({ board = false, ...props }: TargetTeamVoteProps & { board?: boolean }) {
+  const { t } = useTranslation()
   const {
     isOpen,
     candidates,
@@ -233,14 +235,45 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
     expired,
     awaiting,
     unconfirmed,
+    chipsDisabled,
     statusMessage,
     errorMessage,
     cooldownSec,
     totalSec,
     selectTeam,
     submit,
+    pickTeam,
     dismiss,
-  } = useTargetTeamVote(props)
+  } = useTargetTeamVote(props, board)
+
+  if (board) {
+    if (!isOpen) return null
+    const copy = "game:phone.worlds.target"
+    const voteStatus = "game:flowerBattle.targetVote.status"
+    const message = locked ? t(`${voteStatus}.submitted`)
+      : unconfirmed ? t(`${voteStatus}.unconfirmed`)
+        : expired ? t(`${voteStatus}.expired`)
+          : awaiting ? t(`${voteStatus}.awaiting`) : pending ? t(`${voteStatus}.sending`) : undefined
+    return (
+      <VoteBoard
+        title={t(`${copy}.title`)}
+        note={t(`${copy}.${props.selection?.optionId === "locust_swarm" ? "locust" : "rain"}`)}
+        seconds={cooldownSec}
+        total={totalSec}
+        testId="flb-target-vote"
+        options={candidates.map(({ teamId, shielded, selectable }) => ({
+          id: teamId,
+          team: teamId,
+          name: t(`game:teams.${teamId}`, { defaultValue: teamId }),
+          note: shielded ? t(`${copy}.shielded`) : undefined,
+          disabledReason: selectable ? undefined : t(`${copy}.recentlyAttacked`),
+          testId: `flb-target-option-${teamId}`,
+        }))}
+        onPick={pickTeam}
+        status={{ selected: selectedTeam, locked: chipsDisabled, message, error: errorMessage }}
+      />
+    )
+  }
 
   // Without a vote there is nothing left to fade out.
   if (!isOpen && candidates.length === 0) {

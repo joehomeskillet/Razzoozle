@@ -1,10 +1,7 @@
 import Background from "@razzoozle/web/components/Background"
 import Button from "@razzoozle/web/components/Button"
 import Card from "@razzoozle/web/components/Card"
-import {
-  type ErrorVariant,
-  pickQuote,
-} from "@razzoozle/web/components/errorQuotes"
+import type { ErrorVariant } from "@razzoozle/web/components/ErrorPage"
 import { useNavigate } from "@tanstack/react-router"
 import clsx from "clsx"
 import { ChevronDown, Ghost, ServerCrash, Unplug, Bug } from "lucide-react"
@@ -13,7 +10,6 @@ import {
   type ReactElement,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
 } from "react"
@@ -31,6 +27,7 @@ type Props = {
   detail?: string
   // Custom back handler. When omitted, the button navigates to "/".
   onBack?: () => void
+  backTo?: "/" | "/manager"
 }
 
 /** Three runs, then the page rests. */
@@ -166,20 +163,11 @@ const AnimatedErrorPage = ({
   description,
   detail,
   onBack,
+  backTo = "/",
 }: Props) => {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const reduced = useReducedMotion() ?? false
-
-  const language = i18n.language || i18n.resolvedLanguage
-  const baseLanguage = language?.split("-")[0]
-  const hasQuotes = Boolean(
-    (language && i18n.hasResourceBundle?.(language, "errors")) ||
-      (baseLanguage && i18n.hasResourceBundle?.(baseLanguage, "errors")),
-  )
-  // Pick the quote once per mount (and again if locale/quotes load later).
-  // Sourced from i18n (active language) via pickQuote; hidden if missing.
-  const quote = useMemo(() => pickQuote(variant), [variant, language, hasQuotes])
 
   // Framing (title/description): explicit props win; otherwise fall back to the
   // per-variant i18n framing keys and startup `common` fallbacks if `errors` is absent.
@@ -205,7 +193,7 @@ const AnimatedErrorPage = ({
       onBack()
       return
     }
-    navigate({ to: "/" })
+    navigate({ to: backTo })
   }
 
   return (
@@ -233,12 +221,6 @@ const AnimatedErrorPage = ({
               <p className="text-base text-field-ink/70">{resolvedDescription}</p>
             )}
           </div>
-
-          {quote && (
-            <p className="text-base font-medium text-balance text-field-ink/70">
-              {quote}
-            </p>
-          )}
 
           {detail && (
             <div className="w-full">
@@ -269,7 +251,7 @@ const AnimatedErrorPage = ({
           )}
 
           <Button size="lg" onClick={handleBack}>
-            {t(["errors:back", "common:home"])}
+            {backTo === "/manager" ? t("common:entry.teachers") : t(["errors:back", "common:home"])}
           </Button>
         </section>
       </Card>

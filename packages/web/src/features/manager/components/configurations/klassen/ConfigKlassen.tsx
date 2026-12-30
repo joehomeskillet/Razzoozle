@@ -7,9 +7,9 @@ import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
-import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
-import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
+import { SelectionBar } from "@razzoozle/web/components/manager/SelectionBar"
 import { SearchField } from "@razzoozle/web/features/manager/components/console"
+import { Power, PowerOff, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
@@ -19,6 +19,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { useDeleteFocus } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 
 import ClassList from "./ClassList"
@@ -72,6 +73,7 @@ const FORM_ERRORS: Record<ClassForm, string[]> = {
 const ConfigKlassen = () => {
   const {
     classes,
+    allClasses,
     hasClasses,
     allStudents,
     search,
@@ -113,7 +115,9 @@ const ConfigKlassen = () => {
 
   // Selection state
   const classIds = useMemo(() => filteredByStatus.map(c => c.id), [filteredByStatus])
-  const selection = useEntitySelection(classIds)
+  const allClassIds = useMemo(() => allClasses.map(c => c.id), [allClasses])
+  const selection = useEntitySelection(classIds, allClassIds)
+  const deleteFocus = useDeleteFocus("classes-select-all", "classes-heading")
 
   // Bulk operation state
   const [pendingBulkAction, setPendingBulkAction] = useState<'activate' | 'deactivate' | 'delete' | null>(null)
@@ -289,6 +293,7 @@ const ConfigKlassen = () => {
 
   const handleBulkAction = (action: NonNullable<typeof pendingBulkAction>) => {
     if (bulkConfirmDisabled || !socket.connected) return
+    deleteFocus.release()
     const ids = Array.from(selection.selected)
     setBulkOperationLoading(true)
     if (action === "delete") {
@@ -301,8 +306,8 @@ const ConfigKlassen = () => {
 
   // Delete dialog content for bulk delete
   const selectedClassesForDelete = useMemo(() => {
-    return filteredByStatus.filter(c => selection.selected.has(c.id))
-  }, [filteredByStatus, selection.selected])
+    return allClasses.filter(c => selection.selected.has(c.id))
+  }, [allClasses, selection.selected])
 
   const totalStudents = selectedClassesForDelete.reduce((sum, c) => sum + (c.studentCount ?? 0), 0)
   const totalLabels = selectedClassesForDelete.reduce((sum, c) => sum + (c.labelIds?.length ?? 0), 0)
@@ -332,10 +337,7 @@ const ConfigKlassen = () => {
         padding required (AF07 — see ActionFooter.compact.tsx). */}
     <div className="flex flex-1 flex-col">
       <div className="mb-4">
-        <PageHeader
-          title={t("manager:tabs.klassen")}
-          subtitle={t("manager:classes.intro")}
-        />
+        <PageHeader id="classes-heading" title={t("manager:tabs.klassen")} />
       </div>
 
       {hasClasses && (
@@ -377,57 +379,55 @@ const ConfigKlassen = () => {
         </div>
       )}
 
-      {selection.selectionActive && (
-        <BulkActionToolbar
-          count={selection.selected.size}
-          label={t("manager:bulk.selected", { count: selection.selected.size })}
-          onClear={selection.clear}
-          data-testid="classes-bulk-toolbar"
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setPendingBulkAction('activate')}
-          >
-            {t("manager:bulk.activate")}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setPendingBulkAction('deactivate')}
-          >
-            {t("manager:bulk.deactivate")}
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            size="sm"
-            onClick={() => setPendingBulkAction('delete')}
-          >
-            {t("manager:bulk.deleteSelected")}
-          </Button>
-        </BulkActionToolbar>
-      )}
-
-      {filteredByStatus.length > 0 && (
-        <SelectAllControl
-          id="classes-select-all"
-          data-testid="classes-select-all"
-          allSelected={selection.allSelected}
-          someSelected={selection.someSelected}
-          selectedCount={selection.selected.size}
-          totalCount={filteredByStatus.length}
-          onToggleAll={selection.toggleAll}
-        />
-      )}
+      <SelectionBar
+        id="classes-select-all"
+        emptyFocusId="classes-heading"
+        data-testid="classes-bulk-toolbar"
+        label={t("manager:tabs.klassen")}
+        selectedCount={selection.selected.size}
+        totalCount={filteredByStatus.length}
+        allSelected={selection.allSelected}
+        someSelected={selection.someSelected}
+        onToggleAll={selection.toggleAll}
+        onClear={selection.clear}
+        actions={[
+          {
+            key: "activate",
+            icon: Power,
+            label: t("manager:bulk.activate"),
+            onClick: (event) => {
+              deleteFocus.capture(event)
+              setPendingBulkAction("activate")
+            },
+          },
+          {
+            key: "deactivate",
+            icon: PowerOff,
+            label: t("manager:bulk.deactivate"),
+            onClick: (event) => {
+              deleteFocus.capture(event)
+              setPendingBulkAction("deactivate")
+            },
+          },
+          {
+            key: "delete",
+            icon: Trash2,
+            label: t("manager:bulk.deleteSelected"),
+            destructive: true,
+            onClick: (event) => {
+              deleteFocus.capture(event)
+              setPendingBulkAction("delete")
+            },
+          },
+        ]}
+      />
 
       <ClassList
         classes={filteredByStatus}
         selectedIds={selection.selected}
         onToggleSelect={selection.toggle}
         onToggleSingleAction={(classId, action) => {
+          if (statusFilter !== "all") queueMicrotask(deleteFocus.focusList)
           socket.emit(EVENTS.CLASS.SET_ACTIVE, {
             id: classId,
             active: action === 'activate'
@@ -438,16 +438,20 @@ const ConfigKlassen = () => {
           setStatusFilter("all")
         } : undefined}
         onEditClass={handleOpenEditDialog}
-        onDeleteClass={(classObj) => setPendingDeleteClass(classObj)}
+        onDeleteClass={(classObj, event) => {
+          deleteFocus.capture(event)
+          setPendingDeleteClass(classObj)
+        }}
         onAddStudent={handleOpenPicker}
         onEditStudent={handleOpenEditStudentDialog}
-        onDeleteStudent={(student) =>
+        onDeleteStudent={(student, event) => {
+          deleteFocus.capture(event)
           setPendingDeleteStudent({
             studentId: student.id,
             studentName: student.displayName,
             classId: student.classId,
           })
-        }
+        }}
         onFetchStudents={handleFetchStudents}
         onAssignLabels={handleAssignLabels}
       />
@@ -545,7 +549,11 @@ const ConfigKlassen = () => {
           name: pendingDeleteClass?.name ?? "",
         })}
         confirmLabel={t("common:delete")}
-        onConfirm={handleDeleteClass}
+        onConfirm={() => {
+          deleteFocus.release()
+          handleDeleteClass()
+        }}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* Bulk Activate Dialog */}
@@ -560,6 +568,7 @@ const ConfigKlassen = () => {
         confirmVariant="primary"
         confirmDisabled={bulkConfirmDisabled}
         onConfirm={() => handleBulkAction("activate")}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* Bulk Deactivate Dialog */}
@@ -573,6 +582,7 @@ const ConfigKlassen = () => {
         confirmLabel={t("manager:bulk.deactivate")}
         confirmDisabled={bulkConfirmDisabled}
         onConfirm={() => handleBulkAction("deactivate")}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* Bulk Delete Dialog */}
@@ -586,6 +596,7 @@ const ConfigKlassen = () => {
         confirmLabel={t("common:delete")}
         confirmDisabled={bulkConfirmDisabled}
         onConfirm={() => handleBulkAction("delete")}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* Add Student Picker */}
@@ -683,7 +694,11 @@ const ConfigKlassen = () => {
           name: pendingDeleteStudent?.studentName ?? "",
         })}
         confirmLabel={t("manager:classes.removeStudent")}
-        onConfirm={handleDeleteStudent}
+        onConfirm={() => {
+          deleteFocus.release()
+          handleDeleteStudent()
+        }}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
     </div>
 

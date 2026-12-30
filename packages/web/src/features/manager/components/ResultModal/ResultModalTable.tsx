@@ -1,11 +1,12 @@
-import { isUnscoredQuestionType } from "@razzoozle/common/constants"
-import { formatResultAnswer } from "@razzoozle/web/features/manager/utils/answerCorrectness"
+import { RichText } from "@razzoozle/web/components/RichText"
+import { buildResultMatrix, hasAnswer } from "@razzoozle/web/features/manager/components/results/resultMatrix"
+import { formatDropPinCoordinates, formatResultAnswer, formatResultSolution } from "@razzoozle/web/features/manager/utils/answerCorrectness"
 import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
 import { useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import Button from "@razzoozle/web/components/Button"
 import clsx from "clsx"
 import { Check, Eye, EyeOff, X } from "lucide-react"
-import { useRef, useState, type UIEvent } from "react"
+import { useMemo, useRef, useState, type UIEvent } from "react"
 import { useTranslation } from "react-i18next"
 
 const answerBadge =
@@ -18,31 +19,61 @@ const tableClass =
 
 const columns = (
   <colgroup>
-    <col className="w-28 sm:w-40" />
-    <col className="w-44 sm:w-52" />
+    <col className="w-28 sm:w-48" />
+    <col className="w-44" />
     <col className="w-32 sm:w-36" />
     <col className="w-24 sm:w-36" />
   </colgroup>
 )
 
-const headCell = "px-3 py-2.5 wrap-anywhere sm:px-4"
-const bodyCell = "border-b border-line px-3 py-2.5 sm:px-4"
+const headCell = "px-3 py-2.5 wrap-anywhere first:pl-5 last:pr-5"
+const bodyCell = "border-b border-line px-3 py-2.5 first:pl-5 last:pr-5"
 const pinnedHeadCell = "sticky bg-surface-2"
 const pinnedBodyCell =
   "sticky bg-surface group-hover:bg-surface-2"
 
-const ResultModalTable = () => {
-  const {
-    questionResult,
-    isAnswerCorrect,
-    getPlayerPoints,
-    displayName,
-    showNames,
-    toggleShowNames,
-  } = useResultModal()
+/** Sits above the table on the right in both views and hides every name at once. */
+export const NamesToggle = () => {
+  const { showNames, toggleShowNames } = useResultModal()
+  const { t } = useTranslation()
+
+  return (
+    <Button type="button" variant="secondary" size="sm" onClick={toggleShowNames}>
+      {showNames ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+      <span>{t(showNames ? "manager:resultView.hideNames" : "manager:resultView.showNames")}</span>
+    </Button>
+  )
+}
+
+/** A name in either table leads to that person's sheet. */
+export const PersonName = ({ children, onOpen }: { children: string; onOpen?: () => void }) =>
+  onOpen ? (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="min-h-11 min-w-11 max-w-full text-left underline decoration-line underline-offset-4 wrap-anywhere hover:decoration-current focus-visible:outline-2 focus-visible:outline-brand-primary sm:min-h-6"
+    >
+      {children}
+    </button>
+  ) : children
+
+/** Stands where a scored question has a check or a cross. */
+export const UnscoredMark = () => {
+  const { t } = useTranslation()
+  return <span role="img" aria-label={t("quizz:question.config.unscored")} className="text-ink-subtle">·</span>
+}
+
+const ResultModalTable = ({ onOpenPerson }: { onOpenPerson?: (key: string) => void }) => {
+  const { result, questionResult, isAnswerCorrect, isScored, players } = useResultModal()
+  const { rows } = useMemo(() => buildResultMatrix(result, players), [result, players])
   const { t } = useTranslation()
   const headRef = useRef<HTMLDivElement>(null)
   const [scrollerFocusVisible, setScrollerFocusVisible] = useState(false)
+
+  const type = questionResult.type
+  const authoredSolutions = type === "type-answer" ? questionResult.acceptedAnswers
+    : type === "sentence-builder" || type === "wortarten" ? [formatResultSolution(questionResult)]
+    : undefined
 
   const followBody = (event: UIEvent<HTMLDivElement>) => {
     if (headRef.current) {
@@ -53,7 +84,7 @@ const ResultModalTable = () => {
   // Copy plus original index: descending totals, ties keep engine order.
   // Sort mutates only this copy, never playerAnswers or players.
   const rankedAnswers = questionResult.playerAnswers
-    .map((pa, index) => ({ pa, index, points: getPlayerPoints(pa) }))
+    .map((pa, index) => ({ pa, index, points: players.row(pa.playerName, pa.playerId)?.points }))
     .sort((a, b) => a.points === b.points
       ? a.index - b.index
       : (b.points ?? -Infinity) - (a.points ?? -Infinity),
@@ -61,41 +92,8 @@ const ResultModalTable = () => {
 
   return (
     <>
-      {/* Privacy toggle — masks player names as "Spieler N" across the table and
-          answer breakdown. Default OFF; the manager opts in to reveal real
-          names. role=switch so screen readers announce the on/off state. */}
       <div className="flex items-center justify-end border-b border-line px-5 py-2">
-        <Button
-          type="button"
-          role="switch"
-          aria-checked={showNames}
-          onClick={toggleShowNames}
-          variant="secondary"
-          size="md"
-        >
-          {showNames ? (
-            <Eye aria-hidden />
-          ) : (
-            <EyeOff aria-hidden />
-          )}
-          <span>
-            {t("manager:result.showNames", { defaultValue: "Namen anzeigen" })}
-          </span>
-          <span
-            aria-hidden
-            className={clsx(
-              "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors",
-              showNames ? "bg-brand-primary" : "bg-surface-5",
-            )}
-          >
-            <span
-              className={clsx(
-                "inline-block size-5 rounded-full bg-surface shadow transition-transform",
-                showNames ? "translate-x-6" : "translate-x-1",
-              )}
-            />
-          </span>
-        </Button>
+        <NamesToggle />
       </div>
 
       {/* A horizontal scroller would capture the sticky head, so the head sits
@@ -165,17 +163,24 @@ const ResultModalTable = () => {
             <tbody>
               {rankedAnswers.map(({ pa, index, points }) => {
                 const isSlider = questionResult.type === "slider"
-                const isUnscored = isUnscoredQuestionType(questionResult.type)
                 const isCorrect = isAnswerCorrect(pa)
+                const place = players.row(pa.playerName, pa.playerId)?.index
+                const key = place === undefined ? undefined : rows[place - 1].key
                 const textAnswer =
                   pa.answerText != null || pa.answerOrder?.length || isSlider ||
                   questionResult.type === "confidence" || questionResult.type === "micro-lesson"
-                    ? formatResultAnswer(questionResult, pa, t, isCorrect)
+                    // The usual text of a pin is its verdict.
+                    ? questionResult.type === "drop-pin" && !isScored
+                      ? formatDropPinCoordinates(pa.answerText)
+                      : formatResultAnswer(questionResult, pa, t, isCorrect)
                     : null
                 const label =
                   pa.answerId !== null
                     ? answerLabel(pa.answerId)
                     : null
+                // These structured answers resolve indices or IDs to authored text.
+                const isAuthored = pa.answerText == null || type === "fill-blank" || type === "matching" ||
+                  type === "sequencing" || (textAnswer !== null && authoredSolutions?.includes(textAnswer))
 
                 return (
                   <tr
@@ -191,14 +196,17 @@ const ResultModalTable = () => {
                         "left-0 font-medium wrap-anywhere text-ink",
                       )}
                     >
-                      {displayName(pa.playerName, pa.playerId)}
+                      {/* Someone who left the roster has no sheet. */}
+                      <PersonName onOpen={onOpenPerson && key !== undefined ? () => onOpenPerson(key) : undefined}>
+                        {players.name(pa.playerName, pa.playerId)}
+                      </PersonName>
                     </td>
                     <td role="cell" className={bodyCell}>
                       {textAnswer !== null ? (
                         <span className={textAnswer
                           ? clsx("inline-block max-w-full break-words wrap-anywhere rounded-lg bg-surface-3 px-2 py-1 align-middle text-xs font-medium text-ink-muted", isSlider && "font-semibold tabular-nums")
                           : "text-xs text-ink-subtle"}>
-                          {textAnswer || "—"}
+                          {isAuthored ? <RichText text={textAnswer || "—"} /> : textAnswer || "—"}
                         </span>
                       ) : pa.answerIds != null ? (
                         // Multiple-select: one badge per selected option
@@ -210,7 +218,7 @@ const ResultModalTable = () => {
                                   {answerLabel(id)}
                                 </span>
                                 <span className="min-w-0 truncate">
-                                  {questionResult.answers?.[id] ?? id}
+                                  <RichText text={questionResult.answers?.[id] ?? String(id)} />
                                 </span>
                               </span>
                             ))
@@ -228,8 +236,7 @@ const ResultModalTable = () => {
                         <span className={answerBadge}>
                           <span className="font-bold">{label}</span>
                           <span className="min-w-0 truncate">
-                            {questionResult.answers?.[pa.answerId] ??
-                              pa.answerId}
+                            <RichText text={questionResult.answers?.[pa.answerId] ?? String(pa.answerId)} />
                           </span>
                         </span>
                       ) : (
@@ -239,13 +246,15 @@ const ResultModalTable = () => {
                       )}
                     </td>
                     <td role="cell" className={bodyCell}>
-                      {isUnscored ? (
-                        <span className="text-ink-subtle">—</span>
+                      {!isScored ? (
+                        <UnscoredMark />
                       ) : isCorrect ? (
                         <span className="bg-status-online-bg text-status-online-text inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs">
                           <Check className="size-3.5" />{" "}
                           {t("manager:result.table.correct")}
                         </span>
+                      ) : !hasAnswer(pa) ? (
+                        <span className="text-xs text-ink-subtle">{t("manager:resultView.noAnswer")}</span>
                       ) : (
                         <span className="bg-status-offline-bg text-status-offline-text inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs">
                           <X className="size-3.5" />{" "}

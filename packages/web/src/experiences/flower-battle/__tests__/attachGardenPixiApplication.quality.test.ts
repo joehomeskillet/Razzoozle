@@ -166,6 +166,7 @@ describe("attachGardenPixiApplication quality forwarding (FU-D Minor-4)", () => 
     )
 
     expect(mocks.loadAssets).toHaveBeenCalledTimes(1)
+    expect(app.ticker.start).toHaveBeenCalledOnce()
     dispose()
   })
 

@@ -3,7 +3,6 @@ import { PASSWORD_MIN_LENGTH } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import { Key } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import type { ManagedUser } from "./userManagementApi"
 
@@ -38,12 +37,7 @@ export default function ResetPasswordDialog({
       }}
       titleId="reset-user-password-dialog-title"
       subtitle={<span className="break-words">{user.username}</span>}
-      title={
-        <span className="flex items-center gap-2">
-          <Key aria-hidden="true" className="size-5 text-ink-muted" />
-          <span>{t("manager:users.resetPasswordTitle")}</span>
-        </span>
-      }
+      title={t("manager:users.resetPasswordTitle")}
       maxWidth="md"
     >
       <form

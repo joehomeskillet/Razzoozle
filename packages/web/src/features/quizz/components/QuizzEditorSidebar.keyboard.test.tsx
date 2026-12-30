@@ -1,205 +1,86 @@
-import type {
-  DragDropContextProps,
-  DragStart,
-  SensorAPI,
-} from "@hello-pangea/dnd"
 import type { ReactNode } from "react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import QuizzEditorSidebar from "./QuizzEditorSidebar"
 import {
   byLabel,
   choice,
   cleanup,
   editor,
+  findAll,
+  focused,
+  hasText,
   mountEditor,
   perform,
   setupDom,
 } from "./__tests__/editorHarness"
 
-const announce = vi.fn()
-let keyboard: EventTarget
-
-vi.mock(
-  "react-i18next",
-  async () => (await import("./__tests__/editorHarness")).i18nMock,
-)
-vi.mock(
-  "@razzoozle/web/features/game/contexts/socket-context",
-  async () => (await import("./__tests__/editorHarness")).socketContextMock,
-)
+vi.mock("react-i18next", async () => (await import("./__tests__/editorHarness")).i18nMock)
+vi.mock("@razzoozle/web/features/game/contexts/socket-context",
+  async () => (await import("./__tests__/editorHarness")).socketContextMock)
 vi.mock("@razzoozle/web/hooks/useScreenSize", () => ({
   default: () => ({ width: 1200, height: 800 }),
 }))
-
-vi.mock("@hello-pangea/dnd", async (importOriginal) => {
-  const { useKeyboardSensor } =
-    await importOriginal<typeof import("@hello-pangea/dnd")>()
-
-  // Use the library's keyboard sensor. Supply the adjacent drop target and
-  // responder transport here because the Node DOM shim has no layout.
+vi.mock("@radix-ui/react-dropdown-menu", async () =>
+  (await import("@razzoozle/web/features/manager/components/results/testDropdownMenu")).dropdownMenu)
+vi.mock("@hello-pangea/dnd", () => {
+  const provided = { innerRef: () => {} }
   return {
-    DragDropContext: ({
-      children,
-      onDragStart,
-      onDragUpdate,
-      onDragEnd,
-    }: DragDropContextProps) => {
-      const api: SensorAPI = {
-        findClosestDraggableId: (event) =>
-          (event as CustomEvent<string>).detail ?? null,
-        canGetLock: () => true,
-        isLockClaimed: () => false,
-        tryReleaseLock: () => {},
-        findOptionsForDraggable: () => null,
-        tryGetLock: (draggableId) => ({
-          abort: () => {},
-          isActive: () => true,
-          shouldRespectForcePress: () => false,
-          fluidLift: () => {
-            throw new Error("Expected a keyboard drag")
-          },
-          snapLift: () => {
-            const start: DragStart = {
-              draggableId,
-              type: "DEFAULT",
-              mode: "SNAP",
-              source: {
-                droppableId: "questions",
-                index: editor.questions.findIndex(
-                  (question) => question.id === draggableId,
-                ),
-              },
-            }
-            let destination = start.source
-            onDragStart?.(start, { announce })
-
-            return {
-              isActive: () => true,
-              shouldRespectForcePress: () => false,
-              moveDown: () => {
-                destination = { ...start.source, index: start.source.index + 1 }
-                onDragUpdate?.(
-                  { ...start, destination, combine: null },
-                  { announce },
-                )
-              },
-              moveUp: () => {},
-              moveLeft: () => {},
-              moveRight: () => {},
-              drop: () =>
-                onDragEnd(
-                  { ...start, destination, combine: null, reason: "DROP" },
-                  { announce },
-                ),
-              cancel: () =>
-                onDragEnd(
-                  {
-                    ...start,
-                    destination: null,
-                    combine: null,
-                    reason: "CANCEL",
-                  },
-                  { announce },
-                ),
-            }
-          },
-        }),
-      }
-      useKeyboardSensor(api)
-
-      return children
-    },
-    Droppable: ({
-      children,
-    }: {
-      children: (_provided: { innerRef: () => void }) => ReactNode
-    }) => children({ innerRef: () => {} }),
-    Draggable: ({
-      children,
-      draggableId,
-    }: {
-      draggableId: string
-      children: (
-        _provided: {
-          innerRef: () => void
-          dragHandleProps: { "data-rfd-drag-handle-draggable-id": string }
-        },
-        _snapshot: { isDragging: boolean },
-      ) => ReactNode
-    }) =>
-      children(
-        {
-          innerRef: () => {},
-          dragHandleProps: {
-            "data-rfd-drag-handle-draggable-id": draggableId,
-          },
-        },
-        { isDragging: false },
-      ),
+    useMouseSensor: () => {},
+    useTouchSensor: () => {},
+    DragDropContext: ({ children }: { children: ReactNode }) => children,
+    Droppable: ({ children }: { children: (props: typeof provided) => ReactNode }) => children(provided),
+    Draggable: ({ children }: {
+      children: (props: typeof provided, snapshot: { isDragging: boolean }) => ReactNode
+    }) => children(provided, { isDragging: false }),
   }
 })
 
-const keyCodes = { Space: 32, ArrowDown: 40, Escape: 27 }
-
-const press = (key: keyof typeof keyCodes, handleId: string) => {
-  const event = new CustomEvent("keydown", {
-    detail: handleId,
-    cancelable: true,
-  })
-  Object.defineProperty(event, "keyCode", { value: keyCodes[key] })
-  perform(() => keyboard.dispatchEvent(event))
-  expect(event.defaultPrevented).toBe(true)
+const row = (n: number) => byLabel(`quizz:slideLabel ${n}`)
+const press = (n: number, key: string, altKey = false) => {
+  const preventDefault = vi.fn()
+  perform(() => row(n).onKeyDown({ key, altKey, preventDefault }))
+  expect(preventDefault).toHaveBeenCalledOnce()
 }
-
 const titles = () => editor.questions.map((question) => question.question)
-const firstHandle = () =>
-  byLabel("quizz:reorderSlideLabel 1")["data-rfd-drag-handle-draggable-id"]
 
-beforeEach(() => {
-  setupDom()
-  keyboard = new EventTarget()
-  window.addEventListener = keyboard.addEventListener.bind(keyboard)
-  window.removeEventListener = keyboard.removeEventListener.bind(keyboard)
-  mountEditor(
-    <QuizzEditorSidebar />,
-    ["A", "B", "C"].map((title) => choice(title)),
-  )
-  perform(() => editor.setCurrentIndex(1))
-})
+beforeEach(setupDom)
 afterEach(cleanup)
 
-describe("keyboard slide reordering", () => {
-  it("drops with Space and keeps the active question as its index changes", () => {
-    const activeId = editor.currentQuestion.id
-    const handle = firstHandle()
+it("one_tab_stop", () => {
+  mountEditor(<QuizzEditorSidebar />, Array.from({ length: 28 }, (_, index) => choice(`Frage ${index + 1}`)))
+  const rows = findAll((p) => p.role === "button" && p.id?.startsWith("slide-"))
+  expect(rows).toHaveLength(28)
+  expect(rows.filter((row) => row.tabIndex === 0)).toEqual([row(1)])
+  perform(() => row(2).onFocus())
+  expect(row(1).tabIndex).toBe(-1)
+  expect(row(2).tabIndex).toBe(0)
+})
 
-    press("Space", handle)
-    press("ArrowDown", handle)
-    expect(titles()).toEqual(["A", "B", "C"])
-    press("Space", handle)
+it("moves focus with arrows, Home and End, then opens with Enter", () => {
+  mountEditor(<QuizzEditorSidebar />, ["A", "B", "C"].map((title) => choice(title)))
+  press(1, "ArrowDown")
+  press(2, "End")
+  press(3, "ArrowUp")
+  press(2, "Home")
+  expect(focused).toEqual([row(2).id, row(3).id, row(2).id, row(1).id])
+  expect(editor.currentIndex).toBe(0)
+  press(3, "Enter")
+  expect(editor.currentIndex).toBe(2)
+})
 
-    expect(titles()).toEqual(["B", "A", "C"])
-    expect(editor.currentQuestion.id).toBe(activeId)
-    expect(editor.currentIndex).toBe(0)
-    expect(announce.mock.calls).toEqual([
-      ["quizz:reorderSlide.pickedUp 1"],
-      ["quizz:reorderSlide.moved 2"],
-      ["quizz:reorderSlide.dropped 2"],
-    ])
-  })
-
-  it("cancels with Escape and keeps the original order and active question", () => {
-    const activeId = editor.currentQuestion.id
-    const handle = firstHandle()
-
-    press("Space", handle)
-    press("ArrowDown", handle)
-    press("Escape", handle)
-
-    expect(titles()).toEqual(["A", "B", "C"])
-    expect(editor.currentQuestion.id).toBe(activeId)
-    expect(editor.currentIndex).toBe(1)
-    expect(announce).toHaveBeenLastCalledWith("quizz:reorderSlide.cancelled 1")
-  })
+it("moves the focused row with Alt+arrows and keeps the open question", () => {
+  mountEditor(<QuizzEditorSidebar />, ["A", "B", "C"].map((title) => choice(title)))
+  perform(() => editor.setCurrentIndex(1))
+  const openId = editor.currentQuestion.id
+  const movingId = row(1).id
+  press(1, "ArrowUp", true)
+  expect(titles()).toEqual(["A", "B", "C"])
+  press(1, "ArrowDown", true)
+  expect(titles()).toEqual(["B", "A", "C"])
+  expect(editor.currentQuestion.id).toBe(openId)
+  expect(focused.at(-1)).toBe(movingId)
+  expect(hasText("quizz:reorderSlide.moved 2")).toBe(true)
+  press(2, "ArrowUp", true)
+  expect(titles()).toEqual(["A", "B", "C"])
+  expect(editor.currentQuestion.id).toBe(openId)
 })

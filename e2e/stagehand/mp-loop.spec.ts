@@ -245,46 +245,24 @@ async function answerMathematik(page: Page, value: number) {
   await waitForDisabledTestId(page, 'mathematik-submit');
 }
 
-/** Tag only the tokens the LIVE quiz actually has enabled, reading the real
-    `disabled` attribute per token from the DOM rather than assuming a fixed
-    count. The seeded quiz's `disabledTokens` is an independent, manager-UI
-    -editable setting (Editor-Toggle) — it is NOT part of the fixture JSON
-    and can differ from it at any time (observed live: quiz
-    e2e-all-ty-pKcA4Qj2 currently has token 0 disabled from prior manual QA).
-    Also asserts real click-consistency for both states: a disabled token's
-    click must NOT open its POS picker; an enabled token's click MUST open
-    it. This holds whether 0 or N tokens are disabled. */
+/** Tag only the tokens the LIVE quiz actually has enabled. The seeded quiz's
+    `disabledTokens` is an independent, manager-UI-editable setting
+    (Editor-Toggle): it is NOT part of the fixture JSON and can differ from it
+    at any time. */
 async function answerWortarten(page: Page, tokenCount: number, solutions: number[], posSet: string[]) {
+  // One word after the other. A word the quiz locks has no step of its own.
   for (let i = 0; i < tokenCount; i++) {
-    const tokenSelector = testIdSel(`wortarten-token-${i}`);
-    const posPrefixSelector = testIdPrefixSel(`wortarten-pos-${i}-`);
-    const disabled = (await isDisabledSelector(page, tokenSelector)) === true;
-
-    if (disabled) {
-      await page.locator(tokenSelector).click();
-      await page.waitForTimeout(300);
-      const pickerOpened = await page.locator(posPrefixSelector).first().isVisible().catch(() => false);
-      if (pickerOpened) {
-        throw new Error(`Disabled wortarten token ${i} unexpectedly opened its POS picker on click`);
-      }
-      continue;
-    }
-
     const posSelector = testIdSel(`wortarten-pos-${i}-${posSet[solutions[i]]}`);
-    await page.locator(tokenSelector).click();
-    let pickerOpened = false;
     const start = Date.now();
-    while (Date.now() - start < 3_000) {
+    while (Date.now() - start < 1_000) {
       if (await page.locator(posSelector).isVisible().catch(() => false)) {
-        pickerOpened = true;
+        await page.locator(posSelector).click();
         break;
       }
       await page.waitForTimeout(100);
     }
-    if (!pickerOpened) {
-      throw new Error(`Enabled wortarten token ${i} did not open its "${posSet[solutions[i]]}" POS option on click`);
-    }
-    await page.locator(posSelector).click();
+    // The next step takes no tap right after this one.
+    await page.waitForTimeout(350);
   }
   await page.locator(testIdSel('wortarten-submit')).click();
   await waitForDisabledTestId(page, 'wortarten-submit');
@@ -329,6 +307,10 @@ async function answerFixtureQuestion(page: Page, q: FixtureQuestion) {
   }
 }
 
+/** Every word class of the open word is a control: which word opens first depends on the quiz. */
+const answerControlSel = (type: FixtureQuestion['type']) =>
+  type === 'wortarten' ? testIdPrefixSel('wortarten-pos-') : testIdSel(answerControlTestId(type));
+
 function answerControlTestId(type: FixtureQuestion['type']): string {
   switch (type) {
     case 'slider':
@@ -339,8 +321,6 @@ function answerControlTestId(type: FixtureQuestion['type']): string {
       return 'sentence-chunk-0';
     case 'mathematik':
       return 'mathematik-input';
-    case 'wortarten':
-      return 'wortarten-token-0';
     default:
       return 'answer-btn-0';
   }
@@ -469,7 +449,6 @@ async function runMpGameLoop() {
 
     await playerPage.locator(testIdSel('pin-input-digit-0')).click();
     await playerPage.type(gamePin);
-    await playerPage.locator(testIdSel('join-submit')).click();
     // Post-condition: a valid PIN moves us from the PIN screen to the username screen.
     await waitForTestId(playerPage, 'username-input');
 
@@ -489,9 +468,7 @@ async function runMpGameLoop() {
 
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
-      const controlId = answerControlTestId(q.type);
-
-      await playerPage.waitForSelector(testIdSel(controlId), { state: 'visible', timeout: 45_000 });
+      await playerPage.waitForSelector(answerControlSel(q.type), { state: 'visible', timeout: 45_000 });
 
       // Question text must match the fixture verbatim — a real assertion,
       // not an informational log.
@@ -501,11 +478,6 @@ async function runMpGameLoop() {
           `Q${i + 1} (${q.type}): expected question text to include "${q.question}", got "${questionText}"`,
         );
       }
-
-      // Wortarten's disabled-token set lives on the live quiz (manager-UI
-      // Editor-Toggle), independent of the fixture — answerWortarten() reads
-      // the real per-token `disabled` state itself and asserts click
-      // consistency for whichever tokens are actually disabled.
 
       // Only the player answers — the manager is host-only in this topology
       // (every MP e2e helper in this repo has the host observe and advance

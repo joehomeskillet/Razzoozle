@@ -28,8 +28,8 @@ import { create } from "zustand"
 // (mergeAchievementsConfig({})), mirroring the server's solo check-answer path.
 // Per-badge manager enable/threshold overrides are deliberately ignored solo.
 // streak_3/5/10 fire when the running consecutive-correct streak EQUALS the
-// configured threshold (same `=== threshold` semantics as round-manager);
-// perfect_round shares streak_5's threshold. sharpshooter is server-computed
+// configured threshold (same `=== threshold` semantics as round-manager).
+// sharpshooter is server-computed
 // and merged in from `response.achievements`.
 const REGISTRY_DEFAULTS = mergeAchievementsConfig({})
 
@@ -40,17 +40,15 @@ function registryThreshold(id: string, fallback: number): number {
 const STREAK_3 = registryThreshold("streak_3", 3)
 const STREAK_5 = registryThreshold("streak_5", 5)
 const STREAK_10 = registryThreshold("streak_10", 10)
-const PERFECT_ROUND = registryThreshold("perfect_round", 5)
 
 /**
  * Streak badges unlocked at exactly this consecutive-correct count.
- * Mirrors round-manager's `streak === threshold` (and perfect_round) checks.
+ * Mirrors round-manager's `streak === threshold` checks.
  */
 function streakBadges(streak: number): string[] {
   const ids: string[] = []
   if (streak === STREAK_3) ids.push("streak_3")
   if (streak === STREAK_5) ids.push("streak_5")
-  if (streak === PERFECT_ROUND) ids.push("perfect_round")
   if (streak === STREAK_10) ids.push("streak_10")
   return ids
 }
@@ -75,7 +73,7 @@ export type SubmitError =
   | { kind: "network" }
 
 type StoredMode = "ranked" | "practice"
-type SoloMode = StoredMode | "assignment" | "preview"
+type SoloMode = StoredMode | "assignment"
 type RejectedSubmission = Extract<SubmitError, { kind: "rejected" }>
 
 // Cap the score POST so a hung request can be retried instead of leaving
@@ -93,8 +91,8 @@ async function isAssignmentOpen(res: Response) {
   return res.status === 403 && (await res.text().catch(() => "")) === "assignment_open"
 }
 
-// "retryable": no usable reply. "failed" and "refused" only exist in an assignment:
-// the server had an error, or it cannot read this answer.
+// "retryable": no usable reply. "refused": the server cannot read this answer.
+// "failed" only exists in an assignment: the server had an error.
 export type CheckAnswerOutcome = "scored" | "retryable" | "failed" | "refused" | "ignored"
 
 export interface SoloAnswerPayload {
@@ -119,8 +117,8 @@ export interface SoloQuestionResult {
   correctAnswer?: string
   dropPin?: SoloCheckAnswerResponse["dropPin"]
   // BOUNDED badges unlocked for THIS answer: the server `sharpshooter` (slider
-  // accuracy) merged with client-derived streak badges (streak_3/5/10 +
-  // perfect_round). Deduped. Read by SoloAnswers to feed <RewardStack>.
+  // accuracy) merged with client-derived streak badges (streak_3/5/10).
+  // Deduped. Read by SoloAnswers to feed <RewardStack>.
   achievements: string[]
   // SEC-05: raw answer input, kept so finishGame can send it to /solo-score
   // for server-side re-evaluation. The server never trusts `correct`/`points`
@@ -178,7 +176,7 @@ interface SoloState {
 
   // Actions
   setQuizzId: (id: string) => void
-  loadQuiz: (id: string, signal?: AbortSignal, mode?: StoredMode | "preview") => Promise<void>
+  loadQuiz: (id: string, signal?: AbortSignal, mode?: StoredMode) => Promise<void>
   // Rejects with the error of the API client, for the form to show.
   loginAssignment: (id: string, quizzId: string, studentId: number, pin: string) => Promise<void>
   // Starts or continues an attempt.
@@ -533,7 +531,7 @@ function toStoredProgress(state: SoloState, quizzId: string): StoredSoloProgress
 // change without threading a persist call into each action. Keep the last
 // settled snapshot, including the start of answering, before any check goes out.
 function persistSoloProgress(state: SoloState, previous: SoloState) {
-  if (!state.quizzId || state.mode === "assignment" || state.mode === "preview") return
+  if (!state.quizzId || state.mode === "assignment") return
   // Save the mode with the finished run before the page starts submitting it.
   const settled =
     state.phase === "name" ||
@@ -566,7 +564,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     // to zero) when there's a matching in-progress snapshot.
     // An unsent run makes room first; the slot is about to be written again.
     if (mode === "ranked") moveFinishedRunToPending()
-    const saved = mode === "preview" ? null : loadSoloProgress(id, mode)
+    const saved = loadSoloProgress(id, mode)
     if (saved) {
       // Reconstruct lastResult/lastAchievements from the persisted answer when
       // resuming on the result screen so callers (e.g. practice.tsx, SoloAnswers)
@@ -670,8 +668,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         leaderboard: [],
         submitError: null,
         isSubmittingScore: false,
-        phase: mode === "preview" ? "question" : "name",
-        submissionId: mode === "preview" ? uuid() : undefined,
+        phase: "name",
         error: null,
       })
     } catch {
@@ -788,12 +785,14 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         const assignmentOpen = await isAssignmentOpen(res)
         if (isStaleAnswer()) return "ignored"
         // An error response is never a verdict. Only the assignment ends the run here.
-        if (!assignmentOpen) return "retryable"
+        if (!assignmentOpen) return res.status === 400 || res.status === 422 ? "refused" : "retryable"
         set({ error: ASSIGNMENT_OPEN })
         return "ignored"
       }
-      const result = (await res.json()) as SoloCheckAnswerResponse
+      const result = (await res.json()) as SoloCheckAnswerResponse | null
       if (isStaleAnswer()) return "ignored"
+      // A page of a proxy or half a reply is no verdict either.
+      if (typeof result?.correct !== "boolean" || !Number.isFinite(result.points)) return "retryable"
       set((s) => {
         // Poll responses: don't reset streak, don't add achievements, just show neutral feedback.
         if (result.poll) {

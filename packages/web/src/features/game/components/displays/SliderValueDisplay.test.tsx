@@ -56,12 +56,12 @@ describe("SliderValueDisplay — Value Display Component", () => {
 
   it("renders average guess when provided", async () => {
     const markup = await renderWithI18n(
-      <SliderValueDisplay correct={42} unit="cm" averageGuess={35.5} />,
+      <SliderValueDisplay correct="98400" unit="cm" averageGuess={93500.5} />,
     )
 
-    expect(markup).toContain("42 cm")
+    expect(markup).toContain("98’400 cm")
     expect(markup).toContain("Schnitt der Schätzungen")
-    expect(markup).toContain("35.5")
+    expect(markup).toContain("93’500,5")
   })
 
   it("does not render average guess when averageGuess is null", async () => {

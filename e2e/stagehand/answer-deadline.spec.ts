@@ -179,7 +179,6 @@ async function runAnswerDeadlineTest() {
     await waitForTestId(p1Page, 'pin-input-digit-0');
     await p1Page.locator(testIdSel('pin-input-digit-0')).click();
     await p1Page.type(gamePin);
-    await p1Page.locator(testIdSel('join-submit')).click();
     await waitForTestId(p1Page, 'username-input');
     await p1Page.locator(testIdSel('username-input')).fill('EarlyPlayer');
     await p1Page.locator(testIdSel('join-submit')).click();
@@ -190,7 +189,6 @@ async function runAnswerDeadlineTest() {
     await waitForTestId(p2Page, 'pin-input-digit-0');
     await p2Page.locator(testIdSel('pin-input-digit-0')).click();
     await p2Page.type(gamePin);
-    await p2Page.locator(testIdSel('join-submit')).click();
     await waitForTestId(p2Page, 'username-input');
     await p2Page.locator(testIdSel('username-input')).fill('LatePlayer');
     await p2Page.locator(testIdSel('join-submit')).click();

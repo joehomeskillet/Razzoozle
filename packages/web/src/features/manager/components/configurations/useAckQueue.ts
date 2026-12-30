@@ -110,6 +110,8 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
   let errorClaimed = false
   // Sent on this connection and given up. Their replies may still arrive.
   const abandoned = new Set<unknown>()
+  // Reads given up. Their replies name no request.
+  const staleReads: Job[] = []
   const listening = new Set<ServerEvent>()
 
   type Listener = (data: unknown, requestId?: unknown) => void
@@ -166,9 +168,9 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
       fail: complete,
       complete,
       abandon: () => {
-        if (!job.requestId) return
         if (running !== job && overdue !== job) return
-        abandoned.add(job.requestId)
+        if (job.requestId) abandoned.add(job.requestId)
+        else staleReads.push(job)
         if (running === job) finish("errors:connection.interrupted")
         else overdue = undefined
       },
@@ -202,8 +204,18 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
     job: Job | undefined,
     event: ServerEvent,
     requestId: unknown,
+    data?: unknown,
   ) => {
     if (abandoned.delete(requestId)) return true
+    // A reply goes to a stale read before the running request. A refusal
+    // names no read, so it goes to the oldest one.
+    const read = requestId === undefined
+      ? staleReads.findIndex((job) => event === errorEvent || judge(job, event, data) === true)
+      : -1
+    if (read !== -1) {
+      staleReads.splice(read, 1)
+      return true
+    }
     // Older servers name no request and answer the abandoned one first.
     if (requestId !== undefined || !job?.requestId || abandoned.size === 0) return false
     if (event !== errorEvent && !job.replies?.[event]) return false
@@ -214,7 +226,7 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
   const handleReply = (event: ServerEvent, data: unknown) => {
     const requestId = requestIdOf(data)
     const job = running ?? overdue
-    if (answersAbandoned(job, event, requestId)) return
+    if (answersAbandoned(job, event, requestId, data)) return
     // Without onLate nobody needs the reply, and the next request reconnects.
     if (!job || (job === overdue && !job.onLate)) return
     if (isForeign(job, requestId)) return
@@ -272,6 +284,7 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
       })
       connection.on("disconnect", () => {
         abandoned.clear()
+        staleReads.length = 0
         if (renewing) return
         dropOverdue()
         failAll("errors:connection.interrupted")

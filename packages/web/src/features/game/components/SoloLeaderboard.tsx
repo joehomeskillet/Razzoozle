@@ -10,6 +10,7 @@ import { Trophy } from "lucide-react"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 import { competitionRanks } from "../utils/rank"
+import { gameNumberFormat } from "../utils/score"
 
 interface Props {
   leaderboard: SoloScoreEntry[]
@@ -41,6 +42,7 @@ const MEDAL_COLORS = [
 
 const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false }: Props) => {
   const { t, i18n } = useTranslation()
+  const format = gameNumberFormat(i18n.language)
   const reveal = useReveal()
 
   // Sort descending by score (the server should return them sorted, but be safe).
@@ -112,7 +114,7 @@ const SoloLeaderboard = ({ leaderboard, playerName, totalPoints, loading = false
 
                 {/* Score. Not on ink/5: Chrome 100 and iOS 16.0 paint it solid. */}
                 <span className="shrink-0 rounded-lg bg-field-cream supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/5 px-3 py-1 text-lg font-bold tabular-nums slashed-zero text-field-ink">
-                  {entry.score}
+                  {format(entry.score)}
                 </span>
               </motion.li>
             )

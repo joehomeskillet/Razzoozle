@@ -8,14 +8,14 @@ const shown = vi.hoisted(() => {
     setTimeout(() => run(performance.now()), 5),
   )
   vi.stubGlobal("HTMLElement", function HTMLElement() {})
-  return { value: null as MotionValue<number> | null }
+  return { value: null as MotionValue<string> | null }
 })
 
 // Everything is real except the element that prints the number.
 vi.mock("motion/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("motion/react")>()),
   motion: {
-    span: ({ children }: { children: MotionValue<number> }) => {
+    span: ({ children }: { children: MotionValue<string> }) => {
       shown.value = children
       return null
     },
@@ -33,7 +33,7 @@ it("counts up without ever showing more than the final score", async () => {
   const until = performance.now() + 5000
   while (seen.at(-1) !== 1000 && performance.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, 5))
-    seen.push(shown.value!.get())
+    seen.push(Number(shown.value!.get()))
   }
 
   expect(seen.at(-1)).toBe(1000)

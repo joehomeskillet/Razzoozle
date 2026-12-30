@@ -36,6 +36,11 @@ export const useMediaDragDrop = (enqueueFiles: (files: File[]) => void) => {
   }
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    // Text dropped into a field is none of our business.
+    if (!event.dataTransfer.types.includes("Files")) {
+      return
+    }
+
     event.preventDefault()
     dragDepth.current = 0
     setDragActive(false)

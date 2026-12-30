@@ -61,9 +61,12 @@ export default function AssignmentDetail({ report, pending, onUnlock }: Assignme
             return (
               <ListRow
                 key={studentId}
-                density="compact"
-                title={displayName}
-                leading={canExpand && <Chevron className="size-5" />}
+                title={
+                  <>
+                    {canExpand && <Chevron aria-hidden className="mr-3 inline size-5 text-ink-muted" />}
+                    {displayName}
+                  </>
+                }
                 expanded={canExpand ? open : undefined}
                 onClick={canExpand ? () => setExpanded(open ? null : studentId) : undefined}
                 meta={
@@ -135,7 +138,6 @@ export default function AssignmentDetail({ report, pending, onUnlock }: Assignme
           {questions.map(({ index, title, scored }) => (
             <ListRow
               key={index}
-              density="compact"
               title={`${index + 1}. ${title}`}
               meta={
                 <span className="tabular-nums">

@@ -5,6 +5,7 @@ import {
 } from "@razzoozle/common/constants"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
+import { Board } from "@razzoozle/web/features/game/phone/Board"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { AVATAR_STYLES, type AvatarStyle } from "@razzoozle/web/features/game/utils/avatarStyles"
@@ -87,7 +88,15 @@ const makeSeed = (username: string, counter: number): string => {
 // value when they drift. Deriving the preview from the store (instead of a local
 // useState seeded once at mount) means the preview self-heals with that
 // reconciliation, so preview === store === lobby roster at all times.
-const AvatarPicker = () => {
+const AvatarPicker = ({
+  board = false,
+  onDone,
+}: {
+  /** Phone board 44. The lobby keeps this component's original layout. */
+  board?: boolean
+  /** Closes the phone board. The lobby draws its own Fertig. */
+  onDone?: () => void
+} = {}) => {
   const { socket } = useSocket()
   const { player, setAvatar } = usePlayerStore()
   const username = player?.username ?? ""
@@ -179,6 +188,100 @@ const AvatarPicker = () => {
     } finally {
       if (uploadSequence.current === sequence) setUploading(false)
     }
+  }
+
+  if (board) {
+    // Eight faces, two of each style. Another deal shows eight others and picks nothing.
+    const faces = Array.from(
+      { length: 8 },
+      (_, index) => `dicebear:${AVATAR_STYLES[index % AVATAR_STYLES.length]}:${seed}-${index}`,
+    )
+    const deal = () => {
+      supersedeUpload()
+      rollCount.current += 1
+      setSeed(makeSeed(username, rollCount.current))
+    }
+
+    return (
+      <Board
+        tone="scene"
+        edge={50}
+        landscape={false}
+        above={
+          <>
+            <h1 className="phone-word">{t("game:avatar.title")}</h1>
+            <div className="flex justify-center">
+              {/* A low window keeps both rows of faces in view with a smaller preview. */}
+              <Avatar src={selected} name={username} size={160} className="[@media(max-height:479px)]:size-16!" />
+            </div>
+          </>
+        }
+        below={
+          <div
+            role="group"
+            aria-label={t("game:avatar.choose")}
+            className="phone-bleed grid auto-rows-fr grid-cols-4 gap-0.5 bg-ink pt-0.5"
+          >
+            {faces.map((face, index) => (
+              <button
+                key={face}
+                type="button"
+                data-face={face}
+                aria-label={t("game:phone.avatar.face", { number: index + 1 })}
+                aria-pressed={selected === face}
+                onClick={() => {
+                  supersedeUpload()
+                  choose(face)
+                }}
+                className={clsx(
+                  "flex min-h-16 items-center justify-center bg-surface p-1",
+                  selected === face && "shadow-[inset_0_0_0_4px_var(--color-primary)]",
+                )}
+              >
+                <Avatar src={face} name={username} size={64} />
+              </button>
+            ))}
+          </div>
+        }
+        bar={
+          <>
+            <button type="button" className="phone-button px-1 underline underline-offset-4" onClick={deal}>
+              {t("game:phone.avatar.other")}
+            </button>
+            <button
+              type="button"
+              className="phone-button px-1 underline underline-offset-4 disabled:opacity-60"
+              disabled={uploading}
+              aria-describedby="phone-avatar-upload-hint"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {t("game:phone.avatar.photo")}
+            </button>
+            {onDone && (
+              // Closing the board now would drop the photo.
+              <Button type="button" variant="stage" className="phone-button" disabled={uploading} onClick={onDone}>
+                {t("game:avatar.done")}
+              </Button>
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              tabIndex={-1}
+              onChange={handleFile}
+            />
+            <p id="phone-avatar-upload-hint" className="sr-only">{t("game:avatar.uploadHint")}</p>
+            <p
+              role={status?.tone === "error" ? "alert" : "status"}
+              className={clsx("basis-full empty:hidden", status?.tone === "error" && "text-status-offline-text")}
+            >
+              {uploading ? t("game:avatar.uploading") : status?.message}
+            </p>
+          </>
+        }
+      />
+    )
   }
 
   return (

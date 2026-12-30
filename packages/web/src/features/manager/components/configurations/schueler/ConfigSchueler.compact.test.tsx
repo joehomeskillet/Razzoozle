@@ -91,12 +91,7 @@ vi.mock("@razzoozle/web/features/manager/hooks/useEntitySelection", () => ({
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({
   default: () => null,
 }))
-vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
-  default: () => null,
-}))
-vi.mock("@razzoozle/web/components/manager/SelectAllControl", () => ({
-  default: () => null,
-}))
+vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({ SelectionBar: () => null }))
 vi.mock("@razzoozle/web/components/manager/FilterPill", () => ({
   default: () => null,
 }))

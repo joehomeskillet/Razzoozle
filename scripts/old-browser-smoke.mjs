@@ -115,15 +115,16 @@ const ROUNDS = [
       solutions: [3, 0, 1, 5],
       ...round,
     },
-    ready: "wortarten-token-0",
+    ready: "wortarten-pos-0-Nomen",
     async answer(page, shoot) {
       for (const [index, solution] of this.question.solutions.entries()) {
-        await page.getByTestId(`wortarten-token-${index}`).tap()
         const option = page.getByTestId(`wortarten-pos-${index}-${this.question.posSet[solution]}`)
         await expect(option).toBeVisible()
-        if (index === 0) await shoot("picker")
         await option.tap()
+        // The next step takes no tap right after this one.
+        await page.waitForTimeout(350)
       }
+      await shoot("pruefen")
       await page.getByTestId("wortarten-submit").tap()
     },
   },
@@ -225,10 +226,10 @@ async function joinGame({ page, who }, pin, name) {
   await shoot(page, who, "03-name")
   await page.getByTestId("join-submit").tap()
   await expect(page.getByTestId("waiting-room")).toBeVisible({ timeout: 20_000 })
-  await shoot(page, who, "04-avatar")
-  const done = page.getByRole("button", { name: "Fertig", exact: true })
-  if (await done.isVisible()) await done.tap()
-  await shoot(page, who, "05-warteraum")
+  await shoot(page, who, "04-warteraum")
+  await page.getByRole("button", { name: "Avatar ändern", exact: true }).tap()
+  await shoot(page, who, "05-avatar")
+  await page.getByRole("button", { name: "Fertig", exact: true }).tap()
 }
 
 /** Host: from the running question to the leaderboard, or to the podium after the last one. */

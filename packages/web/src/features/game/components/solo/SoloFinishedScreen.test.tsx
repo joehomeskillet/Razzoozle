@@ -17,11 +17,14 @@ it("labels the score in German", async () => {
   await i18n.init({ lng: "de", resources: { de: { game } } })
   const html = renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <FinishedScreen subject="Quiz" totalPoints={35} leaderboard={[]} playerName="Alex" />
+      <FinishedScreen subject="Quiz" totalPoints={9840} playerName="Alex" leaderboard={[
+        { playerName: "Alex", score: 9840, answeredAt: "2026-12-26" },
+      ]} />
     </I18nextProvider>,
   )
   const score = html.split('data-testid="solo-finished-score"')[1].split("</div>")[0]
   expect(score).toContain("Pkt.")
+  expect(html).toContain("9’840")
   expect(score).not.toContain("pts")
 })
 

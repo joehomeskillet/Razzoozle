@@ -75,15 +75,10 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
 vi.mock("@razzoozle/web/components/ui", () => ({
   ActionFooterCompact: () => null,
 }))
-vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
-  default: () => null,
-}))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({
   default: () => null,
 }))
-vi.mock("@razzoozle/web/components/manager/SelectAllControl", () => ({
-  default: () => null,
-}))
+vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({ SelectionBar: () => null }))
 vi.mock("./users/UserFilterPanel", () => ({ default: () => null }))
 vi.mock("./users/UserManagementList", () => ({
   default: (props: typeof mocks.listProps) => {

@@ -2,6 +2,7 @@
 // per session and shared by every screen; use-sound builds a new Howl on every
 // mount, and Howler never releases them.
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
+import { soundGain, useSoundGain } from "@razzoozle/web/features/theme/preferences"
 import { useCallback, useEffect, useRef } from "react"
 
 /** A phone's audio hardware may sleep again once nothing has played this long. */
@@ -23,7 +24,7 @@ const getContext = (): AudioContext => (context ??= new AudioContext())
 
 // Browsers start a context suspended until a tap; iOS also stops it for calls.
 export async function unlockSfx() {
-  if (!useSoundStore.getState().muted && typeof AudioContext !== "undefined") {
+  if (!useSoundStore.getState().muted && soundGain() && typeof AudioContext !== "undefined") {
     await wake(getContext())
   }
 }
@@ -47,11 +48,12 @@ export const loadClip = (url: string): Promise<AudioBuffer> => {
 }
 
 const start = (ctx: AudioContext, clip: AudioBuffer, volume: number, signal: AbortSignal) => {
-  if (signal.aborted || document.visibilityState === "hidden" || useSoundStore.getState().muted) return
+  const scaledVolume = volume * soundGain()
+  if (!scaledVolume || signal.aborted || document.visibilityState === "hidden" || useSoundStore.getState().muted) return
   const source = ctx.createBufferSource()
   const gain = ctx.createGain()
   source.buffer = clip
-  gain.gain.value = volume
+  gain.gain.value = scaledVolume
   source.connect(gain).connect(ctx.destination)
   const stop = () => source.stop()
   signal.addEventListener("abort", stop, { once: true })
@@ -82,6 +84,7 @@ const playClip = (clip: AudioBuffer, volume: number, signal: AbortSignal) => {
  */
 export function useSfx(url: string | undefined, volume: number) {
   const muted = useSoundStore((s) => s.muted)
+  const gain = useSoundGain()
   const clipRef = useRef<AudioBuffer | null>(null)
   const playback = useRef<AbortController | null>(null)
   const stop = useCallback(() => {
@@ -90,7 +93,7 @@ export function useSfx(url: string | undefined, volume: number) {
   }, [])
 
   useEffect(() => {
-    if (muted || !url) return
+    if (!gain || muted || !url) return
     let active = true
     const onVisibility = () => {
       if (document.visibilityState === "hidden") stop()
@@ -111,10 +114,10 @@ export function useSfx(url: string | undefined, volume: number) {
       document.removeEventListener("visibilitychange", onVisibility)
       stop()
     }
-  }, [url, volume, muted, stop])
+  }, [url, volume, gain, muted, stop])
 
   return useCallback(() => {
-    if (!url || document.visibilityState === "hidden" || useSoundStore.getState().muted) return
+    if (!url || !soundGain() || document.visibilityState === "hidden" || useSoundStore.getState().muted) return
     playback.current ??= new AbortController()
     if (clipRef.current) playClip(clipRef.current, volume, playback.current.signal)
     return stop

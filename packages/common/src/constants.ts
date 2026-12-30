@@ -172,6 +172,7 @@ export const EVENTS = {
     LIST_GAMES: "manager:listGames",
     GAMES_DATA: "manager:gamesData",
     END_GAME: "manager:endGame",
+    GET_RESULT_ID: "manager:getResultId",
     // Manager plugin system. PLUGIN_CONFIG is the server->client broadcast of the
     // installed plugin list (InstalledPlugin[]); the other three are client->server
     // mutations, all manager-auth-gated server-side. INSTALL takes a base64 ZIP

@@ -2,18 +2,14 @@ import { rowListClass } from "../console/rowStyles"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { GameResult } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import Button from "@razzoozle/web/components/Button"
 import DateInput from "@razzoozle/web/components/DateInput"
+import { InlineNotice } from "@razzoozle/web/components/manager/InlineNotice"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
-import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
 import BulkNamePreview from "@razzoozle/web/components/manager/BulkNamePreview"
-import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
+import { SelectionBar } from "@razzoozle/web/components/manager/SelectionBar"
 import RowSelectionControl from "@razzoozle/web/components/manager/RowSelectionControl"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import {
   EmptyState,
   ListRow,
@@ -23,41 +19,24 @@ import { listMotion } from "@razzoozle/web/features/manager/components/console/l
 import ResultModal from "@razzoozle/web/features/manager/components/ResultModal"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
+import {
+  captureFocusTrigger,
+  useDeleteFocus,
+} from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
+import { formatMoment } from "@razzoozle/web/utils/formatWhen"
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router"
 import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import AssignmentList from "./assignments/AssignmentList"
 import { type AckSummary, describeBatch, useAckQueue } from "./useAckQueue"
 
-// Safari does not focus a button on click, so activeElement stays on the
-// previous control. currentTarget is the trigger button either way.
-// https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus
-const captureFocusTrigger = (
-  ref: MutableRefObject<HTMLElement | null>,
-  event?: { currentTarget: EventTarget | null },
-) => {
-  const trigger = event?.currentTarget
-  ref.current =
-    trigger && typeof (trigger as HTMLElement).focus === "function"
-      ? (trigger as HTMLElement)
-      : null
-}
-
-const formatDate = (iso: string, locale?: string) => {
-  const d = new Date(iso)
-
-  return `${d.toLocaleDateString(locale, {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  })} · ${d.toLocaleTimeString(locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-  })}`
-}
+/** Same rule as safe_asset_id. The server leaves any other ID unanswered. */
+const isResultId = (id: string) =>
+  /^[A-Za-z0-9_-]+$/.test(id) && !["__proto__", "constructor", "prototype"].includes(id)
 
 // The server rejects larger results:bulkDelete requests.
 const BULK_LIMIT = 200
@@ -70,41 +49,139 @@ const localDateKey = (iso: string) => {
   return `${d.getFullYear()}-${month}-${day}`
 }
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    // The person's sheet was opened from a table, which is one step back.
+    fromTable?: boolean
+  }
+}
+
 const ConfigResults = () => {
   const { socket, isConnected } = useSocket()
-  const { results } = useConfig()
+  const { results, klassenEnabled } = useConfig()
   const selectConsoleTab = useSelectConsoleTab()
-  const [assignments, setAssignments] = useState(false)
+  // The address decides which result is open, so Back, reload and links work.
+  const { result: openId, view, person } = useSearch({ strict: false })
+  const navigate = useNavigate()
+  const router = useRouter()
+  const [assignmentsChosen, setAssignmentsChosen] = useState(false)
+  const assignments = Boolean(klassenEnabled) && assignmentsChosen
   const [selectedResult, setSelectedResult] = useState<GameResult | null>(null)
+  const [notFound, setNotFound] = useState(false)
   const [search, setSearch] = useState("")
   const [dateFilter, setDateFilter] = useState("")
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
-    subject: string
+    name: string
   } | null>(null)
   const [pendingShareId, setPendingShareId] = useState<string | null>(null)
   const shareReturnFocus = useRef<HTMLElement | null>(null)
   const resultReturnFocus = useRef<HTMLElement | null>(null)
+  const deleteFocus = useDeleteFocus("results-select-all", "results-heading")
   // Results whose details are on their way, at most one request each.
   const openDetailIds = useRef(new Set<string>())
-  // The result to show once its details arrive. Opening Teilen clears it.
-  const wantedDetailId = useRef<string | null>(null)
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
   const { t, i18n } = useTranslation()
+
+  // The render lags behind the address: a second click must see the first one.
+  const wantedId = () => router.latestLocation.search.result
+
+  const showResult = (id?: string, nextView?: "personen") =>
+    void navigate({
+      to: "/manager/config/$tab",
+      params: { tab: "results" },
+      search: { result: id, view: nextView },
+      // Only leaving the list adds a step to the history: Back always leads to it.
+      replace: id === undefined || wantedId() !== undefined,
+    })
+
+  // Opening a sheet adds one step, so Back leads to the table. Paging through
+  // people replaces it and keeps that knowledge.
+  const showPerson = (id: string, key?: string) => {
+    const { state } = router.latestLocation
+    if (key === undefined && state?.fromTable) return router.history.back()
+    void navigate({
+      to: "/manager/config/$tab",
+      params: { tab: "results" },
+      search: { result: id, view, person: key },
+      replace: key === undefined || person !== undefined,
+      state: { fromTable: key !== undefined && (person === undefined || Boolean(state?.fromTable)) },
+    })
+  }
+
+  const closeResult = () => {
+    setSelectedResult(null)
+    if (wantedId() === undefined) return
+    if (!router.latestLocation.state?.fromTable) return showResult()
+    // A table lies behind the sheet and would reopen the result: replace that step.
+    const stop = router.history.subscribe(() => {
+      stop()
+      showResult()
+    })
+    router.history.back()
+  }
+
+  const rejectResult = () => {
+    setNotFound(true)
+    closeResult()
+  }
+
+  // The error names no result. The queue sends one request at a time, so every
+  // reply has an owner. Its own hook keeps the delete button usable meanwhile.
+  const { enqueue: enqueueRead } = useAckQueue(EVENTS.MANAGER.ERROR_MESSAGE)
   const { busy: bulkProcessing, enqueue } = useAckQueue(
     EVENTS.MANAGER.ERROR_MESSAGE,
     (message) => {
-      // The error names no result, so every row may be requested again.
-      if (message === "errors:results.notFound") openDetailIds.current.clear()
       if (message.startsWith("errors:results.")) toast.error(t(message))
     },
   )
 
+  const requestResult = (id: string) => {
+    if (openDetailIds.current.has(id)) return
+    openDetailIds.current.add(id)
+    let details: GameResult | undefined
+    enqueueRead(
+      [{
+        send: ({ complete }) => {
+          if (wantedId() === id) socket.emit(EVENTS.RESULTS.GET, id)
+          else complete(null)
+        },
+        replies: {
+          [EVENTS.MANAGER.ERROR_MESSAGE]: (message) =>
+            message === "errors:results.notFound" ? message : null,
+          [EVENTS.RESULTS.DATA]: (data) => {
+            if (data.id !== id) return false
+            details = data
+            return true
+          },
+        },
+      }],
+      ({ error }) => {
+        openDetailIds.current.delete(id)
+        // Another result, Teilen in a row or another tab came in between.
+        if (wantedId() !== id) return
+        if (details) setSelectedResult(details)
+        else if (error === "errors:results.notFound") rejectResult()
+        else if (error === "errors:connection.timeout") {
+          toast.error(t(error))
+          closeResult()
+        }
+      },
+      // Do not wait for the remaining blocks of a large deletion.
+      { next: true },
+    )
+  }
+
   useEffect(() => {
-    // Replies to the old connection no longer arrive.
-    if (!isConnected) openDetailIds.current.clear()
-  }, [isConnected])
+    if (openId === undefined) {
+      setSelectedResult(null)
+      return
+    }
+    setNotFound(false)
+    if (!isResultId(openId)) rejectResult()
+    else if (isConnected && selectedResult?.id !== openId) requestResult(openId)
+  }, [openId, isConnected, socket])
 
   const filteredResults = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -121,24 +198,14 @@ const ConfigResults = () => {
     })
   }, [results, search, dateFilter])
 
-  const selection = useEntitySelection<string>(filteredResults.map((r) => r.id))
-
-  useEvent(
-    EVENTS.RESULTS.DATA,
-    useCallback((data) => {
-      openDetailIds.current.delete(data.id)
-      if (wantedDetailId.current !== data.id) return
-      wantedDetailId.current = null
-      setSelectedResult(data)
-    }, []),
+  const selection = useEntitySelection<string>(
+    filteredResults.map((r) => r.id),
+    results.map((r) => r.id),
   )
 
   const handleOpen = (id: string) => (event?: { currentTarget: EventTarget | null }) => {
     captureFocusTrigger(resultReturnFocus, event)
-    wantedDetailId.current = id
-    if (openDetailIds.current.has(id)) return
-    openDetailIds.current.add(id)
-    socket.emit(EVENTS.RESULTS.GET, id)
+    showResult(id)
   }
 
   const handleResultCloseAutoFocus = (event: Event) => {
@@ -189,6 +256,7 @@ const ConfigResults = () => {
       return
     }
 
+    deleteFocus.release()
     deleteResults([pendingDelete.id], ({ failed, error }) => {
       if (failed > 0) toast.error(t(error ?? "errors:results.notFound"))
       else toast.success(t("manager:result.deleted"))
@@ -200,6 +268,7 @@ const ConfigResults = () => {
     const ids = Array.from(selection.selected)
     if (ids.length === 0 || bulkProcessing) return
 
+    deleteFocus.release()
     deleteResults(ids, (summary) => {
       const message = describeBatch(t, summary)
       if (summary.failed > 0) {
@@ -216,8 +285,11 @@ const ConfigResults = () => {
 
   const handleShare = (id: string) => (event?: { currentTarget: EventTarget | null }) => {
     captureFocusTrigger(shareReturnFocus, event)
-    resultReturnFocus.current = null
-    wantedDetailId.current = null
+    // Sharing from the open dialog keeps it open; in a row it drops a pending one.
+    if (selectedResult?.id !== id) {
+      resultReturnFocus.current = null
+      closeResult()
+    }
     setPendingShareId(id)
   }
 
@@ -243,7 +315,7 @@ const ConfigResults = () => {
   const hasFilter = search.trim() !== "" || dateFilter !== ""
   const filterText = search.trim() || dateFilter
   const needsTypeConfirm =
-    selection.allSelected && !hasFilter && selection.selected.size >= 20
+    selection.selected.size >= 20 && results.every((r) => selection.isSelected(r.id))
   const confirmPhrase = t("manager:result.confirmAllPhrase")
   // Guard against empty confirm phrase (i18n missing/fallback) with strict validation.
   // Type-confirm gate requires both: i18n-key must exist + user must type exact phrase.
@@ -251,47 +323,34 @@ const ConfigResults = () => {
   const isTypeConfirmValid =
     needsTypeConfirm ? isConfirmPhraseValid && typeConfirmValue === confirmPhrase : true
 
-  const getBulkLabel = () => {
-    if (!selection.selectionActive) return ""
-    const count = selection.selected.size
-
-    if (selection.allSelected) {
-      if (hasFilter) {
-        // Filtered scope: show "Alle gefilterten ausgewählt" + count of visible results.
-        // Implementation sends only visible IDs; semantics: "all within filter scope".
-        return t("manager:bulk.allFilteredSelected", { count })
-      }
-      // No filter: all results in list are selected.
-      // Implementation sends all IDs; semantics: "all results".
-      return t("manager:bulk.allSelected", { count })
-    }
-
-    // Partial selection: show count of selected items within filtered results.
-    return t("manager:bulk.selected", { count })
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="mb-4">
         <PageHeader
+          id="results-heading"
           title={t("manager:tabs.results")}
-          subtitle={assignments ? undefined : t("manager:result.intro")}
-          action={
+          action={klassenEnabled && (
             <div className="flex flex-wrap gap-2" role="group" aria-label={t("manager:tabs.results")}>
-              <FilterPill active={!assignments} onClick={() => setAssignments(false)}>
+              <FilterPill active={!assignments} onClick={() => setAssignmentsChosen(false)}>
                 {t("manager:assignments.gamesTab")}
               </FilterPill>
               <FilterPill active={assignments} onClick={() => {
                 resultReturnFocus.current = null
-                wantedDetailId.current = null
-                setAssignments(true)
+                closeResult()
+                setAssignmentsChosen(true)
               }}>
                 {t("manager:assignments.listTitle")}
               </FilterPill>
             </div>
-          }
+          )}
         />
       </div>
+
+      {notFound && (
+        <div className="mb-4 shrink-0">
+          <InlineNotice tone="error">{t("errors:results.notFound")}</InlineNotice>
+        </div>
+      )}
 
       {assignments ? <AssignmentList /> : results.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col justify-center">
@@ -327,99 +386,94 @@ const ConfigResults = () => {
             </div>
           </div>
 
-          {/* Bulk action toolbar */}
-          {selection.selectionActive && (
-            <BulkActionToolbar
-              data-testid="results-bulk-toolbar"
-              count={selection.selected.size}
-              label={getBulkLabel()}
-              onClear={selection.clear}
-            >
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
+          <SelectionBar
+            id="results-select-all"
+            emptyFocusId="results-heading"
+            data-testid="results-bulk-toolbar"
+            label={t("manager:tabs.results")}
+            selectedCount={selection.selected.size}
+            totalCount={filteredResults.length}
+            allSelected={selection.allSelected}
+            someSelected={selection.someSelected}
+            onToggleAll={selection.toggleAll}
+            onClear={selection.clear}
+            actions={[
+              {
+                key: "delete",
+                icon: Trash2,
+                label: t("manager:bulk.deleteSelected"),
+                destructive: true,
+                disabled: bulkProcessing,
+                onClick: (event) => {
+                  deleteFocus.capture(event)
                   setBulkConfirm(true)
                   setTypeConfirmValue("")
-                }}
-                disabled={bulkProcessing}
-              >
-                {t("manager:bulk.deleteSelected")}
-              </Button>
-            </BulkActionToolbar>
-          )}
+                },
+              },
+            ]}
+          />
 
           {filteredResults.length === 0 ? (
             <EmptyState
               icon={SearchX}
               headline={t("manager:result.noResults")}
-              hint={t("manager:result.noResultsHint")}
             />
           ) : (
-            <>
-              <SelectAllControl
-                id="results-select-all"
-                data-testid="results-select-all"
-                allSelected={selection.allSelected}
-                someSelected={selection.someSelected}
-                selectedCount={selection.selected.size}
-                totalCount={filteredResults.length}
-                onToggleAll={selection.toggleAll}
-              />
-
-              <div
-                className={`min-h-0 flex-1 ${rowListClass}`}
-                ref={listMotion("results", filteredResults.length)}
-              >
-                {filteredResults.map((r) => (
-                  <div key={r.id}>
-                    <ListRow
-                      selected={selection.isSelected(r.id)}
-                      selection={
-                        <RowSelectionControl
-                          data-testid={`result-select-${r.id}`}
-                          checked={selection.isSelected(r.id)}
-                          onChange={() => selection.toggle(r.id)}
-                          ariaLabel={`Auswahl: ${r.subject} · ${formatDate(r.date, i18n?.language)}`}
-                        />
-                      }
-                      leading={<BarChart3 className="size-5 shrink-0 text-ink-muted" aria-hidden />}
-                      title={r.subject}
-                      meta={
-                        <>
-                          {formatDate(r.date, i18n?.language)}
-                          {" · "}
-                          <span className="tabular-nums">
-                            {t("manager:result.playerCount", {
-                              count: r.playerCount,
-                            })}
-                          </span>
-                        </>
-                      }
-                      onClick={handleOpen(r.id)}
-                      bodyLabel={t("manager:result.open", { name: r.subject })}
-                      density="compact"
-                      actions={[
-                        {
-                          key: "share",
-                          icon: Share2,
-                          label: t("manager:result.share.action"),
-                          onClick: handleShare(r.id),
+            <div
+              className={`min-h-0 flex-1 ${rowListClass}`}
+              ref={listMotion("results", filteredResults.length)}
+            >
+              {filteredResults.map((r) => {
+                const moment = formatMoment(r.date, i18n?.language)
+                const name = moment ? `${r.subject} · ${moment}` : r.subject
+                return <div key={r.id}>
+                  <ListRow
+                    selected={selection.isSelected(r.id)}
+                    selection={
+                      <RowSelectionControl
+                        data-testid={`result-select-${r.id}`}
+                        checked={selection.isSelected(r.id)}
+                        onChange={() => selection.toggle(r.id)}
+                        ariaLabel={name}
+                      />
+                    }
+                    leading={<BarChart3 className="size-5 shrink-0 text-ink-muted" aria-hidden />}
+                    title={r.subject}
+                    meta={
+                      <>
+                        {moment}
+                        {" · "}
+                        <span className="tabular-nums">
+                          {t("manager:result.playerCount", {
+                            count: r.playerCount,
+                          })}
+                        </span>
+                      </>
+                    }
+                    onClick={handleOpen(r.id)}
+                    bodyLabel={t("manager:result.open", { name })}
+                    actions={[
+                      {
+                        key: "share",
+                        icon: Share2,
+                        label: `${t("manager:result.share.action")} · ${name}`,
+                        onClick: handleShare(r.id),
+                      },
+                      {
+                        key: "delete",
+                        icon: Trash2,
+                        label: `${t("manager:result.delete")} · ${name}`,
+                        destructive: true,
+                        onClick: (event) => {
+                          deleteFocus.capture(event)
+                          setPendingDelete({ id: r.id, name })
                         },
-                        {
-                          key: "delete",
-                          icon: Trash2,
-                          label: t("manager:result.delete"),
-                          destructive: true,
-                          onClick: () =>
-                            setPendingDelete({ id: r.id, subject: r.subject }),
-                        },
-                      ]}
-                    />
-                  </div>
-                ))}
-              </div>
-            </>
+                      },
+                    ]}
+                  />
+                </div>
+              })}
+            </div>
           )}
         </>
       )}
@@ -434,10 +488,11 @@ const ConfigResults = () => {
         }}
         title={t("manager:result.delete")}
         description={t("manager:result.deleteConfirm", {
-          name: pendingDelete?.subject ?? "",
+          name: pendingDelete?.name ?? "",
         })}
         confirmLabel={t("common:delete")}
         onConfirm={handleDelete}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       {/* Bulk delete dialog */}
@@ -454,11 +509,13 @@ const ConfigResults = () => {
         })}
         description={bulkConfirm && (
           <BulkNamePreview
-            items={filteredResults.filter((r) => selection.isSelected(r.id))}
-            getName={(r) => `${r.subject} · ${formatDate(r.date, i18n?.language)}`}
+            items={results.filter((r) => selection.isSelected(r.id))}
+            getName={(r) => `${r.subject} · ${formatMoment(r.date, i18n?.language)}`}
           >
             {t("manager:result.bulkDeleteWarning")}
-            {hasFilter && (
+            {/* Only while the filter covers everything that is about to go. */}
+            {hasFilter &&
+              filteredResults.filter((r) => selection.isSelected(r.id)).length === selection.selected.size && (
               <span className="mt-2 block text-sm text-ink-muted">
                 {t("manager:result.bulkDeleteFilterHint", { filter: filterText })}
               </span>
@@ -482,6 +539,7 @@ const ConfigResults = () => {
         )}
         confirmLabel={t("manager:bulk.deleteSelected")}
         onConfirm={handleBulkDelete}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
         confirmDisabled={bulkProcessing || !isTypeConfirmValid}
       />
 
@@ -490,17 +548,23 @@ const ConfigResults = () => {
         onOpenChange={(open) => {
           if (!open) dismissShare()
         }}
-        title={t("manager:result.share.confirmTitle")}
-        description={t("manager:result.share.confirmDescription")}
-        confirmLabel={t("manager:result.share.confirmAction")}
+        size="s"
+        title={t("manager:resultView.shareTitle")}
+        description={t("manager:resultView.shareText")}
+        confirmLabel={t("manager:resultView.shareAction")}
         confirmVariant="primary"
         onConfirm={() => confirmShare()}
       />
 
-      {selectedResult && (
+      {selectedResult && selectedResult.id === openId && (
         <ResultModal
           result={selectedResult}
-          onClose={() => setSelectedResult(null)}
+          view={view ?? "fragen"}
+          person={person}
+          onPersonChange={(key) => showPerson(selectedResult.id, key)}
+          onViewChange={(next) => showResult(selectedResult.id, next === "personen" ? next : undefined)}
+          onShare={handleShare(selectedResult.id)}
+          onClose={closeResult}
           onCloseAutoFocus={handleResultCloseAutoFocus}
         />
       )}

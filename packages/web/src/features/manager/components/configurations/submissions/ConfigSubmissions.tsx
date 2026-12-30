@@ -264,10 +264,7 @@ const ConfigSubmissions = () => {
   if (submissions.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <PageHeader
-          title={t("manager:tabs.submissions")}
-          subtitle={t("manager:submissions.intro")}
-        />
+        <PageHeader title={t("manager:tabs.submissions")} />
         <div className="flex min-h-0 flex-1 flex-col justify-center gap-4">
           <EmptyState
             icon={Inbox}
@@ -283,10 +280,7 @@ const ConfigSubmissions = () => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="mb-4">
-        <PageHeader
-          title={t("manager:tabs.submissions")}
-          subtitle={t("manager:submissions.intro")}
-        />
+        <PageHeader title={t("manager:tabs.submissions")} />
       </div>
 
       {/* Status filter chips — switch the visible section between

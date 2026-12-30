@@ -4,6 +4,7 @@ import SliderInput from "./SliderInput"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: "de" },
     t: (key: string, options?: { defaultValue?: string }) => {
       if (key === "game:slider.submitted") return "Submitted"
       if (key === "game:slider.submit") return "Submit Answer"
@@ -39,6 +40,15 @@ describe("SliderInput Characterization & Parity Tests", () => {
     const html = renderToStaticMarkup(<SliderInput {...defaultProps} />)
     expect(html).toContain("50")
     expect(html).toContain("kg")
+  })
+
+  it("groups the scale and spoken value without changing the range input", () => {
+    const html = renderToStaticMarkup(<SliderInput {...defaultProps} max={1_000_000} value={12840} />)
+    expect(html).toContain("1’000’000 kg")
+    expect(html).toContain(">500’000<")
+    expect(html).toContain('aria-valuetext="12’840 kg"')
+    expect(html).toContain('value="12840"')
+    expect(html).toContain('max="1000000"')
   })
 
   it("characterizes RED failure: missing data-testid='slider-value-display'", () => {

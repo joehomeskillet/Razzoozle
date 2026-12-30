@@ -1,7 +1,52 @@
 import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
-import { type ErrorVariant } from "@razzoozle/web/components/errorQuotes"
-import { useNavigate } from "@tanstack/react-router"
+import Button from "@razzoozle/web/components/Button"
+import { publicNoticeText } from "@razzoozle/web/features/game/phone/notices"
+import { useScene } from "@razzoozle/web/features/theme/scene"
+import { useNavigate, useRouterState } from "@tanstack/react-router"
+import { lazy, Suspense, type ComponentType } from "react"
 import { useTranslation } from "react-i18next"
+
+export type ErrorVariant = "notFound" | "client" | "server" | "generic"
+
+export function errorBackPath(pathname: string) {
+  if (/^\/manager(?:\/|$)|^\/theme-preview\/?$/.test(pathname)) return "/manager"
+  if (/^\/(?:party\/manager|display|satellite)(?:\/|$)/.test(pathname)) return "/"
+}
+
+type PublicErrorNoticeProps = { id: "notFound" | "crash"; onAction: () => void }
+
+function InlineErrorNotice({ id, onAction }: PublicErrorNoticeProps) {
+  const { t, i18n } = useTranslation()
+  const copy = `common:phone.notices.${id}` as const
+  const text = publicNoticeText[id]
+  return (
+    <div role={id === "crash" ? "alert" : "status"} className="flex flex-1 flex-col gap-4 overflow-y-auto bg-brand-primary px-5 py-6 text-primary-contrast-text md:*:max-w-sm">
+      <h1 className="mt-auto text-4xl font-extrabold">{t(`${copy}.lead`, { defaultValue: text.lead })}{i18n.language.startsWith("zh") ? "" : " "}{t(`${copy}.word`, { defaultValue: text.word })}</h1>
+      <p className="text-xl">{t(`${copy}.description`, { defaultValue: text.description })}</p>
+      <Button type="button" size="lg" variant="stage" className="mb-auto" onClick={onAction}>
+        {t(id === "crash" ? "common:phone.notices.actions.reload" : "common:phone.notices.actions.pin", { defaultValue: text.action })}
+      </Button>
+    </div>
+  )
+}
+
+// A failed route import can coincide with the notice chunk being unavailable.
+const LazyPhoneNotice = lazy<ComponentType<PublicErrorNoticeProps>>(() =>
+  import("@razzoozle/web/features/game/phone/PhoneNotice")
+    .then(({ PhoneNotice }) => ({ default: PhoneNotice }))
+    .catch(() => ({ default: InlineErrorNotice })),
+)
+
+export function PublicErrorNotice(props: PublicErrorNoticeProps) {
+  useScene("work", "phone")
+  return (
+    <div className="flex h-dvh flex-col">
+      <Suspense fallback={<InlineErrorNotice {...props} />}>
+        <LazyPhoneNotice {...props} />
+      </Suspense>
+    </div>
+  )
+}
 
 // Best-effort extraction of an HTTP status code from a thrown error. Router /
 // fetch errors carry the code under varying property names; we probe the common
@@ -32,6 +77,18 @@ const variantFromError = (error: unknown): ErrorVariant => {
 const ErrorPage = ({ error }: { error: Error }) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const pathname = useRouterState({ select: ({ location }) => location.pathname })
+  const backTo = errorBackPath(pathname)
+
+  if (!backTo) {
+    const missing = extractStatus(error) === 404
+    return (
+      <PublicErrorNotice
+        id={missing ? "notFound" : "crash"}
+        onAction={missing ? () => navigate({ to: "/" }) : () => window.location.reload()}
+      />
+    )
+  }
 
   return (
     <AnimatedErrorPage
@@ -39,7 +96,10 @@ const ErrorPage = ({ error }: { error: Error }) => {
       title={t(["errors:route.title", "common:networkError"])}
       description={t(["errors:route.description", "common:bootFailure"])}
       detail={error.message || undefined}
-      onBack={() => navigate({ to: "/" })}
+      backTo={backTo}
+      onBack={/^\/manager\/?$/.test(pathname)
+        ? () => { void navigate({ to: backTo, reloadDocument: true }) }
+        : undefined}
     />
   )
 }

@@ -105,23 +105,23 @@ describe("buildTypePatch — Characterization Matrix", () => {
       expect(patch.solutions).toBeUndefined()
     })
 
-    it("slider: defaults min=0, max=100, correct=50, step=1, unit='' when missing", () => {
+    it("slider: defaults to a 0–100 scale with no correct value", () => {
       const current = { type: "choice" as const, question: "Pick a value" }
       const patch = buildTypePatch(current, "slider")
 
       expect(patch.type).toBe("slider")
       expect(patch.min).toBe(0)
       expect(patch.max).toBe(100)
-      expect(patch.correct).toBe(50)
+      expect(patch.correct).toBeUndefined()
       expect(patch.step).toBe(1)
       expect(patch.unit).toBe("")
     })
 
-    it("new_slider_remains_saveable_in_the_current_editor", () => {
+    it("requires a correct number before saving a new slider", () => {
       const defaults = buildTypePatch({}, "slider")
       const question = { ...defaults, question: "Guess", cooldown: 5, time: 20 }
-      expect(questionValidator.safeParse(projectQuestionForSave(question)).success).toBe(true)
-      expect(questionValidator.safeParse({ ...question, correct: undefined }).success).toBe(false)
+      expect(questionValidator.safeParse(projectQuestionForSave(question)).success).toBe(false)
+      expect(questionValidator.safeParse(projectQuestionForSave({ ...question, correct: 26 })).success).toBe(true)
     })
 
     it("slider_precision_survives_saving_and_clears_on_type_change", () => {

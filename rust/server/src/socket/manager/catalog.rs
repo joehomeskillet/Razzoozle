@@ -90,7 +90,8 @@ fn catalog_add_success(id: String, payload: &serde_json::Value) -> serde_json::V
 }
 
 /// Sends the list, or the reason why it could not be read. An empty list would
-/// look like an empty catalog.
+/// look like an empty catalog. Names the area the list covers after the place
+/// for a deleted id: the console may have moved on to another area meanwhile.
 async fn send_catalog(
     socket: &SocketRef,
     pool: &Option<sqlx::PgPool>,
@@ -99,7 +100,12 @@ async fn send_catalog(
     scope: Option<&str>,
 ) {
     match db::get_catalog(pool, me, owner_id, scope).await {
-        Ok(catalog) => socket.emit(constants::catalog::DATA, &catalog).ok(),
+        Ok(catalog) => socket
+            .emit(
+                constants::catalog::DATA,
+                &(catalog, None::<&str>, scope.unwrap_or("all")),
+            )
+            .ok(),
         Err(error) => socket.emit(constants::catalog::ERROR, &error).ok(),
     };
 }
@@ -119,7 +125,12 @@ async fn reply_to_delete(
     match deleted {
         Ok(n) if n > 0 => {
             match db::get_catalog(pool, me, owner_id, scope).await {
-                Ok(catalog) => socket.emit(constants::catalog::DATA, &(catalog, id)).ok(),
+                Ok(catalog) => socket
+                    .emit(
+                        constants::catalog::DATA,
+                        &(catalog, id, scope.unwrap_or("all")),
+                    )
+                    .ok(),
                 Err(error) => send_error(&error),
             };
         }
@@ -186,7 +197,12 @@ fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, filter: Arc<Catalo
                     *scope = requested;
                 }
                 match catalog {
-                    Ok(catalog) => socket.emit(constants::catalog::DATA, &catalog).ok(),
+                    Ok(catalog) => {
+                        let area = requested_scope.unwrap_or("all");
+                        socket
+                            .emit(constants::catalog::DATA, &(catalog, None::<&str>, area))
+                            .ok()
+                    }
                     Err(error) => socket.emit(constants::catalog::ERROR, &error).ok(),
                 };
                 note_catalog_list(&socket, requested_scope);
@@ -617,6 +633,35 @@ mod tests {
             assert_eq!(replies, expected);
         }
         server.abort();
+    }
+
+    /// A late list of another area must not pass for the complete one.
+    #[tokio::test]
+    async fn every_list_names_the_area_it_covers() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants::catalog::LIST;
+
+        let (client, socket, ctx, server) =
+            connect_with_role(5, "user", "area", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        super::register(&socket, ctx);
+        for (payload, scope) in [
+            (json!({"scope": "own"}), "own"),
+            (json!({"scope": "all"}), "all"),
+            // The picker of the editor asks for no area and gets everything.
+            (json!({}), "all"),
+        ] {
+            client.emit(LIST, payload).await;
+            let expected = json!(["catalog:data", [], null, scope]);
+            assert_eq!(client.poll_packets().await, format!("42{expected}"));
+        }
+
+        super::reply_to_delete(&socket, &None, None, 5, Some("own"), "igel", Ok(1)).await;
+        let expected = json!(["catalog:data", [], "igel", "own"]);
+        assert_eq!(client.poll_packets().await, format!("42{expected}"));
+        super::send_catalog(&socket, &None, None, 5, Some("global")).await;
+        let expected = json!(["catalog:data", [], null, "global"]);
+        assert_eq!(client.poll_packets().await, format!("42{expected}"));
     }
 
     fn valid_question() -> Value {

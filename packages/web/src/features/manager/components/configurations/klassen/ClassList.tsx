@@ -29,6 +29,7 @@ import { useLabelManager } from "../labels/useLabelManager"
 import Button from "@razzoozle/web/components/Button"
 
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
+import type { FocusTriggerEvent } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import type { Student } from "./useClassManager"
 
 // design.md D13 is "<600px", while Tailwind `sm` starts at 640px.
@@ -55,10 +56,13 @@ interface ClassListProps {
   onToggleSingleAction?: (id: number, action: 'activate' | 'deactivate') => void
   onResetFilters?: () => void
   onEditClass: (classObj: { id: number; name: string }) => void
-  onDeleteClass: (classObj: { id: number; name: string }) => void
+  onDeleteClass: (classObj: { id: number; name: string }, event?: FocusTriggerEvent) => void
   onAddStudent: (classId: number) => void
   onEditStudent: (student: Student) => void
-  onDeleteStudent: (student: { id: number; displayName: string; classId: number }) => void
+  onDeleteStudent: (
+    student: { id: number; displayName: string; classId: number },
+    event?: FocusTriggerEvent,
+  ) => void
   onFetchStudents?: (classId: number) => void
   onAssignLabels?: (classId: number, labelIds: number[]) => void
 }
@@ -147,8 +151,8 @@ const ClassList = ({
             key: `delete-${classObj.id}`,
             icon: Trash2,
             label: t("manager:classes.deleteClass"),
-            onClick: () =>
-              onDeleteClass({ id: classObj.id, name: classObj.name }),
+            onClick: (event) =>
+              onDeleteClass({ id: classObj.id, name: classObj.name }, event),
             destructive: true,
           },
         ]
@@ -249,7 +253,6 @@ const ClassList = ({
                   )
                 : undefined
             }
-            leading={<GraduationCap className="size-5 shrink-0 text-ink-muted" aria-hidden />}
             title={classObj.name}
             meta={
               <div className="flex items-center gap-2">
@@ -289,11 +292,10 @@ const ClassList = ({
                       {t("common:loading")}
                     </p>
                   ) : classObj.students.length > 0 ? (
-                    <>
+                    <div className={rowListClass}>
                       {classObj.students.map((student) => (
                         <ListRow
                           key={student.id}
-                          density="compact"
                           title={student.displayName}
                           meta={student.active === false && (
                             <Badge tone="warning">{t("manager:schueler.statusInactive")}</Badge>
@@ -310,17 +312,17 @@ const ClassList = ({
                               icon: Trash2,
                               label: t("manager:classes.deleteStudent"),
                               destructive: true,
-                              onClick: () =>
+                              onClick: (event) =>
                                 onDeleteStudent({
                                   id: student.id,
                                   displayName: student.displayName,
                                   classId: classObj.id,
-                                }),
+                                }, event),
                             },
                           ]}
                         />
                       ))}
-                    </>
+                    </div>
                   ) : (
                     <div className="rounded-lg bg-surface-2 px-3 py-2 text-center">
                       <p className="text-xs text-ink-subtle">

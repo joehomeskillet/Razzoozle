@@ -73,6 +73,7 @@ const QuestionEditorAcceptedAnswers = () => {
         </label>
         <Select
           id={matchModeId}
+          data-issue-path="matchMode"
           value={currentQuestion.matchMode ?? "normalized"}
           onChange={(e) =>
             updateQuestion(currentIndex, {

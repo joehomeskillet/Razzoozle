@@ -1,7 +1,6 @@
 // Formulas on the host and on the projector: the smallest figure of a fraction or a
 // power is large enough for the last row, and the tiles grow with it.
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { expect, test, type Locator } from "@playwright/test"
 import { ANSICHTEN } from "./fixtures/ansichten"
 import { buildApp, open, SIZES } from "./fixtures/app"
@@ -19,9 +18,7 @@ const QUESTIONS = [
 
 test.beforeAll(async () => {
   test.setTimeout(300_000)
-  await buildApp({
-    "@razzoozle/web/components/Markdown": join(fileURLToPath(new URL(".", import.meta.url)), "fixtures/formulaMarkdown.tsx"),
-  })
+  await buildApp()
 })
 
 /** Font size and box of every figure KaTeX has drawn, and of the plain text around it. */

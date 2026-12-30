@@ -11,9 +11,11 @@
   "networkError": "Network error",
   "bootFailure": "Razzoozle does not load. Reload the page.",
   "offlinePage": {
-    "title": "Connection lost",
-    "description": "The page will reload when you’re back online.",
-    "retry": "Try again"
+    "title": "You’re offline.",
+    "description": "You can continue as soon as you’re back online.",
+    "retry": "Try again",
+    "word": "offline.",
+    "action": "Try again"
   },
   "cancel": "Cancel",
   "confirm": "Confirm",
@@ -48,5 +50,34 @@
   "restartRequired": "Restart required",
   "saving": "Saving…",
   "off": "Off",
-  "on": "On"
+  "on": "On",
+  "phone": {
+    "notices": {
+      "notFound": {
+        "lead": "This page is",
+        "word": "missing.",
+        "description": "The link is old or was typed incorrectly."
+      },
+      "crash": {
+        "lead": "Something went",
+        "word": "wrong.",
+        "description": "Reload the page. Your points are saved."
+      },
+      "actions": {
+        "pin": "Enter a PIN",
+        "reload": "Reload"
+      }
+    },
+    "join": {
+      "pinHint": "It’s on the screen at the front.",
+      "wrongPin": "This PIN doesn’t exist",
+      "wrongPinHint": "Look at the screen and enter it again.",
+      "namePrompt": "What’s your name?",
+      "nameHint": "Everyone can see this name.",
+      "name": "Name",
+      "play": "Join the game",
+      "duplicateName": "{{name}} is already taken",
+      "duplicateHint": "Add something to your name, for example Lena B."
+    }
+  }
 }

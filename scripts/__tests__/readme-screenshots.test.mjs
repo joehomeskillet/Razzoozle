@@ -230,7 +230,10 @@ test("--dry-run uses the root Playwright when e2e has its own package", async (t
   await cp(path.dirname(playwrightPackage), path.join(localModules, "playwright"), { recursive: true })
   await symlink(path.dirname(corePackage), path.join(localModules, "playwright-core"), "junction")
   await symlink(path.join(REPO_ROOT, "node_modules"), path.join(checkout, "node_modules"), "junction")
-  await cp(path.join(REPO_ROOT, "e2e/helpers"), path.join(checkout, "e2e/helpers"), { recursive: true })
+  // The helpers read the German texts of the console.
+  for (const part of ["e2e/helpers", "packages/web/src/locales/de"]) {
+    await cp(path.join(REPO_ROOT, part), path.join(checkout, part), { recursive: true })
+  }
   await mkdir(path.join(checkout, "scripts"))
   const script = path.join(checkout, "scripts/readme-screenshots.mjs")
   await copyFile(SCRIPT_PATH, script)

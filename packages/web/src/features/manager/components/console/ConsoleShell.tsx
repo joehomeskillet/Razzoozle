@@ -17,8 +17,14 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
-import NavItem, { navItemState } from "@razzoozle/web/features/manager/components/console/NavItem"
-import SubGroup from "@razzoozle/web/features/manager/components/console/SubGroup"
+import {
+  popoverContentClass,
+  popoverItemClass,
+} from "@razzoozle/web/components/manager/popover"
+import NavItem, {
+  headerItemState,
+  navItemState,
+} from "@razzoozle/web/features/manager/components/console/NavItem"
 import "@razzoozle/web/features/manager/components/console/tokens.css"
 import {
   ActionFooterHostProvider,
@@ -26,6 +32,8 @@ import {
   type ActionFooterPolicyMode,
   type ActionFooterVariant,
 } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
+import { useScene } from "@razzoozle/web/features/theme/scene"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 export interface ConsoleNavItem {
   /** Stable key used for active comparison + React keys. */
@@ -256,6 +264,8 @@ const ConsoleShell = ({
   const [menuPointer, setMenuPointer] = useState(false)
   const menuFocus = menuPointer && "focus-visible:outline-none"
 
+  useScene("work", "console")
+
   useEffect(() => useManagerStore.subscribe((state, previous) => {
     if (previous.token && !state.token) resetListMotion()
   }), [])
@@ -411,12 +421,12 @@ const ConsoleShell = ({
       className="flex flex-col gap-3 overflow-y-auto nav-scroll"
     >
       {sections.map((section, index) => (
-        <SubGroup
+        <div
           key={section.labelKey ?? `nav-group-${index}`}
           className="flex flex-col gap-1"
         >
           {section.labelKey && (
-            <p className="px-1 pb-1 text-xs font-semibold tracking-wide text-ink-medium uppercase">
+            <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-ink-medium uppercase">
               {t(section.labelKey)}
             </p>
           )}
@@ -435,7 +445,7 @@ const ConsoleShell = ({
               onClick={() => onItemSelect(item.key)}
             />
           ))}
-        </SubGroup>
+        </div>
       ))}
     </div>
   )
@@ -457,146 +467,162 @@ const ConsoleShell = ({
       >
       <section
         className={clsx(
-          // Fills the full-viewport frame with a UNIFORM margin on every side
-          // (m-2/sm:m-3) — flex `align-self: stretch` sizes the width, so no
-          // explicit w-full / max-width / mx-auto (those capped + centered on
-          // wide screens → unequal left/right vs top/bottom gaps).
+          // Paper up to the edge of the screen: no margin, radius or shadow.
+          // Header and content centre their own 1248px column.
           // `console-shell` pins the brand tokens to fixed values (tokens.css) so an
           // active skeleton/theme never recolors the admin console — it stays a
           // stable workspace regardless of the player-facing theme.
-          "console-shell animate-shell-in z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-theme bg-surface-2 shadow-lg sm:m-3",
+          "console-shell animate-shell-in z-10 flex min-h-0 flex-1 flex-col overflow-hidden bg-surface",
           className,
         )}
       >
         {/* ── Branded header band (spec §2 differentiation move) ───────────── */}
-        <header
-          className="flex shrink-0 items-center gap-x-2 gap-y-2 border-b border-line bg-surface px-3 py-3 sm:flex-wrap sm:gap-x-4 sm:px-6"
-        >
-          {!isDesktop && (
-            <Dialog.Trigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t("manager:aria.openNav", {
-                  defaultValue: "Open navigation",
-                })}
-                className={navItemState(false)}
-              >
-                <Menu className="size-5" aria-hidden />
-              </Button>
-            </Dialog.Trigger>
-          )}
-          <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
-            <div className="flex min-w-0 items-center gap-2 font-bold text-ink">
-              {brand}
-            </div>
-          </div>
-
-          {/* Desktop (≥920px): horizontal day-to-day top tabs */}
-          {isDesktop && topTabs.length > 0 && (
-            <nav aria-label={title} className="min-w-0 flex-1 overflow-x-auto">
-              <div
-                ref={topTablistRef}
-                role="tablist"
-                aria-label={title}
-                aria-orientation="horizontal"
-                onKeyDown={handleTopKeyDown}
-                className="flex items-center gap-0.5"
-              >
-                {topTabs.map((item) => (
-                  <NavItem
-                    key={item.key}
-                    id={`${baseId}-tab-${item.key}`}
-                    aria-controls={`${baseId}-panel`}
-                    icon={item.icon}
-                    label={item.label}
-                    count={item.count}
-                    active={item.key === activeKey}
-                    tabIndex={item.key === topTabStop ? 0 : -1}
-                    orientation="horizontal"
-                    onClick={() => onSelect(item.key)}
-                  />
-                ))}
+        {/* 59px with its bottom line. */}
+        <header className={clsx(
+          "shrink-0 border-b border-line bg-surface px-3",
+          isDesktop ? "console-wide:px-6" : "sm:px-6",
+        )}>
+          <div className={clsx(
+            "mx-auto flex h-14.5 max-w-312 items-center",
+            isDesktop ? "gap-x-1 lg:gap-x-2 console-wide:gap-x-4" : "gap-x-2",
+          )}>
+            {!isDesktop && (
+              <Dialog.Trigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("manager:aria.openNav", {
+                    defaultValue: "Open navigation",
+                  })}
+                  className={headerItemState(false)}
+                >
+                  <Menu className="size-5" aria-hidden />
+                </Button>
+              </Dialog.Trigger>
+            )}
+            <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
+              <div className="flex min-w-0 items-center gap-2 font-bold text-ink">
+                {brand}
               </div>
-            </nav>
-          )}
-
-          {(headerActions || isDesktop) && (
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              {headerActions}
-              {/* Verwaltung gear: desktop only — mobile already reaches every
-                  tab via the Drawer (no second mobile nav surface). */}
-              {isDesktop && (
-                <DropdownMenu.Root>
-                  <DropdownMenu.Trigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      type="button"
-                      aria-label={adminMenuLabel}
-                      title={adminMenuLabel}
-                      onPointerDown={() => setMenuPointer(true)}
-                      onKeyDown={() => setMenuPointer(false)}
-                      onBlur={() => setMenuPointer(false)}
-                      aria-current={isAdminActive ? "page" : undefined}
-                      data-active={isAdminActive ? "true" : undefined}
-                      className={clsx(navItemState(isAdminActive), menuFocus)}
-                    >
-                      <Settings className="size-5" aria-hidden />
-                    </Button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content
-                      align="end"
-                      sideOffset={4}
-                      onPointerMove={menuPointer ? undefined : () => setMenuPointer(true)}
-                      onPointerDown={() => setMenuPointer(true)}
-                      onKeyDownCapture={() => setMenuPointer(false)}
-                      // Portaled out of the shell: re-pin the console tokens.
-                      className="console-shell animate-menu-in z-50 min-w-52 overflow-hidden rounded-lg border border-hairline bg-surface p-1 shadow-flat"
-                    >
-                      {adminSections.map((section, index) => (
-                        <div
-                          key={section.labelKey ?? `admin-group-${index}`}
-                          className={clsx(index > 0 && "mt-1 border-t border-line pt-1")}
-                        >
-                          {section.labelKey && (
-                            <DropdownMenu.Label className="px-2 py-1.5 text-xs font-semibold tracking-wide text-ink-medium uppercase">
-                              {t(section.labelKey)}
-                            </DropdownMenu.Label>
-                          )}
-                          {section.items.map((item) => {
-                            const Icon = item.icon
-                            const itemActive = item.key === activeKey
-                            return (
-                              <DropdownMenu.Item
-                                key={item.key}
-                                // Radix closes the menu on select; do not
-                                // manage open state manually.
-                                onSelect={() => onSelect(item.key)}
-                                aria-current={itemActive ? "page" : undefined}
-                                className={clsx(
-                                  "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary",
-                                  navItemState(itemActive),
-                                  menuFocus,
-                                )}
-                              >
-                                <Icon className="size-4 shrink-0" aria-hidden />
-                                <span className="min-w-0 flex-1 truncate">
-                                  {item.label}
-                                </span>
-                              </DropdownMenu.Item>
-                            )
-                          })}
-                        </div>
-                      ))}
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Root>
-              )}
             </div>
-          )}
+
+            {/* Desktop (≥920px): horizontal day-to-day top tabs */}
+            {isDesktop && topTabs.length > 0 && (
+              <nav aria-label={title} className="flex min-w-0 flex-1 items-center self-stretch overflow-x-auto">
+                <div
+                  ref={topTablistRef}
+                  role="tablist"
+                  aria-label={title}
+                  aria-orientation="horizontal"
+                  onKeyDown={handleTopKeyDown}
+                  className="flex items-center console-wide:gap-0.5"
+                >
+                  {topTabs.map((item) => (
+                    <NavItem
+                      key={item.key}
+                      id={`${baseId}-tab-${item.key}`}
+                      aria-controls={`${baseId}-panel`}
+                      icon={item.icon}
+                      label={item.label}
+                      count={item.count}
+                      active={item.key === activeKey}
+                      tabIndex={item.key === topTabStop ? 0 : -1}
+                      orientation="horizontal"
+                      onClick={() => onSelect(item.key)}
+                    />
+                  ))}
+                </div>
+              </nav>
+            )}
+
+            {(headerActions || isDesktop) && (
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                {headerActions}
+                {/* Verwaltung gear: desktop only — mobile already reaches every
+                    tab via the Drawer (no second mobile nav surface). */}
+                {isDesktop && (
+                  <DropdownMenu.Root>
+                    <DropdownMenu.Trigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        type="button"
+                        aria-label={adminMenuLabel}
+                        title={adminMenuLabel}
+                        onPointerDown={() => setMenuPointer(true)}
+                        onKeyDown={() => setMenuPointer(false)}
+                        onBlur={() => setMenuPointer(false)}
+                        aria-current={isAdminActive ? "page" : undefined}
+                        data-active={isAdminActive ? "true" : undefined}
+                        className={clsx(
+                          headerItemState(isAdminActive),
+                          "ml-4 text-sm console-wide:w-auto console-wide:px-2.5",
+                          menuFocus,
+                        )}
+                      >
+                        <Settings className="size-5" aria-hidden />
+                        <span className="hidden console-wide:inline">
+                          {adminMenuLabel}
+                        </span>
+                      </Button>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content
+                        align="end"
+                        sideOffset={4}
+                        onPointerMove={menuPointer ? undefined : () => setMenuPointer(true)}
+                        onPointerDown={() => setMenuPointer(true)}
+                        onKeyDownCapture={() => setMenuPointer(false)}
+                        className={clsx(
+                          popoverContentClass,
+                          "animate-menu-in z-50 min-w-52 overflow-hidden p-1",
+                        )}
+                      >
+                        {adminSections.map((section, index) => (
+                          <div
+                            key={section.labelKey ?? `admin-group-${index}`}
+                            className={clsx(index > 0 && "mt-1 border-t border-line pt-1")}
+                          >
+                            {section.labelKey && (
+                              <DropdownMenu.Label className="px-3 py-1.5 text-xs font-semibold tracking-wide text-ink-medium uppercase">
+                                {t(section.labelKey)}
+                              </DropdownMenu.Label>
+                            )}
+                            {section.items.map((item) => {
+                              const Icon = item.icon
+                              const itemActive = item.key === activeKey
+                              return (
+                                <DropdownMenu.Item
+                                  key={item.key}
+                                  // Radix closes the menu on select; do not
+                                  // manage open state manually.
+                                  onSelect={() => onSelect(item.key)}
+                                  aria-current={itemActive ? "page" : undefined}
+                                  className={twMerge(
+                                    popoverItemClass,
+                                    "gap-3",
+                                    itemActive &&
+                                      "console-nav-current bg-surface-4 font-semibold text-ink hover:bg-surface-4 focus:bg-surface-4",
+                                    menuFocus,
+                                  )}
+                                >
+                                  <Icon className="size-5 shrink-0" aria-hidden />
+                                  <span className="min-w-0 flex-1 truncate">
+                                    {item.label}
+                                  </span>
+                                </DropdownMenu.Item>
+                              )
+                            })}
+                          </div>
+                        ))}
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
+                )}
+              </div>
+            )}
+          </div>
         </header>
 
         {/* AF03/AF04: host mounts early (DOM before tabpanel) so the portal
@@ -621,7 +647,8 @@ const ConsoleShell = ({
               "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary",
             )}
           >
-            <div key={activeKey} className="flex min-h-0 flex-1 animate-tab-in flex-col">
+            {/* No min-h-0: a long page would grow out of this box and over the padding below it. */}
+            <div key={activeKey} className="mx-auto flex w-full max-w-312 flex-1 animate-tab-in flex-col">
               {children}
             </div>
           </div>

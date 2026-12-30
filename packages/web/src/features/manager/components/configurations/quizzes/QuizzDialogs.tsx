@@ -1,13 +1,35 @@
+import type { Question } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button, { buttonClass } from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
+import { RichText } from "@razzoozle/web/components/RichText"
 import BulkNamePreview from "@razzoozle/web/components/manager/BulkNamePreview"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import { useState } from "react"
+import { Check } from "lucide-react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { importTitleValidator } from "./importQuizzFile"
+import ImportRowFix, {
+  initialSelection,
+  mergeImportQuestions,
+  type CheckedBoxes,
+  type RowVerdict,
+} from "./ImportRowFix"
+import {
+  checkImportRow,
+  importTitleValidator,
+  type ImportField,
+  type ImportRow,
+} from "./importQuizzFile"
 import type { useQuizzManager } from "./useQuizzManager"
+
+interface RowFixState {
+  row: ImportRow
+  verdict: RowVerdict
+  checked: CheckedBoxes
+  ticked: boolean
+  initialField: ImportField
+}
 
 type QuizzDialogsProps = Pick<
   ReturnType<typeof useQuizzManager>,
@@ -29,12 +51,23 @@ type QuizzDialogsProps = Pick<
   importPreviewId: string
   chooseFile: () => void
   busy: boolean
+  importReading?: boolean
+  importSaving?: boolean
   selectionCount: number
   /** Subjects of the selected quizzes, in list order. */
   selectedSubjects: readonly string[]
   handleBulkDelete: () => void
+  onBulkCloseAutoFocus?: (event: Event) => void
   onCloseAutoFocus?: (event: Event) => void
 }
+
+/** A file can hold thousands of rows to correct; each one is ten form fields. */
+export const IMPORT_FIX_LIMIT = 50
+
+const HEADER_ERRORS = new Set([
+  "manager:quizz.csv.emptyFile",
+  "manager:quizz.csv.missingHeaders",
+])
 
 const QuizzDialogs = ({
   pendingDelete,
@@ -43,9 +76,12 @@ const QuizzDialogs = ({
   bulkDeleteOpen,
   setBulkDeleteOpen,
   busy,
+  importReading = false,
+  importSaving = false,
   selectionCount,
   selectedSubjects,
   handleBulkDelete,
+  onBulkCloseAutoFocus,
   onCloseAutoFocus,
   pendingDuplicate,
   setPendingDuplicate,
@@ -59,13 +95,126 @@ const QuizzDialogs = ({
   confirmImport,
   dismissImportPreview,
 }: QuizzDialogsProps) => {
-  const { t, i18n } = useTranslation()
-  const [expandedPreview, setExpandedPreview] = useState(false)
-  const showPreview = !!importPreview?.quizz
+  const { t, i18n } = useTranslation(["manager", "quizz", "errors", "common"])
+  const sourceKey = importPreview?.rejected ?? null
+  const initialFixRows = useMemo<RowFixState[]>(
+    () =>
+      (sourceKey ?? []).map((item) => {
+        const row: ImportRow = {
+          line: item.line,
+          question: item.question,
+          answers: item.answers,
+          correct: item.correct,
+          time: item.time,
+          ...(item.type !== undefined && { type: item.type }),
+          ...(item.positionsOnly !== undefined && { positionsOnly: item.positionsOnly }),
+        }
+        const selection = initialSelection(row)
+        return {
+          row,
+          verdict: { field: item.field, message: item.message },
+          checked: selection.checked,
+          ticked: selection.bound,
+          initialField: item.field,
+        }
+      }),
+    [sourceKey],
+  )
+  const [edits, setEdits] = useState<{ key: typeof sourceKey; rows: RowFixState[] }>({
+    key: sourceKey,
+    rows: initialFixRows,
+  })
+  const fixRows = edits.key === sourceKey ? edits.rows : initialFixRows
+  const previewGridRef = useRef<HTMLDivElement>(null)
+
+  const errors = importPreview?.errors ?? []
+  const showPreview = Boolean(
+    importPreview &&
+      (importPreview.quizz ||
+        fixRows.length > 0 ||
+        (importPreview.format === "csv" &&
+          errors.some((error) => error.line > 1 && !HEADER_ERRORS.has(error.message)))),
+  )
   const title = importTitleValidator.safeParse(importPreview?.subject.trim())
   const titleError = title.success ? undefined : title.error.issues[0].message
-  const questions = importPreview?.questions ?? []
-  const errors = importPreview?.errors ?? []
+  const rejectedLines = useMemo(
+    () => new Set((sourceKey ?? []).map(({ line }) => line)),
+    [sourceKey],
+  )
+  const unfixableErrors = useMemo(
+    () => errors.filter((error) => !rejectedLines.has(error.line)),
+    [errors, rejectedLines],
+  )
+  const fixedItems = useMemo(
+    () =>
+      fixRows.flatMap(({ row, verdict }) =>
+        "question" in verdict ? [{ line: row.line, question: verdict.question }] : [],
+      ),
+    [fixRows],
+  )
+  const mergedQuestions = useMemo(
+    () =>
+      importPreview
+        ? mergeImportQuestions(
+            importPreview.quizz?.questions ?? [],
+            importPreview.lines,
+            fixedItems,
+          )
+        : [],
+    [importPreview, fixedItems],
+  )
+  const remainingFixCount = fixRows.length - fixedItems.length
+  // Corrected rows stay where they are; only open ones count, so the next move up.
+  let openRows = 0
+  const visibleFixRows = fixRows.flatMap((item, index) =>
+    "question" in item.verdict || ++openRows <= IMPORT_FIX_LIMIT ? [{ item, index }] : [],
+  )
+  const unfixableLineCount = useMemo(
+    () => new Set(unfixableErrors.map(({ line }) => line)).size,
+    [unfixableErrors],
+  )
+  const leftOutCount = remainingFixCount + unfixableLineCount
+  const fallbackQuestions =
+    mergedQuestions.length === 0 && importPreview?.format === "json"
+      ? (importPreview.questions ?? [])
+      : []
+  const previewQuestions: readonly (Question | string)[] =
+    mergedQuestions.length > 0 ? mergedQuestions : fallbackQuestions
+  const hasRightColumn = fixRows.length > 0 || previewQuestions.length > 0
+
+  useEffect(() => {
+    if (!importOpen || !showPreview) return
+    const container = previewGridRef.current
+    if (!container) return
+    const target = sourceKey?.length
+      ? container.querySelector<HTMLElement>("[data-fix-focus]")
+      : container.querySelector<HTMLElement>("#quiz-import-title")
+    target?.focus()
+  }, [importOpen, showPreview, sourceKey])
+
+  const updateFixRow = (
+    index: number,
+    nextRow: ImportRow,
+    nextChecked: CheckedBoxes,
+    ticked: boolean,
+  ) => {
+    const verdict = checkImportRow(nextRow)
+    setEdits((current) => {
+      const base = current.key === sourceKey ? current.rows : initialFixRows
+      const next = base.slice()
+      const existing = next[index]
+      if (!existing) return current
+      next[index] = {
+        ...existing,
+        row: nextRow,
+        verdict,
+        checked: nextChecked,
+        ticked,
+      }
+      return { key: sourceKey, rows: next }
+    })
+  }
+
   const sampleHeader = i18n.resolvedLanguage?.startsWith("de")
     ? "Frage;Antwort 1;Antwort 2;Antwort 3;Antwort 4;Richtig;Zeit"
     : "question;answer1;answer2;answer3;answer4;correctIndex;timeLimit"
@@ -84,23 +233,42 @@ const QuizzDialogs = ({
       {t("manager:quizz.csv.sampleFile")}
     </a>
   )
-  const closeImport = () => {
-    setExpandedPreview(false)
-    dismissImportPreview()
-  }
-
-  const renderQuestion = (question: string, index: number) => {
-    const source = importPreview?.quizz?.questions[index]
-    const answers = source && "answers" in source && source.answers
-    const solutions = source && answers && "solutions" in source
-      ? source.solutions?.map((answer) => answers[answer]).filter(Boolean) ?? []
+  const renderQuestion = (source: Question | string, index: number) => {
+    const questionText = typeof source === "string" ? source : source.question
+    const rawAnswers = typeof source !== "string" && "answers" in source && Array.isArray(source.answers)
+      ? source.answers
       : []
+    const solutionIndexes = new Set(
+      typeof source !== "string" && "solutions" in source && Array.isArray(source.solutions)
+        ? source.solutions
+        : [],
+    )
+    const filledAnswers = rawAnswers.flatMap((answer, answerIndex) =>
+      answer.trim()
+        ? [{ text: answer, isCorrect: solutionIndexes.has(answerIndex) }]
+        : [],
+    )
 
     return (
       <li key={index} className="wrap-anywhere">
-        {question}
-        {solutions.length > 0 && (
-          <p className="text-sm text-ink-muted">{solutions.join(" · ")}</p>
+        <RichText text={questionText} />
+        {filledAnswers.length > 0 && (
+          <p className="text-sm text-ink-muted">
+            {filledAnswers.map(({ text, isCorrect }, i) => (
+              <Fragment key={i}>
+                {i > 0 && " · "}
+                <span className={isCorrect ? "font-semibold text-status-online-text" : undefined}>
+                  {isCorrect && (
+                    <Check className="mr-0.5 inline size-3.5 align-text-bottom" aria-hidden />
+                  )}
+                  <RichText text={text} />
+                  {isCorrect && (
+                    <span className="sr-only"> ({t("quizz:canvas.isCorrect")})</span>
+                  )}
+                </span>
+              </Fragment>
+            ))}
+          </p>
         )}
       </li>
     )
@@ -115,7 +283,7 @@ const QuizzDialogs = ({
             setPendingDelete(null)
           }
         }}
-        title={t("manager:quizz.delete")}
+        title={t("manager:quizz.deleteTitle")}
         description={t("manager:quizz.deleteConfirm", {
           name: pendingDelete?.subject ?? "",
         })}
@@ -136,6 +304,7 @@ const QuizzDialogs = ({
         confirmLabel={t("manager:bulk.deleteSelected")}
         confirmDisabled={busy}
         onConfirm={handleBulkDelete}
+        onCloseAutoFocus={onBulkCloseAutoFocus}
       />
 
       <AlertDialog
@@ -159,28 +328,45 @@ const QuizzDialogs = ({
         open={importOpen}
         contentId={importPreviewId}
         onOpenChange={(open) => {
-          if (!open) {
-            closeImport()
+          if (!open && !importSaving) {
+            dismissImportPreview()
           }
         }}
+        onOpenAutoFocus={
+          showPreview && fixRows.length > 0
+            ? (event) => {
+                event.preventDefault()
+                previewGridRef.current?.querySelector<HTMLElement>("[data-fix-focus]")?.focus()
+              }
+            : undefined
+        }
         titleId="quizz-csv-preview-title"
-        title={t(showPreview ? "manager:quizz.importPreviewTitle" : "manager:quizz.import")}
+        title={t("manager:quizList.importTitle")}
+        size="l"
         contentTestId="quizz-csv-preview"
         footer={
           showPreview ? (
             <>
-              <Button variant="secondary" onClick={closeImport}>
+              {leftOutCount > 0 && (
+                <div className="min-w-full sm:mr-auto sm:min-w-0">
+                  <p role="status" className="text-center text-sm whitespace-normal text-ink-medium sm:text-left">
+                    {t("manager:quizz.csv.leftOut", { count: leftOutCount })}
+                  </p>
+                </div>
+              )}
+              <Button variant="secondary" onClick={chooseFile} disabled={importSaving || importReading} data-testid="quizz-csv-other-file">
+                {t("manager:quizz.csv.otherFile")}
+              </Button>
+              <Button variant="secondary" onClick={dismissImportPreview} disabled={importSaving}>
                 {t("common:cancel")}
               </Button>
               <Button
-                onClick={() => {
-                  setExpandedPreview(false)
-                  confirmImport()
-                }}
-                disabled={!title.success}
+                onClick={() => confirmImport(mergedQuestions)}
+                disabled={!title.success || mergedQuestions.length === 0 || importSaving || importReading}
+                aria-busy={importSaving || undefined}
                 data-testid="quizz-csv-confirm"
               >
-                {t("manager:quizz.csv.confirm")}
+                {t("manager:quizz.csv.importCount", { count: mergedQuestions.length })}
               </Button>
             </>
           ) : (
@@ -190,6 +376,7 @@ const QuizzDialogs = ({
                 autoFocus={importOpen}
                 aria-describedby="quiz-import-formats quiz-import-instructions"
                 className="w-full sm:w-auto"
+                disabled={importSaving || importReading}
                 onClick={chooseFile}
               >
                 {t("manager:quizz.chooseFile")}
@@ -198,84 +385,114 @@ const QuizzDialogs = ({
           )
         }
       >
-        <div className="mt-4 flex flex-col gap-4">
-          {showPreview ? (
-            <div>
-              <label htmlFor="quiz-import-title" className="block text-sm font-medium text-ink-muted">
-                {t("manager:templates.quizTitle")}
-              </label>
-              <Input
-                id="quiz-import-title"
-                autoFocus
-                className="mt-1 w-full"
-                value={importPreview.subject}
-                onChange={(event) => setImportTitle(event.target.value)}
-                aria-invalid={Boolean(titleError)}
-                aria-describedby={titleError ? "quiz-import-title-error" : undefined}
-              />
-              {titleError && (
-                <p id="quiz-import-title-error" className="mt-1 text-sm text-status-offline-text">
-                  {t(titleError)}
+        <div ref={previewGridRef} className="mt-4 grid items-start gap-6 sm:grid-cols-5">
+          {/* Keep the form in view while questions scroll in DialogPanel's body. */}
+          <div className={`min-w-0 space-y-4 ${hasRightColumn ? "sm:sticky sm:top-6 sm:col-span-2" : "sm:col-span-5"}`}>
+            {showPreview && importPreview ? (
+              <div>
+                <label htmlFor="quiz-import-title" className="block text-sm font-medium text-ink-muted">
+                  {t("manager:templates.quizTitle")}
+                </label>
+                <Input
+                  id="quiz-import-title"
+                  autoFocus={fixRows.length === 0}
+                  disabled={importSaving}
+                  className="mt-1 w-full"
+                  value={importPreview.subject}
+                  onChange={(event) => setImportTitle(event.target.value)}
+                  aria-invalid={Boolean(titleError)}
+                  aria-describedby={titleError ? "quiz-import-title-error" : undefined}
+                />
+                {titleError && (
+                  <p id="quiz-import-title-error" className="mt-1 text-sm text-status-offline-text">
+                    {t(titleError)}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p id="quiz-import-formats" className="text-ink">{t("manager:quizz.importFormats")}</p>
+            )}
+
+            {importError && (
+              <p role="alert" className="text-sm font-semibold text-status-offline-text">{importError}</p>
+            )}
+
+            {unfixableErrors.length > 0 && (
+              <div>
+                <p role="alert" id="quiz-import-errors" className="text-sm font-semibold text-status-offline-text">
+                  {importPreview?.format === "csv" && showPreview
+                    ? t("manager:quizz.csv.skipped", { count: unfixableLineCount })
+                    : t("manager:quizz.importErrors")}
                 </p>
-              )}
-            </div>
-          ) : (
-            <p id="quiz-import-formats" className="text-ink">{t("manager:quizz.importFormats")}</p>
-          )}
+                <ul aria-labelledby="quiz-import-errors" className="mt-1 space-y-1 text-sm text-ink-muted">
+                  {unfixableErrors.map(({ line, message, field }, index) => (
+                    <li key={index}>
+                      {t("manager:quizz.csv.line", { line })}:{" "}
+                      {t([message, "manager:quizz.csv.invalidField"], { field })}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
-          {importError && (
-            <p role="alert" className="text-sm font-semibold text-status-offline-text">{importError}</p>
-          )}
+            {(!showPreview || importPreview?.format === "csv") && (
+              <div>
+                <p id="quiz-import-instructions" className="text-sm text-ink-muted">{t("manager:quizz.csv.instructions")}</p>
+                {showPreview && sampleFile}
+              </div>
+            )}
+          </div>
 
-          {errors.length > 0 && (
-            <div>
-              <p role="alert" id="quiz-import-errors" className="text-sm font-semibold text-status-offline-text">
-                {importPreview?.format === "csv" && showPreview
-                  ? t("manager:quizz.csv.skipped", { count: new Set(errors.map(({ line }) => line)).size })
-                  : t("manager:quizz.importErrors")}
-              </p>
-              <ul
-                tabIndex={0}
-                aria-labelledby="quiz-import-errors"
-                className="mt-1 max-h-40 space-y-1 overflow-y-auto text-sm text-ink-muted"
-              >
-                {errors.map(({ line, message, field }, index) => (
-                  <li key={index}>
-                    {t("manager:quizz.csv.line", { line })}:{" "}
-                    {t([message, "manager:quizz.csv.invalidField"], { field })}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {questions.length > 0 && (
-            <div>
-              <p className="text-sm font-semibold text-ink">
-                {t("manager:templates.questionCount", { count: questions.length })}
-              </p>
-              <ol className="mt-1 list-inside list-decimal space-y-2 text-ink">
-                {questions.slice(0, 2).map(renderQuestion)}
-              </ol>
-              {questions.length > 2 && (
-                <details onToggle={(event) => setExpandedPreview(event.currentTarget.open)}>
-                  <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-ink">
-                    {t("manager:quizz.importMore", { count: questions.length - 2 })}
-                  </summary>
-                  {expandedPreview && (
-                    <ol start={3} className="max-h-60 list-inside list-decimal space-y-2 overflow-y-auto text-ink">
-                      {questions.slice(2).map((question, index) => renderQuestion(question, index + 2))}
-                    </ol>
+          {hasRightColumn && (
+            <div className="min-w-0 space-y-6 sm:col-span-3">
+              {fixRows.length > 0 && (
+                <section aria-labelledby={remainingFixCount > 0 ? "quiz-import-fix-heading" : undefined} className="space-y-4">
+                  {remainingFixCount > 0 && (
+                    <p id="quiz-import-fix-heading" className="text-sm font-semibold text-status-offline-text">
+                      {t("manager:quizz.csv.fix", { count: remainingFixCount })}
+                    </p>
                   )}
-                </details>
+                  <div className="divide-y divide-line border-t border-line">
+                    {visibleFixRows.map(({ item, index }) => (
+                      <ImportRowFix
+                        key={item.row.line}
+                        row={item.row}
+                        verdict={item.verdict}
+                        checked={item.checked}
+                        ticked={item.ticked}
+                        disabled={importSaving}
+                        autoFocusField={index === 0 ? item.initialField : undefined}
+                        onRowChange={(nextRow, nextChecked, ticked) =>
+                          updateFixRow(index, nextRow, nextChecked, ticked)
+                        }
+                      />
+                    ))}
+                  </div>
+                  {remainingFixCount > IMPORT_FIX_LIMIT && (
+                    <p className="text-sm text-ink-medium">
+                      {t("manager:bulk.andNMore", { count: remainingFixCount - IMPORT_FIX_LIMIT })}
+                    </p>
+                  )}
+                </section>
               )}
-            </div>
-          )}
 
-          {(!showPreview || importPreview.format === "csv") && (
-            <div>
-              <p id="quiz-import-instructions" className="text-sm text-ink-muted">{t("manager:quizz.csv.instructions")}</p>
-              {showPreview && sampleFile}
+              {previewQuestions.length > 0 && (
+                <div className={fixRows.length > 0 ? "border-t border-line pt-4" : undefined}>
+                  <p id="quiz-import-questions" className="text-sm font-semibold text-ink">
+                    {t("manager:templates.questionCount", { count: previewQuestions.length })}
+                  </p>
+                  <div
+                    role="region"
+                    aria-labelledby="quiz-import-questions"
+                    tabIndex={0}
+                    className="console-scroll min-w-0 overflow-x-auto overflow-y-hidden rounded-lg px-1 py-1 focus-visible:-outline-offset-2"
+                  >
+                    <ol aria-labelledby="quiz-import-questions" className="relative mt-1 list-inside list-decimal space-y-2 text-ink">
+                      {previewQuestions.map(renderQuestion)}
+                    </ol>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

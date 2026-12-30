@@ -106,6 +106,26 @@ function textOf(node: unknown): string {
   return textContent || nodeValue || children?.map(textOf).join("") || ""
 }
 
+it("omits row badges only while three columns fit and keeps the trophy banner", async () => {
+  const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+  Object.assign(window, { matchMedia: () => media })
+  const leaderboard: Player[] = Array.from({ length: 40 }, (_, i) => ({
+    id: String(i), clientId: String(i), username: `Kid${i}`, connected: true,
+    points: 40 - i, streak: 5, achievements: ["streak_5"],
+  }))
+  await render(<Leaderboard data={{ oldLeaderboard: leaderboard, leaderboard, view: "all" }} />)
+  act(() => vi.advanceTimersByTime(1400))
+  expect(textOf(find(container, "data-testid", "leaderboard-banner-slot"))).toContain("Kid0")
+  for (const id of ["leaderboard-streak", "leaderboard-row-achievements"]) {
+    expect(find(container, "data-testid", id)).toBeUndefined()
+  }
+  media.matches = false
+  act(() => media.addEventListener.mock.calls[0][1]())
+  for (const id of ["leaderboard-streak", "leaderboard-row-achievements"]) {
+    expect(find(container, "data-testid", id)).toBeDefined()
+  }
+})
+
 it("shows the current places and both directions after the leaderboard reorders", async () => {
   const player = (username: string, points: number): Player => ({
     id: username, clientId: username, username, connected: true, points, streak: 0,
@@ -150,7 +170,7 @@ it.each(["presenter", "display"] as const)("shows a ranking whose empty fields a
   // One player with a trophy next to one without.
   await show({ ...data, leaderboard: [{ ...row, id: "2", username: "Bo", achievements: ["first_correct"] }, row] })
   act(() => vi.advanceTimersByTime(1400))
-  expect(textOf(find(container, "data-testid", "leaderboard-banner-slot"))).toBe("Bo wins the trophy “First Hit”")
+  expect(textOf(find(container, "data-testid", "leaderboard-banner-slot"))).toBe("Bo wins the trophy “First correct answer”")
 })
 
 it("reserves the banner's place from the start and flashes only the climber", async () => {
@@ -160,7 +180,7 @@ it("reserves the banner's place from the start and flashes only the climber", as
     achievements,
   })
   const oldLeaderboard = [player("Ada", 100), player("Cy", 0)]
-  const leaderboard = [player("Cy", 200, ["perfect_round"]), oldLeaderboard[0]]
+  const leaderboard = [player("Cy", 200, ["streak_5"]), oldLeaderboard[0]]
   await render(<Leaderboard data={{ oldLeaderboard, leaderboard }} />)
   const slot = () => find(container, "data-testid", "leaderboard-banner-slot")!
   const flash = (name: string) =>
@@ -189,7 +209,7 @@ it("reserves the banner's place from the start and flashes only the climber", as
   expect(JSON.parse(flash("Cy")!.getAttribute("data-animate")!)).toEqual({ opacity: [0, 0.25, 0] })
 
   act(() => vi.advanceTimersByTime(600))
-  expect(textOf(slot())).toBe("Cy wins the trophy “Perfect Round”")
+  expect(textOf(slot())).toBe("Cy wins the trophy “5 correct in a row”")
 })
 
 it("names every trophy of the round in turn, the highest first", async () => {
@@ -199,26 +219,26 @@ it("names every trophy of the round in turn, the highest first", async () => {
   })
   const leaderboard = [
     player("Cy", 300, ["first_correct", "unknown_id"]),
-    player("Ada", 200, ["first_correct", "perfect_round"]),
+    player("Ada", 200, ["first_correct", "streak_5"]),
     player("Bo", 100),
   ]
   const slot = () => find(container, "data-testid", "leaderboard-banner-slot")!
   await render(<Leaderboard data={{ oldLeaderboard: leaderboard, leaderboard }} />)
 
   act(() => vi.advanceTimersByTime(1400))
-  expect(textOf(slot())).toBe("Ada wins the trophy “Perfect Round”")
+  expect(textOf(slot())).toBe("Ada wins the trophy “5 correct in a row”")
   act(() => vi.advanceTimersByTime(3000))
-  expect(textOf(slot())).toBe("Cy wins the trophy “First Hit”")
+  expect(textOf(slot())).toBe("Cy wins the trophy “First correct answer”")
   act(() => vi.advanceTimersByTime(3000))
-  expect(textOf(slot())).toBe("Ada wins the trophy “First Hit”")
+  expect(textOf(slot())).toBe("Ada wins the trophy “First correct answer”")
   act(() => vi.advanceTimersByTime(30_000))
-  expect(textOf(slot())).toBe("Ada wins the trophy “First Hit”")
+  expect(textOf(slot())).toBe("Ada wins the trophy “First correct answer”")
 
   // The next round starts with an empty line and its own first trophy.
   await render(<Leaderboard data={{ oldLeaderboard: leaderboard, leaderboard: [player("Bo", 900, ["climber"]), ...leaderboard.slice(0, 2)] }} />)
   expect(slot().children).toHaveLength(0)
   act(() => vi.advanceTimersByTime(1400))
-  expect(textOf(slot())).toBe("Ada wins the trophy “Perfect Round”")
+  expect(textOf(slot())).toBe("Ada wins the trophy “5 correct in a row”")
 })
 
 it.each([[4, "and 1 more trophy"], [24, "and 21 more trophies"]])("names three of %i trophies and counts the rest", async (count, rest) => {
@@ -230,7 +250,7 @@ it.each([[4, "and 1 more trophy"], [24, "and 21 more trophies"]])("names three o
 
   act(() => vi.advanceTimersByTime(1400))
   for (const name of ["P1", "P2", "P3"]) {
-    expect(textOf(slot())).toBe(`${name} wins the trophy “First Hit”`)
+    expect(textOf(slot())).toBe(`${name} wins the trophy “First correct answer”`)
     act(() => vi.advanceTimersByTime(3000))
   }
   expect(textOf(slot())).toBe(rest)

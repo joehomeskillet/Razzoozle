@@ -184,7 +184,6 @@ async function joinPlayer(page: Page, pin: string, name: string) {
   await waitForTestId(page, 'pin-input-digit-0');
   await page.locator(testIdSel('pin-input-digit-0')).click();
   await page.type(pin);
-  await page.locator(testIdSel('join-submit')).click();
   await waitForTestId(page, 'username-input');
   await page.locator(testIdSel('username-input')).fill(name);
   await page.locator(testIdSel('join-submit')).click();

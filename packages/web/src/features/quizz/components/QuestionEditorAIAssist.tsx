@@ -135,7 +135,7 @@ const QuestionEditorAIAssist = () => {
   const topicInput = useRef<HTMLInputElement>(null)
 
   const currentType = currentQuestion.type ?? "choice"
-  const unavailable = textAiConfigured === false || providerUnavailable
+  const unavailable = textAiConfigured !== true || providerUnavailable
   const pendingResult =
     result?.questionId === currentQuestion.id ? result : null
   const typeChanged = pendingResult !== null && pendingResult.type !== currentType
@@ -331,7 +331,7 @@ const QuestionEditorAIAssist = () => {
 
   const title = t("manager:ai.generate.title")
 
-  if (!isManager || !AI_QUESTION_TYPES.includes(currentType)) {
+  if (!isManager || textAiConfigured !== true || (!open && unavailable) || !AI_QUESTION_TYPES.includes(currentType)) {
     return null
   }
 
@@ -358,7 +358,7 @@ const QuestionEditorAIAssist = () => {
         contentId={contentId}
         title={title}
         subtitle={unavailable ? undefined : t("manager:ai.generate.help.text")}
-        maxWidth="lg"
+        size="l"
       >
         {unavailable ? (
           <div className="mt-4 flex flex-col items-start gap-4">
@@ -375,13 +375,13 @@ const QuestionEditorAIAssist = () => {
             </Button>
           </div>
         ) : (
-          <div className="mt-4 flex flex-col gap-4">
+          <div className={clsx("mt-4 grid gap-4", !pendingResult && DISTRACTOR_TYPES.includes(currentType) && "sm:grid-cols-2")}>
             {!pendingResult && (
               <section className="flex flex-col gap-2">
                 <h3 className="text-base font-semibold text-ink">{t("manager:ai.generate.fromTopic")}</h3>
                 <p className="text-sm text-ink-subtle">{t("manager:ai.generate.replaceHint")}</p>
-                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-end">
-                  <div className="w-full min-w-0 flex-1">
+                <div className="flex flex-col items-start gap-2">
+                  <div className="w-full min-w-0">
                     <label htmlFor={topicId} className="block text-sm font-medium text-ink-muted">
                       {t("manager:ai.generate.topic")}
                     </label>
@@ -413,7 +413,7 @@ const QuestionEditorAIAssist = () => {
             )}
 
             {!pendingResult && DISTRACTOR_TYPES.includes(currentType) && (
-              <section className="flex flex-col items-start gap-2 border-t border-hairline pt-4">
+              <section className="flex flex-col items-start gap-2 border-t border-hairline pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
                 <h3 className="text-base font-semibold text-ink">{t("manager:ai.generate.distractors")}</h3>
                 <p className="text-sm text-ink-subtle">
                   {freeSlots.length === 0

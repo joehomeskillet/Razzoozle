@@ -2,6 +2,7 @@ import {
   ACHIEVEMENTS_REGISTRY,
   TIER_BONUS_DEFAULT,
   type AchievementId,
+  type MergedAchievement,
 } from "@razzoozle/common/achievements"
 import { EVENTS } from "@razzoozle/common/constants"
 import { TIER_ORDER } from "@razzoozle/web/features/game/utils/achievements"
@@ -11,6 +12,7 @@ import BadgeRow from "@razzoozle/web/features/manager/components/configurations/
 import TierHeader from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/TierHeader"
 import {
   EMPTY_ROW,
+  ROW_COLUMNS,
   type LocalState,
   type RowState,
 } from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/types"
@@ -23,6 +25,7 @@ import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
+import { trophyName } from "@razzoozle/web/features/game/utils/trophyName"
 import { useTranslation } from "react-i18next"
 
 const ACHIEVEMENTS_SAVE_TOAST_ID = "achievements-config-save"
@@ -40,7 +43,7 @@ const ACHIEVEMENTS_SAVE_TOAST_ID = "achievements-config-save"
  */
 const ConfigAchievements = () => {
   const { socket } = useSocket()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const config = useConfig()
 
   // Build initial local state from server config or ACHIEVEMENTS_REGISTRY defaults
@@ -66,7 +69,8 @@ const ConfigAchievements = () => {
   const [local, setLocal] = useState<LocalState>(buildInitial)
   const [saved, setSaved] = useState(false)
   const [confirmingReset, setConfirmingReset] = useState(false)
-  const [resetPending, setResetPending] = useState(false)
+  // A save or a reset is waiting for the server.
+  const [pending, setPending] = useState(false)
   const resetTriggerRef = useRef<HTMLElement | null>(null)
 
   // Re-sync when server emits fresh config (emitConfig round-trip after save)
@@ -106,11 +110,13 @@ const ConfigAchievements = () => {
         bonus?: number
       }
     > = {}
+    const served = buildInitial()
     for (const entry of ACHIEVEMENTS_REGISTRY) {
       const row = state[entry.id as AchievementId]
       configPatch[entry.id] = {
         enabled: row.enabled,
-        name: row.name || undefined,
+        // An emptied name returns to the standard name. A missing one changes nothing.
+        name: row.name || (served[entry.id as AchievementId].name ? "" : undefined),
         description: row.description || undefined,
         threshold: row.threshold !== null ? row.threshold : undefined,
         bonus: row.bonus,
@@ -119,41 +125,45 @@ const ConfigAchievements = () => {
     return configPatch
   }
 
-  const handleSave = () => {
-    socket.emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, {
-      config: buildConfigPatch(local),
-    })
-    setSaved(true)
-    toast.success(t("manager:achievementsConfig.saved"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
-  }
-
-  const handleReset = async () => {
-    if (resetPending) return
+  // onConfirmed runs only after the server's `true`; every failure is reported.
+  const sendConfig = async (
+    patch: ReturnType<typeof buildConfigPatch>,
+    onConfirmed: () => void,
+  ) => {
+    if (pending) return
     if (!socket.connected) {
       toast.error(t("errors:connection.offline"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
       return
     }
 
-    const config = Object.fromEntries(ACHIEVEMENTS_REGISTRY.map((entry) => {
+    setPending(true)
+    const transport = socket.timeout(10_000)
+    const emit = transport.emitWithAck.bind(transport) as (
+      event: typeof EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG,
+      payload: { config: typeof patch },
+    ) => Promise<unknown>
+    const confirmed = await emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, { config: patch })
+      .catch(() => false)
+    setPending(false)
+    if (confirmed === true) onConfirmed()
+    else toast.error(t("errors:manager.saveFailed"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
+  }
+
+  const handleSave = () =>
+    sendConfig(buildConfigPatch(local), () => {
+      setSaved(true)
+      toast.success(t("manager:achievementsConfig.saved"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
+    })
+
+  const handleReset = () => {
+    const defaults = Object.fromEntries(ACHIEVEMENTS_REGISTRY.map((entry) => {
       const threshold = "threshold" in entry ? entry.threshold.default : undefined
       return [entry.id, { enabled: true, threshold }]
     }))
-    setResetPending(true)
-    const transport = socket.timeout(10_000)
-    // The ordinary save still emits this event without an acknowledgement.
-    const emit = transport.emitWithAck.bind(transport) as (
-      event: typeof EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG,
-      payload: { config: typeof config },
-    ) => Promise<unknown>
-    const confirmed = await emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, { config })
-      .catch(() => false)
-    setResetPending(false)
-    if (confirmed === true) {
+    return sendConfig(defaults, () => {
       setSaved(false)
       toast.success(t("manager:achievementsConfig.resetDone"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
-    } else {
-      toast.error(t("errors:manager.saveFailed"), { id: ACHIEVEMENTS_SAVE_TOAST_ID })
-    }
+    })
   }
 
   const saveLabel = saved
@@ -164,8 +174,8 @@ const ConfigAchievements = () => {
     <>
       <div className="mb-4">
         <PageHeader
-          title={t("manager:achievementsConfig.title")}
-          subtitle={t("manager:achievementsConfig.hint")}
+          title={t("manager:tabs.achievements")}
+          note={t("manager:trophies.hint")}
         />
       </div>
 
@@ -173,7 +183,26 @@ const ConfigAchievements = () => {
           following the neighbor-tab convention (Play/Results/Media/Users/…), the
           PageHeader above is the sole title; per-tier TierHeader rows below serve
           as the sub-section headers. */}
-      <div className="flex flex-1 flex-col gap-6">
+      {/* Locked while saving: the answer from the server replaces every field. */}
+      <fieldset
+        disabled={pending}
+        className="flex min-w-0 flex-1 flex-col gap-6 lg:gap-4"
+      >
+        {/* Column names for the one-line layout; each field keeps its label. */}
+        <div
+          aria-hidden="true"
+          className={`hidden items-end gap-x-3 border-b border-line px-2 pb-1 text-xs font-semibold text-ink-subtle lg:grid ${ROW_COLUMNS}`}
+        >
+          {/* As wide as the medal below, so both grids share their tracks. */}
+          <span className="w-7" />
+          <span>{t("manager:achievementsConfig.name")}</span>
+          <span>{t("manager:achievementsConfig.description")}</span>
+          <span>{t("manager:trophies.from")}</span>
+          <span>{t("manager:achievementsConfig.bonus")}</span>
+          <span className="justify-self-end">
+            {t("manager:achievementsConfig.enabled")}
+          </span>
+        </div>
         {TIER_ORDER.map((tier) => {
           const tierEntries = ACHIEVEMENTS_REGISTRY.filter(
             (e) => e.tier === tier,
@@ -191,14 +220,20 @@ const ConfigAchievements = () => {
                 totalCount={tierEntries.length}
               />
 
-              {/* Badge editor cards for this tier */}
-              <div className="flex flex-col gap-3">
+              {/* Badge editors for this tier */}
+              <div className="flex flex-col gap-3 lg:gap-0">
                 {tierEntries.map((entry) => {
                   const thresholdDef =
                     "threshold" in entry ? entry.threshold : undefined
-                  const defaultName = t(
-                    `game:achievements.${entry.id}.name`,
-                    { defaultValue: entry.id },
+                  // The standard name follows the threshold being edited.
+                  const defaultName = trophyName(
+                    entry.id,
+                    {
+                      name: null,
+                      threshold: local[entry.id as AchievementId]?.threshold,
+                    } as MergedAchievement,
+                    t,
+                    i18n.language,
                   )
                   const defaultDesc = t(
                     `game:achievements.${entry.id}.desc`,
@@ -229,7 +264,7 @@ const ConfigAchievements = () => {
             </div>
           )
         })}
-      </div>
+      </fieldset>
 
       <ActionFooterCompact
         instanceId="achievements"
@@ -239,8 +274,9 @@ const ConfigAchievements = () => {
             iconName: "Reset",
             intent: "secondary",
             testId: "achievements-reset-btn",
-            label: t("manager:achievementsConfig.reset"),
-            disabled: resetPending,
+            label: t("manager:trophies.reset"),
+            disabled: pending,
+            disabledReason: t("manager:reasons.busy"),
             onClick: (event?: { currentTarget: EventTarget | null }) => {
               resetTriggerRef.current = resetTriggerFromClick(event)
               setConfirmingReset(true)
@@ -253,12 +289,12 @@ const ConfigAchievements = () => {
             testId: "achievements-save-btn",
             label: saveLabel,
             onClick: handleSave,
-            disabled: resetPending || !isDirty,
+            disabled: pending || !isDirty,
             disabledReason: !isDirty
               ? t("manager:achievementsConfig.saved", {
                   defaultValue: "Saved",
                 })
-              : undefined,
+              : t("manager:reasons.busy"),
           },
         ]}
       />
@@ -270,9 +306,14 @@ const ConfigAchievements = () => {
           setConfirmingReset(false)
           restoreResetFocus(resetTriggerRef.current)
         }}
-        title={t("manager:achievementsConfig.resetTitle")}
-        description={t("manager:achievementsConfig.resetDescription")}
-        confirmLabel={t("manager:achievementsConfig.reset")}
+        title={t("manager:trophies.resetTitle")}
+        // Unsaved edits are lost on reset, so say so while there are some.
+        description={t(
+          isDirty
+            ? "manager:achievementsConfig.resetDescription"
+            : "manager:trophies.resetText",
+        )}
+        confirmLabel={t("manager:trophies.reset")}
         onConfirm={() => {
           setConfirmingReset(false)
           handleReset()

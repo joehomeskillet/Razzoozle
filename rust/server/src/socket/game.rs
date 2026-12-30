@@ -3,7 +3,7 @@ use super::HandlerCtx;
 use crate::socket::manager::game_flow::experience;
 use crate::state::{socket_role, FlowerBattleSettings};
 use razzoozle_protocol::constants;
-use razzoozle_protocol::game::{EndScreen, ExperienceMode, GameCreate};
+use razzoozle_protocol::game::{CreateGamePayload, EndScreen, ExperienceMode, GameCreate};
 use razzoozle_protocol::status::ScoringMode;
 use socketioxide::extract::{SocketRef, TryData};
 use tracing::info;
@@ -43,24 +43,27 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
             };
 
             // Parse payload — handle both legacy string and new CreateGamePayload
-            let (quizz_id, selected_modes, requested_class_id, question_order_seed) = match create_payload {
+            let (quizz_id, selected_modes, requested_class_id, question_order_seed, start) = match create_payload {
                 GameCreate::Legacy(id) => {
                     // Old client: bare quizzId string → no mode selection
                     let qid = if id.is_empty() { None } else { Some(id) };
-                    (qid, None, None, None)
+                    (qid, None, None, None, None)
                 },
                 GameCreate::CreatePayload(payload) => {
                     // New client: extract quizzId + validate modes + optional class + seed
+                    let start = payload.request_id.is_some().then(|| payload.clone());
                     let qid = if payload.quizz_id.is_empty() { None } else { Some(payload.quizz_id) };
-                    (qid, payload.selected_modes, payload.class_id, payload.question_order_seed)
+                    (qid, payload.selected_modes, payload.class_id, payload.question_order_seed, start)
                 }
             };
+            let request_id = start.as_ref().and_then(|start| start.request_id);
             let team_count = selected_modes.as_ref().and_then(|m| m.team_count);
             if team_count.is_some_and(|count| !(2..=4).contains(&count)) {
                 socket.emit(constants::game::ERROR_MESSAGE, "errors:game.invalidPayload").ok();
                 return;
             }
 
+            let received = std::time::Instant::now();
             tokio::spawn(async move {
                 // W0-A3: Require authentication to create a game; get owner_user_id from session
                 // SEC-03 (User-Policy): only authenticated hosts, fail-closed.
@@ -239,6 +242,15 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
 
                 let mut registry = ctx.registry.write().await;
 
+                // Under the lock that creates the game, or two attempts of one
+                // start that waited above would open two.
+                if let Some(game) = start.as_ref().and_then(|start| {
+                    reopen_started_game(&socket, &ctx, &registry, user.user_id, (start, received))
+                }) {
+                    socket.emit(constants::manager::GAME_CREATED, &game).ok();
+                    return;
+                }
+
                 // C3 — active-game cap; also rejects an unresolved quizzId
                 // (parity with Node — see create_game's own doc comment).
                 let create_result = registry.create_game(socket.id.to_string(), quizz_id.clone(), ctx.client_id.clone(), owner_user_id, low_latency, low_latency_config.unwrap_or_else(|| serde_json::json!({"enabled": false})), question_order_seed);
@@ -269,6 +281,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                         if let Some(game_arc) = registry.get_game_by_id(&game_id) {
                             let mut g = game_arc.lock().unwrap();
                             g.manager_session = ctx.session_hash();
+                            g.create_request = start.map(|start| (start, received));
                             g.engine.set_achievements_config(cfg);
                             g.engine.set_randomize_answers(randomize_answers.unwrap_or(false));
                             g.engine.set_scoring_mode(validated_scoring_mode);
@@ -312,10 +325,12 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                                 g.selected_modes.leaderboard = requested.leaderboard;
                                 g.selected_modes.time_limit = requested.time_limit;
                                 g.selected_modes.team_count = team_count;
+                                g.engine.set_time_limit(requested.time_limit_enabled());
                             }
                             if matches!(validated_experience_mode, None | Some(ExperienceMode::Classic)) {
                                 g.selected_modes.round_recap = selected_modes.as_ref().and_then(|m| m.round_recap);
                             }
+                            super::display::attach_kept_displays(&mut g, &ctx.io, &ctx.registry);
                         }
 
                         // Emit manager:gameCreated with protocol type
@@ -324,6 +339,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                             invite_code,
                             host_token: Some(host_token),
                             team_count,
+                            request_id,
                         };
 
                         socket
@@ -339,6 +355,49 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+/// The game an earlier attempt of this numbered start has opened, as the answer
+/// to this one. Another quiz or mode under the same number is another start. The
+/// latest attempt comes from the connection the page uses now and gets the
+/// controls; an overtaken or dropped one only hears about the game.
+fn reopen_started_game(
+    socket: &SocketRef,
+    ctx: &HandlerCtx,
+    registry: &crate::state::GameRegistry,
+    user_id: i64,
+    (start, received): (&CreateGamePayload, std::time::Instant),
+) -> Option<razzoozle_protocol::manager::ManagerGameCreated> {
+    let (game_ref, game_id, opened) =
+        registry.get_all_games().into_iter().find_map(|game_ref| {
+            let game = game_ref.lock().unwrap();
+            let (opened_by, opened) = game.create_request.as_ref()?;
+            let same_start = opened_by == start && game.owner_user_id == Some(user_id);
+            let found = same_start.then(|| (game.game_id.clone(), *opened));
+            drop(game);
+            found.map(|(game_id, opened)| (game_ref, game_id, opened))
+        })?;
+    let latest = received > opened && socket.connected();
+    if latest {
+        super::manager::games_list::detach_from_other_games(socket, registry, &game_id);
+        socket.join(game_id.clone()).ok();
+        socket.join(format!("display:{game_id}")).ok();
+    }
+
+    let mut game = game_ref.lock().unwrap();
+    if latest {
+        game.manager_socket_id = socket.id.to_string();
+        game.manager_client_id = Some(ctx.client_id.clone());
+        game.manager_session = ctx.session_hash();
+        game.create_request = Some((start.clone(), received));
+    }
+    Some(razzoozle_protocol::manager::ManagerGameCreated {
+        game_id,
+        invite_code: game.invite_code.clone(),
+        host_token: Some(game.host_token.clone()),
+        team_count: game.selected_modes.team_count,
+        request_id: start.request_id,
+    })
 }
 
 fn register_disconnect(socket: &SocketRef, ctx: HandlerCtx) {
@@ -517,12 +576,12 @@ mod tests {
             .1;
         assert_eq!(status["name"], "FINISHED");
         assert_eq!(status["data"]["endScreen"], "private");
-        assert_eq!(status["data"]["rank"], 2);
+        assert!(status["data"].get("rank").is_none());
         assert_eq!(
             status["data"]["top"],
             serde_json::json!([{ "id": "1", "username": "Igel", "points": 500 }])
         );
-        assert_eq!(transition["resultsProjection"]["playerRank"], 2);
+        assert!(transition["resultsProjection"].get("playerRank").is_none());
         assert_eq!(
             transition["resultsProjection"]["displayResults"],
             serde_json::json!([])
@@ -595,6 +654,219 @@ mod tests {
         let expected = format!("Game created: gameId={game_id}");
         assert!(logs.lines().any(|line| line.ends_with(&expected)), "{logs}");
         server.abort();
+    }
+
+    /// The console opens only the game it is waiting for.
+    #[tokio::test]
+    async fn game_created_names_the_request_it_answers() {
+        use crate::socket::test_support::{connect_with_role, AbortOnDrop};
+        use crate::state::{GameRegistry, QuizFixture};
+        use serde_json::json;
+
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let registry = Arc::new(tokio::sync::RwLock::new(registry));
+        let (client, socket, ctx, server) =
+            connect_with_role(91_020, "user", "request-host", registry).await;
+        let _server = AbortOnDrop(server);
+        register_create(&socket, ctx);
+
+        for (payload, request_id) in [
+            (json!({"quizzId": "test-quiz", "requestId": 7}), Some(7)),
+            // Clients from the cache name no request and read none.
+            (json!({"quizzId": "test-quiz"}), None),
+            (json!("test-quiz"), None),
+        ] {
+            client.emit(constants::game::CREATE, payload.clone()).await;
+            let events = client.poll_events().await;
+            let created = &events
+                .iter()
+                .find(|(event, _)| event == constants::manager::GAME_CREATED)
+                .unwrap_or_else(|| panic!("no game for {payload}: {events:?}"))
+                .1;
+            assert_eq!(
+                created.get("requestId").and_then(|id| id.as_u64()),
+                request_id
+            );
+        }
+        socket_role::release(&socket.id.to_string());
+    }
+
+    async fn created(client: &PollingSocketClient) -> serde_json::Value {
+        loop {
+            let events = client.poll_events().await;
+            if let Some((_, game)) = events
+                .into_iter()
+                .find(|(event, _)| event == constants::manager::GAME_CREATED)
+            {
+                return game;
+            }
+        }
+    }
+
+    async fn registry_with_quiz() -> Arc<tokio::sync::RwLock<crate::state::GameRegistry>> {
+        use crate::state::{GameRegistry, QuizFixture};
+
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        Arc::new(tokio::sync::RwLock::new(registry))
+    }
+
+    /// The first attempt can also be the slower one. Its connection is gone and
+    /// must not take the controls from the one the page uses now.
+    #[tokio::test]
+    async fn an_overtaken_start_does_not_take_the_controls() {
+        use crate::socket::test_support::{connect_with_role, AbortOnDrop};
+
+        let registry = registry_with_quiz().await;
+        let (_dropped, dropped_socket, dropped_ctx, dropped_server) =
+            connect_with_role(91_023, "user", "overtaken-host", registry.clone()).await;
+        let _dropped_server = AbortOnDrop(dropped_server);
+        let (client, socket, ctx, server) =
+            connect_with_role(91_023, "user", "overtaken-host", registry.clone()).await;
+        let _server = AbortOnDrop(server);
+        register_create(&socket, ctx);
+
+        let earlier = std::time::Instant::now();
+        let start = serde_json::json!({"quizzId": "test-quiz", "requestId": 7});
+        client.emit(constants::game::CREATE, start.clone()).await;
+        let game = created(&client).await;
+
+        let registry = registry.read().await;
+        let start = serde_json::from_value(start).unwrap();
+        let attempt = (&start, earlier);
+        let answer =
+            reopen_started_game(&dropped_socket, &dropped_ctx, &registry, 91_023, attempt).unwrap();
+        assert_eq!(answer.game_id, game["gameId"]);
+        let game_ref = registry.get_game_by_id(&answer.game_id).unwrap();
+        assert_eq!(
+            game_ref.lock().unwrap().manager_socket_id,
+            socket.id.to_string()
+        );
+        socket_role::release(&socket.id.to_string());
+    }
+
+    /// A repeat is the same start of the same account. The number alone may come
+    /// from a page that counts from 1 again after a reload.
+    #[tokio::test]
+    async fn a_number_used_for_another_start_opens_a_new_game() {
+        use crate::socket::test_support::{connect_with_role, AbortOnDrop};
+
+        let registry = registry_with_quiz().await;
+        let other_quiz = crate::state::QuizFixture::load().unwrap();
+        registry
+            .write()
+            .await
+            .quizzes
+            .insert("other-quiz".into(), other_quiz);
+        let (client, socket, ctx, server) =
+            connect_with_role(91_024, "user", "number-host", registry).await;
+        let _server = AbortOnDrop(server);
+        register_create(&socket, ctx);
+        let mut games = Vec::new();
+        for start in [
+            serde_json::json!({"quizzId": "test-quiz", "requestId": 1}),
+            serde_json::json!({"quizzId": "other-quiz", "requestId": 1}),
+            serde_json::json!({"quizzId": "test-quiz", "requestId": 1, "selectedModes": {"teamCount": 3}}),
+            serde_json::json!({"quizzId": "test-quiz", "requestId": 1}),
+        ] {
+            client.emit(constants::game::CREATE, start).await;
+            games.push(created(&client).await["gameId"].clone());
+        }
+        assert_ne!(games[0], games[1], "another quiz");
+        assert_ne!(games[0], games[2], "other modes");
+        assert_eq!(games[0], games[3], "a repeat");
+        socket_role::release(&socket.id.to_string());
+    }
+
+    /// The repeating connection can drop as well, before its start is processed.
+    #[tokio::test]
+    async fn a_dropped_repeat_does_not_take_the_controls() {
+        use crate::socket::test_support::{connect_with_role, AbortOnDrop};
+
+        let registry = registry_with_quiz().await;
+        let (host, host_socket, host_ctx, host_server) =
+            connect_with_role(91_025, "user", "drop-host", registry.clone()).await;
+        let _host_server = AbortOnDrop(host_server);
+        register_create(&host_socket, host_ctx);
+        let (repeat, repeat_socket, repeat_ctx, repeat_server) =
+            connect_with_role(91_025, "user", "drop-host", registry.clone()).await;
+        let _repeat_server = AbortOnDrop(repeat_server);
+        register_create(&repeat_socket, repeat_ctx);
+
+        let start = serde_json::json!({"quizzId": "test-quiz", "requestId": 7});
+        host.emit(constants::game::CREATE, start.clone()).await;
+        let game = created(&host).await;
+        let busy = registry.write().await;
+        repeat.emit(constants::game::CREATE, start).await;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        repeat_socket.clone().disconnect().unwrap();
+        drop(busy);
+
+        // The lock is fair: the repeat has been processed once this one is granted.
+        let registry = registry.write().await;
+        let game_ref = registry
+            .get_game_by_id(game["gameId"].as_str().unwrap())
+            .unwrap();
+        let game = game_ref.lock().unwrap();
+        assert_eq!(game.manager_socket_id, host_socket.id.to_string());
+        for socket in [&host_socket, &repeat_socket] {
+            socket_role::release(&socket.id.to_string());
+        }
+    }
+
+    /// The first start may still wait for the database when the page repeats it
+    /// on a new connection. A list of running games is empty at that moment.
+    #[tokio::test]
+    async fn a_repeated_start_opens_one_game() {
+        use crate::socket::test_support::{connect_with_role, AbortOnDrop};
+
+        let registry = registry_with_quiz().await;
+        let mut hosts = Vec::new();
+        for user_id in [91_021, 91_021, 91_022] {
+            let (client, socket, ctx, server) =
+                connect_with_role(user_id, "user", "repeat-host", registry.clone()).await;
+            register_create(&socket, ctx);
+            hosts.push((client, socket, AbortOnDrop(server)));
+        }
+        let [(dropped, ..), (returned, returned_socket, _), (other, ..)] = &hosts[..] else {
+            unreachable!()
+        };
+        let start = serde_json::json!({"quizzId": "test-quiz", "requestId": 7});
+
+        // Neither start can open its game before both have arrived.
+        let busy = registry.write().await;
+        dropped.emit(constants::game::CREATE, start.clone()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        returned.emit(constants::game::CREATE, start.clone()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        drop(busy);
+        let first = created(dropped).await;
+        assert_eq!(created(returned).await, first);
+        {
+            let registry = registry.read().await;
+            let games = registry.get_all_games();
+            assert_eq!(games.len(), 1);
+            let game = games[0].lock().unwrap();
+            assert_eq!(game.manager_socket_id, returned_socket.id.to_string());
+            let rooms = returned_socket.rooms().unwrap();
+            assert!(rooms.iter().any(|room| *room == game.game_id));
+        }
+
+        // The number counts within one account only.
+        other.emit(constants::game::CREATE, start.clone()).await;
+        assert_ne!(created(other).await["gameId"], first["gameId"]);
+
+        // Once that game is over, the same number opens a new one.
+        let ended = first["gameId"].as_str().unwrap();
+        assert!(registry.write().await.remove_game(ended));
+        returned.emit(constants::game::CREATE, start).await;
+        assert_ne!(created(returned).await["gameId"], first["gameId"]);
+        for (_, socket, _) in &hosts {
+            socket_role::release(&socket.id.to_string());
+        }
     }
 
     #[tokio::test]

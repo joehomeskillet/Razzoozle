@@ -649,6 +649,8 @@ export interface ServerToClientEvents {
     inviteCode: string
     hostToken?: string
     teamCount?: TeamCount
+    /** The number of the request it answers. Older servers send none. */
+    requestId?: number
   }) => void
   [EVENTS.MANAGER.STATUS_UPDATE]: (_data: {
     status: Status
@@ -735,10 +737,12 @@ export interface ServerToClientEvents {
   [EVENTS.QUIZZ.ERROR]: (_message: string) => void
 
   // Catalog (question bank) — server → client
-  // `_deletedId` is set when the list answers a DELETE.
+  // `_deletedId` is set when the list answers a DELETE. `_scope` is the area the
+  // list covers; older servers do not name it.
   [EVENTS.CATALOG.DATA]: (
     _entries: CatalogEntry[],
-    _deletedId?: string,
+    _deletedId?: string | null,
+    _scope?: "own" | "global" | "all",
   ) => void
   [EVENTS.CATALOG.ADD_SUCCESS]: (_payload: {
     id?: string
@@ -765,7 +769,7 @@ export interface ServerToClientEvents {
   [EVENTS.RESULTS.BULK_DELETED]: (_outcome: { succeeded: string[]; failed: { id: string; reason: string }[] }) => void
 
   // Display (satellite) events
-  [EVENTS.DISPLAY.REGISTERED]: (_data: { code: string }) => void
+  [EVENTS.DISPLAY.REGISTERED]: (_data: { code: string; kept?: boolean }) => void
   // displayToken: only for a display paired by code, to come back on its own.
   [EVENTS.DISPLAY.PAIR_SUCCESS]: (_data: { gameId: string; displayToken?: string }) => void
   [EVENTS.DISPLAY.PAIR_ERROR]: (_message: string) => void
@@ -851,7 +855,7 @@ export interface ServerToClientEvents {
 
 export interface ClientToServerEvents {
   // Manager actions
-  [EVENTS.GAME.CREATE]: (_payload: string | { quizzId: string; selectedModes?: SelectedModes; classId?: number }) => void
+  [EVENTS.GAME.CREATE]: (_payload: string | { quizzId: string; selectedModes?: SelectedModes; classId?: number; requestId?: number }) => void
   [EVENTS.MANAGER.AUTH]: (_password: string) => void
   [EVENTS.MANAGER.RECONNECT]: (_message: {
     gameId: string
@@ -930,6 +934,10 @@ export interface ClientToServerEvents {
   // payload; END_GAME ends a game the requester OWNS.
   [EVENTS.MANAGER.LIST_GAMES]: () => void
   [EVENTS.MANAGER.END_GAME]: (_payload: EndGamePayload) => void
+  [EVENTS.MANAGER.GET_RESULT_ID]: (
+    _payload: { gameId: string },
+    _ack: (_resultId: string | null) => void,
+  ) => void
   [EVENTS.MANAGER.EDIT_SUBMISSION]: (_payload: unknown) => void
   // Approve a submission either into a quiz (quizzId) OR into the catalog
   // (toCatalog). Exactly one path is taken server-side.
@@ -947,7 +955,7 @@ export interface ClientToServerEvents {
 
   // Display (satellite) actions
   // WP-15 — let the display supply a label up-front (was () => void)
-  [EVENTS.DISPLAY.REGISTER]: (_data?: { name?: string }) => void
+  [EVENTS.DISPLAY.REGISTER]: (_data?: { name?: string; displayToken?: string }) => void
   [EVENTS.DISPLAY.PAIR]: (_data: {
     code: string
     managerPassword: string
@@ -1022,7 +1030,8 @@ export interface ClientToServerEvents {
   // AI actions — client → server (all auth-gated server-side)
   [EVENTS.AI.GET_SETTINGS]: () => void
   [EVENTS.AI.SET_SETTINGS]: (_payload: unknown) => void
-  [EVENTS.AI.SET_KEY]: (_payload: unknown) => void
+  /** The acknowledgement says whether the key is stored. */
+  [EVENTS.AI.SET_KEY]: (_payload: unknown, _ack: (saved: boolean) => void) => void
   [EVENTS.AI.TEST_PROVIDER]: (_payload: unknown) => void
   [EVENTS.AI.GENERATE_QUESTION]: (_payload: unknown) => void
   [EVENTS.AI.GENERATE_DISTRACTORS]: (_payload: unknown) => void

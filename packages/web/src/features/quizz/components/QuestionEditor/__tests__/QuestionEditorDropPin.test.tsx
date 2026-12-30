@@ -6,12 +6,14 @@ import {
   editor,
   find,
   findAll,
+  hasText,
   mountEditor,
   perform,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import QuestionEditorDropPin from "../QuestionEditorDropPin"
+import QuestionEditorMedia from "../QuestionEditorMedia"
 
 vi.mock(
   "react-i18next",
@@ -19,6 +21,13 @@ vi.mock(
     (
       await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
     ).i18nMock,
+)
+vi.mock(
+  "@razzoozle/web/features/game/contexts/socket-context",
+  async () =>
+    (
+      await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+    ).socketContextMock,
 )
 // The DOM shim has no layout, so a portrait picture in a wide frame is given.
 // Real touch input is covered by e2e/drop-pin-editor.spec.ts.
@@ -111,6 +120,44 @@ describe("drop-pin number fields", () => {
       { x: 0.25, y: 0.25, w: 0.25, h: 0.25 },
     ])
     expect(field("x").value).toBe("25")
+  })
+})
+
+describe("drop-pin step by step", () => {
+  const picked = () => findAll((p) => p["data-testid"] === "droppin-add-zone")
+
+  it("without_a_picture_choosing_one_is_the_only_button", () => {
+    mountEditor(<QuestionEditorDropPin media={<QuestionEditorMedia />} />, [question({ media: undefined })])
+
+    expect(hasText("dropPin.chooseFirst")).toBe(true)
+    expect(hasText("dropPin.draw")).toBe(false)
+    const buttons = findAll((p) => !!p.onClick)
+    expect(buttons.map((p) => p["data-testid"])).toEqual(["media-upload"])
+    expect(hasText("quizz:dropPin.choose")).toBe(true)
+  })
+
+  it.each(["video", "audio"] as const)("a %s question starts like one without a medium and keeps it", (type) => {
+    const media = { type, url: "/media/alt.mp4" }
+    mountEditor(<QuestionEditorDropPin media={<QuestionEditorMedia />} />, [question({ media })])
+
+    expect(findAll((p) => !!p.onClick).map((p) => p["data-testid"])).toEqual(["media-upload"])
+    expect(findAll((p) => p.src === media.url)).toEqual([])
+    expect(hasText("quizz:dropPin.choose")).toBe(true)
+    expect(editor.currentQuestion.media).toEqual(media)
+  })
+
+  it("offers numbers first and another area only after the first", () => {
+    mountEditor(<QuestionEditorDropPin />, [question({})])
+
+    expect(hasText("dropPin.draw")).toBe(true)
+    expect(hasText("dropPin.addZone")).toBe(false)
+    expect(hasText("dropPin.byNumbers")).toBe(true)
+    click(picked()[0]!)
+
+    expect(editor.currentQuestion.hotspots).toHaveLength(1)
+    expect(hasText("dropPin.area 1")).toBe(true)
+    expect(hasText("dropPin.byNumbers")).toBe(true)
+    expect(hasText("dropPin.addZone")).toBe(true)
   })
 })
 

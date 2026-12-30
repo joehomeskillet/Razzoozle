@@ -11,7 +11,11 @@ import DateInput from "@razzoozle/web/components/DateInput"
 import Input from "@razzoozle/web/components/Input"
 import Radio from "@razzoozle/web/components/Radio"
 import Select from "@razzoozle/web/components/Select"
+import StatusBadge from "@razzoozle/web/components/StatusBadge"
 import Toaster from "@razzoozle/web/components/Toaster"
+import LabelRow from "@razzoozle/web/components/ui/LabelRow"
+import { Segmented } from "@razzoozle/web/components/ui/Segmented"
+import ToggleField from "@razzoozle/web/components/ui/ToggleField"
 import {
   socketClient,
   SocketContext,
@@ -32,6 +36,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router"
+import { useState } from "react"
 import { createRoot } from "react-dom/client"
 
 const data = {
@@ -165,6 +170,28 @@ const loginRoute = createRoute({
     </>
   ),
 })
+const SettingsRows = () => {
+  const [teamCount, setTeamCount] = useState(1)
+  return (
+    <>
+      <Segmented
+        label="Team count"
+        value={teamCount}
+        onChange={setTeamCount}
+        options={[
+          { value: 1, label: "One team" },
+          { value: 0, label: "Automatic", disabled: true },
+          { value: 2, label: "Two teams" },
+        ]}
+      />
+      <output data-testid="selected-team-count">{typeof teamCount}: {teamCount}</output>
+      <LabelRow label="Nickname" htmlFor="nickname" id="nickname-row" layout="stacked">
+        <Input id="nickname" className="w-full" />
+      </LabelRow>
+      <ToggleField label="Sound" id="fixture-sound" checked={false} onChange={noop} layout="stacked" />
+    </>
+  )
+}
 const primitivesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/manager/fixture-controls",
@@ -180,6 +207,10 @@ const primitivesRoute = createRoute({
           <option>Option</option>
         </Select>
         <DateInput aria-label="Date" />
+        <SettingsRows />
+        <StatusBadge status="online">Online</StatusBadge>
+        <StatusBadge status="offline">Offline</StatusBadge>
+        <StatusBadge status="pending">Pending</StatusBadge>
       </div>
     </main>
   ),

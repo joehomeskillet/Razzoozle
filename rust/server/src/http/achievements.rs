@@ -90,11 +90,6 @@ static ACHIEVEMENTS_REGISTRY: &[RegistryEntry] = &[
         tier: "gold",
         threshold: t(2000.0, 100.0, 100000.0),
     },
-    RegistryEntry {
-        id: "perfect_round",
-        tier: "gold",
-        threshold: t(5.0, 2.0, 30.0),
-    },
     // Diamant
     RegistryEntry {
         id: "streak_10",
@@ -264,7 +259,7 @@ mod tests {
     #[test]
     fn merge_with_no_overrides_yields_registry_defaults() {
         let merged = merge_achievements_config(&serde_json::Map::new());
-        assert_eq!(merged.len(), 14);
+        assert_eq!(merged.len(), 13);
 
         let first = &merged[0];
         assert_eq!(first["id"], "first_correct");
@@ -299,7 +294,7 @@ mod tests {
         let mut overrides = serde_json::Map::new();
         overrides.insert("not_a_real_badge".to_string(), json!({ "enabled": false }));
         let merged = merge_achievements_config(&overrides);
-        assert_eq!(merged.len(), 14);
+        assert_eq!(merged.len(), 13);
         assert!(merged.iter().all(|a| a["id"] != "not_a_real_badge"));
     }
 

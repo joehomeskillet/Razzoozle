@@ -249,15 +249,11 @@ describe("PinInput overwrite, focus select, error mark, paste, and autofill", ()
       root.render(<Room />)
     })
 
-    // Enter wrong PIN 000000 and submit
+    // The sixth digit sends the PIN.
     for (const [i, d] of ["0", "0", "0", "0", "0", "0"].entries()) {
       await typeDigitInBox("pin-input", i, d)
     }
-    await flushAct(() => {
-      const submit = byTestId(container, "join-submit")
-      ;(reactProps(submit)?.onClick as (() => void) | undefined)?.()
-    })
-    expect(socketEmit).toHaveBeenCalledWith(EVENTS.PLAYER.JOIN, "000000")
+    expect(socketEmit).toHaveBeenCalledExactlyOnceWith(EVENTS.PLAYER.JOIN, "000000")
 
     // Server returns error
     await flushAct(() => {
@@ -276,15 +272,27 @@ describe("PinInput overwrite, focus select, error mark, paste, and autofill", ()
     expect(byTestId(container, "pin-input-digit-1").value).toBe("")
     expect(byTestId(container, "pin-input-digit-0").getAttribute("data-selected-all")).toBeNull()
 
-    // Finish typing the right PIN 654321 and submit
+    // Finish typing the right PIN 654321.
     for (const [idx, d] of ["5", "4", "3", "2", "1"].entries()) {
       await typeDigitInBox("pin-input", idx + 1, d)
     }
-    await flushAct(() => {
-      const submit = byTestId(container, "join-submit")
-      ;(reactProps(submit)?.onClick as (() => void) | undefined)?.()
-    })
     expect(socketEmit).toHaveBeenLastCalledWith(EVENTS.PLAYER.JOIN, "654321")
+  })
+
+  it("sends the same PIN again after deleting and retyping the last digit", async () => {
+    await flushAct(() => root.render(<Room />))
+    await typeDigitInBox("pin-input", 0, "123456")
+    const last = byTestId(container, "pin-input-digit-5")
+    await flushAct(() => {
+      const deleteDigit = reactProps(last)?.onKeyDown as (_event: unknown) => void
+      deleteDigit({ key: "Backspace", preventDefault() {} })
+    })
+    expect(socketEmit).toHaveBeenCalledExactlyOnceWith(EVENTS.PLAYER.JOIN, "123456")
+    await typeDigitInBox("pin-input", 5, "6")
+    expect(socketEmit.mock.calls).toEqual([
+      [EVENTS.PLAYER.JOIN, "123456"],
+      [EVENTS.PLAYER.JOIN, "123456"],
+    ])
   })
 
   it("also overwrites when tapping the first box after an error and typing the right PIN", async () => {
@@ -296,21 +304,16 @@ describe("PinInput overwrite, focus select, error mark, paste, and autofill", ()
       await typeDigitInBox("pin-input", i, d)
     }
     await flushAct(() => {
-      const submitClick = reactProps(byTestId(container, "join-submit"))?.onClick as
-        | (() => void)
-        | undefined
-      submitClick?.()
-    })
-    await flushAct(() => {
       socketHandlers.get(EVENTS.GAME.ERROR_MESSAGE)?.("errors:game.notFound")
     })
 
     // User explicitly taps the first box, then types 9, 8 into the first two boxes
     await clickBox("pin-input", 0)
     await typeDigitInBox("pin-input", 0, "19")
-    await typeDigitInBox("pin-input", 1, "28")
+    await typeDigitInBox("pin-input", 1, "8")
 
     expect(byTestId(container, "pin-input-digit-0").value).toBe("9")
     expect(byTestId(container, "pin-input-digit-1").value).toBe("8")
+    expect(socketEmit).toHaveBeenCalledExactlyOnceWith(EVENTS.PLAYER.JOIN, "123456")
   })
 })

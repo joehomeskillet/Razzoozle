@@ -83,12 +83,6 @@ export const ACHIEVEMENT_META: Record<string, AchievementMeta> = {
     i18nKey: "game:achievements.underdog",
     icon: "🐢",
   },
-  perfect_round: {
-    id: "perfect_round",
-    tier: "gold",
-    i18nKey: "game:achievements.perfect_round",
-    icon: "💯",
-  },
 
   // Diamant
   streak_10: {

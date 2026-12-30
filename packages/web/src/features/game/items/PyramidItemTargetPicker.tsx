@@ -10,6 +10,7 @@
 
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
+import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
 import { useRef, type RefObject } from "react"
 import {
   TARGET_TEAM_DESCRIPTION_ID,
@@ -20,6 +21,7 @@ import { useTranslation } from "react-i18next"
 import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 
 export interface PyramidItemTargetPickerProps {
+  board?: boolean
   /** Whether the picker modal is open. */
   isOpen: boolean
   /** Team options (all teams except player's own). */
@@ -46,6 +48,7 @@ export interface PyramidItemTargetPickerProps {
  * to consume inventory + emit player:item:apply.
  */
 export function PyramidItemTargetPicker({
+  board = false,
   isOpen,
   candidates,
   ownTeamName = "",
@@ -57,7 +60,7 @@ export function PyramidItemTargetPicker({
   const openerRef = useRef<HTMLElement | null>(null)
   const wasOpenRef = useRef(false)
 
-  if (isOpen && !wasOpenRef.current && typeof document !== "undefined") {
+  if (!board && isOpen && !wasOpenRef.current && typeof document !== "undefined") {
     openerRef.current =
       document.activeElement &&
       typeof (document.activeElement as HTMLElement).focus === "function"
@@ -71,6 +74,31 @@ export function PyramidItemTargetPicker({
     if (!isOpen) return
     onSelect(teamName)
     onClose()
+  }
+
+  if (board) {
+    if (!isOpen) return null
+    return (
+      <VoteBoard
+        title={t("game:phone.worlds.target.title")}
+        note={t("game:pyramid.targetPicker.description")}
+        options={candidates.filter(team => team.name !== ownTeamName).map(({ name: id }) => ({
+          id,
+          team: id,
+          name: t(`game:teams.${id}`, { defaultValue: id }),
+          testId: `flb-target-option-${id}`,
+        }))}
+        onPick={handleSelect}
+        onDismiss={onClose}
+        returnFocusTo={returnFocusTo}
+        testId="pyramid-item-target-picker"
+        bar={
+          <Button type="button" variant="stage" className="min-h-11 text-base" onClick={onClose}>
+            {t("common:cancel")}
+          </Button>
+        }
+      />
+    )
   }
 
   return (

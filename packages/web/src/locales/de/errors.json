@@ -24,10 +24,10 @@
     "kickedByManager": "Du wurdest vom Manager entfernt",
     "managerAlreadyConnected": "Manager bereits verbunden",
     "managerDisconnected": "Manager getrennt",
-    "noPlayersConnected": "Keine Spieler verbunden",
+    "noPlayersConnected": "Keine Lernenden verbunden",
     "commandOutdated": "Nicht ausgeführt: Das Spiel ist schon an einer anderen Stelle.",
     "createLimit": "Du hast in kurzer Zeit sehr viele Spiele eröffnet. Das nächste kannst du in {{minutes}} Min. eröffnen.",
-    "playerNotFound": "Spiel oder Spieler nicht gefunden — bitte neu beitreten",
+    "playerNotFound": "Spiel oder Person nicht gefunden — bitte neu beitreten",
     "classInactive": "Diese Klasse ist deaktiviert.",
     "statusError": "Fehler beim Laden des Quiz.",
     "networkError": "Netzwerkfehler beim Laden des Quiz.",
@@ -74,39 +74,6 @@
     "back": "Zurück zur Startseite",
     "description": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuche es erneut.",
     "title": "Etwas ist schiefgelaufen"
-  },
-  "quotes": {
-    "notFound": [
-      "Diese Seite ist in einem anderen Schloss.",
-      "Schrödingers Seite: gleichzeitig da und nicht da.",
-      "Diese Seite hat sich ausgeloggt und nie wieder eingeloggt.",
-      "404 — hier ist nur noch Leere und ein bisschen kosmischer Staub.",
-      "Wir haben überall gesucht. Sogar hinter der Couch.",
-      "Diese Seite ist auf einer Reise zu sich selbst."
-    ],
-    "client": [
-      "Bad Request — PEBKAC, aber wir mögen dich trotzdem.",
-      "Layer-8-Problem erkannt.",
-      "Das war syntaktisch mutig.",
-      "Die Anfrage war ein bisschen daneben — passiert den Besten.",
-      "Irgendwas zwischen Stuhl und Tastatur ist verrutscht.",
-      "Fast richtig. Nur halt nicht ganz."
-    ],
-    "server": [
-      "Der Server hat kurz Feierabend gemacht.",
-      "Hast du es schon mit aus- und wieder einschalten versucht?",
-      "Stack Overflow (die schlechte Sorte).",
-      "Die Hamster im Serverrad brauchen eine Pause.",
-      "Kernel Panic — der Server zählt erst mal bis zehn.",
-      "Es liegt nicht an dir, es liegt an uns. Wirklich."
-    ],
-    "generic": [
-      "Etwas ist schiefgelaufen — wir wissen auch nicht genau was.",
-      "Ein wilder Fehler erschien. Es war nicht sehr effektiv.",
-      "Houston, wir haben ein kleines Problem.",
-      "Hier hat sich ein Bug eingeschlichen. Wir kehren ihn raus.",
-      "Unerwartet, aber nicht ungewohnt."
-    ]
   },
   "quizz": {
     "conflict": "Dieses Quiz wurde inzwischen geändert. Lade es neu, bevor du weiterarbeitest.",
@@ -213,7 +180,10 @@
     "invalidScrim": "Die Deckkraft der Überlagerung muss zwischen 0 und 100 liegen.",
     "invalidLogo": "Das Logo ist ungültig.",
     "invalidShowBranding": "Die Einstellung zur Anzeige der Marke ist ungültig.",
-    "invalidBackgrounds": "Die Hintergrundeinstellungen sind ungültig."
+    "invalidBackgrounds": "Die Hintergrundeinstellungen sind ungültig.",
+    "invalidMode": "Diese Einstellung kennt der Server nicht.",
+    "logoTooLarge": "Die Datei ist zu gross. Wähle ein Bild bis 2 MB.",
+    "imageTooManyPixels": "Das Bild ist zu gross. Wähle ein Bild mit höchstens 4096 Pixeln pro Seite."
   },
   "media": {
     "tooLarge": "Das Bild ist zu gross. Maximal 8 MB.",
@@ -280,7 +250,7 @@
     "invalid": "Die Frage ist unvollständig."
   },
   "class": {
-    "bulkEmpty": "Bitte wähle mindestens eine Klasse oder einen Schüler aus.",
+    "bulkEmpty": "Bitte wähle mindestens eine Klasse oder eine Person aus.",
     "bulkTooMany": "Wähle höchstens 200 Einträge auf einmal aus.",
     "invalidName": "Ungültiger Klassenname",
     "createFailed": "Klasse konnte nicht erstellt werden. Möglicherweise existiert bereits eine Klasse mit diesem Namen.",
@@ -288,22 +258,22 @@
     "updateFailed": "Klasse konnte nicht aktualisiert werden. Möglicherweise existiert bereits eine Klasse mit diesem Namen.",
     "deleteFailed": "Klasse konnte nicht gelöscht werden",
     "invalidClassId": "Ungültige Klassen-ID",
-    "addStudentFailed": "Schüler konnte nicht hinzugefügt werden",
-    "removeStudentFailed": "Schüler konnte nicht entfernt werden",
-    "updateStudentFailed": "Schülername konnte nicht aktualisiert werden",
+    "addStudentFailed": "Person konnte nicht hinzugefügt werden",
+    "removeStudentFailed": "Person konnte nicht entfernt werden",
+    "updateStudentFailed": "Name konnte nicht aktualisiert werden",
     "unauthorized": "Keine Berechtigung für diese Aktion",
-    "invalidStudentId": "Ungültige Schüler-ID",
-    "moveStudentFailed": "Schüler konnte nicht zur Klasse hinzugefügt werden",
-    "removeFromClassFailed": "Schüler konnte nicht aus der Klasse entfernt werden",
-    "getStudentClassesFailed": "Klassen des Schülers konnten nicht geladen werden",
-    "listAllStudentsFailed": "Schülerliste konnte nicht geladen werden",
-    "studentsFailed": "Die Schüler dieser Klasse konnten nicht geladen werden",
-    "createStudentFailed": "Schüler konnte nicht angelegt werden",
+    "invalidStudentId": "Ungültige ID der Person",
+    "moveStudentFailed": "Person konnte nicht zur Klasse hinzugefügt werden",
+    "removeFromClassFailed": "Person konnte nicht aus der Klasse entfernt werden",
+    "getStudentClassesFailed": "Klassen der Person konnten nicht geladen werden",
+    "listAllStudentsFailed": "Liste der Lernenden konnte nicht geladen werden",
+    "studentsFailed": "Die Lernenden dieser Klasse konnten nicht geladen werden",
+    "createStudentFailed": "Person konnte nicht angelegt werden",
     "invalidBirthdate": "Ungültiges Geburtsdatum",
     "studentPinFailed": "Code konnte nicht geladen werden",
     "regenPinFailed": "Neuer Code konnte nicht generiert werden",
     "classNotOwned": "Diese Klasse gehört dir nicht oder existiert nicht mehr",
-    "cannotManageStudent": "Du darfst diesen Schüler nicht verwalten",
+    "cannotManageStudent": "Du darfst diese Person nicht verwalten",
     "birthdateInFuture": "Das Geburtsdatum darf nicht in der Zukunft liegen."
   },
   "ai": {
@@ -352,7 +322,7 @@
   },
   "assignments": {
     "classRequired": "Wähle eine Klasse.",
-    "class_empty": "In dieser Klasse ist noch kein Kind.",
+    "class_empty": "In dieser Klasse ist noch keine Person.",
     "class_inactive": "Diese Klasse ist deaktiviert.",
     "class_not_found": "Diese Klasse wurde nicht gefunden.",
     "quiz_not_found": "Dieses Quiz wurde nicht gefunden.",

@@ -49,7 +49,7 @@ Only routes write `data-scene` and `data-surface` on `<html>` (`registerScene` /
 
 - **Artwork only.** `Landscape` renders the Tagwerk mountain lake (`stage` `1366×176` or `phone` `390×214`, `preserveAspectRatio="none"`) using CSS scene tokens (`--licht: #FFAF5B`, `--saum: #FFD887`, `--schnee: #FFF4D7` / `#FFDBAD`, `--fern: #7AACBE`, `--fels: #3D84A2`, `--grat: #1A4E71`, `--ufer: #0C3149`, `--see: #2D93A0` / `#1A4E71`, `--spiegel: #81CBC9` / `#3D84A2`). The ship is hidden in `lobby` and landscape `start` (`min-aspect-ratio: 1`) and scaled vertically on `ranking` and `podium`.
 - **Fit and space reservation.** `__root.tsx` computes `useLandscapeHeight(surface)` (`0` on `console` or when `useLandscapeFit("none")` is active) and writes `--landscape-h` on `<html>`. On `stage`, it renders on `lobby` (`0.7`), `podium` (`0.68`) and `ranking` (`0.54`, matching `fit: "side"`) only when `width >= 1024`, `height >= 720` and `width / height < 2`. On `phone`, it renders on `start` and `lobby` when `height > 576` and `width / height < 0.6` (wide `start` at `ratio >= 1` reuses `lobby` stage height). Every route wrapper reserves `--landscape-h` (`pb-[var(--landscape-h,0px)]` in `GameWrapper`, `SoloShell`, `SoloNameScreen` and `/display/play`, or `margin-top: var(--landscape-h)` on the entry footer; `/assignment/` does not reserve `--landscape-h` and leaves the landscape off).
-- **Theme controls.** Two independent landscape switches (`managerGame` for beamer, `playerGame` for phones) toggle the picture per surface without sliders or color pickers. Custom `animatedCss` never loads on `/` or `/manager`.
+- **Theme fields.** A stored theme switches the picture per surface (`managerGame` for beamer, `playerGame` for phones). The Design page keeps both values and shows no control for them. Custom `animatedCss` never loads on `/` or `/manager`.
 
 ### `applyTheme` Rule (`features/theme/apply.ts`)
 
@@ -226,7 +226,7 @@ A link that looks like a button stays a link and takes its classes from `buttonC
 
 **Cards and spacing**
 
-- Stage and editor `Card` uses `flex flex-col gap-4 rounded-theme border border-hairline bg-surface p-4 shadow-flat`. On stage use `text-game-fg`.
+- Stage `Card` uses `flex flex-col gap-4 rounded-theme border border-hairline bg-surface p-4 shadow-flat` and `text-game-fg`.
 - Console `SectionCard` uses `rounded-theme bg-surface p-4 outline-1 -outline-offset-1 outline-line` without a shadow. Inner surfaces use `p-3`.
 - One element owns each gap. Use `gap-4` below the page header, between cards and between fields, `gap-6` between titled groups, `mt-1` between a label and its field, and `gap-2` between buttons.
 
@@ -339,7 +339,7 @@ The admin console is the **backstage manifestation** of the same flat design lan
 
 > **Normative surface contract — Manager / Console**
 >
-> **Allowed component families:** ListRow, SectionCard, Badge, BulkActionToolbar, LabelRow, ToggleField, FilterPill, OverflowMenu, NavItem, EmptyState
+> **Allowed component families:** ListRow, SectionCard, Badge, SelectionBar, LabelRow, ToggleField, FilterPill, OverflowMenu, NavItem, EmptyState
 >
 > **Tokens:** Console-pinned (`--color-primary` `#0c3149`, `--color-accent` `#ffd264`), console surfaces (`--surface-*`, `--ink-*`)
 >
@@ -431,8 +431,6 @@ Bestätigungsknöpfe folgen derselben Absicht: `AlertDialog` ist standardmässig
 
 **D5 — Surface hierarchy, never `bg-white`.** Use `bg-surface` (cards, dialogs and popovers), `bg-surface-2` (list row hover), `bg-surface-3` (muted controls), and `bg-surface-4` (neutral chips). **Carve-out:** fixed modal/dialog scrims (D10) use `bg-overlay` (`rgb(15 38 57 / 0.6)`).
 
-Rückfragen im Kopf des Quiz-Editors verwenden wie `AlertDialog` die Fläche `bg-surface` mit `border-hairline`, `p-6` und `shadow-flat`. Ihre Knöpfe stehen mobil gleich breit untereinander und ab `sm` rechts nebeneinander.
-
 Die Hülle des Quiz-Editors schneidet mit `overflow-clip` ab, nicht mit `overflow-hidden`. Eine Fläche mit `overflow-hidden` rollt beim Fokussieren eines Fehlers trotzdem mit und schiebt den Kopf mit «Speichern» aus dem Bild. Scheitert das Speichern, liegt der Fokus auf dem Element, das den Fehler behebt, und dieses ist sichtbar markiert.
 
 **D6 — Ink-on-fill rule (Guardrail #5 adapted for console).** Never white text on colored fills. On status badges (green/red/amber) and gold accent fills, use `text-ink` or the dedicated status `-text` token. White text is allowed **only** on the pinned primary (`--color-primary: #0c3149`), the pinned `--danger-bg`, `--accent-contrast` (darkened primary, intentionally lowered for AA white-text legibility; see Console Tokens table), or on stage (accepted STAGE convention, not console).
@@ -441,9 +439,11 @@ Die Hülle des Quiz-Editors schneidet mit `overflow-clip` ab, nicht mit `overflo
 
 **D8 — Touch targets.** Provide at least 44×44px on mobile. Buttons including `sm` and bulk actions stay at least 44px tall at every width. Only filter pills may shrink to 36px from `sm` (`token-ok: toolbar-density-36`).
 
-**D9 — Radius.** Use `rounded-theme` for cards, dialogs, popovers, fields, list rows and answer tiles, `rounded-lg` for buttons, inner surfaces and notices, and `rounded-full` for chips, switches and avatars.
+**D9 — Radius.** In der Konsole ist `--radius-theme` 7 px (`console/tokens.css`). Use `rounded-theme` for cards, dialogs, popovers, fields and answer tiles, `rounded-lg` for buttons, inner surfaces and notices, and `rounded-full` for chips, switches and avatars. Listenzeilen haben keinen eigenen Radius (W6 Punkt 3).
 
-**D10 — Dialog standard = Radix Dialog + uniform scrim.** All modal/dialog overlays use Radix Dialog (focus-trap, Escape-to-close, return-focus) with `bg-overlay` scrim (the only sanctioned dark fill, fixed overlay only). In nested `DialogPanel` dialogs, overlay and content share the same stacking level so DOM order puts the newer scrim above the underlying panel. Sizes (`s`, `m`, `l`, `xl`) follow §3·B DialogPanel / AlertDialog. Replaces custom div + manual escape handlers + scattered `bg-black/*` inconsistency. (See §2 Guardrail #6 carve-out.)
+**D10 — Dialog standard = Radix Dialog + uniform scrim.** All modal/dialog overlays use Radix Dialog (focus-trap, Escape-to-close, return-focus). `DialogPanel` and `AlertDialog` use the `bg-overlay` scrim, the mobile drawer `bg-black/40` (the only sanctioned dark fills, fixed overlays only). In nested `DialogPanel` dialogs, overlay and content share the same stacking level so DOM order puts the newer scrim above the underlying panel. Replaces custom div + manual escape handlers + scattered `bg-black/50` / `bg-black/30` inconsistency. (See §2 Guardrail #6 carve-out.)
+
+Fenster haben vier Stufen (`size` an `DialogPanel` und `AlertDialog`): `s` 512 px (Standard), `m` 672 px, `l` 896 px, `xl` 1152 px. Mit `size` stehen Kopf und Knopfzeile, die Mitte rollt, die Höhe ist höchstens der Bildschirm minus 64 px. Unter 640 px füllen `m`, `l` und `xl` den Bildschirm. Neben einem X steht kein Knopf «Schliessen».
 
 **D11 — Primitives mandatory.** Compose from existing inventory: ListRow (table rows), SectionCard (section containers), EmptyState (zero-state screens), FilterPill (filter/tag UI), Badge/StatusBadge (labels), PageHeader (page titles), NavItem (navigation), SubGroup (nav grouping). No handmade row lookalikes or card re-implementations. Adopt vs. refactor; migrate ClassList + StudentList to ListRow (D13, W5).
 
@@ -459,7 +459,9 @@ The **Schule/School** group renders **only when Klassen-Modus (System → Mode) 
 
 18 flat nav items collapse into this 4-group hierarchy. Desktop rail preserves grouping via SubGroup primitive.
 
-**D13 — List-action pattern (<600px).** Rows in lists show max. 1–2 primary actions inline; overflow goes to ⋮ menu. **Title stays always visible** (`min-w-0 flex-1` + guaranteed minimum row width): below `sm` it wraps to max. two lines and breaks long words, from `sm` it truncates on one line (`rowTitleClass`). Below `sm` the block around title and meta line reserves both title lines (stable row height for one meta line, rows with chips grow with them). Title and meta always stand together. `showLabel` turns the one action a row exists for into a labelled primary button, for example «Übernehmen» in the running games. And below `sm` actions that do not fit beside the title move to their own line. Mobile screenshot in `manager-uiux-review/03-quiz--mobile.png` shows the problem (title vanished, width:0). Fixes W3-1 + W1-4.
+Die Schublade hat keinen Rahmen. Sie hebt sich durch Schleier und Schatten ab.
+
+**D13 — List-action pattern (<600px).** Rows in lists show max. 1–2 primary actions inline; overflow goes to ⋮ menu. **Title stays always visible** (`min-w-0 flex-1` + guaranteed minimum row width): below `sm` it wraps to max. two lines and breaks long words, from `sm` it truncates on one line (`rowTitleClass`). Below `sm` the block around title and meta line reserves both title lines (stable row height for one meta line, rows with chips grow with them). Title and meta always stand together. `showLabel` turns the one action a row exists for into a labelled secondary button, for example «Übernehmen» in the running games. And below `sm` actions that do not fit beside the title move to their own line. Mobile screenshot in `manager-uiux-review/03-quiz--mobile.png` shows the problem (title vanished, width:0). Fixes W3-1 + W1-4.
 
 **D14 — Primary-action placement = shell-owned ActionFooter (full-width band).** Every tab-level primary action (Create, Import, Start, Save, bulk) docks into the shared `ActionFooter` (`components/ui/ActionFooter.tsx`). The footer is **owned by `ConsoleShell`**, not by the tab panel: it is a `shrink-0` sibling of the scrollable body (Nav rail + Tabpanel), spanning the **full ConsoleShell width** like the header — from left shell edge to right shell edge, under both navigation and content. Tabs **register** footer content via a shell-local portal host (`ActionFooterHost` + context `register()` with mandatory cleanup); they do not mount their own sticky/fixed footer surface.
 
@@ -474,6 +476,8 @@ ConsoleShell
 **Supersedes (deprecated 2026-08-01, program #983):** The prior D14 wording that treated ActionFooter as a *direct flex child of the tabpanel* with `position: sticky`, negative margin bleed (`-mx-4 -mb-4` / `sm:-mx-6 sm:-mb-6`), and content `pb-20` / `scroll-padding-bottom` clearance. Those patterns solved W2/W3 sticky geometry but clip the nav rail and force overlay hacks. They are **forbidden** for new work (see AF-03, AF-17). Migration: WP-AF03…AF09 under parent issue #983.
 
 **Still true from prior D14:** Top-of-list creation bars or header-corner create buttons are a D14 violation for the screen's primary action. Header actions in normal document flow remain conformant **only** for secondary/utility actions (refresh, filter, view toggles). Actions must never float **over** content (F5 regression). EmptyState recovery CTAs may stay in content when they solely fix the empty state and are not duplicated in the footer (AF-09). Origin: W3-3; re-affirmed 2026-07-17 (Quiz top creation bar); shell-band rewrite 2026-08-01 (#983 / AF-01…AF-18).
+
+**Umzüge.** Bedienelemente wechseln ihren Ort nur mit Joëls Ja (30.12.2026).
 
 #### Manager ActionFooter Manifest (AF-01…AF-18)
 
@@ -533,7 +537,7 @@ The API maps these zones as named props/slots. Unstructured free `children` are 
 - Search, filter, sort, view toggles  
 - Purely informative preview  
 - Row actions and their overflow menus  
-- List selection actions in `BulkActionToolbar` (W6, point 10). The catalog keeps Create in the footer during selection.
+- List selection actions in `SelectionBar` (W6, point 10). The catalog keeps Create in the footer during selection.
 - Navigation  
 - Form fields that constitute the page body  
 - Modal actions in the respective dialog footer  
@@ -575,6 +579,8 @@ An `EmptyState` recovery CTA may remain in content when it solely resolves the e
 | Success | toast or short status without lasting layout shift |
 
 ##### AF-13 – Accessibility
+
+Ein Knopf mit sichtbarem Wort hat keine Blase, die das Wort wiederholt. Jeder gesperrte Knopf nennt den Grund.
 
 - Shell host is a semantic `<footer>` with translated `aria-label`.  
 - Natural tab order: Controls → secondary → Primary.  
@@ -669,21 +675,19 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 **D28 — Scrollbar canon.** Every in-app scroll surface (console content, navigation rail, drawers, any `overflow-y-auto` panel) uses the themed scrollbar treatment (`.console-scroll` / `.nav-scroll`: `scrollbar-width: thin`, primary-tint rounded thumb, transparent track) — never the raw OS scrollbar. New scroll containers add the shared class; do not hand-roll per-container scrollbar CSS. `scrollbar-gutter: stable` only where layout-shift on overflow toggle matters (main content), not on narrow rails.
 
-List wrappers use `space-y-3` between rows.
-
 ---
 
 ### W6 Amendments — Row-System Kanon (2026-07-22)
 
 **Row-System-Kanon (SDD: docs/specs/manager-row-system.md R1–R27).** Vereinheitlichung aller Manager-Listenzeilen (9 Tabs) unter einheitlichen Design-Entscheidungen. Neue normative Punkte:
 
-1. **Hover nur am Klickziel.** Der aktivierbare Zeilenkörper erhält bei Hover `bg-surface-2`. Die Hülle und passive Metadaten bleiben stabil. Die Auswahl behält `bg-accent-tint`, `outline-brand-primary` und ihren Indikator.
+1. **Hover nur am Klickziel.** Der aktivierbare Zeilenkörper erhält bei Hover `bg-surface-2`. Die Hülle und passive Metadaten bleiben stabil. Die Auswahl behält `bg-accent-tint` und den 4 px breiten Balken in `--ink` am linken Rand.
 
 2. **`console/rowStyles.ts` = Single Source.** Zustandsfarben EXKLUSIV branchen. Tailwind v4 ordnet die Basis-Utilities unabhängig von der `clsx`-Reihenfolge.
 
-3. **Zeilendichte.** `default` verwendet `p-4`, `compact` verwendet `px-4 py-2`. Titel tragen `text-sm font-semibold`, Metadaten `text-xs`. Die Ruhekontur ist `outline-1 -outline-offset-1 outline-line`, die Auswahl `outline-2 -outline-offset-2 outline-brand-primary`. Beide bleiben ohne Schatten.
+3. **Liste und Zeile.** Eine Liste ist eine Fläche: `rowListClass` zieht die Linien darüber, dazwischen und darunter, die Zeilen haben keine eigene Karte, Kontur oder Schatten. Zeilen sind mindestens 56 px hoch (`min-h-14 px-4 py-1.5`). Titel tragen `text-sm font-semibold`, Metadaten darunter `text-xs`.
 
-4. **Leading-Icons und Aktions-Hover.** Leading-Icons verwenden `text-ink-muted` (D22a). Jeder Aktionsknopf verwendet die eigene Hover-Fläche gemäss D4.
+4. **Kein Symbol vor dem Titel.** Zeilen zeichnen kein führendes Symbol. Jeder Aktionsknopf verwendet die eigene Hover-Fläche gemäss D4. Die Löschtaste ist in Ruhe ein graues Symbol und wird erst bei Hover und Tastaturfokus rot. Eine gewählte Option einer Einzelwahl (`SelectableRow`) zeigt den Auswahlkreis rechts.
 
 5. **`assignTriggerClass` kompakt.** `before:-inset-y-3` erweitert die Trefferfläche auf mindestens 44 px. Bei einer Zeile reicht der freie Rand. Der Behälter nutzt `flex flex-wrap items-center gap-x-1.5 gap-y-6`, damit nur zwischen umgebrochenen Chip-Zeilen 24 px Platz bleiben. Die Chips haben keine vertikalen Aussenabstände.
 
@@ -693,9 +697,9 @@ List wrappers use `space-y-3` between rows.
 
 8. **W7-D27 wurde NICHT übernommen.** Checkbox bleibt im selection-Slot, ⋮ bleibt letzter Action-Slot — Bestand über Perfektionismus.
 
-9. **SettingRow-Grid-Kanon.** Alle Einstellungszeilen (LabelRow/ToggleField) nutzen `sm:grid-cols-[15rem_minmax(0,1fr)]` — Label-Spalte FIX 15rem (== pl-60-Beschreibungslinie), Controls beginnen exakt dort. Mobile: Schalter stehen rechts neben dem Namen (`grid-cols-[minmax(0,1fr)_auto]`), Sperrgrund, Beschreibung und Status darunter über die ganze Breite. Andere Felder stapeln weiterhin unter ihrer Beschriftung. Verbot: `sm:max-w-60`-Label-Breiten verursachen Switch-Drift.
+9. **SettingRow-Grid-Kanon.** Alle Einstellungszeilen (LabelRow/ToggleField) nutzen `sm:grid-cols-[15rem_minmax(0,1fr)]` — Label-Spalte FIX 15rem (== pl-60-Beschreibungslinie), Controls beginnen exakt dort. Jede Zeile endet mit einer Linie in `--line`. Mobile: Schalter stehen rechts neben dem Namen (`grid-cols-[minmax(0,1fr)_auto]`), Sperrgrund, Beschreibung und Status darunter über die ganze Breite. Andere Felder stapeln weiterhin unter ihrer Beschriftung. Verbot: `sm:max-w-60`-Label-Breiten verursachen Switch-Drift.
 
-10. **Bulk-Toolbar-Kanon.** Genau EINE Komponente (BulkActionToolbar), rendert sich selbst mit `mb-3 w-full`. Slot IMMER direkt nach Filter-/Suchzeile, vor Select-all/Liste. Button-Reihenfolge: [Aktivieren][Deaktivieren][…][Löschen], Löschen letzte Aktion, variant="danger", Label immer manager:bulk.deleteSelected. Kein View-eigener Wrapper.
+10. **Sammelleiste.** Genau EINE Komponente (`SelectionBar`). Sie ersetzt die Zeile «Alle auswählen», steht direkt über der Liste und ist immer 44 px hoch, damit sich beim ersten Häkchen keine Zeile verschiebt. In Ruhe: Häkchen mit «Alle auswählen». Mit Auswahl: Anzahl, Aktionen (Löschen zuletzt), «Auswahl aufheben». Eine einzelne Aktion steht immer als Wort da, mehrere wandern auf schmalen Fenstern ins Menü.
 
 11. **Selection-Kanon.** Zeilen-Checkboxen IMMER als Sibling AUSSERHALB klickbarer Karten-/Zeilen-Wrapper (ListRow: selection-Prop bzw. Sibling-Div); die Karte daneben trägt `min-w-0 flex-1`. Header-Checkbox mit indeterminate; Auswahl-Scope = gefilterte IDs (useEntitySelection).
 
@@ -707,7 +711,7 @@ List wrappers use `space-y-3` between rows.
 
     Formulardialoge (Klasse anlegen und umbenennen, Schüler anlegen) schliessen erst nach der Erfolgsantwort. Bei einem Fehler bleiben sie mit allen Eingaben offen. Der Absendeknopf ist während der Anfrage und bei leerem Pflichtnamen gesperrt. Jedes Feld hat ein sichtbares `label`, der Platzhalter ersetzt es nicht.
 
-14. **Select-Breiten.** Formulare/Settings-Selects nie full-width auf Desktop — `w-full sm:w-72` (bzw. max-w-sm) rechtsbündig in der Control-Spalte.
+14. **Select-Breiten.** Die Breite richtet sich nach dem Layout. Nebeneinander (`LabelRow`/`ToggleField` mit Beschriftung links) sind Selects am Desktop nie volle Breite: `w-full sm:w-72` (bzw. `max-w-sm`) in der Control-Spalte. Gestapelt (`layout="stacked"`, zum Beispiel im Fenster der Spieloptionen) füllt das Select seine Spalte (`sm:w-full`).
 
 15. **i18n.** Keine neuen defaultValue-Fallbacks; Bulk-Vokabular aus manager:bulk.*.
 
@@ -768,7 +772,7 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 **Manager/Console tokens and components MUST NOT appear in Presenter views.** Forbidden:
 
 - Console tokens: `--surface-*`, `--ink-*`, `--line`, `--ring-selected`
-- Console components: ListRow, SectionCard, BulkActionToolbar, LabelRow, ToggleField, FilterPill (console version), NavItem (console nav)
+- Console components: ListRow, SectionCard, SelectionBar, LabelRow, ToggleField, FilterPill (console version), NavItem (console nav)
 - Console palette / pinned tokens: `--color-primary` (console `#0c3149` pin) is conceptually different from stage primary (runtime-themed)
 
 ### Scene Text on a Display
@@ -818,11 +822,11 @@ Player-facing game views use the same stage tokens and guardrails as the Present
 
 - Join form text (`Username`, `PlayerNameSelect`, `EmojiPinInput`): `text-field-ink`, hints and placeholders `text-field-ink/70`, hover and active row `bg-field-cream`. A chosen class name stands in full above the search field; the join button only says «join» (`join:classJoin.submit` in both forms) and points at that line with `aria-describedby`. Choosing a name focuses the first empty PIN field and leaves the emoji picker closed. An empty class list shows one `role="status"` line and no controls; a search without a hit keeps the search field. With two fields both labels are visible. Only errors about the name set `aria-invalid` and sit under the name; every other error sits before the button.
 - **Connection loss while joining.** The form stays with the PIN, the name, the class list and the emoji PIN. Its button is disabled and reads `common:reconnecting`. An attempt without a reply can be sent again once the connection is back. A linked PIN goes out by itself, once per connection, until the server answers or the player types another one. A late answer to a PIN the player has replaced is ignored.
-- **Solo result.** The footer button names what comes next: `game:solo.next`, on the last question `game:solo.finish` («Zum Ergebnis») or `game:solo.finishAssignment`. It does not move; the celebration belongs to `ScoreToast`. On phones the finished screen shows the quiz title at `text-xl`, below the weight of the score. An empty leaderboard says «no results» only after the server answered: it reads `common:loading` while the score is on its way and is left out after a failed submission. The result stays after a reload or a visit to the study or trophy page until «Nochmal spielen»; leaving a running round keeps it too. Unanswered questions get their own tile, and the rate then takes the full row, so no tile stands alone.
-- **Solo verdict.** When the answer is checked, verdict and solution scroll into view above the action row (`SoloAnswers`, `scrollIntoView` with `block: "nearest"`). Colour never carries the verdict alone: solo and assignments name it in `ScoreToast`, practice in the `solo-note` line, which holds its place from the start so the answers do not move. A slider value inside the tolerance is right, and the card still names the exact one. A missed pin shows the right zones, and the line above the picture says so.
+- **Solo result.** The last row holds «Auto-Weiter» and the button that names what comes next: `game:solo.next`, on the last question `game:solo.finish` («Zum Ergebnis») or `game:solo.finishAssignment`. Practice has «Beenden» in place of the toggle and never shows a number. The end is one board (`PhoneSoloFinish`): the points stand on the edge, «8 von 10 richtig, Platz 3 der Rangliste» below, then play again, trophies, leaderboard and study. Under a quarter right it says «dabei» without points and place. A score that did not arrive takes the main button for «Nochmals senden». A trial run from the editor has only the way back.
+- **Solo verdict.** The verdict comes onto the question board itself (`outcome` of `PhoneQuestionBoard`): ring and send button go, the board fills as in the live game (all for right, half for partly right, none for wrong), and it scrolls into view in a low window. The own entry carries ✓ or ✕, the right tile its ✓ only if one tile alone has the text the server sent, otherwise the solution is a sentence. Steps get marks only where the solution proves them. A slider value inside the tolerance is right, and the board still names the exact one. A missed pin shows the right zones. Tiles that are sent with one tap keep the room of the last row from the start, except below 480 px of height.
 - **Solo messages.** Load errors and the study lock use `SoloMessageCard`: the message, then the primary way on (`common:offlinePage.retry` or `game:study.checkAgain`), then the `stage` button. When an assignment could not be handed in, sending it again is the primary action.
-- **Assignment (`/quizz/:id/assignment/:assignmentId`).** Sign-in, overview and result stand on one `AssignmentCard`; the parts live in `features/game/components/assignment/`. Every page has one primary button, on the overview the way on (start, continue, try again, submit) or the solutions once nothing else is left. The questions run on the solo stage: `SoloShell` shows the child's name and «sign out» (`headerAction`) instead of the mode badge and no total score. From ten minutes before the deadline the bar names the time, on phones in its lower padding above `ScoreToast`. An answer without a reply stays locked and is sent again as it was, because the first one counts. No leaderboard, no trophies. Solutions show only after the server has released them again at that moment. Each new view hands the focus to its heading or message. The solutions name each verdict in words beside the colour and keep «back» in a bar at the bottom.
-- **Shared result (`/r/:id`).** The three podium columns use the same type. Steps and medals show the rank, so shared places look alike.
+- **Assignment (`/quizz/:id/assignment/:assignmentId`).** Sign-in, overview and result stand on one `AssignmentCard`; the parts live in `features/game/components/assignment/`. Every page has one primary button, on the overview the way on (start, continue, try again, submit) or the solutions once nothing else is left. The questions run on the solo board (`PhoneSoloQuestion`): a row under the head shows the child's name and «sign out», from ten minutes before the deadline also the time, and no points. The verdict comes without solution, points, trophy or a ✓ on a tile. An answer without a reply stays locked and is sent again as it was, because the first one counts. No leaderboard, no trophies. Solutions show only after the server has released them again at that moment. Each new view hands the focus to its heading or message. The solutions name each verdict in words beside the colour and keep «back» in a bar at the bottom.
+- **Shared result (`/r/:id`).** One phone board (`SharedBoard`): title and date at the top, the best three on the edge at 62 %, everyone else and the actions below. Places are plain numbers, so shared places look alike. The winner sticker (`TrophySticker`) is a 540 × 675 card on the accent colour that names the rank once; it shows no medal and no trophies.
 - The emoji picker focuses its search on opening, except when a slot is tapped on a touch screen (`pointer: coarse`): the keyboard would cover the symbols. When its data arrives, it scrolls into view only while focus remains inside or on a slot. The keyboard-active emoji keeps an inset `outline-field-ink` even when the pointer hovers over another symbol.
 
 ### Critical Prohibition: No Console or Presenter Cross-Leakage
@@ -837,11 +841,21 @@ The client and Presenter share the stage design system; they differ in PURPOSE, 
 
 ---
 
+## 8·E Frageneditor
+
+- Ab `md` stehen links die Fragenliste, in der Mitte Fragetext, Antworten und Medien und rechts Typ, Zeit und Punkte. Ab `lg` misst die Liste 300 px und die rechte Spalte 250 px. Auf dem Handy öffnet die Fragenliste eine eigene Ansicht. Die Einstellungen lassen sich unter der Frage aufklappen.
+- Jede Fragenzeile ist 52 px hoch. Eine Zeile ist nie höher, wenn sie aktiv ist. Die aktive Zeile erhält `bg-surface-2` und eine linke Kante. Die Zeilenaktionen ändern die Höhe nicht.
+- Der Kopf zeigt den Speicherstand als Text. Er unterscheidet zwischen ungespeicherten Änderungen, einem Entwurf in diesem Browser, einem laufenden Speichervorgang und bestätigter Speicherung. Er zeigt auch Verbindungsprobleme, Konflikte und fehlgeschlagene Sicherungen an.
+- «Ansehen» ersetzt die drei Spalten: links der Beamer (1366 × 768, höchstens 900 px breit gezeigt), rechts das spielbare Handy (390 × 844, auf 0.62 verkleinert). Unter `md` steht das Handy zuoberst. Beide sind die echten Ansichten in eigenen Rahmen, ohne Uhr, Ton und Verbindung, und zeigen den Stand im Editor, auch ohne Speichern.
+- Jede Ansicht hat höchstens eine Hauptaktion. Im Editor ist «Speichern» die Hauptaktion, sobald es Änderungen gibt, in «Ansehen» ist es «Zurück zum Editor». Die Spalten und Dialoge verwenden die Konsolen-Tokens.
+
+---
+
 ## Surface-Family Sanity Check
 
 | Surface | Tokens | Allowed Components | Forbidden |
 |---------|--------|-------------------|-----------|
-| Manager / Console | Console-pinned: `--color-primary` (`#0c3149`), `--surface-*`, `--ink-*` | ListRow, SectionCard, Badge, BulkActionToolbar, NavItem, LabelRow, ToggleField, OverflowMenu | Game tokens, stage components, game-tiles |
+| Manager / Console | Console-pinned: `--color-primary` (`#0c3149`), `--surface-*`, `--ink-*` | ListRow, SectionCard, Badge, SelectionBar, NavItem, LabelRow, ToggleField, OverflowMenu | Game tokens, stage components, game-tiles |
 | Presenter (Host / Display) | Stage: `--answer-N`, `--state-correct/wrong`, `--game-fg`, runtime-primary | AnswerButton, LeaderboardRow, TierBadge, Timer, Modal, Button | Console tokens, Manager components |
 | Client (Player) | Stage (identical to Presenter) | Input, Button, AnswerTile, Modal, EmptyState | Console, Manager, Presenter-specific logic |
 

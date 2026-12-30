@@ -170,6 +170,7 @@ export type CreatePyramidSceneFn = (
 ) => HostedPyramidScene
 
 export interface AttachPyramidPixiOptions {
+  signal?: AbortSignal
   createApplication?: CreatePyramidPixiApplication
   createScene?: CreatePyramidSceneFn
   background?: number
@@ -223,7 +224,7 @@ async function createDefaultApplication(
     resolution: options.resolution,
     autoDensity: options.autoDensity,
     antialias: options.antialias,
-    autoStart: true,
+    autoStart: false,
   })
   return app
 }
@@ -241,7 +242,7 @@ async function resolvePyramidSceneAssets(
   if (options.assets) return options.assets
   if (options.loadAssets === false) return undefined
   try {
-    return await loadPyramidSceneAssets()
+    return await loadPyramidSceneAssets(options.signal)
   } catch {
     return undefined
   }
@@ -267,6 +268,8 @@ export async function attachPyramidPixiApplication(
   options: AttachPyramidPixiOptions = {},
   environment: PyramidPixiEnvironment = createDefaultEnvironment(),
 ): Promise<AttachPyramidPixiResult> {
+  const { signal } = options
+  if (signal?.aborted) throw signal.reason
   const createApplication = options.createApplication ?? createDefaultApplication
   const background =
     typeof options.background === "number"
@@ -324,6 +327,7 @@ export async function attachPyramidPixiApplication(
   function cleanup(): void {
     if (cleanupRunning || cleanupComplete) return
     cleanupRunning = true
+    signal?.removeEventListener("abort", cleanup)
     try {
       runCleanupStep(() => app.ticker.stop())
       if (observingCanvas && resizeObserver) {
@@ -354,10 +358,17 @@ export async function attachPyramidPixiApplication(
   }
 
   try {
+    if (signal?.aborted) throw signal.reason
+    signal?.addEventListener("abort", cleanup)
+    ;(app as { render?: () => void }).render?.()
     if (options.createScene) {
       scene = options.createScene(app)
     } else {
       const assets = await resolvePyramidSceneAssets(options)
+      if (signal?.aborted) {
+        assets?.release?.()
+        throw signal.reason
+      }
       releaseAssets = assets?.release
       scene = createHostedPyramidScene(app, {
         assets,
@@ -392,6 +403,8 @@ export async function attachPyramidPixiApplication(
     if (options.quality === "low") (app.ticker as { maxFPS?: number }).maxFPS = 30
     if (prefersReducedMotion || environment.document.visibilityState === "hidden") {
       app.ticker.stop()
+    } else {
+      app.ticker.start()
     }
 
     options.onReady?.(app, scene)

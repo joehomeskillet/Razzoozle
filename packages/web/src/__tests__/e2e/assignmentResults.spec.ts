@@ -63,13 +63,14 @@ test.beforeAll(async () => {
           export const useSocket = () => ({ socket, isConnected: true })
           export const useEvent = () => {}
         `
-        if (id.endsWith("/contexts/config-context")) return "export const useConfig = () => ({ results: [], klassenEnabled: false })"
+        if (id.endsWith("/contexts/config-context")) return "export const useConfig = () => ({ results: [], klassenEnabled: true })"
         if (id !== `\0${entry}`) return
         return `
           import "/src/index.css"
           import "@fontsource-variable/rubik/wght.css"
           import { createElement } from "react"
           import { createRoot } from "react-dom/client"
+          import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
           import { createInstance } from "i18next"
           import { I18nextProvider } from "react-i18next"
           import common from "/src/locales/de/common.json"
@@ -80,8 +81,15 @@ test.beforeAll(async () => {
           import { SelectConsoleTabProvider } from "/src/features/manager/contexts/select-console-tab"
           const i18n = createInstance()
           await i18n.init({ lng: "de", resources: { de: { common, game, manager, errors } }, ns: ["common", "game", "manager", "errors"] })
+          const rootRoute = createRootRoute()
+          const router = createRouter({
+            routeTree: rootRoute.addChildren([
+              createRoute({ getParentRoute: () => rootRoute, path: "/manager/config/$tab", component: ConfigResults }),
+            ]),
+            history: createMemoryHistory({ initialEntries: ["/manager/config/results"] }),
+          })
           createRoot(document.getElementById("root")).render(createElement(I18nextProvider, { i18n },
-            createElement(SelectConsoleTabProvider, { onSelect: key => document.body.dataset.tab = key }, createElement(ConfigResults))))
+            createElement(SelectConsoleTabProvider, { onSelect: key => document.body.dataset.tab = key }, createElement(RouterProvider, { router }))))
         `
       },
     }],
@@ -169,7 +177,7 @@ test("keeps a closed deadline while changing limits, preserves a failed draft an
   await openList(page)
   await menuAction(page, 1, "Auftrag ändern")
   const edit = page.getByRole("dialog")
-  const attempts = edit.getByLabel("Versuche je Kind")
+  const attempts = edit.getByLabel("Versuche je Person")
   await attempts.selectOption("")
   let saves = 0
   await page.route(`**/api/assignment/${closed.id}`, (route) => {
@@ -244,7 +252,7 @@ for (const [width, height] of [[320, 568], [390, 844], [1366, 768]]) {
     await button(page, "Speichern").click()
     await expect(edit.getByLabel("Datum")).toHaveAccessibleDescription("Die Frist muss in der Zukunft liegen.")
     await edit.getByLabel("Datum").fill("2027-01-21")
-    await edit.getByLabel("Versuche je Kind").selectOption("5")
+    await edit.getByLabel("Versuche je Person").selectOption("5")
     await edit.getByRole("switch").click()
     await expect(edit.getByText(/Der Auftrag war geschlossen/)).toBeVisible()
     await capture("edit")

@@ -68,8 +68,9 @@ vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({ theme: {} }),
 }))
 
+const tween = vi.hoisted(() => vi.fn(() => ({})))
 vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
-  useReveal: () => ({ tween: () => ({}) }),
+  useReveal: () => ({ tween }),
 }))
 
 vi.mock("@razzoozle/web/features/game/utils/joinUrl", () => ({
@@ -140,6 +141,14 @@ const sidePlaces = (): Record<string, string> =>
   )
 
 describe("lobby places", () => {
+  it.each([3, 17, 21, 37])("builds each card once when a player joins a group of %i", (count) => {
+    snapshot(...Array.from({ length: count }, (_, i) => player(i + 1)))
+    tween.mockClear()
+    fire(EVENTS.MANAGER.NEW_PLAYER, player(count + 1))
+    expect(cards()).toBe(count + 1)
+    expect(tween).toHaveBeenCalledTimes(count + 1)
+  })
+
   it("keeps every avatar in its place when someone leaves, and reuses the free one", () => {
     snapshot(player(1), player(2), player(3))
     const before = places()

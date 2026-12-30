@@ -108,6 +108,10 @@ async fn w0_team_count_reaches_waiting_players() {
                     if options.is_some() { 2 } else { 4 }
                 );
                 assert_eq!(game.selected_modes.time_limit_enabled(), options.is_none());
+                assert_eq!(
+                    game.engine.scoring_seconds(10),
+                    if options.is_some() { i32::MAX } else { 10 }
+                );
                 snapshot::game_to_snapshot(&game)
             };
             for field in ["leaderboard", "timeLimit", "teamCount"] {
@@ -417,7 +421,7 @@ fn status<'a>(
 async fn time_left_for_ben(resumed: &Resumed) -> i64 {
     let ben = socket_events_until(&resumed.clients[1], constants::game::COOLDOWN).await;
     let open = status(&ben, "SELECT_ANSWER").expect("Ben gets the open question");
-    assert!(open.get("timeLimit").is_none(), "S7 only stores timeLimit");
+    assert!(open.get("timeLimit").is_none(), "timed question");
     open["answerDeadlineAtServerMs"].as_i64().unwrap() - open["serverNowMs"].as_i64().unwrap()
 }
 
@@ -528,7 +532,7 @@ async fn reopened_pyramid_can_finish_after_grace_if_ben_never_returns() {
 #[tokio::test]
 async fn a_confirmed_answer_counts_exactly_once_after_a_restart() {
     let restarted = Restarted::after_with(12, true, ExperienceMode::Classic, |game| {
-        game.selected_modes.time_limit = Some(false);
+        game.selected_modes.time_limit = Some(true);
         game.selected_modes.team_count = Some(2);
     })
     .await;

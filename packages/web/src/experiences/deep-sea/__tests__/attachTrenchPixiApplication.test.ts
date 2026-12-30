@@ -155,6 +155,7 @@ describe("attachTrenchPixiApplication asset wiring (dsw-3)", () => {
     )
 
     expect(mocks.loadAssets).toHaveBeenCalledTimes(1)
+    expect(result.app.ticker.start).toHaveBeenCalledOnce()
     expect(release).not.toHaveBeenCalled()
     result.dispose()
     expect(release).toHaveBeenCalledTimes(1)

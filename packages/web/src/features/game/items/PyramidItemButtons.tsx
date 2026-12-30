@@ -17,8 +17,9 @@
  * player + socket + item-registry stores.
  */
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import Button from "@razzoozle/web/components/Button"
 
 import type { ItemTypeId, PlayerItemResult } from "@razzoozle/common/types/game/socket"
 import { STATUS } from "@razzoozle/common/types/game/status"
@@ -33,7 +34,7 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { EVENTS } from "@razzoozle/common/constants"
 import clsx from "clsx"
-import toast from "react-hot-toast"
+import { usePhoneGame } from "@razzoozle/web/features/game/phone/phoneGame"
 import PyramidItemTargetPicker from "@razzoozle/web/features/game/items/PyramidItemTargetPicker"
 import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 
@@ -46,6 +47,9 @@ export interface PyramidItemButtonsProps {
   phase: string
   /** Extra classes for the outer wrapper. */
   className?: string
+  board?: boolean
+  /** Places the item row in the question bar. The picker takes over the question while open. */
+  renderQuestion?: (_items: ReactNode) => ReactNode
 }
 
 /**
@@ -123,11 +127,14 @@ const ItemButton = ({
 export function PyramidItemButtons({
   phase,
   className,
+  board = false,
+  renderQuestion,
 }: PyramidItemButtonsProps) {
   const { t } = useTranslation()
   const { socket, clientId: playerId } = useSocket()
   const gameId = usePlayerStore((s) => s.gameId)
   const pyramidPlayerStatus = usePlayerStore((s) => s.pyramidPlayerStatus)
+  const questionNumber = useQuestionStore((s) => s.questionStates?.current)
 
   const seedIfNeeded = useItemRegistryStore((s) => s.seedIfNeeded)
   const consume = useItemRegistryStore((s) => s.consume)
@@ -139,12 +146,16 @@ export function PyramidItemButtons({
   // return below happens AFTER every hook call (rules-of-hooks: a mounted
   // instance can flip pyramidPlayerStatus from null to non-null between
   // renders, which would otherwise change the hook count and crash React).
-  const [showPicker, setShowPicker] = useState(false)
-  const [pendingItemId, setPendingItemId] = useState<ItemTypeId | null>(null)
+  const [picker, setPicker] = useState<{ itemId: ItemTypeId; questionNumber?: number } | null>(null)
   const pickerTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   const isPyramid = pyramidPlayerStatus != null
   const phaseOpen = isItemPhaseOpen(phase)
+  const showPicker = picker !== null && (!board || (phaseOpen && picker.questionNumber === questionNumber))
+
+  useEffect(() => {
+    if (board) setPicker(null)
+  }, [board, phaseOpen, questionNumber])
 
   // Seed the skeleton budget (1 skip + 1 push-down) once per (game, player).
   useEffect(() => {
@@ -155,7 +166,7 @@ export function PyramidItemButtons({
   // Listen for server response (ack/deny) and rollback inventory on denial.
   useItemResultListener(gameId, playerId)
 
-  if (!isPyramid) return null
+  if (!isPyramid && !board) return null
 
   const phaseDisabled = !phaseOpen
 
@@ -191,8 +202,7 @@ export function PyramidItemButtons({
     const descriptor = ITEM_DESCRIPTORS.find((d) => d.id === itemId)
     if (descriptor?.requiresTarget) {
       pickerTriggerRef.current = trigger ?? null
-      setPendingItemId(itemId)
-      setShowPicker(true)
+      setPicker({ itemId, questionNumber })
       return
     }
 
@@ -201,11 +211,10 @@ export function PyramidItemButtons({
   }
 
   const handleTargetSelect = (targetTeamName: string) => {
-    if (!pendingItemId) return
+    if (!picker || !showPicker) return
 
-    applyItem(pendingItemId, targetTeamName)
-    setShowPicker(false)
-    setPendingItemId(null)
+    applyItem(picker.itemId, targetTeamName)
+    setPicker(null)
   }
 
   // B4/B3: Team candidates for the picker — `name` carries the wire-stable
@@ -213,11 +222,58 @@ export function PyramidItemButtons({
   // name. The server already leaves out the own team. An older server can omit
   // the field; push-down is then disabled instead of crashing the question.
   const teamCandidates: FlowerTeamView[] =
-    (pyramidPlayerStatus.targetTeamIds ?? []).map((teamId) => ({
+    (pyramidPlayerStatus?.targetTeamIds ?? []).map((teamId) => ({
       name: teamId,
       effects: [],
       previousAttackerTeamId: undefined,
     }))
+
+  const closePicker = () => setPicker(null)
+
+  if (board) {
+    const picking = showPicker && teamCandidates.length > 0
+    const items = !isPyramid || !phaseOpen || skipCount + pushDownCount === 0 ? null : (
+      <div
+        role="group"
+        aria-label={t("game:pyramid.item.groupLabel")}
+        data-testid="pyramid-item-buttons"
+        className={clsx("grid w-full gap-1 text-base", className)}
+      >
+        {skipCount > 0 && <p>{t(skipCount === 1 ? "game:phone.worlds.items.joker" : "game:phone.worlds.items.jokers", { count: skipCount })}</p>}
+        <div className="grid auto-cols-fr grid-flow-col gap-2">
+          {ITEM_DESCRIPTORS.filter(descriptor => counts[descriptor.id] > 0).map(descriptor => (
+            <Button
+              key={descriptor.id}
+              type="button"
+              variant="stage"
+              className="min-h-11 min-w-0 px-1 text-base"
+              data-testid={`pyramid-item-btn-${descriptor.id}`}
+              disabled={descriptor.requiresTarget && teamCandidates.length === 0}
+              onClick={event => handleApply(descriptor.id, event.currentTarget)}
+            >
+              {t(descriptor.labelKey)}
+            </Button>
+          ))}
+        </div>
+      </div>
+    )
+    return (
+      <>
+        <div className={picking ? "hidden" : "contents"}>{renderQuestion ? renderQuestion(items) : items}</div>
+        {picking && (
+          <PyramidItemTargetPicker
+            board
+            isOpen
+            candidates={teamCandidates}
+            ownTeamName={pyramidPlayerStatus?.teamId ?? ""}
+            returnFocusTo={pickerTriggerRef}
+            onSelect={handleTargetSelect}
+            onClose={closePicker}
+          />
+        )}
+      </>
+    )
+  }
 
   return (
     <div
@@ -245,13 +301,10 @@ export function PyramidItemButtons({
       <PyramidItemTargetPicker
         isOpen={showPicker}
         candidates={teamCandidates}
-        ownTeamName={pyramidPlayerStatus.teamId ?? ""}
+        ownTeamName={pyramidPlayerStatus?.teamId ?? ""}
         returnFocusTo={pickerTriggerRef}
         onSelect={handleTargetSelect}
-        onClose={() => {
-          setShowPicker(false)
-          setPendingItemId(null)
-        }}
+        onClose={closePicker}
       />
     </div>
   )
@@ -283,24 +336,13 @@ function useItemResultListener(
 
       const descriptor = ITEM_DESCRIPTORS.find((d) => d.id === itemId)
 
-      if (!accepted) {
-        // Server denied — rollback the optimistic decrement and show feedback
-        restore(gameId, playerId, itemId)
-        if (descriptor) {
-          toast.error(
-            t("game:pyramid.item.denied", {
-              item: t(descriptor.labelKey),
-            }),
-          )
-        }
-      } else if (descriptor?.requiresTarget) {
-        // D4: the inventory was already decremented optimistically. Skip stays
-        // silent, its confirmation is the switch to the waiting screen.
-        toast.success(
-          t("game:pyramid.item.applied", {
-            item: t(descriptor.labelKey),
-          }),
-        )
+      // Server denied — rollback the optimistic decrement and show feedback
+      if (!accepted) restore(gameId, playerId, itemId)
+      // D4: the inventory was already decremented optimistically. Skip stays
+      // silent, its confirmation is the switch to the waiting screen.
+      if (descriptor && (!accepted || descriptor.requiresTarget)) {
+        const text = t(accepted ? "game:pyramid.item.applied" : "game:pyramid.item.denied", { item: t(descriptor.labelKey) })
+        usePhoneGame.setState({ feedback: { text, error: !accepted } })
       }
     }
 

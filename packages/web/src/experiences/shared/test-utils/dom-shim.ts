@@ -35,6 +35,7 @@ export type DomElement = {
   hasAttribute: (name: string) => boolean
   /** Knows class selectors only. */
   querySelector: (selector: string) => DomElement | null
+  closest: (selector: string) => DomElement | null
   remove: () => void
   scrollIntoView: (options?: ScrollIntoViewOptions) => void
 }
@@ -142,6 +143,12 @@ export function createDomElement(tag: string, ownerDocument: DomDocument): DomEl
     hasAttribute(name: string) {
       return attributes.has(name)
     },
+    closest(selector: string) {
+      const names = selector.split(".").slice(1)
+      let node: DomElement | null = element
+      while (node && !names.every((name) => node!.className.split(" ").includes(name))) node = node.parentNode
+      return node
+    },
     querySelector(selector: string) {
       const names = selector.split(".").slice(1)
       for (const child of children as DomElement[]) {
@@ -158,7 +165,35 @@ export function createDomElement(tag: string, ownerDocument: DomDocument): DomEl
     },
     scrollIntoView: vi.fn(),
   }
+  // React reads the option list of a <select> while mounting it.
+  if (tag === "select") Object.assign(element, { options: [] })
   return element
+}
+
+/**
+ * React props of an element, for tests that type through `onChange`. A field
+ * that listens for native input events itself has none: there, typing sets the
+ * value and reaches that listener, as in the browser.
+ */
+export function typedProps<P>(
+  element: object,
+  props: P,
+  send = (event: { inputType: string }) => {
+    const { calls } = vi.mocked((element as DomElement).addEventListener).mock
+    const listener = calls.filter(([type]) => type === "input").at(-1)?.[1] as ((input: typeof event) => void) | undefined
+    listener?.(event)
+  },
+): P {
+  if (!props || typeof props !== "object" || !("defaultValue" in props) || "onChange" in props) return props
+  const field = element as { value: string }
+  return {
+    ...props,
+    value: field.value,
+    onChange: ({ target: { value } }: { target: { value: string } }) => {
+      Object.assign(field, { value, selectionStart: value.length, selectionEnd: value.length })
+      send({ inputType: "insertText" })
+    },
+  }
 }
 
 /**

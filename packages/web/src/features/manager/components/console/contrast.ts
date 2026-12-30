@@ -2,8 +2,7 @@
  * WCAG 2.x contrast helpers (spec §A1) — pure TS, no deps, no React.
  *
  * Parses 3- and 6-digit hex (with or without a leading `#`) and computes the
- * relative luminance / contrast ratio per the WCAG 2.x definitions, then maps a
- * ratio onto the AAA / AA / fail bands.
+ * relative luminance / contrast ratio per the WCAG 2.x definitions.
  */
 
 export interface Rgb {
@@ -74,16 +73,4 @@ export const contrastRatio = (
   const lighter = Math.max(l1, l2)
   const darker = Math.min(l1, l2)
   return (lighter + 0.05) / (darker + 0.05)
-}
-
-export type WcagLevel = "AAA" | "AA" | "fail"
-
-/**
- * Map a contrast ratio onto the WCAG normal-text bands: ≥7 AAA, ≥4.5 AA,
- * otherwise fail.
- */
-export const wcagLevel = (ratio: number): WcagLevel => {
-  if (ratio >= 7) return "AAA"
-  if (ratio >= 4.5) return "AA"
-  return "fail"
 }

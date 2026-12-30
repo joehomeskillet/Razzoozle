@@ -33,6 +33,8 @@ const DUPLICATE_NAME: &str = "errors:game.duplicateName";
 const SERVER_BUSY: &str = "errors:game.serverBusy";
 /// Shared by both database reads of a login. The client gives up after 8 s.
 const LOGIN_DB_BUDGET: Duration = Duration::from_secs(6);
+/// Joins of this time reach the waiting phones together.
+const TEAM_ROSTER_THROTTLE: Duration = Duration::from_secs(1);
 /// The room hint is optional and must not slow down the PIN step.
 const JOIN_HINT_DB_BUDGET: Duration = Duration::from_millis(500);
 
@@ -98,16 +100,56 @@ pub(super) fn assign_team_if_needed(game: &mut Game, socket_id: &str) -> Option<
         .filter(|p| p.id != socket_id)
         .map(|p| (p.connected, p.team_id.as_deref()))
         .collect();
+    let team_count = game.selected_modes.team_count();
     let team = if started {
-        balance_teams::assign_late_join_team(&counts, &mut game.starting_teams)?
+        balance_teams::assign_late_join_team(&counts, &mut game.starting_teams, team_count)?
     } else {
-        balance_teams::smallest_team(&counts)
+        balance_teams::smallest_team(&counts, team_count)
     };
     game.players[pos].team_id = Some(team.to_owned());
     if let Some(p) = game.engine.players.iter_mut().find(|p| p.id == socket_id) {
         p.team_id = Some(team.to_owned());
     }
     Some(team)
+}
+
+/// A child who joins with a team is news for the phones that wait in the lobby.
+/// They get their lobby state again, which cached phones know as well: however
+/// many children join, one short message per phone and second at most.
+fn push_team_rosters(
+    registry: &Arc<tokio::sync::RwLock<crate::state::GameRegistry>>,
+    io: &socketioxide::SocketIo,
+    game_ref: &Arc<std::sync::Mutex<Game>>,
+    game: &mut Game,
+) {
+    if game.engine.phase != GamePhase::ShowRoom || game.team_roster_push_pending {
+        return;
+    }
+    game.team_roster_push_pending = true;
+    let (registry, io, game_ref) = (registry.clone(), io.clone(), game_ref.clone());
+    let game_id = game.game_id.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(TEAM_ROSTER_THROTTLE).await;
+        // Removal holds the write guard through RESET.
+        let registry = registry.read().await;
+        if !registry
+            .get_game_by_id(&game_id)
+            .is_some_and(|current| Arc::ptr_eq(&current, &game_ref))
+        {
+            return;
+        }
+        let mut game = game_ref.lock().unwrap();
+        game.team_roster_push_pending = false;
+        if game.engine.phase != GamePhase::ShowRoom {
+            return;
+        }
+        for player in game.players.iter().filter(|player| player.connected) {
+            if let Some(socket) = player.id.parse().ok().and_then(|sid| io.get_socket(sid)) {
+                let wait_status = GameStatus::Wait(game.player_lobby_wait_for(&player.id));
+                socket.emit(constants::game::STATUS, &wait_status).ok();
+            }
+        }
+    });
 }
 
 fn resume_free_text_slot(
@@ -597,6 +639,9 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     if let Some(team) = assign_team_if_needed(&mut game, &player.id) {
                                         player.team_id = Some(team.to_owned());
                                         announce_player = true;
+                                        push_team_rosters(
+                                            &registry, &io_handle, &game_ref, &mut game,
+                                        );
                                     }
 
                                     let game_id = game.game_id.clone();

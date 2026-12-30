@@ -34,7 +34,7 @@ const Label = ({ icon, label, unit, htmlFor }: LabelProps) => {
   return (
     <label
       htmlFor={targetId}
-      className="cursor-pointer text-xs font-medium text-ink-muted"
+      className="cursor-pointer self-end text-xs font-medium text-ink-muted"
     >
       {icon}
       {label}{" "}
@@ -53,6 +53,12 @@ const Description = ({ children }: { children: ReactNode }) => {
   )
 }
 
+/** Follows the labels of all fields in the grid, so the inputs share one line. */
+const Control = ({ children }: PropsWithChildren) => (
+  <div className="order-1 flex min-w-0 flex-col gap-1">{children}</div>
+)
+
+/** One column of a grid: its label is as high as the tallest label beside it. */
 const ConfigField = ({ children }: PropsWithChildren) => {
   const baseId = useId()
   const inputId = `${baseId}-input`
@@ -63,12 +69,13 @@ const ConfigField = ({ children }: PropsWithChildren) => {
 
   return (
     <ConfigFieldContext.Provider value={{ inputId, descriptionId }}>
-      <div className="flex flex-col gap-1">{children}</div>
+      <div className="contents">{children}</div>
     </ConfigFieldContext.Provider>
   )
 }
 
 ConfigField.Label = Label
+ConfigField.Control = Control
 ConfigField.Description = Description
 
 export default ConfigField

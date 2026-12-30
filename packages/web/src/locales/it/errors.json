@@ -19,7 +19,7 @@
     "kickedByManager": "Sei stato espulso dal gestore",
     "managerAlreadyConnected": "Gestore già connesso",
     "managerDisconnected": "Gestore disconnesso",
-    "noPlayersConnected": "Nessun giocatore connesso",
+    "noPlayersConnected": "Nessun alunno connesso",
     "commandOutdated": "Non eseguito: il gioco è già andato avanti.",
     "createLimit": "Hai aperto molte partite in poco tempo. Potrai aprire la prossima tra {{minutes}} min.",
     "playerNotFound": "Partita o giocatore non trovato — per favore, riprova a entrare",
@@ -69,39 +69,6 @@
     "back": "Torna alla home",
     "description": "Si è verificato un errore imprevisto. Riprova.",
     "title": "Qualcosa è andato storto"
-  },
-  "quotes": {
-    "notFound": [
-      "Questa pagina è in un altro castello.",
-      "Pagina di Schrödinger: contemporaneamente qui e non qui.",
-      "Questa pagina ha fatto logout e non è più rientrata.",
-      "404 — qui c’è solo vuoto e un po’ di polvere cosmica.",
-      "Abbiamo cercato ovunque. Anche dietro il divano.",
-      "Questa pagina è partita per un viaggio alla ricerca di sé."
-    ],
-    "client": [
-      "Bad Request — PEBKAC, ma ci stai simpatico lo stesso.",
-      "Rilevato problema al livello 8.",
-      "È stato sintatticamente audace.",
-      "La richiesta era un po’ fuori bersaglio — capita ai migliori.",
-      "Qualcosa è scivolato tra la sedia e la tastiera.",
-      "Quasi giusto. Solo non del tutto."
-    ],
-    "server": [
-      "Il server ha staccato un po’ in anticipo.",
-      "Hai già provato a spegnerlo e riaccenderlo?",
-      "Stack Overflow (quello brutto).",
-      "I criceti nella ruota del server hanno bisogno di una pausa.",
-      "Kernel panic — il server prima conta fino a dieci.",
-      "Non sei tu, siamo noi. Davvero."
-    ],
-    "generic": [
-      "Qualcosa è andato storto — non sappiamo bene neanche noi cosa.",
-      "È apparso un errore selvatico. Non è stato molto efficace.",
-      "Houston, abbiamo un piccolo problema.",
-      "Qui si è intrufolato un bug. Lo stiamo spazzando via.",
-      "Inaspettato, ma non insolito."
-    ]
   },
   "quizz": {
     "conflict": "Il quiz è stato modificato. Ricaricalo prima di continuare.",
@@ -208,7 +175,10 @@
     "invalidScrim": "L’opacità della sovrapposizione deve essere compresa tra 0 e 100.",
     "invalidLogo": "Il logo non è valido.",
     "invalidShowBranding": "L’impostazione di visibilità del marchio non è valida.",
-    "invalidBackgrounds": "Le impostazioni dello sfondo non sono valide."
+    "invalidBackgrounds": "Le impostazioni dello sfondo non sono valide.",
+    "invalidMode": "Il server non riconosce questa impostazione.",
+    "logoTooLarge": "Il file è troppo grande. Scegli un’immagine fino a 2 MB.",
+    "imageTooManyPixels": "L’immagine è troppo grande. Scegli un’immagine con al massimo 4096 pixel per lato."
   },
   "media": {
     "tooLarge": "L’immagine è troppo grande. Massimo 8 MB.",
@@ -280,7 +250,7 @@
     "invalid": "La domanda è incompleta."
   },
   "class": {
-    "bulkEmpty": "Seleziona almeno una classe o uno studente.",
+    "bulkEmpty": "Seleziona almeno una classe o un alunno.",
     "bulkTooMany": "Seleziona al massimo 200 elementi alla volta.",
     "invalidName": "Nome della classe non valido",
     "createFailed": "Impossibile creare la classe. Potrebbe già esistere una classe con questo nome.",
@@ -288,22 +258,22 @@
     "updateFailed": "Impossibile aggiornare la classe. Potrebbe già esistere una classe con questo nome.",
     "deleteFailed": "Impossibile eliminare la classe",
     "invalidClassId": "ID classe non valido",
-    "addStudentFailed": "Impossibile aggiungere lo studente",
-    "removeStudentFailed": "Impossibile rimuovere lo studente",
-    "updateStudentFailed": "Impossibile aggiornare il nome dello studente",
+    "addStudentFailed": "Impossibile aggiungere l’alunno",
+    "removeStudentFailed": "Impossibile rimuovere l’alunno",
+    "updateStudentFailed": "Impossibile aggiornare il nome dell’alunno",
     "unauthorized": "Non sei autorizzato a eseguire questa azione",
-    "invalidStudentId": "ID studente non valido",
-    "moveStudentFailed": "Impossibile aggiungere lo studente alla classe",
-    "removeFromClassFailed": "Impossibile rimuovere lo studente dalla classe",
-    "getStudentClassesFailed": "Impossibile caricare le classi dello studente",
-    "listAllStudentsFailed": "Impossibile caricare l’elenco degli studenti",
-    "studentsFailed": "Impossibile caricare gli studenti di questa classe",
-    "createStudentFailed": "Impossibile creare lo studente",
+    "invalidStudentId": "ID alunno non valido",
+    "moveStudentFailed": "Impossibile aggiungere l’alunno alla classe",
+    "removeFromClassFailed": "Impossibile rimuovere l’alunno dalla classe",
+    "getStudentClassesFailed": "Impossibile caricare le classi dell’alunno",
+    "listAllStudentsFailed": "Impossibile caricare l’elenco degli alunni",
+    "studentsFailed": "Impossibile caricare gli alunni di questa classe",
+    "createStudentFailed": "Impossibile creare l’alunno",
     "invalidBirthdate": "Data di nascita non valida",
     "studentPinFailed": "Impossibile caricare il codice",
     "regenPinFailed": "Impossibile generare un nuovo codice",
     "classNotOwned": "Questa classe non ti appartiene o non esiste più",
-    "cannotManageStudent": "Non sei autorizzato a gestire questo studente",
+    "cannotManageStudent": "Non sei autorizzato a gestire questo alunno",
     "birthdateInFuture": "La data di nascita non può essere nel futuro."
   },
   "ai": {

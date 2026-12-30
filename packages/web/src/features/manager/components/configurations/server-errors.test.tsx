@@ -17,6 +17,11 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   },
 }))
 
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  ...(await import("./testHarness")).router,
+}))
+
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({ results: [] }),
 }))

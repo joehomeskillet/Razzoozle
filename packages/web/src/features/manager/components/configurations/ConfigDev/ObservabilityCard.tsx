@@ -5,9 +5,10 @@ import {
   EmptyState,
   ListRow,
   SectionCard,
+  rowListClass,
 } from "@razzoozle/web/features/manager/components/console"
 import Badge from "@razzoozle/web/components/manager/Badge"
-import { Activity, Gamepad2, PlugZap, ScrollText } from "lucide-react"
+import { Activity, Gamepad2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { fmtMs, openEndpoint } from "./helpers"
@@ -67,14 +68,15 @@ export const ObservabilityCard = ({
       }
     >
       <div className="space-y-4">
-        <ListRow
-          title={t("dev.observability.serverHealth")}
-          leading={<Activity className="size-5" />}
-          onClick={openEndpoint("/api/v1/health")}
-          bodyLabel={t("dev.observability.serverHealth")}
-        />
+        <div className={rowListClass}>
+          <ListRow
+            title={t("dev.observability.serverHealth")}
+            onClick={openEndpoint("/api/v1/health")}
+            bodyLabel={t("dev.observability.serverHealth")}
+          />
+        </div>
 
-        <div className="space-y-2">
+        <div className={rowListClass}>
           {games.length === 0 ? (
             <EmptyState
               icon={Gamepad2}
@@ -85,14 +87,13 @@ export const ObservabilityCard = ({
               <ListRow
                 key={game.gameId}
                 title={game.subject}
-                leading={<Gamepad2 className="size-5" />}
                 meta={t("dev.observability.players", { count: game.playerCount })}
               />
             ))
           )}
         </div>
 
-        <div className="space-y-2">
+        <div className={rowListClass}>
           {snapshot === null ? (
             <EmptyState
               icon={Activity}
@@ -135,7 +136,7 @@ export const ObservabilityCard = ({
           )}
         </div>
 
-        <div className="space-y-2">
+        <div className={rowListClass}>
           {displays.length === 0 ? (
             <EmptyState
               icon={Activity}
@@ -158,22 +159,22 @@ export const ObservabilityCard = ({
           )}
         </div>
 
-        <ListRow
-          title={t("dev.observability.eventCatalog")}
-          leading={<ScrollText className="size-5" />}
-          meta={t("dev.observability.sampledRedacted")}
-          onClick={openEndpoint(withToken("/api/v1/observability/events"))}
-          bodyLabel={t("dev.observability.eventCatalog")}
-        />
+        <div className={rowListClass}>
+          <ListRow
+            title={t("dev.observability.eventCatalog")}
+            meta={t("dev.observability.sampledRedacted")}
+            onClick={openEndpoint(withToken("/api/v1/observability/events"))}
+            bodyLabel={t("dev.observability.eventCatalog")}
+          />
+        </div>
 
         {(typeof grafanaUrl === "string" && grafanaUrl.length > 0) ||
         (typeof lokiUrl === "string" && lokiUrl.length > 0) ||
         (typeof prometheusUrl === "string" && prometheusUrl.length > 0) ? (
-          <div className="space-y-2">
+          <div className={rowListClass}>
             {typeof grafanaUrl === "string" && grafanaUrl.length > 0 && (
               <ListRow
                 title={t("dev.observability.grafana")}
-                leading={<PlugZap className="size-5" />}
                 onClick={openEndpoint(grafanaUrl)}
                 bodyLabel={t("dev.observability.grafana")}
               />
@@ -181,7 +182,6 @@ export const ObservabilityCard = ({
             {typeof lokiUrl === "string" && lokiUrl.length > 0 && (
               <ListRow
                 title={t("dev.observability.loki")}
-                leading={<PlugZap className="size-5" />}
                 onClick={openEndpoint(lokiUrl)}
                 bodyLabel={t("dev.observability.loki")}
               />
@@ -190,7 +190,6 @@ export const ObservabilityCard = ({
               prometheusUrl.length > 0 && (
                 <ListRow
                   title={t("dev.observability.prometheus")}
-                  leading={<PlugZap className="size-5" />}
                   onClick={openEndpoint(prometheusUrl)}
                   bodyLabel={t("dev.observability.prometheus")}
                 />

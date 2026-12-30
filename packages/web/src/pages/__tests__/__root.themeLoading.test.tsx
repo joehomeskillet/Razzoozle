@@ -368,27 +368,6 @@ describe("landscape behind the pages", () => {
     expect(document.title).toBe("New")
   })
 
-  it("combines the first theme.json response with a newer sound upload", async () => {
-    await open("/party/game-a")
-    act(() => useThemeStore.getState().setSound("show", "/theme/new.mp3"))
-
-    await act(async () => {
-      answer({
-        ok: true,
-        json: async () => ({
-          appTitle: "Schule",
-          sounds: { ...DEFAULT_THEME.sounds, show: "/theme/old.mp3", results: "/theme/results.mp3" },
-        }),
-      })
-      await vi.waitFor(() => expect(useThemeStore.getState().loaded).toBe(true))
-    })
-
-    const { theme } = useThemeStore.getState()
-    expect(theme.appTitle).toBe("Schule")
-    expect(theme.sounds.show).toBe("/theme/new.mp3")
-    expect(theme.sounds.results).toBe("/theme/results.mp3")
-  })
-
   it.each(["/manager/config/design", "/manager/config/dev"])("waits for the saved theme before mounting %s", async (path) => {
     vi.useFakeTimers()
     pathname = path

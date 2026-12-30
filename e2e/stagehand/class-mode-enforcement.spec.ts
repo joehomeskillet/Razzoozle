@@ -147,7 +147,6 @@ async function run() {
     await waitForTestId(player, 'pin-input-digit-0');
     await player.locator(testIdSel('pin-input-digit-0')).click();
     await player.type(inviteCode);
-    await player.locator(testIdSel('join-submit')).click();
 
     let freeText = false;
     let studentSearch = false;

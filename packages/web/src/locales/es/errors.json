@@ -1,7 +1,7 @@
 {
   "assignment": {
     "networkLoad": "No se pudo cargar la tarea. Comprueba tu conexión e inténtalo de nuevo.",
-    "quizMismatch": "El enlace de esta tarea apunta al cuestionario equivocado."
+    "quizMismatch": "El enlace de esta tarea apunta al quiz equivocado."
   },
   "auth": {
     "nameTooLong": "El nombre no puede superar los 100 caracteres",
@@ -19,13 +19,13 @@
     "kickedByManager": "Has sido expulsado por el administrador",
     "managerAlreadyConnected": "El administrador ya está conectado",
     "managerDisconnected": "El administrador se ha desconectado",
-    "noPlayersConnected": "No hay jugadores conectados",
+    "noPlayersConnected": "No hay alumnos conectados",
     "commandOutdated": "No se ha ejecutado: la partida ya está en otro punto.",
     "createLimit": "Has abierto muchas partidas en poco tiempo. Podrás abrir la siguiente en {{minutes}} min.",
     "playerNotFound": "Partida o jugador no encontrado — por favor, únete de nuevo",
     "classInactive": "Esta clase está desactivada.",
-    "statusError": "Error al cargar el cuestionario.",
-    "networkError": "Error de red al cargar el cuestionario.",
+    "statusError": "Error al cargar el quiz.",
+    "networkError": "Error de red al cargar el quiz.",
     "submitRejectedTitle": "Entrega no aceptada",
     "submitDeadlinePassed": "El plazo de entrega ha terminado.",
     "submitAttemptLimitReached": "Ya has entregado tantas veces como estaba permitido.",
@@ -38,7 +38,7 @@
     "submitDiscard": "Descartar la entrega",
     "submitDiscardConfirmTitle": "¿Descartar esta entrega?",
     "submitDiscardConfirmMessage": "La entrega guardada en este dispositivo se perderá.",
-    "noScoredQuestions": "Este cuestionario no tiene preguntas puntuables."
+    "noScoredQuestions": "Este quiz no tiene preguntas puntuables."
   },
   "manager": {
     "failedToReadConfig": "Error al leer la configuración del juego",
@@ -70,53 +70,20 @@
     "description": "Ocurrió un error inesperado. Por favor, inténtalo de nuevo.",
     "title": "Algo salió mal"
   },
-  "quotes": {
-    "notFound": [
-      "Esta página está en otro castillo.",
-      "Página de Schrödinger: a la vez aquí y no aquí.",
-      "Esta página cerró sesión y nunca volvió a entrar.",
-      "404 — aquí solo hay vacío y un poco de polvo cósmico.",
-      "Buscamos por todas partes. Incluso detrás del sofá.",
-      "Esta página se fue a un viaje para encontrarse a sí misma."
-    ],
-    "client": [
-      "Bad Request — PEBKAC, pero igual nos caes bien.",
-      "Problema de capa 8 detectado.",
-      "Eso fue sintácticamente atrevido.",
-      "La solicitud salió un poco torcida — le pasa a cualquiera.",
-      "Algo se descolocó entre la silla y el teclado.",
-      "Casi bien. Solo que no del todo."
-    ],
-    "server": [
-      "El servidor fichó la salida antes de tiempo.",
-      "¿Ya probaste a apagarlo y volverlo a encender?",
-      "Stack Overflow (del malo).",
-      "Los hámsteres de la rueda del servidor necesitan un descanso.",
-      "Kernel panic — el servidor primero cuenta hasta diez.",
-      "No eres tú, somos nosotros. De verdad."
-    ],
-    "generic": [
-      "Algo salió mal — nosotros tampoco sabemos qué.",
-      "Apareció un error salvaje. No fue muy efectivo.",
-      "Houston, tenemos un pequeño problema.",
-      "Aquí se coló un bug. Lo estamos barriendo.",
-      "Inesperado, pero no desconocido."
-    ]
-  },
   "quizz": {
-    "conflict": "Este cuestionario ha cambiado. Vuelve a cargarlo antes de continuar.",
-    "invalidPayload": "Los datos del cuestionario no son válidos.",
+    "conflict": "Este quiz ha cambiado. Vuelve a cargarlo antes de continuar.",
+    "invalidPayload": "Los datos del quiz no son válidos.",
     "answerEmpty": "Una respuesta no puede estar vacía",
-    "failedToDelete": "Error al eliminar el cuestionario",
-    "failedToSave": "El cuestionario está incompleto, asegúrate de que todas las preguntas tengan un título y al menos una respuesta correcta",
-    "failedToUpdate": "Error al actualizar el cuestionario",
+    "failedToDelete": "Error al eliminar el quiz",
+    "failedToSave": "El quiz está incompleto, asegúrate de que todas las preguntas tengan un título y al menos una respuesta correcta",
+    "failedToUpdate": "Error al actualizar el quiz",
     "invalidMediaUrl": "La URL del medio debe ser una URL válida",
     "mediaTypePending": "Elige un tipo de medio antes de guardar.",
-    "noQuestions": "Un cuestionario debe tener al menos una pregunta",
-    "notFound": "Cuestionario no encontrado",
+    "noQuestions": "Un quiz debe tener al menos una pregunta",
+    "notFound": "Quiz no encontrado",
     "questionEmpty": "La pregunta no puede estar vacía",
     "invalidQuestionType": "El tipo de pregunta no es válido.",
-    "subjectEmpty": "El título del cuestionario no puede estar vacío",
+    "subjectEmpty": "El título del quiz no puede estar vacío",
     "tooFewAnswers": "Una pregunta debe tener al menos 2 respuestas",
     "tooManyAnswers": "Una pregunta no puede tener más de 4 respuestas",
     "duplicateAnswer": "Las respuestas no pueden repetirse.",
@@ -177,8 +144,8 @@
     "slotOptionEmpty": "Una opción no puede estar vacía",
     "matchingLabelEmpty": "Una etiqueta de emparejamiento no puede estar vacía",
     "themeIdTooLong": "El ID del tema no puede superar los 80 caracteres",
-    "storageFailed": "No se pudo guardar el cuestionario. Inténtalo de nuevo más tarde.",
-    "subjectTooLong": "El título del cuestionario no puede superar los 255 caracteres."
+    "storageFailed": "No se pudo guardar el quiz. Inténtalo de nuevo más tarde.",
+    "subjectTooLong": "El título del quiz no puede superar los 255 caracteres."
   },
   "route": {
     "back": "Volver al inicio",
@@ -208,7 +175,10 @@
     "invalidScrim": "La opacidad de la capa superpuesta debe estar entre 0 y 100.",
     "invalidLogo": "El logotipo no es válido.",
     "invalidShowBranding": "El ajuste de visibilidad de la marca no es válido.",
-    "invalidBackgrounds": "Los ajustes del fondo no son válidos."
+    "invalidBackgrounds": "Los ajustes del fondo no son válidos.",
+    "invalidMode": "El servidor no reconoce este ajuste.",
+    "logoTooLarge": "El archivo es demasiado grande. Elige una imagen de hasta 2 MB.",
+    "imageTooManyPixels": "La imagen es demasiado grande. Elige una imagen con un máximo de 4096 píxeles por lado."
   },
   "media": {
     "tooLarge": "La imagen es demasiado grande. Máximo 8 MB.",
@@ -280,7 +250,7 @@
     "invalid": "La pregunta está incompleta."
   },
   "class": {
-    "bulkEmpty": "Selecciona al menos una clase o un estudiante.",
+    "bulkEmpty": "Selecciona al menos una clase o un alumno.",
     "bulkTooMany": "Selecciona como máximo 200 elementos a la vez.",
     "invalidName": "Nombre de clase no válido",
     "createFailed": "No se pudo crear la clase. Puede que ya exista una clase con este nombre.",
@@ -288,22 +258,22 @@
     "updateFailed": "No se pudo actualizar la clase. Puede que ya exista una clase con este nombre.",
     "deleteFailed": "No se pudo eliminar la clase",
     "invalidClassId": "ID de clase no válido",
-    "addStudentFailed": "No se pudo agregar al estudiante",
-    "removeStudentFailed": "No se pudo eliminar al estudiante",
-    "updateStudentFailed": "No se pudo actualizar el nombre del estudiante",
+    "addStudentFailed": "No se pudo añadir al alumno",
+    "removeStudentFailed": "No se pudo eliminar al alumno",
+    "updateStudentFailed": "No se pudo actualizar el nombre del alumno",
     "unauthorized": "No tienes permiso para realizar esta acción",
-    "invalidStudentId": "ID de estudiante no válido",
-    "moveStudentFailed": "No se pudo agregar al estudiante a la clase",
-    "removeFromClassFailed": "No se pudo eliminar al estudiante de la clase",
-    "getStudentClassesFailed": "No se pudieron cargar las clases del estudiante",
-    "listAllStudentsFailed": "No se pudo cargar la lista de estudiantes",
-    "studentsFailed": "No se pudieron cargar los estudiantes de esta clase",
-    "createStudentFailed": "No se pudo crear al estudiante",
+    "invalidStudentId": "ID de alumno no válido",
+    "moveStudentFailed": "No se pudo añadir al alumno a la clase",
+    "removeFromClassFailed": "No se pudo eliminar al alumno de la clase",
+    "getStudentClassesFailed": "No se pudieron cargar las clases del alumno",
+    "listAllStudentsFailed": "No se pudo cargar la lista de alumnos",
+    "studentsFailed": "No se pudieron cargar los alumnos de esta clase",
+    "createStudentFailed": "No se pudo crear al alumno",
     "invalidBirthdate": "Fecha de nacimiento no válida",
     "studentPinFailed": "No se pudo cargar el código",
     "regenPinFailed": "No se pudo generar un nuevo código",
     "classNotOwned": "Esta clase no te pertenece o ya no existe",
-    "cannotManageStudent": "No tienes permiso para gestionar a este estudiante",
+    "cannotManageStudent": "No tienes permiso para gestionar a este alumno",
     "birthdateInFuture": "La fecha de nacimiento no puede estar en el futuro."
   },
   "ai": {
@@ -355,7 +325,7 @@
     "class_empty": "Aún no hay alumnos en esta clase.",
     "class_inactive": "Esta clase está desactivada.",
     "class_not_found": "No se encontró esta clase.",
-    "quiz_not_found": "No se encontró este cuestionario.",
+    "quiz_not_found": "No se encontró este quiz.",
     "deadline_in_past": "El plazo debe ser futuro.",
     "invalidTime": "Esa hora no existe en esa fecha.",
     "attempts_out_of_range": "Elige entre 1 y 20 intentos o Sin límite.",
@@ -363,8 +333,8 @@
     "createFailed": "No se pudo crear la tarea.",
     "saveFailed": "No se pudo guardar el cambio.",
     "listFailed": "No se pudieron cargar las tareas.",
-    "hasAssignments": "Este cuestionario tiene tareas. Elimínalas primero en Resultados › Tareas.",
-    "assignment_open": "Este cuestionario está asignado como tarea en este momento.",
+    "hasAssignments": "Este quiz tiene tareas. Elimínalas primero en Resultados › Tareas.",
+    "assignment_open": "Este quiz está asignado como tarea en este momento.",
     "invalid": "No ha funcionado. Comprueba tu nombre y tu PIN.",
     "locked": "Demasiados intentos. Espera {{seconds}} segundos o pregúntale a tu profe.",
     "unavailable": "Esta tarea no está disponible en este momento. Pregúntale a tu profe.",

@@ -20,7 +20,7 @@ vi.mock("motion/react", async (importOriginal) => {
 })
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "de" } }),
 }))
 
 import TeamLeaderboard, { TeamStrip } from "./TeamLeaderboard"
@@ -89,7 +89,7 @@ it("uses each team's contrast token on its rank circle and formats points withou
     />,
   )
 
-  expect(html).toContain(">25000<")
+  expect(html).toContain(">25’000<")
   expect(html).not.toContain("25,000")
   expect(html).toContain("bg-team-red text-team-red-contrast")
   expect(html).toContain("bg-team-blue text-team-blue-contrast")

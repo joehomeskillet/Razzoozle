@@ -31,8 +31,12 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
 
   return { ...socketContextMock, useSocket: () => context }
 })
+const avatarPicker = vi.hoisted(() => vi.fn())
 vi.mock("@razzoozle/web/features/game/components/join/AvatarPicker", () => ({
-  default: () => <div data-testid="avatar-picker" />,
+  default: () => {
+    avatarPicker()
+    return <div data-testid="avatar-picker" />
+  },
 }))
 
 import Wait from "./Wait"
@@ -47,7 +51,7 @@ const roster = (teamId?: string) =>
     ],
   })
 
-const mount = (teamAssignment?: "self" | "auto") => {
+const mount = (teamAssignment?: "self" | "auto", teamMode = true) => {
   setupDom()
   // Wait looks for the first avatar style; the DOM shim has no selectors.
   const create = document.createElement.bind(document)
@@ -57,7 +61,7 @@ const mount = (teamAssignment?: "self" | "auto") => {
     <Wait
       data={{
         text: "game:waitingForPlayers",
-        teamMode: true,
+        teamMode,
         ...(teamAssignment ? { teamAssignment } : {}),
       }}
     />,
@@ -66,6 +70,26 @@ const mount = (teamAssignment?: "self" | "auto") => {
 
 beforeEach(() => usePlayerStore.getState().reset())
 afterEach(cleanup)
+
+it.each([false, true])("skips other avatars but reconciles our own and the team warning (teams %s)", (teams) => {
+  usePlayerStore.getState().setPlayer({ username: "Mia", avatar: "old" })
+  mount(undefined, teams)
+  const others = Array.from({ length: 6 }, (_, i) => ({
+    id: String(i), connected: true, teamId: i < 5 ? "yellow" : "red",
+  }))
+  const update = (avatar: string, own: string) => fire(EVENTS.PLAYER.UPDATE_LEADERBOARD, {
+    leaderboard: [...others.map((p) => ({ ...p, avatar })), { id: "mia", avatar: own }],
+  })
+  update("first", "old")
+  expect(hasText("game:teams.unbalanced")).toBe(teams)
+  avatarPicker.mockClear()
+  update("second", "old")
+  expect(avatarPicker).not.toHaveBeenCalled()
+  update("second", "new")
+  expect(usePlayerStore.getState().player?.avatar).toBe("new")
+  roster()
+  expect(hasText("game:teams.unbalanced")).toBe(false)
+})
 
 it("follows the server when the host balances the teams", () => {
   mount()

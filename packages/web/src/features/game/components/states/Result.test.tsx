@@ -174,11 +174,13 @@ describe("Result localized messages", () => {
   })
 
   it("includes the full unit with the submitted value", async () => {
-    answerStore.submittedNumber = 24
-    expect(await renderResult("de", {
+    answerStore.submittedNumber = 24000
+    const html = await renderResult("de", {
       correct: false, message: "game:wrong", points: 0, myPoints: 0,
-      rank: 1, aheadOfMe: null, correctAnswer: "30 km pro Stunde",
-    })).toContain("Dein Wert: 24 km pro Stunde")
+      rank: 1, aheadOfMe: null, correctAnswer: "30000 km pro Stunde",
+    })
+    expect(html).toContain("Dein Wert: 24’000 km pro Stunde")
+    expect(html).toContain("30’000 km pro Stunde")
   })
 
   it("shows the exact slider target next to a correct but approximate answer", async () => {
@@ -275,7 +277,7 @@ describe("Result localized messages", () => {
       for (const html of [legacy, current]) {
         expect(html).not.toContain("zone(s)")
         expect(html).not.toContain("preview.zoneCount")
-        expect(html).toContain({ de: "1 Zone", en: "1 zone", es: "1 zona", fr: "1 zone", it: "1 zona", zh: "1 个区域" }[lng])
+        expect(html).toContain({ de: "1 Trefferbereich", en: "1 target area", es: "1 zona de acierto", fr: "1 zone cible", it: "1 zona bersaglio", zh: "1 个命中区域" }[lng])
       }
     },
   )

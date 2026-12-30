@@ -3,6 +3,7 @@ import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
+import { RichText } from "@razzoozle/web/components/RichText"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import clsx from "clsx"
@@ -26,7 +27,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
       {/* Type badge */}
       <Badge>{t(TYPE_META_BY_ID[type].labelKey)}</Badge>
 
-      <p className="font-semibold wrap-anywhere hyphens-auto text-ink">{question.question}</p>
+      <p className="font-semibold wrap-anywhere hyphens-auto text-ink"><RichText text={question.question} /></p>
 
       {question.media && (
         <div className="flex justify-start">
@@ -42,7 +43,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
               key={ci}
               className="bg-surface break-all text-ink"
             >
-              {chunk}
+              <span><RichText text={chunk} /></span>
             </Badge>
           ))}
         </div>
@@ -68,7 +69,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-xs font-semibold text-ink">
                   {ANSWERS_LABELS[ai % ANSWERS_LABELS.length]}
                 </span>
-                <span className="min-w-0 flex-1 break-words">{answer}</span>
+                <span className="min-w-0 flex-1 break-words"><RichText text={answer} /></span>
                 {correct && (
                   <Check className="size-5 shrink-0" aria-hidden />
                 )}
@@ -90,7 +91,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
                 key={a}
                 className="bg-status-online-bg text-status-online-text"
               >
-                {a}
+                <span><RichText text={a} /></span>
               </Badge>
             ))}
           </div>

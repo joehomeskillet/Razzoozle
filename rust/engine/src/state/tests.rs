@@ -47,6 +47,124 @@ mod tests {
         state.leaderboard_view().unwrap();
     }
 
+    fn ten_second_round() -> GameState {
+        let mut quiz = fixture_quizz();
+        quiz.questions[0].time = 10;
+        let players = ["Ada", "Ben", "Cat"]
+            .into_iter()
+            .map(|name| make_player(name, name))
+            .collect();
+        let mut state = GameState::new(quiz, players);
+        state.start().unwrap();
+        state.show_question(0).unwrap();
+        state.open_answers().unwrap();
+        state
+    }
+
+    #[test]
+    fn untimed_reveal_scores_only_correctness() {
+        let mut state = ten_second_round();
+        state.set_time_limit(false);
+        state.set_clock_ms(1_000);
+        state.record_answer("Ada", Some(1), None, None).unwrap();
+        state.set_clock_ms(600_000);
+        state.record_answer("Ben", Some(1), None, None).unwrap();
+        state.record_answer("Cat", Some(0), None, None).unwrap();
+        let results = state.reveal(ScoringMode::Speed).unwrap();
+        assert_eq!(
+            [results[0].points, results[1].points, results[2].points],
+            [1000, 1000, 0]
+        );
+        assert!(results
+            .iter()
+            .all(|r| !r.first_correct && r.first_correct_bonus.is_none()));
+        assert_eq!(state.scoring_seconds(10), i32::MAX);
+        assert_eq!(state.scoring_mode, ScoringMode::Accuracy);
+
+        let mut state = ten_second_round();
+        state.set_time_limit(false);
+        let question = &mut state.quiz.questions[0];
+        question.r#type = Some(QuestionType::Matching);
+        question.left_items = Some(vec![
+            razzoozle_protocol::quizz::MatchingItem {
+                label: "Capital".into(),
+                options: vec!["Paris".into(), "Lyon".into()],
+                correct_index: 0,
+            };
+            4
+        ]);
+        for (name, ms) in [("Ada", 1_000), ("Ben", 600_000)] {
+            state.set_clock_ms(ms);
+            state
+                .record_answer(name, None, None, Some("[0,0,0,1]".into()))
+                .unwrap();
+        }
+        state.reveal(ScoringMode::Speed).unwrap();
+        for name in ["Ada", "Ben"] {
+            let result = state.result_for(name).unwrap();
+            assert!(result.partial);
+            assert_eq!(result.points, 750);
+        }
+    }
+
+    #[test]
+    fn saved_round_records_only_an_explicitly_disabled_time_limit() {
+        for timed in [true, false] {
+            let mut state = ten_second_round();
+            state.set_time_limit(timed);
+            state.reveal(ScoringMode::Speed).unwrap();
+            let saved = serde_json::to_value(&state.questions_history[0]).unwrap();
+            let untimed = serde_json::json!(false);
+            assert_eq!(saved.get("timeLimit"), (!timed).then_some(&untimed));
+            assert_eq!(saved["time"], 10);
+            let restored: razzoozle_protocol::results_display::QuestionResult =
+                serde_json::from_value(saved.clone()).unwrap();
+            assert_eq!(serde_json::to_value(restored).unwrap(), saved);
+        }
+    }
+
+    #[test]
+    fn untimed_reveal_awards_no_speed_trophy() {
+        let mut state = ten_second_round();
+        state.set_time_limit(false);
+        state.quiz.questions.truncate(1);
+        state.set_clock_ms(100);
+        state.record_answer("Ada", Some(1), None, None).unwrap();
+        state.record_answer("Ben", Some(0), None, None).unwrap();
+        state.reveal(ScoringMode::Speed).unwrap();
+        let awards = &state.result_for("Ada").unwrap().achievements;
+        for id in ["speed_demon", "speedy_gonzales", "first_responder"] {
+            assert!(!awards.iter().any(|award| award == id), "{id}");
+        }
+        assert!(state
+            .recap_stats
+            .values()
+            .all(|stat| stat.fastest_ms.is_none()));
+        for (name, answered) in [("Ada", true), ("Ben", true), ("Cat", false)] {
+            assert_eq!(
+                state
+                    .result_for(name)
+                    .unwrap()
+                    .achievements
+                    .iter()
+                    .any(|id| id == "participation"),
+                answered
+            );
+        }
+    }
+
+    #[test]
+    fn timed_reveal_is_unchanged() {
+        let mut state = ten_second_round();
+        state.set_clock_ms(1_000);
+        state.record_answer("Ada", Some(1), None, None).unwrap();
+        state.reveal(ScoringMode::Speed).unwrap();
+        let result = state.result_for("Ada").unwrap();
+        assert_eq!(result.points, 900 + 100);
+        assert_eq!(result.first_correct_bonus, Some(100));
+        assert_eq!(state.recap_stats["Ada"].fastest_ms, Some(1_000));
+    }
+
     #[test]
     fn r93a_lucky_guess_uses_the_extended_window() {
         for (response_ms, lucky) in [(9_600, false), (29_000, true)] {
@@ -704,7 +822,7 @@ mod tests {
         assert_eq!(recap.missed, 1);
         assert_eq!(recap.correct, 1);
         assert_eq!(recap.wrong, 0);
-        assert_eq!(recap.rank, 1);
+        assert_eq!(recap.rank, Some(1));
         assert_eq!(recap.peak_streak, 1);
         assert_eq!(serde_json::to_value(recap).unwrap()["partial"], 1);
     }

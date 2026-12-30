@@ -44,3 +44,16 @@ describe("LabelRow — optional icon (star-brand.md Dialog-Muster)", () => {
     expect(html).not.toContain("sm:items-center")
   })
 })
+
+it("renders the stacked LabelRow label before the full-width control", () => {
+  const html = renderToStaticMarkup(
+    <LabelRow label="Teams" htmlFor="teams" layout="stacked">
+      <input id="teams" className="w-full" />
+    </LabelRow>,
+  )
+
+  expect(html).toContain("flex flex-col")
+  expect(html).not.toContain("sm:grid-cols-")
+  expect(html.indexOf('for="teams"')).toBeGreaterThan(-1)
+  expect(html.indexOf('for="teams"')).toBeLessThan(html.indexOf('id="teams"'))
+})

@@ -22,7 +22,9 @@ type StoreShape = { muted: boolean; toggle: () => void }
 let storeState: StoreShape = { muted: false, toggle: () => {} }
 
 vi.mock("@razzoozle/web/features/game/stores/sound", () => ({
-  useSoundStore: (selector: (s: StoreShape) => unknown) => selector(storeState),
+  useSoundStore: Object.assign((selector: (s: StoreShape) => unknown) => selector(storeState), {
+    getState: () => storeState,
+  }),
 }))
 
 // --- Minimal HTMLAudioElement + Audio ctor mock ------------------------------

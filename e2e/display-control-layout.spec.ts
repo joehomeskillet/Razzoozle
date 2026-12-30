@@ -41,8 +41,8 @@ for (const viewport of [
     })
     await page.goto("/party/manager/display-layout")
 
-    await page.getByRole("button", { name: "Anzeige", exact: true }).click()
-    const dialog = page.getByRole("dialog", { name: "Anzeige", exact: true })
+    await page.getByRole("button", { name: "Beamer", exact: true }).click()
+    const dialog = page.getByRole("dialog", { name: "Beamer", exact: true })
     await expect(dialog).toBeInViewport({ ratio: 0.99 })
     await dialog.getByRole("textbox", { name: "Kopplungscode" }).fill("ABC123")
     for (const label of ["Koppeln", "Auf diesem Gerät öffnen"]) {

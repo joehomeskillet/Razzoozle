@@ -131,17 +131,16 @@ export async function setExperienceModeFlowerBattle(host: Page) {
   await select.selectOption("flower_battle")
 }
 
-/** Set team mode to auto. The flowerBattle option forces teamMode on
-    server-side, so the "off" option is normally not rendered — but the
-    RadioGroup is still visible (it just shows "self"/"auto"). Same
-    RadioGroup pattern as setExperienceModeFlowerBattle above. */
+/** Set the teams to automatic. */
 export async function setTeamModeAuto(host: Page) {
   const panel = host.getByTestId("play-options-panel")
   const classOff = panel.getByTestId("play-klassen-mode").locator('input[value="off"]')
-  if (await classOff.isVisible()) await classOff.check()
+  if (await classOff.isVisible()) await classOff.locator("..").click()
   const auto = panel.getByTestId("play-team-mode").locator('input[value="auto"]')
+  // The game worlds with teams prescribe it.
+  if (await auto.isChecked()) return
   await expect(auto).toBeEnabled({ timeout: 10_000 })
-  await auto.check()
+  await auto.locator("..").click()
   await expect(auto).toBeChecked()
 }
 
@@ -169,7 +168,6 @@ export async function playerJoin(page: Page, pin: string, username: string) {
   // 2-step join wizard: PIN screen -> Username screen.
   await page.getByTestId("pin-input-digit-0").click()
   await page.keyboard.type(pin)
-  await page.getByTestId("join-submit").click()
   await page.getByTestId("username-input").fill(username)
   await page.getByTestId("join-submit").click()
   await expect(page.getByTestId("waiting-room")).toBeVisible({
@@ -211,7 +209,7 @@ async function answerSlider(page: Page, value: number) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, String(val))
     el.dispatchEvent(new Event("input", { bubbles: true }))
   }, value)
-  await expect(sliderInput).toHaveAttribute("aria-valuenow", String(value))
+  await expect(sliderInput).toHaveValue(String(value))
   await page.getByTestId("slider-submit").click()
 }
 
@@ -236,15 +234,19 @@ async function answerMathematik(page: Page, value: number) {
   await page.getByTestId("mathematik-submit").click()
 }
 
+/** One choice of a step-by-step answer. The next step takes no tap for 300 ms, so that a double tap does not answer it. */
+export async function pickStep(page: Page, testId: string) {
+  await page.getByTestId(testId).click()
+  await page.waitForTimeout(350)
+}
+
 async function answerWortarten(
   page: Page,
   tokenSolutions: number[],
   posSet: string[],
 ) {
   for (let i = 0; i < tokenSolutions.length; i++) {
-    const posLabel = posSet[tokenSolutions[i]]
-    await page.getByTestId(`wortarten-token-${i}`).click()
-    await page.getByTestId(`wortarten-pos-${i}-${posLabel}`).click()
+    await pickStep(page, `wortarten-pos-${i}-${posSet[tokenSolutions[i]]}`)
   }
   await page.getByTestId("wortarten-submit").click()
 }
@@ -268,10 +270,20 @@ async function answerSequencing(
 
 type Question = (typeof quizFixture.questions)[number]
 
+/** The ids of the tiles follow the shuffled order, so pick by the words. */
+export async function pickOption(page: Page, step: number, text: string, prefix = "") {
+  await page
+    .getByTestId(new RegExp(`^${prefix}slot-option-${step}-`))
+    .filter({ hasText: new RegExp(`^\\s*${escapeRegExp(text)}\\s*$`) })
+    .first()
+    .click()
+  // The next step takes a tap only after the lock against double taps.
+  await page.waitForTimeout(350)
+}
+
 async function answerSlots(page: Page, slots: { correctIndex: number; options: string[] }[], offset: number) {
   for (const [index, slot] of slots.entries()) {
-    await page.getByTestId(`slot-select-${index}`)
-      .selectOption(String((slot.correctIndex + offset) % slot.options.length))
+    await pickOption(page, index, slot.options[(slot.correctIndex + offset) % slot.options.length])
   }
   await page.getByTestId("slot-submit").click()
 }
@@ -385,23 +397,23 @@ export async function player2Answer(q: Question, page: Page) {
   }
 }
 
-function answerControlId(type: string) {
+function answerControlId(type: string): string | RegExp {
   switch (type) {
     case "slider": return "slider-input"
     case "type-answer": return "type-answer-input"
     case "sentence-builder": return "sentence-chunk-0"
     case "mathematik": return "mathematik-input"
-    case "wortarten": return "wortarten-token-0"
+    case "wortarten": return /^wortarten-pos-0-/
     case "sequencing": return "sequencing-item-0"
     case "fill-blank":
-    case "matching": return "slot-select-0"
+    case "matching": return "slot-option-0-0"
     case "drop-pin": return "hotspot-image"
     default: return "answer-btn-0"
   }
 }
 
 export async function waitForAnswerControl(page: Page, qType: string) {
-  const control = page.getByTestId(answerControlId(qType))
+  const control = page.getByTestId(answerControlId(qType)).first()
   await expect(control).toBeVisible({ timeout: 45_000 })
   // SHOW_QUESTION renders the answer controls already DISABLED; only the
   // following SELECT_ANSWER phase enables them (observed live: click timed
@@ -416,15 +428,16 @@ export async function answerOneQuestion(
 ) {
   await waitForAnswerControl(player1, q.type)
   await Promise.all([player1Answer(q, player1), player2Answer(q, player2)])
+  // In the pyramid the team's vote covers the waiting board as soon as the answer is in.
   await Promise.all([player1, player2].map((player) =>
-    expect(player.getByTestId("answer-submitted").or(player.getByTestId("answer-result")).first())
+    expect(player.getByTestId(/^(answer-submitted|answer-result|pyramid-confidence-selector)$/).filter({ visible: true }).first())
       .toBeVisible({ timeout: 15_000 }),
   ))
 }
 
 /** Advance revealed answers without closing the next question's answer window. */
 export async function advanceToLeaderboardAndNext(host: Page, player: Page, nextQType: string) {
-  const control = player.getByTestId(answerControlId(nextQType))
+  const control = player.getByTestId(answerControlId(nextQType)).first()
   const next = host.getByTestId("next-btn").and(host.getByRole("button", { name: /^(Weiter|Next)$/ }))
   const recap = host.getByTestId("recap-final-advance").or(host.getByTestId("recap-advance")).first()
   for (let step = 0; step < 30; step++) {
@@ -450,7 +463,7 @@ export async function detectCurrentAnswerType(page: Page): Promise<string | null
     { type: "type-answer", testid: "type-answer-input" },
     { type: "sentence-builder", testid: "sentence-chunk-0" },
     { type: "mathematik", testid: "mathematik-input" },
-    { type: "wortarten", testid: "wortarten-token-0" },
+    { type: "wortarten", testid: /^wortarten-pos-0-/ },
     { type: "sequencing", testid: "sequencing-item-0" },
     { type: "choice-or-boolean", testid: "answer-btn-0" },
   ]
@@ -458,6 +471,7 @@ export async function detectCurrentAnswerType(page: Page): Promise<string | null
   for (const entry of typeMap) {
     const visible = await page
       .getByTestId(entry.testid)
+      .first()
       .isVisible({ timeout: 0 })
       .catch(() => false)
     if (visible) return entry.type

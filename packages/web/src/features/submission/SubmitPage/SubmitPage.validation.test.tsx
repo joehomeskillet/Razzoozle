@@ -2,6 +2,7 @@
 // error leaves once the editor changes that question. The type chooser sits
 // once, before the question.
 import { EVENTS } from "@razzoozle/common/constants"
+import type { DialogPanelProps } from "@razzoozle/web/components/manager/DialogPanel"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import {
@@ -19,6 +20,7 @@ import {
 import SubmitPage from "./SubmitPage"
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }))
+let finishPickerClose: DialogPanelProps["onCloseAutoFocus"]
 
 vi.mock(
   "react-i18next",
@@ -35,6 +37,12 @@ vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({ theme: {} }),
 }))
 vi.mock("@razzoozle/web/components/LanguageSwitcher", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
+  default: ({ open, onCloseAutoFocus, children }: DialogPanelProps) => {
+    finishPickerClose = onCloseAutoFocus
+    return open ? children : null
+  },
+}))
 vi.mock("@razzoozle/web/features/submission/QuestionMarksField", () => ({ default: () => null }))
 vi.mock(
   "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia",
@@ -123,15 +131,10 @@ it("shows a missing name once and clears a question error after the question cha
   expect(findAll((props) => props.role === "alert")).toHaveLength(0)
 })
 
-/** The type list is a portal, outside the container that `find` searches. */
-const clickInBody = (testId: string) => {
-  const nodes = [document.body] as unknown as Array<Record<string, any>>
-  for (const node of nodes) {
-    const props = node[Object.keys(node).find((key) => key.startsWith("__reactProps$")) ?? ""]
-    if (props?.["data-testid"] === testId) return click(props)
-    nodes.push(...(node.children ?? []))
-  }
-  throw new Error(`No ${testId}`)
+const pickType = (type: string) => {
+  click(find((props) => props["data-testid"] === "question-type-trigger"))
+  click(find((props) => props["data-testid"] === `question-type-option-${type}`))
+  perform(() => finishPickerClose?.(new Event("closeAutoFocus", { cancelable: true })))
 }
 
 it("shows, focuses and scrolls to a slider error at its own field", () => {
@@ -142,8 +145,7 @@ it("shows, focuses and scrolls to a slider error at its own field", () => {
   }
   type((props) => props.id === "submit-submitted-by", "Ada")
   type((props) => props["aria-label"] === "quizz:question.inputLabel", "Wie viele Beine hat eine Spinne?")
-  click(find((props) => props["data-testid"] === "question-type-trigger"))
-  clickInBody("question-type-option-slider")
+  pickType("slider")
 
   const invalidNames = () => findAll((props) => props["aria-invalid"] === true).map((props) => props.name)
   const expectErrorAt = (name: string, message: string) => {
@@ -189,8 +191,7 @@ it("submits a typed sentence whose chunks were not generated yet", () => {
   }
   type((props) => props.id === "submit-submitted-by", "Ada")
   type((props) => props["aria-label"] === "quizz:question.inputLabel", "Bilde den Satz")
-  click(find((props) => props["data-testid"] === "question-type-trigger"))
-  clickInBody("question-type-option-sentence-builder")
+  pickType("sentence-builder")
 
   type((props) => props["data-testid"] === "sentence-builder-sentence", "Hund")
   clickSubmit()

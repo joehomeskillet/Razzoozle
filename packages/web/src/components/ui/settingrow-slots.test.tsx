@@ -17,6 +17,7 @@ import { createInstance } from "i18next"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
 import { describe, expect, it } from "vitest"
+import SectionCard from "@razzoozle/web/features/manager/components/console/SectionCard"
 
 import managerDe from "../../locales/de/manager.json"
 
@@ -24,6 +25,7 @@ import managerDe from "../../locales/de/manager.json"
 import type { LabelRowProps } from "./LabelRow"
 import type { ToggleFieldProps } from "./ToggleField"
 import ActionFooter, { type ActionFooterProps } from "./ActionFooter"
+import FormSection from "./FormSection"
 import LabelRow from "./LabelRow"
 import ToggleField from "./ToggleField"
 
@@ -504,6 +506,24 @@ describe("ToggleField — Settings Grid Layout", () => {
     })
 
     expect(markup).toContain("sm:grid-cols-[15rem_minmax(0,1fr)]")
+    expect(markup).toContain("border-b border-line")
+  })
+
+  it("stacks the ToggleField and still announces a saved status", async () => {
+    const markup = await renderToggleField({
+      label: "Dark Mode",
+      checked: true,
+      onChange: () => {},
+      layout: "stacked",
+      statusMessage: { text: "Gespeichert", tone: "success" },
+      id: "dark-mode",
+    })
+
+    expect(markup).toContain("flex flex-col")
+    expect(markup).not.toContain("sm:grid-cols-")
+    expect(markup.indexOf("Dark Mode")).toBeLessThan(markup.indexOf('role="switch"'))
+    expect(markup).toContain('aria-describedby="dark-mode-status"')
+    expect(markup).toContain('role="status" aria-live="polite">Gespeichert')
   })
 
   it("renders description with aria-hidden spacer in grid", async () => {
@@ -540,6 +560,30 @@ describe("ToggleField — Settings Grid Layout", () => {
     expect(labelIndex).toBeGreaterThan(-1)
     expect(descIndex).toBeGreaterThan(labelIndex)
     expect(statusIndex).toBeGreaterThan(descIndex)
+  })
+})
+
+describe("Settings sections", () => {
+  it("renders a FormSection heading with a divider", () => {
+    const markup = renderToStaticMarkup(<FormSection title="Layout">Options</FormSection>)
+
+    expect(markup).toContain("border-b border-line")
+    expect(markup).toContain(">Layout</h3>")
+  })
+
+  it("renders the SectionCard heading and actions without an icon or enclosing card", () => {
+    const markup = renderToStaticMarkup(
+      <SectionCard title="Layout" icon={<svg data-testid="section-icon" />} actions={<button>Edit</button>}>
+        Options
+      </SectionCard>,
+    )
+
+    expect(markup).toContain(">Layout</h2>")
+    expect(markup).toContain("<button>Edit</button>")
+    expect(markup).toContain("border-b border-line")
+    expect(markup).not.toContain("section-icon")
+    expect(markup).not.toContain("outline-line")
+    expect(markup).not.toContain("bg-surface")
   })
 })
 

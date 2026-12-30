@@ -12,16 +12,14 @@ import { assignmentApi, AssignmentApiError } from "@razzoozle/web/features/game/
 import AssignmentLogin from "@razzoozle/web/features/game/components/assignment/AssignmentLogin"
 import AssignmentOverview, { AssignmentResult } from "@razzoozle/web/features/game/components/assignment/AssignmentOverview"
 import AssignmentReview from "@razzoozle/web/features/game/components/assignment/AssignmentReview"
-import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
 import {
   SoloAutoAdvance,
   SoloResultAutoAdvance,
 } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
 import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
 import SoloMessageCard from "@razzoozle/web/features/game/components/solo/SoloMessageCard"
-import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
-import Question from "@razzoozle/web/features/game/components/states/Question"
-import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
+import { PhoneSoloFrame } from "@razzoozle/web/features/game/phone/solo/PhoneSoloFrame"
+import { PhoneSoloQuestion, PhoneSoloReading } from "@razzoozle/web/features/game/phone/solo/PhoneSoloQuestion"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { holdReloadForAttempt } from "@razzoozle/web/features/game/utils/swAutoReload"
 import { sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
@@ -58,7 +56,7 @@ const AssignmentPage = () => {
   const viewRef = useRef<HTMLDivElement>(null)
   const enteredRef = useRef(false)
   const {
-    assignment, phase, error, questions, currentIndex, answers, lastResult, submitError, scoreSent, autoAdvance,
+    assignment, phase, error, questions, currentIndex, answers, submitError, scoreSent, autoAdvance,
     loginAssignment, openAttempt, refreshAssignment, submitAttempt, logoutAssignment, nextQuestion, toggleAutoAdvance,
   } = useSoloStore()
 
@@ -241,73 +239,65 @@ const AssignmentPage = () => {
     const currentQuestion = questions.at(currentIndex)
     if (!currentQuestion) return null
 
-    const { question, media, cooldown } = currentQuestion
     const { deadline } = assignment
     const dueSoon = deadline !== null && deadline - Date.now() <= DEADLINE_NOTICE_MS
 
     return (
-      <>
-        <SoloShell
-          questionCurrent={currentIndex + 1}
-          questionTotal={questions.length}
-          phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
-          variant="assignment"
-          reserveToastSpace={phase !== "question"}
-          headerAction={
-            <div className="flex min-w-0 items-center gap-2 text-field-ink">
-              <p className="min-w-0 truncate text-sm font-semibold">{assignment.student.displayName}</p>
-              {dueSoon && (
-                // On phones in the lower padding of the bar, above the result toast: no width is left beside the name.
-                <p className="absolute right-4 bottom-0 text-xs leading-4 sm:static sm:shrink-0 sm:text-sm">
-                  {t("game:assignments.dueAt", {
-                    time: new Date(deadline).toLocaleTimeString(i18n.resolvedLanguage ?? i18n.language, {
-                      hour: "2-digit", minute: "2-digit",
-                    }),
-                  })}
-                </p>
-              )}
-              <AlertDialog
-                trigger={<Button size="sm" variant="stage" className="shrink-0">{t("game:assignments.logout")}</Button>}
-                title={t("game:assignments.confirmLogout")}
-                description={t("game:assignments.confirmLogoutHint")}
-                confirmLabel={t("game:assignments.logout")}
-                cancelLabel={t("game:assignments.keepPlaying")}
-                confirmVariant="primary"
-                onConfirm={logout}
-                gameTheme
-              />
-            </div>
-          }
-          footerAction={
-            <SoloFooterControls
-              visible={phase === "result"}
-              autoAdvance={autoAdvance}
-              toggleAutoAdvance={toggleAutoAdvance}
-              nextQuestion={nextQuestion}
-              // The button names the last step by what is open, not by the position.
-              currentIndex={answers.length - 1}
-              questions={questions}
-              assignment
+      <PhoneSoloFrame
+        current={currentIndex + 1}
+        total={questions.length}
+        account={
+          <>
+            <p className="min-w-0 grow basis-32 truncate font-semibold">{assignment.student.displayName}</p>
+            {dueSoon && (
+              <p>
+                {t("game:assignments.dueAt", {
+                  time: new Date(deadline).toLocaleTimeString(i18n.resolvedLanguage ?? i18n.language, {
+                    hour: "2-digit", minute: "2-digit",
+                  }),
+                })}
+              </p>
+            )}
+            <AlertDialog
+              trigger={<button type="button" className="ml-auto min-h-11 min-w-11 underline underline-offset-4">{t("game:assignments.logout")}</button>}
+              title={t("game:assignments.confirmLogout")}
+              description={t("game:assignments.confirmLogoutHint")}
+              confirmLabel={t("game:assignments.logout")}
+              cancelLabel={t("game:assignments.keepPlaying")}
+              confirmVariant="primary"
+              onConfirm={logout}
+              gameTheme
             />
-          }
-        >
-          {phase === "question" ? (
-            <div className="flex flex-1 flex-col">
-              <Question data={{ question, media, cooldown }} />
-              <SoloAutoAdvance cooldown={cooldown} />
-            </div>
-          ) : (
-            <SoloAnswers key={currentIndex} quizzId={id} question={currentQuestion} />
-          )}
-          {phase === "result" && autoAdvance && <SoloResultAutoAdvance />}
-        </SoloShell>
-
-        <ScoreToast
-          correct={lastResult?.correct ?? false}
-          points={lastResult?.points ?? 0}
-          visible={phase === "result" && lastResult !== null && !lastResult.poll}
-        />
-      </>
+          </>
+        }
+      >
+        {phase === "question" ? (
+          <>
+            <PhoneSoloReading question={currentQuestion} />
+            <SoloAutoAdvance cooldown={currentQuestion.cooldown} />
+          </>
+        ) : (
+          <PhoneSoloQuestion
+            key={currentIndex}
+            quizzId={id}
+            question={currentQuestion}
+            footer={(
+              <SoloFooterControls
+                visible={phase === "result"}
+                autoAdvance={autoAdvance}
+                toggleAutoAdvance={toggleAutoAdvance}
+                nextQuestion={nextQuestion}
+                // The button names the last step by what is open, not by the position. Hidden, it already
+                // has the size that it gets with the answer.
+                currentIndex={phase === "result" ? answers.length - 1 : answers.length}
+                questions={questions}
+                assignment
+              />
+            )}
+          />
+        )}
+        {phase === "result" && autoAdvance && <SoloResultAutoAdvance />}
+      </PhoneSoloFrame>
     )
   }
 

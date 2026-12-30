@@ -42,6 +42,17 @@ async function useLegacyApp(page: Page, origin: string, directory: string) {
   })
 }
 
+// The old app sends a typed PIN only by its button and names its second step differently.
+async function joinWithLegacyApp(page: Page, origin: string, pin: string, name: string) {
+  await page.addInitScript(() => localStorage.setItem("i18nextLng", "de"))
+  await page.goto(origin)
+  await page.getByTestId("pin-input-digit-0").click()
+  await page.keyboard.type(pin)
+  await page.getByTestId("join-submit").click()
+  await page.getByRole("textbox", { name: "Spitzname" }).fill(name)
+  await page.getByRole("button", { name: "Beitreten", exact: true }).click()
+}
+
 test.skip(!legacyDist, "Set E2E_LEGACY_DIST to the prebuilt cand2 dist directory")
 
 test("w0_old_and_new_phone_pass_same_round", async ({ browser, page, baseURL }) => {
@@ -68,8 +79,12 @@ test("w0_old_and_new_phone_pass_same_round", async ({ browser, page, baseURL }) 
         if (event === "game:status") statuses.push(body.name)
         if (event === "player:successReconnect") statuses.push(body.status.name)
       }))
-      await openPlayerJoin(phone, game.pin)
-      await submitPlayerName(phone, name)
+      if (i === 0) {
+        await joinWithLegacyApp(phone, new URL(baseURL!).origin, game.pin, name)
+      } else {
+        await openPlayerJoin(phone, game.pin)
+        await submitPlayerName(phone, name)
+      }
       await expect(phone.getByTestId("waiting-room")).toBeVisible()
       await expect(game.host.getByText(name, { exact: true })).toBeVisible()
       return { phone, statuses }

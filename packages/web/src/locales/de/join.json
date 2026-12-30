@@ -1,15 +1,11 @@
 {
   "join": {
-    "prompt": "Gib deine Spiel-PIN ein",
-    "play": "Mitspielen",
+    "prompt": "Gib die PIN ein",
     "checking": "PIN wird geprüft …",
-    "incomplete": "Gib alle sechs Ziffern vom Beamer ein.",
-    "unknown": "PIN nicht gefunden. Prüfe alle 6 Ziffern.",
     "identifier": "Kennung (optional)",
     "identifierHint": "Nur ausfüllen, wenn du eine Kennung bekommen hast."
   },
   "joinTimeout": "Beitritt fehlgeschlagen. Bitte versuche es erneut",
-  "usernameLabel": "Spitzname",
   "usernamePlaceholder": "Dein Name",
   "usernameRequired": "Bitte gib einen Namen ein",
   "classJoin": {
@@ -465,7 +461,7 @@
     "notFound": "Spiel nicht gefunden",
     "playerAlreadyConnected": "Dieses Gerät ist schon im Spiel. Gib denselben Namen ein wie vorher.",
     "serverBusy": "Server ausgelastet, bitte später erneut versuchen",
-    "locked": "Der Warteraum ist gesperrt. Neue Kinder können nicht mehr beitreten.",
+    "locked": "Der Warteraum ist gesperrt. Wer neu ist, kann nicht mehr beitreten.",
     "invalidCredentials": "Name oder PIN stimmen nicht mit der Klasse überein.",
     "alreadyJoined": "Dieser Name ist schon beigetreten.",
     "duplicateName": "Dieser Name ist schon vergeben.",

@@ -16,6 +16,7 @@ export interface DialogPanelProps {
   children: ReactNode
   contentId?: string
   contentTestId?: string
+  onOpenAutoFocus?: (event: Event) => void
   /** Keeps title and footer in place while the body scrolls. Wins over `maxWidth`. */
   size?: DialogSize
   maxWidth?: "md" | "lg"
@@ -26,16 +27,17 @@ export interface DialogPanelProps {
   /** Optional single-line subline rendered below the title. */
   subtitle?: ReactNode
   /**
-   * Optional action row rendered below the body, wrapped in a
-   * `flex flex-wrap items-center justify-end gap-2` shell.
+   * Optional action row rendered below the body, the main action last.
    * DialogPanel stays presentational — callers own draft/commit/rollback
    * logic for whatever the footer's actions do.
    */
   footer?: ReactNode
+  /** Where focus goes on close, for a panel without a `${contentId}-trigger` element. */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 const FOCUSABLE_SELECTOR =
-  'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"], [data-dialog-body])'
+  ':is(input, select, textarea, button, a[href], [tabindex]:not([tabindex="-1"], [data-dialog-body])):not(:disabled)'
 
 /**
  * Finds the first focusable descendant of `container` that isn't
@@ -71,12 +73,14 @@ const DialogPanel = ({
   title,
   contentId,
   contentTestId,
+  onOpenAutoFocus,
   children,
   size,
   maxWidth = "lg",
   headerIcon: HeaderIcon,
   subtitle,
   footer,
+  onCloseAutoFocus,
 }: DialogPanelProps) => {
   const { t } = useTranslation()
   // The focus stays inside during the fade-out: Enter must not run what Escape
@@ -98,21 +102,23 @@ const DialogPanel = ({
           onClickCapture={swallowWhenClosed}
           onKeyDownCapture={swallowWhenClosed}
           onOpenAutoFocus={
-            contentId
+            onOpenAutoFocus ?? (contentId
               ? (event) => {
-                  event.preventDefault()
                   if (typeof document === "undefined") return
                   const container = document.getElementById(contentId)
                   if (!container) return
                   const closeButton = container.querySelector<HTMLElement>(
                     "[data-dialog-close-button]",
                   )
-                  getInitialFocusTarget(container, closeButton)?.focus()
+                  const target = getInitialFocusTarget(container, closeButton) ?? closeButton
+                  if (!target) return
+                  event.preventDefault()
+                  target.focus()
                 }
-              : undefined
+              : undefined)
           }
           onCloseAutoFocus={
-            contentId
+            onCloseAutoFocus ?? (contentId
               ? (event) => {
                   event.preventDefault()
                   if (typeof document === "undefined") return
@@ -120,7 +126,7 @@ const DialogPanel = ({
                     .getElementById(`${contentId}-trigger`)
                     ?.focus()
                 }
-              : undefined
+              : undefined)
           }
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
@@ -177,9 +183,12 @@ const DialogPanel = ({
             <div
               className={clsx(
                 size
-                  ? "shrink-0 border-t border-hairline px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:items-stretch max-sm:*:grow max-sm:*:basis-32"
+                  ? "shrink-0 border-t border-hairline px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
                   : "mt-6",
                 "flex flex-wrap items-center justify-end gap-2",
+                // On a phone no label breaks: without room for all of them the
+                // last one, the main action, moves above the others.
+                "max-sm:flex-wrap-reverse max-sm:items-stretch max-sm:*:grow max-sm:*:basis-32 max-sm:*:whitespace-nowrap",
               )}
             >
               {footer}

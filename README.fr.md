@@ -23,7 +23,7 @@
 
 ## Qu'est-ce que Razzoozle ?
 
-Razzoozle est une plateforme de quiz en temps réel auto-hébergée pour salles de classe, événements et soirées jeu. L'animateur ouvre une partie sur l'écran géant, les joueurs se connectent depuis leurs téléphones avec un code PIN, et les bonnes réponses les plus rapides marquent plus de points. C'est un fork bienveillant de [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) doté d'un cockpit de thématisation piloté par l'animateur, gamification, jeu en équipe et en solo, et images IA locales — tout en conservant l'expérience classique du présentateur de tuiles colorées + téléphone.
+Razzoozle est une plateforme de quiz en temps réel auto-hébergée pour salles de classe, événements et soirées jeu. L'animateur ouvre une partie sur l'écran géant, les joueurs se connectent depuis leurs téléphones avec un code PIN, et les bonnes réponses les plus rapides marquent plus de points. C'est un fork bienveillant de [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) doté d'un onglet Apparence pour l'animateur, gamification, jeu en équipe et en solo, et images IA locales — tout en conservant l'expérience classique du présentateur de tuiles colorées + téléphone.
 
 > Projet open source indépendant. Non affilié à, approuvé par, ou connecté à Kahoot!® ou toute autre plateforme commerciale de quiz.
 
@@ -67,11 +67,11 @@ Ouvrez `/manager` via le proxy inverse. Il doit réécrire `/_rust/socket.io/` e
 
 | | Fonctionnalité |
 | --- | --- |
-| 🎨 | **Cockpit de thématisation** — un onglet « Conception » animateur en direct avec couleurs, arrière-plans par vue, logo, rayon, présets et sélecteurs de couleur conscients du contraste. |
-| 🏔️ | **Design lac de montagne** — une apparence plate et calme : bleu nuit avec un paysage de lac de montagne pour rejoindre la partie et dans la salle d'attente, couleurs claires de jour pour les questions et les résultats, tuiles de réponse avec texte et contour foncés. Le paysage se désactive séparément pour le projecteur et les téléphones. |
+| 🎨 | **Onglet Apparence** — logo, couleur principale, son et mouvement avec un aperçu du projecteur et du téléphone. Les couleurs trop claires pour un texte lisible sont assombries. |
+| 🏔️ | **Design lac de montagne** — une apparence plate et calme : bleu nuit avec un paysage de lac de montagne pour rejoindre la partie et dans la salle d'attente, couleurs claires de jour pour les questions et les résultats, tuiles de réponse avec texte et contour foncés. |
 | 🎯 | **Écrans de jeu fidèles à Kahoot** — tuiles de réponse avec les icônes de forme classiques (triangle / diamant / cercle / carré), minuteur de compte à rebours circulaire, compteur de réponses reçues et podium animé. |
 | 🧑‍🎨 | **Avatars de joueurs** — chaque joueur obtient un avatar DiceBear généré (choisir un style + renouvelez ou téléchargez le vôtre); les avatars entourent le code QR dans le hall et apparaissent sur les tableaux de classement, podium et prix. |
-| 🏆 | **Gamification** — 14 succès, médailles, séries, confettis et carillons sonores, plus une galerie de trophées personnelle. |
+| 🏆 | **Gamification** — 13 succès, médailles, séries, confettis et carillons sonores, plus une galerie de trophées personnelle. |
 | 🥇 | **Récapitulatif des prix de fin de partie** — une séquence de superlatifs animée (doigt le plus rapide, plus grand grimpeur, plus longue série, enfant qui revient…) montrant l'avatar et le nom de chaque gagnant, rythme automatique en lecture automatique. |
 | 👥 | **Modes de jeu et d’équipe** — quiz classique plus 3 modes visuels (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), mode équipe rouge / bleu / vert / jaune (`self` ou `auto` + équilibrage), score (`speed` vs `accuracy`), écrans de fin (`full`/`top3`/`private`) et mode faible latence (`lowLatencyMode`). |
 | 📱 | **Solo, pratique et étude** — jouez seul via `/quizz/:id/solo` (avec historique des scores) ou `/quizz/:id/practice`. Le mode étude (`/quizz/:id/study`) montre les solutions dès le début. En solo, elles apparaissent après une erreur. Les propriétaires et les administrateurs y ont toujours accès. Avec l’identifiant d’un quiz `public`, `link` ou `org`, vous pouvez voir les solutions sans connexion, sauf si un devoir noté est ouvert ou si une partie est en cours, dès la salle d’attente. La liste publique affiche uniquement les quiz `public`. |
@@ -111,7 +111,7 @@ L'animateur contrôle le jeu sur un grand écran avec les tuiles de réponse de 
 
 ### Téléphones des joueurs et clients de bureau
 
-Les joueurs se connectent depuis des appareils mobiles ou de bureau et voient la même question avec tuiles, leur score actuel et un minuteur de compte à rebours :
+Les joueurs se connectent depuis des appareils mobiles ou de bureau et répondent sur un écran à eux, avec la question, ses réponses et un compte à rebours :
 
 <div align="center">
 
@@ -143,9 +143,9 @@ Distribue un quiz à une classe avec une date limite et un nombre d’essais. Le
 
 ---
 
-## Cockpit de thématisation animateur
+## Onglet Apparence
 
-Personnalisez complètement l'apparence et la convivialité en temps réel — couleurs, arrière-plans, animations et typographie — sans toucher au code :
+Réglez le logo, la couleur principale, le son et le mouvement, avec un aperçu du projecteur et du téléphone :
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Panneau de contrôle de conception animateur avec paramètres de thème et aperçu en direct" />

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest"
 import {
   TYPE_META,
   TYPE_META_BY_ID,
-  TYPE_CATEGORIES,
+  TYPE_GROUPS,
   type QuestionTypeKey,
 } from "./questionTypeMeta"
 import { QUESTION_TYPES } from "@razzoozle/common/constants"
@@ -45,7 +45,6 @@ describe("questionTypeMeta", () => {
       expect(meta.icon).toBeDefined()
       expect(meta.labelKey).toBeDefined()
       expect(meta.descKey).toBeDefined()
-      expect(meta.category).toBeDefined()
     }
   })
 
@@ -64,58 +63,16 @@ describe("questionTypeMeta", () => {
     expect(pseudoTypes[0]?.id).toBe("vokabelliste")
   })
 
-  it("TYPE_CATEGORIES contains exactly 5 categories", () => {
-    expect(TYPE_CATEGORIES.length).toBe(5)
-  })
-
-  it("TYPE_CATEGORIES has correct order: basic, survey, numeric, text, arrangement", () => {
-    expect(TYPE_CATEGORIES.map((c) => c.id)).toEqual([
-      "basic",
-      "survey",
-      "numeric",
-      "text",
-      "arrangement",
+  it("groups every type once, in the specified column order", () => {
+    expect(TYPE_GROUPS.map((column) => column.map(({ id }) => id))).toEqual([
+      ["common"], ["arrange", "language"], ["collect"],
     ])
-  })
-
-  it("all TYPE_META categories are in TYPE_CATEGORIES", () => {
-    const categoryIds = new Set(TYPE_CATEGORIES.map((c) => c.id))
-    const typeCategoryIds = new Set(TYPE_META.map((m) => m.category))
-    for (const categoryId of typeCategoryIds) {
-      expect(categoryIds.has(categoryId)).toBe(true)
-    }
-  })
-
-  it("category distribution matches design spec", () => {
-    const categoryDistribution: Record<string, string[]> = {}
-    for (const meta of TYPE_META) {
-      if (!categoryDistribution[meta.category]) {
-        categoryDistribution[meta.category] = []
-      }
-      categoryDistribution[meta.category]!.push(meta.id)
-    }
-
-    expect(categoryDistribution.basic).toContain("choice")
-    expect(categoryDistribution.basic).toContain("boolean")
-    expect(categoryDistribution.basic).toContain("multiple-select")
-
-    expect(categoryDistribution.survey).toContain("poll")
-    expect(categoryDistribution.survey).toContain("word-cloud")
-    expect(categoryDistribution.survey).toContain("brainstorm")
-    expect(categoryDistribution.survey).toContain("confidence")
-    expect(categoryDistribution.survey).toContain("micro-lesson")
-
-    expect(categoryDistribution.numeric).toContain("slider")
-    expect(categoryDistribution.numeric).toContain("mathematik")
-
-    expect(categoryDistribution.text).toContain("type-answer")
-    expect(categoryDistribution.text).toContain("fill-blank")
-    expect(categoryDistribution.text).toContain("sentence-builder")
-    expect(categoryDistribution.text).toContain("wortarten")
-    expect(categoryDistribution.text).toContain("vokabelliste")
-
-    expect(categoryDistribution.arrangement).toContain("sequencing")
-    expect(categoryDistribution.arrangement).toContain("matching")
-    expect(categoryDistribution.arrangement).toContain("drop-pin")
+    const groupedTypes = TYPE_GROUPS.flatMap((column) => column.flatMap(({ types }) => types))
+    expect(groupedTypes).toEqual([
+      "choice", "multiple-select", "boolean", "type-answer", "slider",
+      "matching", "sequencing", "drop-pin", "fill-blank", "sentence-builder", "wortarten", "vokabelliste", "mathematik",
+      "poll", "word-cloud", "brainstorm", "confidence", "micro-lesson",
+    ])
+    expect([...groupedTypes].sort()).toEqual(TYPE_META.map(({ id }) => id).sort())
   })
 })

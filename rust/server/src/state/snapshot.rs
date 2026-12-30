@@ -772,7 +772,7 @@ fn game_from_snapshot_with_version(
     let auto_mode = snap.get("autoMode")?.as_bool()?;
     let mut players: Vec<razzoozle_protocol::player::Player> =
         serde_json::from_value(snap.get("players")?.clone()).ok()?;
-    let starting_teams = snap
+    let mut starting_teams = snap
         .get("startingTeams")
         .and_then(|value| serde_json::from_value(value.clone()).ok())
         // Older snapshots have only the saved roster to identify their teams.
@@ -917,6 +917,7 @@ fn game_from_snapshot_with_version(
             time_limit: None,
             team_count: None,
         });
+    engine.set_time_limit(selected_modes.time_limit_enabled());
     if selected_modes.scoring_mode.as_deref() == Some("accuracy") {
         engine.set_scoring_mode(ScoringMode::Accuracy);
     }
@@ -1142,12 +1143,30 @@ fn game_from_snapshot_with_version(
         }
         (pause.status, pause.remaining)
     });
+    let team_count = selected_modes.team_count();
+    if engine.phase == GamePhase::ShowRoom && team_count < TEAMS.len() {
+        let changes =
+            crate::socket::manager::balance_teams::plan_closed_lobby_teams(&players, team_count);
+        if !changes.is_empty() {
+            crate::socket::manager::balance_teams::apply_team_changes(
+                &mut players,
+                &mut engine.players,
+                &changes,
+            );
+            starting_teams = TEAMS.map(|team| {
+                players
+                    .iter()
+                    .any(|player| player.team_id.as_deref() == Some(team))
+            });
+        }
+    }
     let player_cap_value = selected_modes.participant_cap.map(|u| u as usize);
     let mut game = Game {
         game_id,
         invite_code,
         manager_socket_id: String::new(), // Will be re-bound on reconnect
         owner_user_id,
+        create_request: None,
         class_id,
         manager_client_id,
         manager_session: None,
@@ -1208,6 +1227,7 @@ fn game_from_snapshot_with_version(
             .and_then(|results| serde_json::from_value(results.clone()).ok())
             .unwrap_or_default(),
         answer_count_push_pending: false,
+        team_roster_push_pending: false,
         bot_manager: Some(Arc::new(crate::bot::BotManager::new())),
         temp_round_recap: None,
         shuffled_chunks: None,
@@ -1317,6 +1337,9 @@ fn game_from_snapshot_with_version(
         .map(|player| player.username.as_str())
         .collect();
     if let Some(results) = game.final_results_projection.as_mut() {
+        if game.selected_modes.end_screen == Some(razzoozle_protocol::game::EndScreen::Private) {
+            results.player_rank = None;
+        }
         results
             .display_results
             .retain(|player| !bot_names.contains(player.username.as_str()));
@@ -1364,6 +1387,11 @@ fn game_from_snapshot_with_version(
                 .or_insert_with(|| serde_json::json!(leaderboard_view));
         }
         if let Some((Status::Finished, data)) = status {
+            if data.get("endScreen").and_then(|v| v.as_str()) == Some("private") {
+                if let Some(results) = game.final_results_projection.as_mut() {
+                    results.player_rank = None;
+                }
+            }
             if let Some(standings) = &flower_standings {
                 if data.is_object() {
                     data["teamStandings"] = serde_json::json!(standings);
@@ -3493,5 +3521,76 @@ mod tests {
         );
         assert_eq!(restored.pyramid_item_spawns[2].spawn_seq, 0);
         assert!(restored.pyramid_item_spawns[2].granted_team_ids.is_empty());
+    }
+
+    #[test]
+    fn w009_lobby_snapshot_redistributes_closed_teams_before_start() {
+        use serde_json::json;
+
+        let snap = json!({
+            "gameId": "game-w009",
+            "inviteCode": "654321",
+            "managerClientId": "mgr-client",
+            "hostToken": "test-token",
+            "autoMode": false,
+            "started": false,
+            "phase": "WAIT",
+            "quizz": { "subject": "Test", "questions": [] },
+            "quizId": "test-quiz",
+            "selectedModes": {
+                "scoringMode": "speed",
+                "teamMode": true,
+                "teamCount": 2
+            },
+            "startingTeams": [true, false, true, true],
+            "players": [
+                {
+                    "id": "p1",
+                    "clientId": "c1",
+                    "connected": true,
+                    "username": "Ada",
+                    "points": 0,
+                    "streak": 0,
+                    "teamId": "red"
+                },
+                {
+                    "id": "p2",
+                    "clientId": "c2",
+                    "connected": true,
+                    "username": "Ben",
+                    "points": 0,
+                    "streak": 0,
+                    "teamId": "green"
+                },
+                {
+                    "id": "p3",
+                    "clientId": "c3",
+                    "connected": true,
+                    "username": "Cleo",
+                    "points": 0,
+                    "streak": 0,
+                    "teamId": "yellow"
+                },
+                {
+                    "id": "p4",
+                    "clientId": "c4",
+                    "connected": true,
+                    "username": "Dan",
+                    "points": 0,
+                    "streak": 0
+                }
+            ]
+        });
+
+        let restored = game_from_snapshot(&snap).expect("w009 lobby restores");
+        assert_eq!(restored.engine.phase, GamePhase::ShowRoom);
+        assert_eq!(restored.players[0].team_id.as_deref(), Some("red"));
+        assert_eq!(restored.players[1].team_id.as_deref(), Some("blue"));
+        assert_eq!(restored.players[2].team_id.as_deref(), Some("red"));
+        assert_eq!(restored.players[3].team_id, None);
+        for (p, ep) in restored.players.iter().zip(&restored.engine.players) {
+            assert_eq!(p.team_id, ep.team_id);
+        }
+        assert_eq!(restored.starting_teams, [true, true, false, false]);
     }
 }

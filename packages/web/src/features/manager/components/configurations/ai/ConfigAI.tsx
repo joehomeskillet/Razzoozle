@@ -20,7 +20,7 @@ import TextProviderSection from "./TextProviderSection"
 import ImageSection from "./ImageSection"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import QuizGenSection from "./QuizGenSection"
-import { useAckQueue } from "../useAckQueue"
+import { ACK_TIMEOUT_MS, useAckQueue } from "../useAckQueue"
 
 // Serialize only the user-editable fields so the dirty snapshot excludes
 // server-only state (e.g. `keyConfigured`) and provider ordering noise.
@@ -37,6 +37,20 @@ const savableForm = (s: AISettingsPublic) => ({
     })),
   },
   image: JSON.parse(JSON.stringify(s.image)),
+})
+
+/** Takes over which providers have a key. Edits that are not saved yet stay. */
+const withKeyStatus = (current: AISettingsPublic, served: AISettingsPublic): AISettingsPublic => ({
+  ...current,
+  text: {
+    ...current.text,
+    providers: current.text.providers.map((provider) => ({
+      ...provider,
+      keyConfigured:
+        served.text.providers.find(({ id }) => id === provider.id)?.keyConfigured ??
+        provider.keyConfigured,
+    })),
+  },
 })
 
 // Refusals of a quiz write that say nothing about its content. After a storage
@@ -60,7 +74,10 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
   const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
   const [settings, setSettings] = useState<AISettingsPublic | null>(null)
   const [personalKeys, setPersonalKeys] = useState<Record<string, boolean>>({})
-  const [keyInput, setKeyInput] = useState("")
+  /** Typed keys by provider, each kept until the server has stored it. */
+  const [keyInputs, setKeyInputs] = useState<Record<string, string>>({})
+  /** The provider whose key waits for the server. */
+  const [savingKeyFor, setSavingKeyFor] = useState<string | null>(null)
   const [testing, setTesting] = useState(false)
   const [lastTest, setLastTest] = useState<"ok" | "failed" | null>(null)
   const [lastTestMessage, setLastTestMessage] = useState<string | null>(null)
@@ -75,6 +92,9 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null)
   const settingsRef = useRef(settings)
   settingsRef.current = settings
+  // The next settings are what the server made of the form just saved.
+  const formSaved = useRef(false)
+  const sentForm = useRef<string>(undefined)
 
   useEffect(() => {
     socket.emit(EVENTS.AI.GET_SETTINGS)
@@ -94,7 +114,6 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
   }, [isConnected, t])
 
   useEffect(() => {
-    setKeyInput("")
     setLastTest(null)
     setLastTestMessage(null)
   }, [settings?.text.activeProvider])
@@ -102,9 +121,14 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
   useEvent(
     EVENTS.AI.SETTINGS,
     useCallback((s: AISettingsPublic) => {
-      setSettings(s)
-      // Seed the dirty baseline on first load; a subsequent server push
-      // treats the incoming state as the new truth (no in-flight edits).
+      // Storing a key sends all settings back as well, and the answer to a saved
+      // form can come after the next edit. Neither may undo what is on screen.
+      const shown = settingsRef.current
+      const adopt = formSaved.current && shown !== null &&
+        JSON.stringify(savableForm(shown)) === sentForm.current
+      formSaved.current = false
+      setSettings((current) => (current && !adopt ? withKeyStatus(current, s) : s))
+      // Seed the dirty baseline on first load.
       setSavedSnapshot((prev) => prev ?? JSON.stringify(savableForm(s)))
     }, []),
   )
@@ -129,14 +153,10 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
   useEvent(
     EVENTS.AI.SET_SETTINGS_SUCCESS,
     useCallback(() => {
-      // Pin the just-saved snapshot so the Save button disables until the
-      // next edit. settingsRef reads the latest settings without making the
-      // listener depend on `settings` (which would re-subscribe on every
-      // keystroke).
-      const current = settingsRef.current
-      if (current) {
-        setSavedSnapshot(JSON.stringify(savableForm(current)))
-      }
+      // Pin the form that was sent, so the Save button stays disabled until the
+      // next edit and counts an edit made since then.
+      if (sentForm.current) setSavedSnapshot(sentForm.current)
+      formSaved.current = true
       toast.success(t("manager:ai.saved"))
     }, [t]),
   )
@@ -151,7 +171,7 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
       setGenerating(false)
     }
     const openDraft = (notify: () => void) => {
-      void import("@razzoozle/web/features/quizz/components/QuizzEditorShell")
+      void import("@razzoozle/web/features/quizz/drafts")
         .then(({ stageGeneratedQuizDraft }) => {
           if (generation.current !== current || !socket.connected) return
           const aiQuizDraftKey = stageGeneratedQuizDraft(quizz)
@@ -171,7 +191,7 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
     enqueue(
       [
         {
-          // Never repeated: no requestId, see saveImport.
+          // Never repeated, so no requestId: no place in the server's replay cache.
           send: ({ complete }) => {
             if (generation.current === current) socket.emit(EVENTS.QUIZZ.SAVE, quizz)
             else complete(null)
@@ -291,6 +311,7 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
       image: settings.image,
     }
 
+    sentForm.current = JSON.stringify(savableForm(settings))
     socket.emit(EVENTS.AI.SET_SETTINGS, payload)
   }
 
@@ -304,19 +325,39 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
     return JSON.stringify(savableForm(settings)) !== savedSnapshot
   }, [settings, savedSnapshot])
 
-  const saveKey = (providerId: string) => {
-    socket.emit(EVENTS.AI.SET_KEY, { providerId, key: keyInput })
-    setKeyInput("")
-    // ponytail: no server ack for key save
-    toast.success(t("manager:ai.keySaved"))
+  // The typed key stays in the field until the server has stored it.
+  const sendKey = (providerId: string, key: string, done: string) => {
+    if (!socket.connected) {
+      toast.error(t("errors:connection.offline"))
+      return
+    }
+
+    const typed = keyInputs[providerId]
+    setSavingKeyFor(providerId)
+    socket
+      .timeout(ACK_TIMEOUT_MS)
+      .emit(EVENTS.AI.SET_KEY, { providerId, key }, (error, saved) => {
+        setSavingKeyFor((current) => (current === providerId ? null : current))
+        if (error) {
+          toast.error(
+            t(socket.connected ? "errors:connection.timeout" : "errors:connection.interrupted"),
+          )
+          return
+        }
+        // ai:error has already given the reason.
+        if (!saved) return
+        // By now the field may hold a newer key.
+        setKeyInputs((current) =>
+          current[providerId] === typed ? { ...current, [providerId]: "" } : current)
+        toast.success(done)
+      })
   }
 
-  const clearKey = (providerId: string) => {
-    socket.emit(EVENTS.AI.SET_KEY, { providerId, key: "" })
-    setKeyInput("")
-    // ponytail: no server ack for key save
-    toast.success(t("manager:ai.keyCleared"))
-  }
+  const saveKey = (providerId: string) =>
+    sendKey(providerId, keyInputs[providerId] ?? "", t("manager:ai.keySaved"))
+
+  const clearKey = (providerId: string) =>
+    sendKey(providerId, "", t("manager:ai.keyCleared"))
 
   const testProvider = () => {
     setLastTest(null)
@@ -345,14 +386,15 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
     })
   }
 
+  const header = (
+    <PageHeader title={t("manager:tabs.ki")} note={t("manager:ai.intro")} />
+  )
+
   if (settings === null) {
     if (onConfigureProfile) return <p role="status">{t("common:loading")}</p>
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <PageHeader
-          title={t("manager:ai.title")}
-          subtitle={t("manager:ai.intro")}
-        />
+        {header}
         <p role="status" className="text-sm text-ink-subtle">
           {t("common:loading")}
         </p>
@@ -399,23 +441,29 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
       setTopic={setTopic}
       setCount={setCount}
       generateQuiz={generateQuiz}
+      bare={quizOnly}
     />
   )
-  const setupNotice = (onConfigure: () => void) => (
+  const setupNotice = (onConfigure?: () => void) => (
     <div className="flex flex-wrap items-center gap-2">
       <p className="text-sm text-ink-muted">
         {t(onConfigureProfile && !selectedProvider
           ? "manager:quizz.aiNeedsAdmin"
           : "manager:quizz.aiUnavailable")}
       </p>
-      <Button variant="secondary" size="sm" onClick={onConfigure}>
-        {t("manager:ai.generate.configure")}
-      </Button>
+      {onConfigure && (
+        <Button variant="secondary" size="sm" onClick={onConfigure}>
+          {t("manager:ai.generate.configure")}
+        </Button>
+      )}
     </div>
   )
 
   if (onConfigureProfile) {
-    return textConfigured ? quizGenerator : setupNotice(onConfigureProfile)
+    // Without an active provider the profile offers a teacher nothing to set up.
+    return textConfigured
+      ? quizGenerator
+      : setupNotice(selectedProvider && onConfigureProfile)
   }
 
   const textStatus: "off" | "ready" | "error" = !selectedProvider
@@ -446,12 +494,7 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
 
   return (
     <>
-      <div className="mb-4">
-        <PageHeader
-          title={t("manager:ai.title")}
-          subtitle={t("manager:ai.intro")}
-        />
-      </div>
+      <div className="mb-4">{header}</div>
 
       <div className="flex flex-1 flex-col gap-4">
         {textConfigured
@@ -463,13 +506,15 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
           settings={settings}
           selectedProvider={selectedProvider}
           textStatusBadge={textStatusBadge}
-          keyInput={keyInput}
+          keyInput={keyInputs[settings.text.activeProvider] ?? ""}
+          savingKey={savingKeyFor !== null && savingKeyFor === selectedProvider?.id}
           testing={testing}
           lastTest={lastTest}
           lastTestMessage={lastTestMessage}
           setActiveProvider={setActiveProvider}
           updateTextProvider={updateTextProvider}
-          setKeyInput={setKeyInput}
+          setKeyInput={(key) =>
+            setKeyInputs((current) => ({ ...current, [settings.text.activeProvider]: key }))}
           saveKey={saveKey}
           clearKey={clearKey}
           testProvider={testProvider}
@@ -498,6 +543,7 @@ const ConfigAI = ({ onConfigureProfile }: { onConfigureProfile?: () => void }) =
             label: t("manager:ai.save"),
             onClick: saveSettings,
             disabled: !isDirty,
+            disabledReason: t("manager:reasons.noChanges"),
           },
         ]}
       />

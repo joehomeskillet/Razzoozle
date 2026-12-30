@@ -17,14 +17,18 @@ export const VOTE_ACK_GRACE_MS = 4_000
  * The answer to a vote sent just in time can arrive after the deadline. From
  * `timeUp` on the vote is `awaiting` that answer, and `unconfirmed` when none
  * came within {@link VOTE_ACK_GRACE_MS}: the server may still have counted it.
+ * The phone board can also retry an unconfirmed vote while the window is open.
+ * The server stores one choice per player and offer, including after a retry.
  */
 export function useVoteAck(
   offerId: string | undefined,
   timeUp: boolean,
   onDenied: (_reason: string | undefined) => void,
+  retryBeforeDeadline = false,
 ) {
   // The ref guards "exactly once" even if the button fires twice in one tick.
   const sentRef = useRef<{ offerId: string; messageId: string } | null>(null)
+  const retryableMessage = useRef<string | null>(null)
   const [vote, setVote] = useState<{
     offerId: string
     state: "sent" | "accepted" | "unconfirmed"
@@ -35,10 +39,13 @@ export function useVoteAck(
     if (!sent || ack.clientMessageId !== sent.messageId) return
 
     if (ack.accepted) {
+      sentRef.current = { ...sent }
+      retryableMessage.current = null
       setVote({ offerId: sent.offerId, state: "accepted" })
       return
     }
     sentRef.current = null
+    retryableMessage.current = null
     setVote(null)
     if (sent.offerId === offerId) onDenied(ack.reason)
   })
@@ -47,14 +54,19 @@ export function useVoteAck(
   const awaiting = state === "sent" && timeUp
 
   useEffect(() => {
-    if (!awaiting || offerId === undefined) return
-
+    const sent = sentRef.current
+    if (!sent || sent.offerId !== offerId ||
+      (state !== "sent" || (!awaiting && !retryBeforeDeadline))) return
     const id = setTimeout(
-      () => setVote({ offerId, state: "unconfirmed" }),
+      () => {
+        if (sentRef.current !== sent) return
+        retryableMessage.current = sent.messageId
+        setVote({ offerId: sent.offerId, state: "unconfirmed" })
+      },
       VOTE_ACK_GRACE_MS,
     )
     return () => clearTimeout(id)
-  }, [awaiting, offerId])
+  }, [awaiting, offerId, retryBeforeDeadline, state])
 
   return {
     pending: state === "sent",
@@ -63,8 +75,12 @@ export function useVoteAck(
     accepted: state === "accepted",
     /** The message id to send with the vote, or null when one is already out. */
     begin: (id: string): string | null => {
-      if (sentRef.current?.offerId === id) return null
+      const sent = sentRef.current
+      if (sent?.offerId === id &&
+        (!retryBeforeDeadline || timeUp || state !== "unconfirmed" ||
+          retryableMessage.current !== sent.messageId)) return null
       const messageId = uuid()
+      retryableMessage.current = null
       sentRef.current = { offerId: id, messageId }
       setVote({ offerId: id, state: "sent" })
       return messageId

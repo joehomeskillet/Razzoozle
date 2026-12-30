@@ -11,11 +11,14 @@ import MediaInfoDialog from "./MediaInfoDialog"
 vi.mock("@radix-ui/react-dialog", async (importOriginal) => {
   const dialog = await importOriginal<typeof import("@radix-ui/react-dialog")>()
   const inline = ({ children }: React.PropsWithChildren) => children
-  return { ...dialog, Portal: inline, Content: inline, Overlay: () => null }
+  const Content = ({ children, className }: React.PropsWithChildren<{ className?: string }>) => (
+    <div className={className}>{children}</div>
+  )
+  return { ...dialog, Portal: inline, Content, Overlay: () => null }
 })
 
 it("labels an uploaded image by source without calling its storage bucket generated", () => {
-  const html = renderToStaticMarkup(<MediaInfoDialog open item={{
+  const html = renderToStaticMarkup(<MediaInfoDialog open onOpenChange={() => {}} item={{
     id: "photo", filename: "photo.webp", url: "/media/generated/photo.webp",
     category: "generated", source: "upload", type: "image", size: 2048,
     uploadedAt: "2026-01-01T00:00:00Z",
@@ -24,11 +27,22 @@ it("labels an uploaded image by source without calling its storage bucket genera
   expect(html).not.toContain("manager:media.category.generated")
 })
 
+it("Fenster ist breit und stellt das Bild neben die Angaben", () => {
+  const html = renderToStaticMarkup(<MediaInfoDialog open onOpenChange={() => {}} item={{
+    id: "photo", filename: "mass-hoch-76b9beec.webp", url: "/media/questions/mass-hoch-76b9beec.webp",
+    category: "questions", source: "upload", type: "image", size: 2048,
+    uploadedAt: "2026-01-01T00:00:00Z",
+  }} />)
+  expect(html).toContain("dialog-l")
+  expect(html).toContain("sm:grid-cols-2")
+  expect(html).toContain(">mass-hoch<")
+})
+
 it("names snapshot and design uses and groups hidden references without details", () => {
   const usage = ["assignment", "design", "restricted", "restricted"].map((kind) => ({
     kind, quizId: "", quizTitle: kind === "restricted" ? "Private" : "Map", questionIndex: 0, questionLabel: "",
   }))
-  const html = renderToStaticMarkup(<MediaInfoDialog open item={{
+  const html = renderToStaticMarkup(<MediaInfoDialog open onOpenChange={() => {}} item={{
     id: "map", filename: "map.webp", url: "/media/questions/map.webp", usage,
     category: "questions", source: "upload", type: "image", size: 2048,
     uploadedAt: "2026-01-01T00:00:00Z",
@@ -168,16 +182,13 @@ vi.mock("@razzoozle/web/components/manager/FilterPill", () => ({
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({
   default: ({
     title,
-    subtitle,
     action,
   }: {
     title: string
-    subtitle: string
     action?: React.ReactNode
   }) => (
     <div data-testid="page-header">
       <h1>{title}</h1>
-      <p>{subtitle}</p>
       {action && <div data-testid="page-header-action">{action}</div>}
     </div>
   ),

@@ -23,7 +23,7 @@
 
 ## What is it?
 
-Razzoozle is a self-hosted, real-time **quiz game** for classrooms, events and game nights. A host opens a game on the big screen, players join from their phones with a PIN, and faster correct answers score more. It's a friendly fork of [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) with a manager-driven theme cockpit, gamification, team & solo play, and local AI images — keeping the classic colored-tile presenter + phone experience.
+Razzoozle is a self-hosted, real-time **quiz game** for classrooms, events and game nights. A host opens a game on the big screen, players join from their phones with a PIN, and faster correct answers score more. It's a friendly fork of [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) with a manager-driven design tab, gamification, team & solo play, and local AI images — keeping the classic colored-tile presenter + phone experience.
 
 > Independent open-source project. Not affiliated with, endorsed by, or connected to Kahoot!® or any other commercial quiz platform.
 
@@ -67,11 +67,11 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 
 | | Feature |
 | --- | --- |
-| 🎨 | **Theme cockpit** — a live manager "Design" tab with colours, per-view backgrounds, logo, radius, presets and contrast-aware colour pickers. |
-| 🏔️ | **Mountain lake design** — a calm, flat look: night blue with a mountain lake landscape for joining and the waiting room, light daytime colours for questions and results, and answer tiles with dark text and outlines. The landscape can be switched off separately for the projector and for phones. |
+| 🎨 | **Design tab** — logo, main colour, sound and motion with a preview of projector and phone. Colours too light for readable text are darkened. |
+| 🏔️ | **Mountain lake design** — a calm, flat look: night blue with a mountain lake landscape for joining and the waiting room, light daytime colours for questions and results, and answer tiles with dark text and outlines. |
 | 🎯 | **Kahoot-faithful game screens** — answer tiles with the classic shape icons (triangle / diamond / circle / square), a circular countdown timer, an answers-received counter, and an animated podium. |
 | 🧑‍🎨 | **Player avatars** — each player gets a generated DiceBear avatar (pick a style + reroll, or upload your own); avatars surround the QR code in the lobby and appear on leaderboards, the podium and the awards. |
-| 🏆 | **Gamification** — 14 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery. |
+| 🏆 | **Gamification** — 13 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery. |
 | 🥇 | **End-game awards recap** — an animated superlatives sequence (fastest finger, biggest climber, longest streak, comeback kid…) showing each winner's avatar + name, auto-paced in autoplay. |
 | 👥 | **Game & team modes** — classic presenter quiz plus 3 visual experience modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), red/blue/green/yellow team mode (`self` or `auto` assignment + balance), speed vs accuracy scoring, `full`/`top3`/`private` end screens, and optional low-latency mode (`lowLatencyMode`). |
 | 📱 | **Solo, practice & study** — play on your own in `/quizz/:id/solo` (with score history) or `/quizz/:id/practice`. Study (`/quizz/:id/study`) shows answers right away. Solo shows the answer after a miss. Owners and admins always have access. Anyone with the quiz ID can see answers for `public`, `link` and `org` quizzes without signing in, unless a class assignment is open or a live game is running, including the lobby. The public list only shows `public` quizzes. |
@@ -109,7 +109,7 @@ The host controls the game on a large screen with the classic Kahoot-style answe
 
 ### Player phones & desktop clients
 
-Players join from mobile devices or desktops and see the same question with tiles, their current score, and a countdown timer:
+Players join from mobile devices or desktops and answer on a screen of their own, with the question, its answers and a countdown:
 
 <div align="center">
 
@@ -141,9 +141,9 @@ Hand out a quiz to a class with a due date and a number of attempts. Children pi
 
 ---
 
-## Manager theme cockpit
+## Design tab
 
-Customize the entire look and feel in real time — colors, backgrounds, animations, and typography — without touching code:
+Set the logo, the main colour, sound and motion, with a preview of projector and phone:
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Manager design control panel with theme settings and live preview" />

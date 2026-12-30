@@ -3,6 +3,12 @@ import type {
   PlayerAnswerRecord,
   QuestionResult,
 } from "@razzoozle/common/types/game"
+import {
+  createPlayerResolver,
+  hasAnswer,
+  isScoredQuestion,
+  type PlayerResolver,
+} from "@razzoozle/web/features/manager/components/results/resultMatrix"
 import { isAnswerCorrect as isAnswerCorrectPure } from "@razzoozle/web/features/manager/utils/answerCorrectness"
 import {
   createContext,
@@ -24,16 +30,17 @@ interface ResultModalContextType {
   correctPct: number
   maxAnswerCount: number
   isAnswerCorrect: (_pa: PlayerAnswerRecord) => boolean
-  getPlayerPoints: (_answer: PlayerAnswerRecord) => number | undefined
-  // Privacy toggle (default OFF → anonymized). When off, `displayName` masks the
-  // real player name as "Spieler N"; when on, it returns the real name.
+  // Practice questions and opinions show neither right, wrong nor a percentage.
+  isScored: boolean
+  // Names are visible until the teacher hides them; then `players.name` answers
+  // "Person N" in the order of places.
   showNames: boolean
   toggleShowNames: () => void
-  // Anonymized labels use the same roster position across all questions.
-  displayName: (_name: string, _playerId?: string) => string
+  players: PlayerResolver
   playerAwards: { key: string; label: string; winner: string; playerIndex?: number }[]
   goNext: () => void
   goPrev: () => void
+  goToQuestion: (_index: number) => void
   onClose: () => void
 }
 
@@ -57,8 +64,7 @@ type Props = PropsWithChildren<{
 
 export const ResultModalProvider = ({ children, result, onClose }: Props) => {
   const [questionIndex, setQuestionIndex] = useState(0)
-  // Default OFF → names start anonymized; the manager opts in to reveal them.
-  const [showNames, setShowNames] = useState(false)
+  const [showNames, setShowNames] = useState(true)
   const { t } = useTranslation()
 
   const total = result.questions.length
@@ -69,15 +75,7 @@ export const ResultModalProvider = ({ children, result, onClose }: Props) => {
   // table instead of crashing on `questionResult.playerAnswers`.
   const questionResult = result.questions[questionIndex] ?? EMPTY_QUESTION_RESULT
 
-  const answeredCount = questionResult.playerAnswers.filter(
-    // A record counts as answered if it carries any answer payload: the scalar
-    // answerId, the multiple-select set, free text, or a legacy answer order.
-    (pa) =>
-      Boolean(pa.answerText) ||
-      (pa.answerIds != null && pa.answerIds.length > 0) ||
-      (pa.answerOrder != null && pa.answerOrder.length > 0) ||
-      pa.answerId != null,
-  ).length
+  const answeredCount = questionResult.playerAnswers.filter(hasAnswer).length
 
   // Single source of truth for per-player correctness, so the table and the
   // aggregate counts can never drift apart. The logic is extracted to a pure
@@ -104,50 +102,19 @@ export const ResultModalProvider = ({ children, result, onClose }: Props) => {
     ),
   )
 
-  const { byId, byName } = useMemo(() => {
-    type RosterEntry = { index: number; points: number }
-    const byId = new Map<string, RosterEntry>()
-    const byName = new Map<string, RosterEntry | null>()
-    result.players.forEach(({ playerId, username, points }, index) => {
-      const entry = { index: index + 1, points }
-      if (playerId != null) byId.set(playerId, entry)
-      byName.set(username, byName.has(username) ? null : entry)
-    })
-
-    // A player may have left the roster after answering with a duplicate name.
-    for (const question of result.questions) {
-      const seen = new Set<string>()
-      for (const { playerName } of question.playerAnswers) {
-        if (seen.has(playerName)) byName.set(playerName, null)
-        seen.add(playerName)
-      }
-    }
-
-    return { byId, byName }
-  }, [result])
-
-  const getPlayer = (playerName: string, playerId?: string) =>
-    playerId == null ? byName.get(playerName) : byId.get(playerId)
-  const getPlayerPoints = ({ playerName, playerId }: PlayerAnswerRecord) =>
-    getPlayer(playerName, playerId)?.points
+  const players = useMemo(
+    () => createPlayerResolver(result, showNames, t),
+    [result, showNames, t],
+  )
   const toggleShowNames = () => setShowNames((v) => !v)
-
-  const displayName = (name: string, playerId?: string) => {
-    if (showNames) {
-      return name
-    }
-
-    const index = getPlayer(name, playerId)?.index
-    return index == null ? "—" : t("manager:result.anonymizedPlayer", { index })
-  }
 
   const playerAwards = (result.recap?.superlatives ?? [])
     .filter(({ key }) => key !== "hardest_question")
     .map(({ key, winnerName, winnerPlayerId }) => ({
       key,
       label: t(`game:recap.superlative.${key}`),
-      winner: displayName(winnerName, winnerPlayerId),
-      playerIndex: getPlayer(winnerName, winnerPlayerId)?.index,
+      winner: players.name(winnerName, winnerPlayerId),
+      playerIndex: players.row(winnerName, winnerPlayerId)?.index,
     }))
 
   const goNext = () => setQuestionIndex((i) => Math.min(i + 1, total - 1))
@@ -167,13 +134,14 @@ export const ResultModalProvider = ({ children, result, onClose }: Props) => {
         correctPct,
         maxAnswerCount,
         isAnswerCorrect,
-        getPlayerPoints,
+        isScored: isScoredQuestion(questionResult),
         showNames,
         toggleShowNames,
-        displayName,
+        players,
         playerAwards,
         goNext,
         goPrev,
+        goToQuestion: setQuestionIndex,
         onClose,
       }}
     >

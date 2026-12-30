@@ -34,6 +34,7 @@ vi.mock("motion/react", async () => {
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: "de" },
     t: (key: string, options?: { percent?: number }) => {
       if (key === "game:streak.streakValue") return `+${options?.percent}%`
       if (key === "game:streak.firstCorrect") return gameDe.streak.firstCorrect

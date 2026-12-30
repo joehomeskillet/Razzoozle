@@ -1,4 +1,3 @@
-import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import { useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import { summarizeResponseTimes } from "@razzoozle/web/features/manager/utils/responseTimeStats"
 import { Timer, Users } from "lucide-react"
@@ -6,14 +5,13 @@ import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
 const statCell =
-  "flex min-w-0 flex-1 flex-col justify-between gap-1 px-2 py-2 sm:flex-row sm:items-center sm:px-5 sm:py-3"
+  "flex min-w-0 flex-1 flex-col justify-between gap-1 px-3 py-2 first:pl-5 last:pr-5 sm:max-lg:flex-row sm:max-lg:items-center sm:py-3"
 
 const ResultModalStats = () => {
-  const { correctPct, answeredCount, totalPlayers, questionResult, playerAwards, result } =
+  const { correctPct, answeredCount, totalPlayers, questionResult, isScored, playerAwards, result } =
     useResultModal()
   const { t } = useTranslation()
   const flowerBattleStandings = result.recap?.flowerBattleStandings
-  const isUnscored = isUnscoredQuestionType(questionResult.type)
 
   const timeSummary = useMemo(
     () => summarizeResponseTimes(questionResult ? [questionResult] : []),
@@ -21,7 +19,7 @@ const ResultModalStats = () => {
   )
 
   const formatMs = (ms: number | null) =>
-    ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`
+    ms == null ? "—" : `${(ms / 1000).toFixed(1)}\u00a0s`
 
   return <>
     {!!flowerBattleStandings?.length && (
@@ -38,7 +36,7 @@ const ResultModalStats = () => {
       </section>
     )}
     <div className="flex shrink-0 divide-x divide-line border-b border-line bg-surface-2">
-      {!isUnscored && (
+      {isScored && (
         <div className={statCell}>
           <p className="text-xs text-ink-subtle">
             {t("manager:result.stats.correctAnswers")}
@@ -70,7 +68,7 @@ const ResultModalStats = () => {
               </svg>
             </div>
             <span className="text-sm font-semibold tabular-nums">
-              {correctPct}%
+              {`${correctPct}\u00a0%`}
             </span>
           </div>
         </div>

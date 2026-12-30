@@ -2,6 +2,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { PowerupVoteAck } from "@razzoozle/common/types/game/socket"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { act, createElement, useEffect, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
@@ -25,6 +26,8 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
   }),
 }))
+
+vi.mock("@razzoozle/web/features/game/phone/states/VoteBoard", () => ({ VoteBoard: vi.fn(() => null) }))
 
 const { emitMock, ackHandlerRef, dialogRef, cardsElementRef } = vi.hoisted(() => ({
   emitMock: vi.fn(),
@@ -398,15 +401,15 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
   const getItemMock = vi.fn<(_key: string) => string | null>()
   let domDocument: DomDocument
 
-  const mountVote = () => {
+  const mountVote = (board = false, initialOffer = futureOffer("fertilizer,sunbeam,umbrella_shield")) => {
     const container = domDocument.createElement("div")
     domDocument.body.appendChild(container)
     const root = createRoot(container as unknown as HTMLElement)
     const render = (offer: PowerupOfferView) =>
       act(() => {
-        root.render(createElement(FlowerPowerupVote, { mode: "flowerBattle", offer }))
+        root.render(createElement(FlowerPowerupVote, { mode: "flowerBattle", offer, board }))
       })
-    render(futureOffer("fertilizer,sunbeam,umbrella_shield"))
+    render(initialOffer)
     return {
       render,
       isOpen: () => cardsElementRef.current !== null,
@@ -442,6 +445,7 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
   afterEach(() => {
     dialogRef.fading = false
     vi.useRealTimers()
+    useLowLatencyStore.getState().reset()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
@@ -541,6 +545,24 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
 
       act(() => void vi.advanceTimersByTime(200))
       expect(mounted.cards()).toMatchObject({ expired: true, cardsDisabled: true })
+    } finally {
+      mounted.unmount()
+    }
+  })
+
+  it("keeps the result visible for three seconds on a fast phone", () => {
+    vi.useFakeTimers()
+    const serverNow = Date.now()
+    vi.setSystemTime(serverNow + 9_000)
+    useLowLatencyStore.getState().setOffset(serverNow - monoNow(), 20)
+    usePlayerStore.getState().setStatus("SHOW_RESULT", {} as never)
+    const mounted = mountVote(true, {
+      ...futureOffer("fertilizer,sunbeam,umbrella_shield"), expiresAt: serverNow + POWERUP_VOTE_WINDOW_MS,
+    })
+    try {
+      expect(VoteBoard).not.toHaveBeenCalled()
+      act(() => void vi.advanceTimersByTime(3_000))
+      expect(vi.mocked(VoteBoard).mock.lastCall?.[0]).toMatchObject({ seconds: 8 })
     } finally {
       mounted.unmount()
     }

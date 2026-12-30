@@ -3,8 +3,9 @@ import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
 import RowSelectionControl from "@razzoozle/web/components/manager/RowSelectionControl"
 import { ListRow } from "@razzoozle/web/features/manager/components/console"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
+import type { FocusTriggerEvent } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import type { ManagedUser } from "./userManagementApi"
-import { Copy, Key, Power, Trash2, UserCog } from "lucide-react"
+import { Copy, Key, Power, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 interface UserManagementRowProps {
@@ -14,10 +15,10 @@ interface UserManagementRowProps {
   isPending: boolean
   busy: boolean
   currentUsername: string | null
-  onToggleActive: (user: ManagedUser) => void
+  onToggleActive: (user: ManagedUser, event?: FocusTriggerEvent) => void
   onCopyUser: (user: ManagedUser) => void
   onOpenResetPassword: (user: ManagedUser) => void
-  onOpenDelete: (user: ManagedUser) => void
+  onOpenDelete: (user: ManagedUser, event?: FocusTriggerEvent) => void
 }
 
 export default function UserManagementRow({
@@ -71,16 +72,15 @@ export default function UserManagementRow({
       key: "toggle",
       icon: Power,
       label: user.active ? t("manager:users.disable") : t("manager:users.enable"),
-      destructive: user.active,
       disabled: isBusy || isSelf,
       title: isSelf
         ? user.active
           ? t("manager:users.cannot_deactivate_self")
           : t("manager:users.cannot_modify_own_account")
         : undefined,
-      onClick: () => {
+      onClick: (event) => {
         if (isSelf) return
-        onToggleActive(user)
+        onToggleActive(user, event)
       },
     },
     {
@@ -90,9 +90,9 @@ export default function UserManagementRow({
       destructive: true,
       disabled: isBusy || isSelf,
       title: isSelf ? t("manager:users.cannot_delete_self") : undefined,
-      onClick: () => {
+      onClick: (event) => {
         if (isSelf) return
-        onOpenDelete(user)
+        onOpenDelete(user, event)
       },
     },
   ]
@@ -109,7 +109,6 @@ export default function UserManagementRow({
           data-testid={`user-select-${user.id}`}
         />
       }
-      leading={<UserCog className="size-5 shrink-0 text-ink-muted" />}
       title={user.username}
       meta={
         <span className="flex flex-wrap items-center gap-2">

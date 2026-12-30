@@ -16,6 +16,12 @@ const { assignment, students: [mia] } = report
 const first = mia.attempts[0]
 const header = '\uFEFF"Klasse","Name","Zustand","Versuche","Punkte","Maximum","Prozent","Abgegeben am","F1","F2"\r\n'
 
+it("uses plain math in the assignment CSV filename", () => {
+  const quizSubject = String.raw`Bruch \(\frac{3}{4}\)`
+  expect(assignmentFilename({ ...assignment, quizSubject }, new Date(2027, 0, 9)))
+    .toBe("auftrag-bruch-3-4-klasse-4b-2027-01-09.csv")
+})
+
 it("exports the later best attempt, with columns by question index and no identifiers or PINs", () => {
   const second = {
     ...first, attemptId: 56123, number: 2, submittedAt: Date.UTC(2027, 0, 18, 17),

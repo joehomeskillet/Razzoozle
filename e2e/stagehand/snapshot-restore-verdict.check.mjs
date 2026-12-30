@@ -5,7 +5,7 @@ import {
   confirmedQ1Score,
   displayedScoreMatches,
   readVisibleText,
-  sameSeatFromFooter,
+  sameSeat,
 } from './snapshot-restore-verdict.mjs'
 
 test('the points element must show the complete captured Q1 score', () => {
@@ -24,10 +24,10 @@ test('a Q1 result needs a positive points value', () => {
   assert.equal(confirmedQ1Score('', true), null)
 })
 
-test('the name element must identify exactly the same username', () => {
-  assert.equal(sameSeatFromFooter('Snapshot-Player', 'Snapshot-Player'), true)
-  assert.equal(sameSeatFromFooter('Snapshot-Player Junior', 'Snapshot-Player'), false)
-  assert.equal(sameSeatFromFooter('Other', 'Snapshot-Player'), false)
+test('the name must identify exactly the same username', () => {
+  assert.equal(sameSeat('Snapshot-Player', 'Snapshot-Player'), true)
+  assert.equal(sameSeat('Snapshot-Player Junior', 'Snapshot-Player'), false)
+  assert.equal(sameSeat('Other', 'Snapshot-Player'), false)
 })
 
 test('question text is readable only when visible, and DOM errors propagate', async () => {

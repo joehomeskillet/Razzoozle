@@ -8,19 +8,15 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Select from "@razzoozle/web/components/Select"
 import Badge from "@razzoozle/web/components/manager/Badge"
-import {
-  SectionCard,
-  SubGroup,
-} from "@razzoozle/web/features/manager/components/console"
-import { FormSection, LabelRow } from "@razzoozle/web/components/ui"
+import { SectionCard } from "@razzoozle/web/features/manager/components/console"
+import { LabelRow } from "@razzoozle/web/components/ui"
 import {
   ShieldAlert,
   ShieldCheck,
   Wand2,
 } from "lucide-react"
 import type { TFunction } from "i18next"
-import type { Dispatch, SetStateAction } from "react"
-import { providerPrivacy, providerStatusClass } from "./helpers"
+import { providerPrivacy } from "./helpers"
 
 interface TextProviderSectionProps {
   t: TFunction
@@ -28,6 +24,8 @@ interface TextProviderSectionProps {
   selectedProvider: AIProviderPublic | undefined
   textStatusBadge: { label: string; pill: string; dot: string }
   keyInput: string
+  /** The key of the selected provider waits for the server. */
+  savingKey: boolean
   testing: boolean
   lastTest: "ok" | "failed" | null
   lastTestMessage: string | null
@@ -36,7 +34,7 @@ interface TextProviderSectionProps {
     providerId: string,
     updates: Partial<Pick<AIProviderPublic, "baseUrl" | "model" | "temperature">>,
   ) => void
-  setKeyInput: Dispatch<SetStateAction<string>>
+  setKeyInput: (key: string) => void
   saveKey: (providerId: string) => void
   clearKey: (providerId: string) => void
   testProvider: () => void
@@ -48,6 +46,7 @@ const TextProviderSection = ({
   selectedProvider,
   textStatusBadge,
   keyInput,
+  savingKey,
   testing,
   lastTest,
   lastTestMessage,
@@ -119,9 +118,7 @@ const TextProviderSection = ({
               </div>
 
               {/* Group: Modell-Einstellungen */}
-              <FormSection
-                title={t("manager:ai.model")}
-              >
+              <div className="space-y-4">
                 <LabelRow
                   label={t("manager:ai.model")}
                   htmlFor="ai-model-input"
@@ -185,82 +182,74 @@ const TextProviderSection = ({
                     />
                   </LabelRow>
                 )}
-              </FormSection>
+              </div>
 
               {/* Group: API-Schlüssel mit Test-Status inline */}
-              <FormSection
-                title={t("manager:ai.apiKey")}
-              >
-                <SubGroup className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge
-                      className={providerStatusClass(
-                        selectedProvider.keyConfigured,
-                      )}
-                    >
-                      {selectedProvider.keyConfigured
-                        ? t("manager:ai.keyConfigured")
-                        : t("manager:ai.keyNotConfigured")}
-                    </Badge>
-                    <Badge className="bg-surface-3 text-ink-medium">
-                      {t(`manager:ai.kind.${selectedProvider.kind}`)}
-                    </Badge>
-                  </div>
-                  <LabelRow
-                    label={t("manager:ai.apiKey")}
-                    htmlFor="ai-api-key"
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={selectedProvider.keyConfigured ? "success" : "neutral"}>
+                    {selectedProvider.keyConfigured
+                      ? t("manager:ai.keyConfigured")
+                      : t("manager:ai.keyNotConfigured")}
+                  </Badge>
+                  <Badge className="bg-surface-3 text-ink-medium">
+                    {t(`manager:ai.kind.${selectedProvider.kind}`)}
+                  </Badge>
+                </div>
+                <LabelRow
+                  label={t("manager:ai.apiKey")}
+                  htmlFor="ai-api-key"
+                >
+                  <Input
+                    id="ai-api-key"
+                    type="password"
+                    value={keyInput}
+                    placeholder={t("manager:ai.apiKeyPlaceholder")}
+                    onChange={(event) => setKeyInput(event.target.value)}
+                    disabled={testing || savingKey}
+                    className="w-full"
+                  />
+                  <p
+                    role="status"
+                    className={clsx(
+                      "text-xs empty:hidden mt-1",
+                      testing ? "text-ink-medium"
+                        : lastTest === "ok" ? "text-status-online-text" : "text-status-offline-text",
+                    )}
                   >
-                    <Input
-                      id="ai-api-key"
-                      type="password"
-                      value={keyInput}
-                      placeholder={t("manager:ai.apiKeyPlaceholder")}
-                      onChange={(event) => setKeyInput(event.target.value)}
-                      disabled={testing}
-                      className="w-full"
-                    />
-                    <p
-                      role="status"
-                      className={clsx(
-                        "text-xs empty:hidden mt-1",
-                        testing ? "text-ink-medium"
-                          : lastTest === "ok" ? "text-status-online-text" : "text-status-offline-text",
-                      )}
-                    >
-                      {testing ? t("manager:ai.testing") : lastTest &&
-                        (lastTestMessage || (lastTest === "ok" ? t("manager:ai.testOk") : t("manager:ai.testFailed")))}
-                    </p>
-                  </LabelRow>
-                  <div className="flex flex-wrap gap-2 sm:pl-44">
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => saveKey(selectedProvider.id)}
-                      disabled={!keyInput.trim() || testing}
-                    >
-                      {t("manager:ai.saveKey")}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => clearKey(selectedProvider.id)}
-                      disabled={testing}
-                    >
-                      {t("manager:ai.clearKey")}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={testProvider}
-                      disabled={testing}
-                    >
-                      {testing ? t("manager:ai.testing") : t("manager:ai.test")}
-                    </Button>
-                  </div>
-                </SubGroup>
-              </FormSection>
+                    {testing ? t("manager:ai.testing") : lastTest &&
+                      (lastTestMessage || (lastTest === "ok" ? t("manager:ai.testOk") : t("manager:ai.testFailed")))}
+                  </p>
+                </LabelRow>
+                <div className="flex flex-wrap gap-2 sm:pl-44">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => saveKey(selectedProvider.id)}
+                    disabled={!keyInput.trim() || testing || savingKey}
+                  >
+                    {t("manager:ai.saveKey")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => clearKey(selectedProvider.id)}
+                    disabled={testing || savingKey}
+                  >
+                    {t("manager:ai.clearKey")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={testProvider}
+                    disabled={testing || savingKey}
+                  >
+                    {testing ? t("manager:ai.testing") : t("manager:ai.test")}
+                  </Button>
+                </div>
+              </div>
             </>
           )
         })()}

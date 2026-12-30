@@ -39,15 +39,39 @@ test.beforeAll(async () => {
         },
         load(id) {
           if (id === `\0${SOCKET}`) return `
+            import { useEffect } from "react"
+            import { EVENTS } from "@razzoozle/common/constants"
             const noop = () => {}
+            const listeners = new Map()
+            const replyEvent = (event, data) => listeners.get(event)?.(data)
+            let media = []
+            export const seedMedia = (item) => { media = [item] }
             export const socketClient = {
-              connected: true, emit: noop, on: noop, off: noop,
+              connected: true, on: noop, off: noop,
+              emit: (event, payload) => {
+                if (event === EVENTS.CLASS.LIST_ALL_STUDENTS) queueMicrotask(() => {
+                  replyEvent(EVENTS.CLASS.ALL_STUDENTS_DATA, {
+                    students: [{ id: 1, displayName: "Mia", active: true, classes: [{ id: 2, name: "7a" }] }],
+                  })
+                })
+                if (event === EVENTS.CLASS.REMOVE_FROM_CLASS) window.replyClassAction = () =>
+                  replyEvent(EVENTS.CLASS.REMOVED_FROM_CLASS, { ...payload, studentDeleted: false })
+                if (event === EVENTS.CLASS.SET_STUDENT_ACTIVE) window.replyClassAction = () =>
+                  replyEvent(EVENTS.CLASS.STUDENT_ACTIVE_SET, payload)
+              },
               timeout: () => ({ emit: (event, payload, reply) => {
-                if (event === "media:list") queueMicrotask(() => reply(null, []))
+                if (event === "media:list") queueMicrotask(() => reply(null, media))
+                if (event === "media:delete") window.replyMediaDelete = () => {
+                  media = []
+                  reply(null, true)
+                }
               } }),
             }
             export const useSocket = () => ({ socket: socketClient, isConnected: true })
-            export const useEvent = noop
+            export const useEvent = (event, handler) => useEffect(() => {
+              listeners.set(event, handler)
+              return () => { listeners.delete(event) }
+            }, [event, handler])
             export const useClockSync = noop
             export const getClientId = () => "fixture-client"
             export const revokeSession = async () => true
@@ -78,12 +102,11 @@ test.beforeAll(async () => {
             import NavItem from "@razzoozle/web/features/manager/components/console/NavItem"
             import SelectableRow from "@razzoozle/web/features/manager/components/console/SelectableRow"
             import Configurations from "@razzoozle/web/features/manager/components/configurations"
-            import AnimationControls from "@razzoozle/web/features/manager/components/configurations/AnimationControls"
-            import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import MediaCard from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/MediaCard"
             import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
             import QuizzEditorCard from "@razzoozle/web/features/quizz/components/QuizzEditorCard"
+            import { seedMedia } from "@razzoozle/web/features/game/contexts/socket-context"
 
             const noop = () => {}
             const action = (key, icon, destructive) => ({ key, label: key, icon, onClick: noop, destructive })
@@ -91,8 +114,9 @@ test.beforeAll(async () => {
               action: { key, label: key, intent, disabled, disabledReason: "Quiz fehlt", iconName: "Play", onClick: noop },
               hintOpen: false,
             })
+            const mediaItem = { id: "demo", filename: "Beispiel.png", url: "/thumbnail.svg", size: 100, type: "image", category: "questions", source: "upload", uploadedAt: "2026-12-25T00:00:00Z" }
             const media = h(MediaCard, {
-              item: { id: "demo", filename: "Beispiel.png", url: "/thumbnail.svg", size: 100, type: "image", category: "questions", source: "upload", uploadedAt: "2026-12-25T00:00:00Z" },
+              item: mediaItem,
               isSelected: false, handleCardSelect: () => noop, handleDelete: noop,
             })
             const quizz = [{ id: "quiz", subject: "Die Alpen", questionCount: 10, labelIds: [1] }]
@@ -104,10 +128,7 @@ test.beforeAll(async () => {
                 h(Button, { className: "w-full" }, h(Pencil), compound),
                 h(Button, { className: "w-full" }, false, compound),
               ),
-              animation: h(Fragment, null,
-                h(LanguageSwitcher, { consoleTheme: true }),
-                h(AnimationControls, { value: DEFAULT_THEME.animation, onChange: noop }),
-              ),
+              language: h(LanguageSwitcher, { consoleTheme: true }),
               labels: h(ConfigProvider, { data: { klassenEnabled: true } },
                 h(QuizzList, {
                   quizz, activeQuizz: quizz, archivedQuizz: [], hasMatches: true, selected: new Set(),
@@ -155,20 +176,22 @@ test.beforeAll(async () => {
               ),
               stage: h(Fragment, null, h(LanguageSwitcher), h(Button, { disabled: true }, "Bühne gesperrt")),
             }
-            window.renderConsoleHover = async (panel) => {
-              await i18n.changeLanguage("de")
+            window.renderConsoleHover = async (panel, language) => {
+              await i18n.changeLanguage(language)
               await loadRouteTranslations("/manager/config/results")
               const root = createRoot(document.getElementById("root"))
-              if (panel === "navigation") {
+              if (["navigation", "media-delete", "student-focus"].includes(panel)) {
                 document.body.className = "font-display touch-none overscroll-none"
                 useManagerStore.setState({ role: "admin" })
+                if (panel === "media-delete") seedMedia(mediaItem)
                 const submissions = [{ id: "demo", status: "pending", submittedBy: "Ada", submittedAt: "2026-12-25T00:00:00Z", question: "Beispiel" }]
                 const rootRoute = createRootRoute()
                 const route = createRoute({ getParentRoute: () => rootRoute, path: "/manager/config/$tab",
                   component: () => h("div", { className: "relative flex h-svh flex-col overflow-hidden" },
                     h(Configurations, { data: { quizz: [], results: [], submissions, klassenEnabled: true } })),
                 })
-                const router = createRouter({ routeTree: rootRoute.addChildren([route]), history: createMemoryHistory({ initialEntries: ["/manager/config/results"] }) })
+                const tab = { "media-delete": "media", "student-focus": "students" }[panel] ?? "results"
+                const router = createRouter({ routeTree: rootRoute.addChildren([route]), history: createMemoryHistory({ initialEntries: ["/manager/config/" + tab] }) })
                 root.render(h(RouterProvider, { router }))
               } else {
                 root.render(h("main", { className: panel === "stage" ? "cream-field" : "console-shell", style: { width: 280 } }, panels[panel]))
@@ -192,7 +215,7 @@ test.beforeAll(async () => {
   }
 })
 
-async function open(page: Page, panel: string) {
+async function open(page: Page, panel: string, language = "de") {
   await page.route("**/*", (route) => {
     if (route.request().url() === FIXTURE_URL) return route.fulfill({
       contentType: "text/html",
@@ -208,10 +231,54 @@ async function open(page: Page, panel: string) {
   await page.addStyleTag({ content: css })
   await page.addScriptTag({ type: "module", content: js })
   await page.waitForFunction(() => "renderConsoleHover" in window)
-  await page.evaluate((name) => (window as unknown as {
-    renderConsoleHover: (panel: string) => Promise<void>
-  }).renderConsoleHover(name), panel)
+  await page.evaluate(([name, locale]) => (window as unknown as {
+    renderConsoleHover: (panel: string, language: string) => Promise<void>
+  }).renderConsoleHover(name, locale), [panel, language] as const)
 }
+
+test("focus survives deleting the last media item with a delayed server reply", async ({ page }) => {
+  await open(page, "media-delete")
+  const remove = page.getByRole("button", { name: deManager.media.delete, exact: true })
+  const dialog = page.getByRole("alertdialog")
+  await remove.click()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await expect(remove).toBeFocused()
+
+  await remove.click()
+  await dialog.getByRole("button", { name: "Löschen", exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByTestId("media-select-all")).toBeFocused()
+  await page.evaluate(() => (window as unknown as { replyMediaDelete: () => void }).replyMediaDelete())
+  await expect(remove).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: deManager.tabs.media })).toBeFocused()
+})
+
+test("student focus survives removing a class and filtering out a deactivated student", async ({ page }) => {
+  await open(page, "student-focus")
+  const chip = page.getByRole("button", { name: "7a entfernen" })
+  const dialog = page.getByRole("alertdialog", { name: deManager.schueler.removeFromClassTitle })
+  const selectAll = page.getByTestId("schueler-select-all")
+  const reply = () => page.evaluate(() => (window as unknown as { replyClassAction: () => void }).replyClassAction())
+
+  await chip.click()
+  await page.keyboard.press("Escape")
+  await expect(chip).toBeFocused()
+  await chip.click()
+  await dialog.getByRole("button", { name: deManager.classes.removeStudent }).click()
+  await expect(dialog).toBeVisible()
+  await reply()
+  await expect(chip).toHaveCount(0)
+  await expect(selectAll).toBeFocused()
+
+  await page.getByRole("button", { name: deManager.schueler.filterActive, exact: true }).click()
+  await page.getByRole("button", { name: deManager.quizz.moreActions }).click()
+  await page.getByRole("menuitem", { name: deManager.bulk.deactivate }).click()
+  await expect(selectAll).toBeFocused()
+  await reply()
+  await expect(selectAll).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: deManager.tabs.schueler })).toBeFocused()
+})
 
 const background = (target: Locator) => target.evaluate((el) => getComputedStyle(el).backgroundColor)
 const cssValue = (target: Locator, property: string) =>
@@ -273,22 +340,17 @@ test("removing and assigning labels have separate 44px targets", async ({ page }
   })).toBeCloseTo(24)
 })
 
-for (const control of ["language switch", "replay button"]) {
-  test(`keyboard focus is visible on the ${control}`, async ({ page }) => {
-    await open(page, "animation")
-    const target = control === "language switch"
-      ? page.getByRole("combobox")
-      : page.getByRole("button", { name: deManager.theme.animation.replay })
-    await expect(target).toBeVisible()
-    if (control === "replay button") await page.getByRole("slider").last().focus()
-    await page.keyboard.press("Tab")
-    await expect(target).toBeFocused()
-    await expect(target).toHaveCSS("outline-style", "solid")
-    await expect(target).toHaveCSS("outline-width", "2px")
-    await expect(target).toHaveCSS("outline-offset", "2px")
-    await expect(target).toHaveCSS("outline-color", await token(target, "--color-primary"))
-  })
-}
+test("keyboard focus is visible on the language switch", async ({ page }) => {
+  await open(page, "language")
+  const target = page.getByRole("combobox")
+  await expect(target).toBeVisible()
+  await page.keyboard.press("Tab")
+  await expect(target).toBeFocused()
+  await expect(target).toHaveCSS("outline-style", "solid")
+  await expect(target).toHaveCSS("outline-width", "2px")
+  await expect(target).toHaveCSS("outline-offset", "2px")
+  await expect(target).toHaveCSS("outline-color", await token(target, "--color-primary"))
+})
 
 test("setting hints, statuses and badges have readable contrast", async ({ page }) => {
   await open(page, "contrast")
@@ -324,6 +386,11 @@ for (const panel of ["alert", "form"]) {
         box.bottom <= innerHeight && node.scrollWidth <= node.clientWidth && node.scrollHeight > node.clientHeight
     })).toBe(true)
     const last = dialog.getByRole("button").last()
+    const cancel = dialog.getByRole("button", { name: "Abbrechen", exact: true })
+    await expect(last).toHaveCSS("white-space", "nowrap")
+    await expect(cancel).toHaveCSS("white-space", "nowrap")
+    const [primary, secondary] = await Promise.all([last.boundingBox(), cancel.boundingBox()])
+    expect(primary!.y + primary!.height).toBeLessThanOrEqual(secondary!.y)
     await expect(last).toHaveCSS("box-shadow", "none")
     await last.focus()
     await expect(last).toBeInViewport({ ratio: 1 })
@@ -369,8 +436,11 @@ test("H02/H03/H04: only the hovered row body or action responds", async ({ page 
   await hoverSurface(result, "--surface-2")
   await expect(resultRow).toHaveCSS("background-color", resultFill)
   const remove = page.getByRole("button", { name: "Ergebnis löschen" })
+  await expect(remove).toHaveCSS("color", await token(remove, "--ink-muted"))
+  await expect(remove).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await remove.hover()
   await expect(remove).toHaveCSS("color", await token(remove, "--status-offline-text"))
-  await hoverSurface(remove, "--danger-hover")
+  await expect(remove).toHaveCSS("background-color", await token(remove, "--status-offline-bg"))
   await expect(resultRow).toHaveCSS("background-color", resultFill)
 
   const trigger = page.getByTestId("question-type-trigger")
@@ -401,11 +471,27 @@ test("H04/H05/H06/H07/H09/H30: control states and hover channels stay distinct",
   const dockPrimary = page.getByRole("button", { name: "Dock primär" })
   await hoverSurface(dockPrimary, "--primary-hover")
   await expect(dockPrimary).toHaveCSS("filter", "none")
-  for (const name of ["Dock löschen", deQuizz.question.deleteQuestion]) {
-    const remove = page.getByRole("button", { name })
-    await expect(remove).toHaveCSS("color", await token(remove, "--status-offline-text"))
-    await hoverSurface(remove, "--danger-hover")
+  const dockRemove = page.getByRole("button", { name: "Dock löschen" })
+  await expect(dockRemove).toHaveCSS("color", await token(dockRemove, "--status-offline-text"))
+  await hoverSurface(dockRemove, "--danger-hover")
+  // A question is deleted from its menu, where the entry looks like that of every other row menu.
+  await page.getByRole("button", { name: deQuizz.list.actionsFor.replace("{{index}}", "1") }).click()
+  for (const [name, ink, surface] of [
+    [deQuizz.list.move, "--ink", "--surface-3"],
+    [deQuizz.list.remove, "--status-offline-text", "--status-offline-bg"],
+  ] as const) {
+    const item = page.getByRole("menuitem", { name })
+    const color = await token(item, ink)
+    const box = await item.boundingBox()
+    await expect(item).toHaveCSS("color", color)
+    await expect(item).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+    await item.hover()
+    await expect(item).toHaveCSS("background-color", await token(item, surface))
+    await expect(item).toHaveCSS("color", color)
+    expect(await item.boundingBox()).toEqual(box)
   }
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
   await hoverSurface(page.getByRole("combobox"), "--surface-2")
 
   const tab = page.getByRole("tab", { name: /Medien/ })
@@ -414,11 +500,11 @@ test("H04/H05/H06/H07/H09/H30: control states and hover channels stay distinct",
   const badgeFill = await background(badge)
   await tab.hover()
   await expectNav(tab, "hover")
-  await expect(icon).toHaveCSS("color", await token(tab, "--ink"))
+  await expect(icon).toHaveCSS("color", await token(tab, "--ink-medium"))
   await expect(badge).toHaveCSS("background-color", badgeFill)
   const active = page.getByRole("tab", { selected: true })
   await active.hover()
-  await expectNav(active, "selected")
+  await expectNav(active, "selected", "surface")
 })
 
 test("disabled primary actions are quiet grey in the console and unchanged on the stage", async ({ page }) => {
@@ -441,9 +527,13 @@ test("H06: the stage language switch uses its own hover surface", async ({ page 
   await hoverSurface(page.getByRole("combobox"), "--color-field-cream")
 })
 
-async function expectNav(target: Locator, state: "rest" | "hover" | "selected") {
-  const fill = state === "selected" ? await token(target, "--surface-4") : "rgba(0, 0, 0, 0)"
-  await expect(target).toHaveCSS("color", await token(target, state === "rest" ? "--ink-medium" : "--ink"))
+// The header marks its current entry with a yellow bar, the drawer with a surface.
+async function expectNav(target: Locator, state: "rest" | "hover" | "selected", marker: "bar" | "surface" = "bar") {
+  const selected = state === "selected"
+  const bar = selected && marker === "bar"
+  const surface = state === "hover" ? "--surface-2" : selected && !bar ? "--surface-4" : undefined
+  const fill = surface ? await token(target, surface) : "rgba(0, 0, 0, 0)"
+  await expect(target).toHaveCSS("color", await token(target, selected ? "--ink" : "--ink-medium"))
   await expect(target).toHaveCSS("background-color", fill)
   await expect(target).toHaveCSS("box-shadow", "none")
   await expect(target).toHaveCSS("outline-style", "none")
@@ -451,12 +541,21 @@ async function expectNav(target: Locator, state: "rest" | "hover" | "selected") 
   await expect(target).toHaveCSS("text-decoration-line", "none")
   await expect(target.locator("span[aria-hidden]")).toHaveCount(0)
   expect(await target.evaluate(el => {
-    const style = getComputedStyle(el)
-    return [style.borderWidth, getComputedStyle(el, "::before").content, getComputedStyle(el, "::after").content]
-  })).toEqual(["0px", "none", "none"])
+    const after = getComputedStyle(el, "::after")
+    return [
+      getComputedStyle(el).borderWidth, getComputedStyle(el, "::before").content,
+      after.content !== "none" && [after.height, after.backgroundColor],
+    ]
+  })).toEqual(["0px", "none", bar && ["4px", await token(target, "--color-accent")]])
 }
 
-test("main navigation keeps one neutral selection and stable tab geometry", async ({ page }) => {
+async function expectMenuItem(target: Locator, current: boolean) {
+  await expect(target).toHaveCSS("background-color", await token(target, current ? "--surface-4" : "--surface-3"))
+  await expect(target).toHaveCSS("color", await token(target, current ? "--ink" : "--ink-muted"))
+  await expect(target).toHaveCSS("outline-style", "none")
+}
+
+test("main navigation keeps one yellow bar and stable tab geometry", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await open(page, "navigation")
   const tabs = page.getByRole("navigation").getByRole("tab")
@@ -468,7 +567,7 @@ test("main navigation keeps one neutral selection and stable tab geometry", asyn
   await expectNav(catalog, "rest")
   for (const [ink, surface] of [
     ["--ink-medium", "--surface"], ["--ink-medium", "--surface-2"],
-    ["--ink", "--surface-4"], ["--ink-muted", "--surface-3"],
+    ["--ink", "--surface"], ["--ink", "--surface-4"], ["--ink-muted", "--surface-3"],
   ] as const) {
     const ratio = contrastRatio(await cssValue(results, ink), await cssValue(results, surface))
     expect(ratio, `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5)
@@ -505,7 +604,33 @@ test("main navigation keeps one neutral selection and stable tab geometry", asyn
   await expect(selected).toHaveCSS("outline-style", "solid")
 })
 
-test("gear, menu destinations and profile share the main navigation states", async ({ page }) => {
+for (const language of ["de", "en", "es", "fr", "it", "zh"]) {
+  test(`every tab fits beside the header actions in ${language} at 920px and 1024px`, async ({ page }) => {
+    await page.setViewportSize({ width: 920, height: 768 })
+    await open(page, "navigation", language)
+    const navigation = page.getByRole("navigation")
+    await expect(navigation.getByRole("tab")).toHaveCount(6)
+    await expect(page.locator("html")).toHaveAttribute("lang", language)
+    await page.evaluate(() => document.fonts.ready)
+    for (const width of [920, 1024]) {
+      await page.setViewportSize({ width, height: 768 })
+      await expect.poll(() => navigation.evaluate((el) => el.scrollWidth - el.clientWidth), {
+        message: `${language} at ${width}px`,
+      }).toBe(0)
+      // Nobody logs out by a near miss: 24px on both sides, and the button says what it does.
+      const actions = page.locator("header button")
+      const [profile, logout, gear] = await actions.evaluateAll((all) => (all as HTMLElement[]).slice(-3).map((el) => {
+        const { left, right } = el.getBoundingClientRect()
+        return { left, right, word: el.innerText.trim() }
+      }))
+      expect(logout.word, `${language} at ${width}px`).not.toBe("")
+      expect(logout.left - profile.right, `${language} at ${width}px`).toBeCloseTo(24, 1)
+      expect(gear.left - logout.right, `${language} at ${width}px`).toBeCloseTo(24, 1)
+    }
+  })
+}
+
+test("gear and profile share the main navigation states, menu items those of the other menus", async ({ page }) => {
   await open(page, "navigation")
   const gear = page.getByRole("button", { name: deManager.tabs.adminMenu.label })
   const profile = page.getByRole("button", { name: deManager.tabs.profile })
@@ -515,7 +640,7 @@ test("gear, menu destinations and profile share the main navigation states", asy
   await expectNav(gear, "hover")
   await gear.click()
   await quiz.hover()
-  await expectNav(quiz, "hover")
+  await expectMenuItem(quiz, false)
   await quiz.click()
   await expectNav(gear, "selected")
   await gear.hover()
@@ -523,7 +648,7 @@ test("gear, menu destinations and profile share the main navigation states", asy
   await gear.click()
   await expect(quiz).toHaveAttribute("aria-current", "page")
   await quiz.hover()
-  await expectNav(quiz, "selected")
+  await expectMenuItem(quiz, true)
   await page.keyboard.press("ArrowDown")
   await expect(page.getByRole("menuitem", { name: deManager.tabs.klassen })).toHaveCSS("outline-style", "solid")
   await page.keyboard.press("Escape")
@@ -545,11 +670,11 @@ test.describe("mobile navigation", () => {
     const drawer = page.getByRole("dialog")
     const active = drawer.getByRole("tab", { selected: true })
     const other = drawer.getByRole("tab", { name: deManager.tabs.catalog })
-    await expectNav(active, "selected")
+    await expectNav(active, "selected", "surface")
     await other.hover()
     await other.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
     await expectNav(other, "rest")
-    await expectNav(active, "selected")
+    await expectNav(active, "selected", "surface")
   })
 })
 
@@ -573,7 +698,7 @@ test("empty media library keeps one upload action and puts all scopes first", as
 
 test("H08: passive media metadata leaves the card and its actions stable", async ({ page }) => {
   await open(page, "media")
-  const card = page.getByRole("article", { name: "Beispiel.png" })
+  const card = page.getByRole("article", { name: "Beispiel" })
   const image = card.locator("img")
   const remove = card.getByRole("button", { name: deManager.media.delete })
   const details = card.getByRole("button", { name: deManager.media.details })
@@ -584,13 +709,20 @@ test("H08: passive media metadata leaves the card and its actions stable", async
   expect(imageBounds!.x).toBeGreaterThanOrEqual(bounds!.x + 2)
   expect(imageBounds!.y).toBeGreaterThanOrEqual(bounds!.y + 2)
   await expect(image).toHaveCSS("object-fit", "contain")
-  const detailsFill = await background(details)
-  await card.getByText("Beispiel.png", { exact: false }).hover()
+  // Only the preview has a surface, the info icon below it has none.
+  const preview = image.locator("..")
+  await expect(details).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await card.getByText("Beispiel", { exact: true }).hover()
   await image.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))
   expect(await image.boundingBox()).toEqual(imageBounds)
-  await expect(details).toHaveCSS("background-color", detailsFill)
-  await hoverSurface(details, "--surface-3")
-  await hoverSurface(remove, "--danger-hover")
+  await details.hover()
+  await expect(details).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await expect(preview).toHaveCSS("background-color", await token(preview, "--surface-3"))
+  // The bin is a quiet icon and turns red only under the pointer or the keyboard focus.
+  await expect(remove).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await remove.hover()
+  await expect(remove).toHaveCSS("background-color", await token(remove, "--status-offline-bg"))
+  await expect(remove).toHaveCSS("color", await token(remove, "--status-offline-text"))
   expect(await card.boundingBox()).toEqual(bounds)
   expect(await image.boundingBox()).toEqual(imageBounds)
 })
@@ -602,7 +734,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     test("H01: media controls are visible, separate and at least 44px", async ({ page }) => {
       await open(page, "media")
       expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false)
-      const card = page.getByRole("article", { name: "Beispiel.png" })
+      const card = page.getByRole("article", { name: "Beispiel" })
       const remove = card.getByRole("button", { name: deManager.media.delete })
       const details = card.getByRole("button", { name: deManager.media.details })
       for (const button of [details, remove]) {
@@ -617,14 +749,15 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           return true
         })).toBe(true)
       }
-      const fill = await background(remove)
+      await expect(remove).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
       await remove.tap()
       const confirm = page.getByRole("alertdialog")
       await expect(confirm).toBeVisible()
       await page.keyboard.press("Escape")
       await expect(confirm).toBeHidden()
       await expect(remove).toBeFocused()
-      await expect(remove).toHaveCSS("background-color", fill)
+      // The focus is back by keyboard, so the bin is red.
+      await expect(remove).toHaveCSS("background-color", await token(remove, "--status-offline-bg"))
       await card.locator("img").tap()
       const info = page.getByRole("dialog")
       await expect(info).toBeVisible()

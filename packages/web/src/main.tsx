@@ -1,6 +1,6 @@
 import "@fontsource-variable/rubik/wght.css"
+import { RouterWithToaster } from "@razzoozle/web/components/AppToaster"
 import FirstLoad from "@razzoozle/web/components/FirstLoad"
-import Toaster from "@razzoozle/web/components/Toaster"
 import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
 import {
   handleSwUpdateActivated,
@@ -12,7 +12,7 @@ import { registerSW } from "virtual:pwa-register"
 import "@razzoozle/web/i18n"
 import "@razzoozle/web/index.css"
 import { routeTree } from "@razzoozle/web/route.gen"
-import { RouterProvider, createRouter } from "@tanstack/react-router"
+import { createRouter } from "@tanstack/react-router"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 
@@ -54,7 +54,6 @@ registerSW({
 
 createRoot(root).render(
   <StrictMode>
-    <RouterProvider router={router} />
-    <Toaster />
+    <RouterWithToaster router={router} />
   </StrictMode>,
 )

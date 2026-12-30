@@ -1,10 +1,11 @@
 {
   "fullscreen": "Pantalla completa",
-  "enterCode": "Introduce este código en «Pantalla» en la consola de Razzoozle",
+  "enterCode": "Inicia una partida, toca «Proyector» arriba e introduce este código",
   "registering": "Preparando la pantalla…",
   "waitingForManager": "Esperando a que el docente introduzca el código…",
   "waitingForGame": "Esperando a que empiece el juego…",
   "defaultName": "Pantalla",
   "pairingLost": "Se cortó la conexión con el juego. Empareja la pantalla de nuevo.",
-  "pairAgain": "Emparejar de nuevo"
+  "pairAgain": "Emparejar de nuevo",
+  "kept": "Conectado. Esperando la próxima partida…"
 }

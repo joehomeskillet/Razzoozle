@@ -6,12 +6,12 @@
  */
 
 import type { GameResult } from "@razzoozle/common/types/game"
-import { createElement } from "react"
+import { createElement, useState } from "react"
 import { createRoot } from "react-dom/client"
 
 import "@fontsource-variable/rubik/wght.css"
-import "../i18n"
-import ResultModal from "../features/manager/components/ResultModal"
+import { loadRouteTranslations } from "../i18n"
+import ResultModal, { type ResultView } from "../features/manager/components/ResultModal"
 
 const PLAYER_COUNT = 18
 const names = Array.from({ length: PLAYER_COUNT }, (_, i) =>
@@ -73,6 +73,14 @@ if (!root) {
   throw new Error("Root element not found")
 }
 
-createRoot(root).render(
-  createElement(ResultModal, { result, onClose: () => {} }),
-)
+const Preview = () => {
+  const [open, setOpen] = useState(true)
+  const [view, onViewChange] = useState<ResultView>("fragen")
+
+  return open && createElement(ResultModal, {
+    result, view, onViewChange, onShare: () => {}, onClose: () => setOpen(false),
+  })
+}
+
+await loadRouteTranslations("/manager/config/results")
+createRoot(root).render(createElement(Preview))

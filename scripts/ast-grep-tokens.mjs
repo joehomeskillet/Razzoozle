@@ -46,9 +46,11 @@ const exceptions = {
   'features/game/achievements/AchievementBadge.tsx': ['Medal sheen and detached export icon', ['via-white/70', '#ffffff']],
   'features/game/components/TrophySticker.tsx': ['Paper palette and compositing colours for PNG capture', ['#f4f1ea', '#1e293b', '#ffffff', '#000000']],
   'features/game/components/icons/Fire.tsx': ['Flame highlight colours', ['#ffce31', '#ffdf85']],
+  'features/manager/components/configurations/theme/mainColor.ts': ['Main colours on offer in the design editor', [
+    '#004f52', '#214e39', '#2d4267', '#583856', '#6e3624',
+  ]],
   // Shared files and console/editor screens belong to other work packages.
   'features/manager/components/ResultModal/index.tsx': ['10.2 result dialog', ['bg-black/40']],
-  'features/manager/components/configurations/AnimationControls.tsx': ['A10 design editor', ['text-white']],
   'features/manager/components/configurations/ConfigMedia/MediaCard.tsx': ['10.2 manager media', ['text-white']],
   'features/manager/components/configurations/ConfigMedia/MediaInfoDialog.tsx': ['10.2 manager media', ['bg-black/40']],
   'features/manager/components/console/ConsoleShell.tsx': ['10.2 console shell', ['bg-black/40']],

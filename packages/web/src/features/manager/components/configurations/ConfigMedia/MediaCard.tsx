@@ -2,6 +2,8 @@ import type { MediaMeta } from "@razzoozle/common/types/media"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import Button from "@razzoozle/web/components/Button"
+import { rowDestructiveAction } from "@razzoozle/web/features/manager/components/console/rowStyles"
+import { useDeleteFocus } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import clsx from "clsx"
 import { Check, FileAudio, Film, ImageOff, Info, Trash2 } from "lucide-react"
 import type { MouseEvent } from "react"
@@ -14,7 +16,6 @@ import MediaInfoDialog, { formatSize } from "./MediaInfoDialog"
 /**
  * Controlled dialogs have no Radix trigger to return to. Move focus back to
  * the button that opened them, and only while that button is still mounted.
- * When deletion has already removed the card, leave Radix's own focus path.
  */
 export function restoreMediaDialogFocus(
   trigger: HTMLElement | null,
@@ -44,7 +45,7 @@ const MediaCard = ({
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [imgError, setImgError] = useState(false)
   const infoButtonRef = useRef<HTMLButtonElement>(null)
-  const deleteButtonRef = useRef<HTMLButtonElement>(null)
+  const deleteFocus = useDeleteFocus("media-select-all", "media-heading")
 
   const usageCount = item.usage?.length ?? 0
   const quizTitles = useMemo(() => {
@@ -62,6 +63,8 @@ const MediaCard = ({
   return (
     <article
       aria-label={name}
+      // Uploads may share the short name, the full file name tells them apart.
+      title={item.filename}
       className={clsx(
         "relative flex flex-col overflow-hidden rounded-theme border-2 bg-surface transition-colors",
         isSelected
@@ -103,9 +106,9 @@ const MediaCard = ({
           aria-label={t("manager:media.details")}
           aria-description={usageCount > 0 ? t("manager:media.usage.count", { count: usageCount }) : undefined}
           onClick={() => setDialogOpen(true)}
-          className="flex w-full flex-col bg-surface-2 text-ink transition-colors duration-150 hover:bg-surface-3 focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary"
+          className="group flex w-full flex-col text-ink focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary"
         >
-          <span className="flex aspect-square w-full items-center justify-center overflow-hidden bg-surface-2">
+          <span className="flex aspect-square w-full items-center justify-center overflow-hidden bg-surface-2 transition-colors duration-150 group-hover:bg-surface-3">
             {item.type === "audio" ? (
               <FileAudio className="size-8 text-ink-faint" aria-hidden />
             ) : item.type === "video" ? (
@@ -122,7 +125,7 @@ const MediaCard = ({
               />
             )}
           </span>
-          <span className="mr-12 flex size-11 items-center justify-center self-end">
+          <span className="mr-12 flex size-11 items-center justify-center self-end text-ink-muted">
             <Info className="size-5" aria-hidden />
           </span>
           {/* Usage badge — top-right, only when used */}
@@ -136,13 +139,18 @@ const MediaCard = ({
         </button>
 
         <Button
-          ref={deleteButtonRef}
           type="button"
-          variant="danger"
+          variant="ghost"
           size="icon"
-          className="absolute right-0 bottom-0 z-10 focus-visible:-outline-offset-2"
+          className={clsx(
+            "absolute right-0 bottom-0 z-10 text-ink-muted focus-visible:-outline-offset-2",
+            rowDestructiveAction,
+          )}
           aria-label={t("manager:media.delete")}
-          onClick={() => setDeleteOpen(true)}
+          onClick={(event) => {
+            deleteFocus.capture(event)
+            setDeleteOpen(true)
+          }}
         >
           <Trash2 aria-hidden />
         </Button>
@@ -150,7 +158,7 @@ const MediaCard = ({
 
       {/* Only the filename may truncate. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-2">
-        <p className="truncate text-xs font-semibold text-ink" title={name}>
+        <p className="truncate text-xs font-semibold text-ink">
           {name}
         </p>
         <p className="text-xs text-ink-medium">
@@ -175,18 +183,20 @@ const MediaCard = ({
       <AlertDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title={t("manager:media.delete")}
+        title={t("manager:mediaPage.deleteTitle")}
         description={
           <span className="break-words">
             {t("manager:media.deleteConfirm", { name })}
+            <span className="mt-1 block text-xs break-all">{item.filename}</span>
             {deleteWarningText && <span className="mt-2 block">{deleteWarningText}</span>}
           </span>
         }
         confirmLabel={t("common:delete")}
-        onConfirm={() => handleDelete(item.id)}
-        onCloseAutoFocus={(event) => {
-          restoreMediaDialogFocus(deleteButtonRef.current, event)
+        onConfirm={() => {
+          deleteFocus.release()
+          handleDelete(item.id)
         }}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
     </article>
   )

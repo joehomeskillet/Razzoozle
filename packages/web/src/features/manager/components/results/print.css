@@ -1,0 +1,26 @@
+/* One person's sheet on A4 (PersonSheet.tsx). The print rules in index.css hide
+   every dialog and console shell; this one dialog has to stay. */
+@media print {
+  body[data-print-person] {
+    overflow: visible;
+  }
+
+  body[data-print-person] > :not([data-person-dialog]) {
+    display: none !important;
+  }
+
+  body[data-print-person] > [data-person-dialog] {
+    display: block !important;
+    position: static;
+    translate: none;
+    transform: none;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    animation: none;
+    border: 0;
+    box-shadow: none;
+  }
+}

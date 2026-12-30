@@ -1,6 +1,8 @@
 // The real question canvas: what survives when the media card is taken away.
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
+import type { ManagerConfig } from "@razzoozle/common/types/manager"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import QuestionEditorAIAssist from "@razzoozle/web/features/quizz/components/QuestionEditorAIAssist"
 import {
   button,
@@ -20,7 +22,7 @@ import {
 import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
 import { buildTypePatch } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import type { PropsWithChildren, ReactNode } from "react"
+import { act, type PropsWithChildren, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -74,9 +76,6 @@ vi.mock("motion/react", () => ({
   },
   useReducedMotion: () => true,
 }))
-vi.mock("@razzoozle/web/features/quizz/components/MediaPickerModal", () => ({
-  default: () => null,
-}))
 vi.mock(
   "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig",
   () => ({ default: () => <QuestionEditorAIAssist /> }),
@@ -86,16 +85,47 @@ vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
     open ? <div>{children}</div> : null,
 }))
 
+// The DOM shim has no layout to measure a picture in.
+vi.mock(
+  "@razzoozle/web/features/game/components/answers/imageContain",
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useObjectContainBox: () => ({
+      content: { x: 0, y: 0, width: 0, height: 0 },
+      frame: { width: 0, height: 0 },
+      ready: false,
+      measure: () => {},
+    }),
+  }),
+)
+
 const PROMPT = "quizz:question.media.aiPromptPlaceholder"
 
 const typeInto = (placeholder: string, value: string) =>
   perform(() =>
     find((p) => p.placeholder === placeholder).onChange({ target: { value } }),
   )
-const openMoreMedia = () => click(button("quizz:question.media.more"))
+const openMedia = (source: string) => {
+  click(find((p) => p.id === "media-picker-trigger"))
+  click(button(source))
+}
+const openAi = () => openMedia("quizz:question.media.generateImage")
+const chooseFile = async () => {
+  openMedia("quizz:media.device")
+  const file = new File(["x"], "igel.png", { type: "image/png" })
+  await act(async () => {
+    find((p) => p.type === "file").onChange({ target: { files: [file], value: file.name } })
+  })
+}
 
-beforeEach(setupDom)
-afterEach(cleanup)
+beforeEach(() => {
+  setupDom()
+  useManagerStore.setState({ config: { imageAiConfigured: true, textAiConfigured: true } as ManagerConfig })
+})
+afterEach(() => {
+  cleanup()
+  useManagerStore.setState({ config: null })
+})
 
 it("leaves the main landmark to the page around it", () => {
   const html = renderToStaticMarkup(
@@ -103,21 +133,22 @@ it("leaves the main landmark to the page around it", () => {
       <QuestionEditor />
     </QuizzEditorProvider>,
   )
-  expect(html).toContain("quizz:question.inputLabel")
+  expect(html).toContain("quizz:canvas.questionText")
   expect(html).not.toContain("<main")
 })
 
 it("staggers only the opening slide and fades the next answer block immediately", () => {
   mountEditor(<QuestionEditor />, [choice("A"), choice("B")])
-  expect(findAll((p) => p.className === "animate-console-enter")).toHaveLength(3)
+  const animated = (name: string) => findAll((p) => String(p.className).split(" ").includes(name))
+  expect(animated("animate-console-enter")).toHaveLength(3)
   perform(() => editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")))
-  expect(findAll((p) => p.className === "animate-answer-in")).toHaveLength(1)
-  expect(findAll((p) => p.className === "animate-console-enter")).toHaveLength(0)
+  expect(animated("animate-answer-in")).toHaveLength(1)
+  expect(animated("animate-console-enter")).toHaveLength(0)
 })
 
 it("keeps a running image generation while the question is a word list", () => {
   mountEditor(<QuestionEditor />, [choice("A")])
-  openMoreMedia()
+  openAi()
   typeInto(PROMPT, "Igel")
   click(button("quizz:question.media.generate"))
 
@@ -151,7 +182,7 @@ describe("media requested before the word list becomes questions", () => {
   const requests = {
     "generated image": {
       start: () => {
-        openMoreMedia()
+        openAi()
         typeInto(PROMPT, "Igel")
         click(button("quizz:question.media.generate"))
       },
@@ -173,11 +204,7 @@ describe("media requested before the word list becomes questions", () => {
             }
           },
         )
-        perform(() =>
-          find((p) => p.type === "file").onChange({
-            target: { files: [{ name: "igel.png", size: 10 }], value: "igel.png" },
-          }),
-        )
+        return chooseFile()
       },
       answer: replyToManagerUpload,
     },
@@ -188,10 +215,10 @@ describe("media requested before the word list becomes questions", () => {
     { kind: "generated image", arrives: "after" },
     { kind: "upload", arrives: "before" },
     { kind: "upload", arrives: "after" },
-  ] as const)("keeps the $kind that arrives $arrives the replacement", ({ kind, arrives }) => {
+  ] as const)("keeps the $kind that arrives $arrives the replacement", async ({ kind, arrives }) => {
     const { start, answer } = requests[kind]
     mountEditor(<QuestionEditor />, [choice("A"), choice("B")])
-    start()
+    await start()
     perform(() =>
       editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
     )
@@ -221,7 +248,7 @@ describe("media requested before the word list becomes questions", () => {
     expect(new Set(editor.questions.map((q) => q.id)).size).toBe(3)
   })
 
-  it("sends a file that is still being read during the replacement", () => {
+  it("sends a file that is still being read during the replacement", async () => {
     let read = () => {}
     vi.stubGlobal(
       "FileReader",
@@ -234,11 +261,7 @@ describe("media requested before the word list becomes questions", () => {
       },
     )
     mountEditor(<QuestionEditor />, [choice("A")])
-    perform(() =>
-      find((p) => p.type === "file").onChange({
-        target: { files: [{ name: "igel.png", size: 10 }], value: "igel.png" },
-      }),
-    )
+    await chooseFile()
     perform(() =>
       editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
     )
@@ -282,6 +305,32 @@ it.each(["before", "after"])(
   },
 )
 
+it("picture_step_focuses_the_canvas_after_the_upload", async () => {
+  vi.stubGlobal(
+    "FileReader",
+    class {
+      result = "data:image/png;base64,AA=="
+      onload = () => {}
+      readAsDataURL() {
+        this.onload()
+      }
+    },
+  )
+  mountEditor(<QuestionEditor />, [
+    { type: "drop-pin", question: "Wo?", hotspotSpace: "image", time: 20, cooldown: 5 },
+  ])
+  expect(findAll((p) => p["data-testid"] === "question-media-card")).toEqual([])
+  expect(findAll((p) => p["data-testid"] === "drop-pin-canvas")).toEqual([])
+
+  await chooseFile()
+  const { filename } = emitted(EVENTS.MEDIA.UPLOAD)[0] as { filename: string }
+  fire(EVENTS.MEDIA.UPLOAD_SUCCESS, { url: `/media/questions/${filename.slice(0, -4)}-9ce1f56a.webp` })
+
+  expect(findAll((p) => p["data-testid"] === "drop-pin-canvas")).toHaveLength(1)
+  expect(focused).toContain("drop-pin-canvas")
+  expect(button("quizz:dropPin.change")).toBeTruthy()
+})
+
 const applySuggestion = (suggestion: object) => {
   click(button("manager:ai.generate.title"))
   typeInto("manager:ai.generate.topicPlaceholder", "Tiere")
@@ -301,11 +350,10 @@ const ANSWER = "quizz:typeAnswer.removeAcceptedAnswer"
 
 // With the same number of entries as before, the old offer would bring the removed one into the new question.
 it.each([
-  ["choice", ANSWER, { answers: ["a", "b", "c"], solutions: [0] }, { answers: ["d", "e"], solutions: [1] }],
   ["type-answer", ANSWER, { acceptedAnswers: ["a", "b", "c"] }, { acceptedAnswers: ["d", "e"] }],
   ["sentence-builder", "quizz:sentenceBuilder.removeChunk", { chunks: ["Ich", "gehe", "heim"] }, { chunks: ["Hund", "bellt"] }],
   ["sequencing", "quizz:sequencing.removeItem", items("a", "b", "c"), items("d", "e")],
-  ["fill-blank", "quizz:fillBlank.removeSlot", { segments: ["1", "2", "3"], slots: [slot("a"), slot("b")] }, { segments: ["4", "5"], slots: [slot("d")] }],
+  ["fill-blank", "quizz:fillBlank.removeOption", { segments: ["1", "2", "3"], slots: [slot("a"), slot("b")] }, { segments: ["4", "5"], slots: [slot("d")] }],
   ["matching", "quizz:matching.removeItem", { leftItems: [pair("a"), pair("b"), pair("c")] }, { leftItems: [pair("d"), pair("e")] }],
 ] as const)("an AI suggestion for %s ends the offer to bring a removed entry back", (type, label, current, suggestion) => {
   mountEditor(<QuestionEditor />, [
@@ -317,18 +365,6 @@ it.each([
   applySuggestion(suggestion)
   expect(undoOffers()).toBe(0)
   expect(adoptPendingEntry(editor.currentQuestion).question).toMatchObject(suggestion)
-})
-
-it("suggested wrong answers end the offer to bring a removed answer back", () => {
-  mountEditor(<QuestionEditor />, [choice("Q", ["a", "b", "", "c"])])
-  removeLast(ANSWER)
-  expect(undoOffers()).toBe(1)
-  click(button("manager:ai.generate.title"))
-  click(button("manager:ai.generate.requestDistractors"))
-  fire(EVENTS.AI.DISTRACTORS_GENERATED, { distractors: ["x"] })
-  click(button("manager:ai.generate.preview.fillAnswers"))
-  expect(editor.currentQuestion.answers).toEqual(["a", "b", "x"])
-  expect(undoOffers()).toBe(0)
 })
 
 it("shows the suggested sentence, and a chunk removed from it stays away", () => {

@@ -1,5 +1,7 @@
 use lazy_static::lazy_static;
+use razzoozle_protocol::theme::{MotionMode, SoundMode};
 use regex::Regex;
+use serde::Deserialize;
 
 lazy_static! {
     // Hex color pattern: #xxx or #xxxxxx (3 or 6 hex digits)
@@ -48,6 +50,16 @@ pub fn validate_theme(payload: &serde_json::Value) -> Result<(), String> {
         if !version.as_f64().is_some_and(whole) {
             return Err("errors:theme.invalidStyle".to_string());
         }
+    }
+
+    if obj
+        .get("soundMode")
+        .is_some_and(|mode| SoundMode::deserialize(mode).is_err())
+        || obj
+            .get("motionMode")
+            .is_some_and(|mode| MotionMode::deserialize(mode).is_err())
+    {
+        return Err("errors:theme.invalidMode".to_string());
     }
 
     // Validate style: accept "flat" or deprecated "glass" (but "glass" will be
@@ -271,5 +283,27 @@ mod tests {
         );
         let forty_one: String = "ä".repeat(41);
         assert!(validate_theme(&with_title(&forty_one)).is_err());
+    }
+
+    #[test]
+    fn theme_rejects_unknown_motion_mode() {
+        for (field, values) in [
+            ("motionMode", ["off", "calm", "normal"]),
+            ("soundMode", ["off", "quiet", "normal"]),
+        ] {
+            let mut theme = with_title("M007");
+            assert!(validate_theme(&theme).is_ok());
+            for value in values {
+                theme[field] = serde_json::json!(value);
+                assert!(validate_theme(&theme).is_ok());
+            }
+            for value in [serde_json::json!("unknown"), serde_json::Value::Null] {
+                theme[field] = value;
+                assert_eq!(
+                    validate_theme(&theme),
+                    Err("errors:theme.invalidMode".into())
+                );
+            }
+        }
     }
 }

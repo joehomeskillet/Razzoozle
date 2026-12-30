@@ -1,20 +1,14 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import { STATUS } from "@razzoozle/common/types/game/status"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import Configurations from "@razzoozle/web/features/manager/components/configurations"
-import {
-  BUILTIN_TAB_RULES,
-  isTabAllowed,
-  resolveDefaultManagerTab,
-  oldToNewTabKeyMap,
-} from "@razzoozle/web/features/manager/components/configurations/tabRules"
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
+import { validateConsoleSearch } from "./-configSearch"
+
+export type { ConsoleSearch } from "./-configSearch"
 
 const ManagerConfigPage = () => {
-  const { setGameId, setInviteCode, setStatus, patchQuizzLabels, config } =
-    useManagerStore()
-  const navigate = useNavigate()
+  const { patchQuizzLabels, config } = useManagerStore()
 
   // #145: patch config.quizz in the store directly on the assign/remove ack —
   // the source of truth for `Configurations`' `data` prop — instead of a
@@ -24,16 +18,6 @@ const ManagerConfigPage = () => {
     if (entityType === "quizz") {
       patchQuizzLabels(entityId, labelIds)
     }
-  })
-
-  useEvent(EVENTS.MANAGER.GAME_CREATED, ({ gameId, inviteCode }) => {
-    setGameId(gameId)
-    setInviteCode(inviteCode)
-    setStatus(STATUS.SHOW_ROOM, {
-      text: "game:waitingForPlayers",
-      inviteCode,
-    })
-    navigate({ to: "/party/manager/$gameId", params: { gameId } })
   })
 
   // Connection, config bootstrap, and the unauthorized bounce are owned by the
@@ -52,17 +36,15 @@ const ManagerConfigPage = () => {
 }
 
 export const Route = createFileRoute("/manager/config/$tab")({
+  validateSearch: validateConsoleSearch,
   // Auth is enforced on the parent `/manager/config` layout. Here we only soft-
   // validate $tab: known-but-disallowed keys redirect to the first allowed tab.
   // Unregistered keys still match — no 404 — so future
   // plugin tabs (#217) can land without a hard route registry.
-  beforeLoad: ({ params }) => {
-    const { token, role, config } = useManagerStore.getState()
-
-    if (!token) {
-      // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router redirect() is thrown by design
-      throw redirect({ to: "/manager", replace: true })
-    }
+  beforeLoad: async ({ params }) => {
+    const { BUILTIN_TAB_RULES, isTabAllowed, resolveDefaultManagerTab, oldToNewTabKeyMap } =
+      await import("@razzoozle/web/features/manager/components/configurations/tabRules")
+    const { role, config } = useManagerStore.getState()
 
     // Backwards compatibility: redirect old German keys to new English keys
     const newTab = oldToNewTabKeyMap[params.tab]
@@ -71,6 +53,7 @@ export const Route = createFileRoute("/manager/config/$tab")({
       throw redirect({
         to: "/manager/config/$tab",
         params: { tab: newTab },
+        search: true,
         replace: true,
       })
     }
@@ -105,6 +88,7 @@ export const Route = createFileRoute("/manager/config/$tab")({
     throw redirect({
       to: "/manager/config/$tab",
       params: { tab: fallback },
+      search: true,
       replace: true,
     })
   },

@@ -90,6 +90,29 @@ describe("AlertDialog while it fades out", () => {
     expect(labels("Keep answering")).not.toContain("common:cancel")
   })
 
+  it("offers a third way out between Cancel and Confirm, locked while it closes", () => {
+    setupDom()
+    const discard = vi.fn()
+    const dialog = (open: boolean) => (
+      <AlertDialog
+        open={open}
+        title="Discard?"
+        description="Changed."
+        extraAction={{ label: "Discard", onClick: discard }}
+        onConfirm={() => {}}
+      />
+    )
+    const html = renderToStaticMarkup(dialog(true))
+    const positions = ["common:cancel", "Discard</div>", "common:confirm"].map((text) => html.indexOf(text))
+    expect(positions).not.toContain(-1)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+
+    render(dialog(true))
+    expect(button("Discard").disabled).toBe(false)
+    render(dialog(false))
+    expect(button("Discard").disabled).toBe(true)
+  })
+
   // Enter still reaches the focused button while the dialog fades out.
   const confirmDisabled = () => button("common:confirm").disabled
 

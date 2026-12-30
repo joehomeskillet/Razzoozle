@@ -3,17 +3,26 @@ import type { ComponentType } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 import { Route } from "./index"
 
-vi.mock("@razzoozle/web/components/Background", () => ({
-  default: ({ children }: { children: React.ReactNode }) => children,
-}))
 vi.mock("@razzoozle/web/features/game/components/TrophyGallery", () => ({
-  default: () => null,
+  default: ({ back }: { back: React.ReactNode }) => back,
 }))
 vi.mock("react-i18next", async () =>
   (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock,
 )
 
 afterEach(cleanup)
+
+it("sets the phone work scene on the trophy page", () => {
+  setupDom()
+  const html = document.createElement("html")
+  html.setAttribute("data-surface", "console")
+  Object.assign(document, { documentElement: html })
+  const Page = Route.options.component as ComponentType
+  render(<Page />)
+
+  expect(html.getAttribute("data-surface")).toBe("phone")
+  expect(html.getAttribute("data-scene")).toBe("work")
+})
 
 it.each([
   ["https://quiz.example/party/game-1", 2, true],

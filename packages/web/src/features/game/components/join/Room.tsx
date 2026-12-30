@@ -5,178 +5,202 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useKeyboard } from "@razzoozle/web/features/game/phone/useKeyboard"
+import { type PendingRoom, usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { holdReloadForJoin } from "@razzoozle/web/features/game/utils/swAutoReload"
 import { useSearch } from "@tanstack/react-router"
-import { CircleAlert, Clock } from "lucide-react"
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
+import { CircleAlert } from "lucide-react"
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+import Username from "./Username"
+import "./join.css"
 
-// Must match the server-side invite-code validator (length 6) and the PinInput
-// default length, so we only emit once a complete code is entered.
-const PIN_LENGTH = 6
-// How long to wait for SUCCESS_ROOM (or an error) before surfacing a timeout.
+const PhoneNotice = lazy(() => import("@razzoozle/web/features/game/phone/PhoneNotice")
+  .then(({ PhoneNotice }) => ({ default: PhoneNotice })))
+const COMPLETE_PIN = /^\d{6}$/u
 const JOIN_TIMEOUT_MS = 8000
 
 const Room = () => {
   const { socket, isConnected } = useSocket()
-  const { join } = usePlayerStore()
-  const [invitation, setInvitation] = useState("")
-  const [isJoining, setIsJoining] = useState(false)
+  const { player, join, reset } = usePlayerStore()
+  const { pin } = useSearch({ from: "/(auth)/" })
+  const [invitation, setInvitation] = useState(() => {
+    const linkedPin = pin?.replace(/\s/gu, "") ?? ""
+    return COMPLETE_PIN.test(linkedPin) ? linkedPin : ""
+  })
+  const [request, setRequest] = useState<{ code: string } | null>(null)
   const [error, setError] = useState("")
   const [selectAllSignal, setSelectAllSignal] = useState(0)
-  const { pin } = useSearch({ from: "/(auth)/" })
-  // A linked PIN goes out by itself, once per connection, until the server answers or the player types.
-  const linkSentRef = useRef(false)
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const { t } = useTranslation()
+  const [blocked, setBlocked] = useState<PendingRoom["joinBlocked"]>()
+  const pinEntry = useRef<HTMLDivElement>(null)
+  const notice = useRef<HTMLDivElement>(null)
+  const { open: keyboardOpen } = useKeyboard()
+  // Auto-send an unanswered PIN once per connection.
+  const attempt = useRef(player ? "" : invitation)
+  const sendState = useRef<"ready" | "sent" | "timedOut">("ready")
+  const { t, ready } = useTranslation(blocked ? "game" : "common", { useSuspense: false })
+  const invalid = error === "errors:game.notFound"
+  const joining = Boolean(invitation || player)
 
-  const cleanPin = invitation.replace(/\s/gu, "")
-  const linkedPin = pin?.replace(/\s/gu, "")
-  // The PIN whose answer counts, until it is answered or the player types.
-  const attemptRef = useRef<string | null | undefined>(linkedPin)
-  const invalid = error === "join:join.unknown" || error === "join:join.incomplete"
+  useLayoutEffect(() => {
+    if (!joining) return
+    holdReloadForJoin(true)
+    return () => holdReloadForJoin(false)
+  }, [joining])
 
-  const clearJoinTimeout = useCallback(() => {
-    if (timeoutRef.current !== null) {
-      clearTimeout(timeoutRef.current)
-      timeoutRef.current = null
-    }
-  }, [])
+  const sendPin = useCallback((retry = false) => {
+    const code = attempt.current
+    if (!isConnected || !code || sendState.current !== (retry ? "timedOut" : "ready")) return
+    sendState.current = "sent"
+    setError("")
+    setRequest({ code })
+    socket.emit(EVENTS.PLAYER.JOIN, code)
+    // Socket.IO may buffer on an overdue heartbeat despite reporting connected.
+    const packet = socket.sendBuffer?.at(-1)
+    if (packet?.data[0] === EVENTS.PLAYER.JOIN && packet.data[1] === code) socket.sendBuffer.pop()
+  }, [isConnected, socket])
 
-  const startJoin = useCallback(
-    (code: string) => {
-      setError("")
-      setIsJoining(true)
-      clearJoinTimeout()
-
-      // Backstop: if neither SUCCESS_ROOM nor an error arrives, re-enable the
-      // form and tell the player so they aren't stuck on a dead spinner.
-      timeoutRef.current = setTimeout(() => {
-        setIsJoining(false)
-        timeoutRef.current = null
-        setError("join:joinTimeout")
-      }, JOIN_TIMEOUT_MS)
-
-      attemptRef.current = code
-      socket.emit(EVENTS.PLAYER.JOIN, code)
-      // With an overdue heartbeat Socket.IO keeps the PIN and sends it after the
-      // reconnect, in addition to the attempt that belongs to the new connection.
-      if (socket.sendBuffer?.at(-1)?.data[1] === code) socket.sendBuffer.pop()
-    },
-    [clearJoinTimeout, socket],
-  )
-
-  const handleJoin = (event?: FormEvent<HTMLFormElement | HTMLButtonElement>) => {
-    event?.preventDefault()
-    if (isJoining || !isConnected) return
-    if (cleanPin.length !== PIN_LENGTH) {
-      setError("join:join.incomplete")
-      const missing = invitation.padEnd(PIN_LENGTH).indexOf(" ")
-      event?.currentTarget.closest("form")?.querySelector<HTMLInputElement>(`[data-pin-digit="${missing}"]`)?.focus()
-      return
-    }
-
-    startJoin(cleanPin)
+  const changePin = (value: string) => {
+    const code = value.replace(/\s/gu, "")
+    if (code && code === attempt.current && sendState.current === "sent" && !error) return
+    setRequest(null)
+    setInvitation(value)
+    setError("")
+    sendState.current = "ready"
+    attempt.current = COMPLETE_PIN.test(code) ? code : ""
+    sendPin()
   }
 
   // The server names the PIN it answers. A late answer to a discarded one must not
   // open that room or end the attempt that runs now.
-  const isDiscarded = (code?: string) => code && code !== attemptRef.current
+  const isDiscarded = (code?: string) => code && code !== attempt.current
 
   useEvent(EVENTS.GAME.SUCCESS_ROOM, (roomPayload) => {
-    if (isDiscarded(roomPayload?.inviteCode)) return
-    attemptRef.current = null
-    clearJoinTimeout()
-    setIsJoining(false)
-    // Handle both legacy string payload and new object payload.
-    // Store the room details: Username mounts after this handler
-    // and would otherwise miss SUCCESS_ROOM (no event replay).
-    if (typeof roomPayload === "string") {
-      if (roomPayload) {
-        join(roomPayload)
-      }
+    if (!attempt.current || isDiscarded(roomPayload?.inviteCode)) return
+    attempt.current = ""
+    setRequest(null)
+    setError("")
+    // Capture the optional hint synchronously, before mounting the name field.
+    const hint = roomPayload?.joinBlocked
+    if (hint === "full" || hint === "locked") {
+      setBlocked(hint)
       return
     }
-    if (roomPayload?.gameId) join(roomPayload.gameId, roomPayload)
+    setBlocked(undefined)
+    if (typeof roomPayload === "string") {
+      if (roomPayload) join(roomPayload)
+    } else if (roomPayload?.gameId) {
+      join(roomPayload.gameId, roomPayload)
+    }
   })
 
-  // Unwind the in-flight state so the player can correct the code and retry.
-  // After the swap to the name step, Username owns game:errorMessage.
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message, params) => {
-    if (isDiscarded(params?.inviteCode)) return
-    attemptRef.current = null
-    if (!isJoining) {
+    if (player || isDiscarded(params?.inviteCode)) return
+    if (!attempt.current) {
       toast.error(t([message, "join:joinTimeout"]))
       return
     }
-    clearJoinTimeout()
-    setIsJoining(false)
-    setError(message === "errors:game.notFound" ? "join:join.unknown" : message)
-    setSelectAllSignal((count) => count + 1)
+    attempt.current = ""
+    setRequest(null)
+    setBlocked(undefined)
+    setError(message)
+    if (message === "errors:game.notFound") setSelectAllSignal((count) => count + 1)
   })
 
-  // The answer to a request under way is lost with the connection. A linked PIN
-  // is sent again below, a typed one with the button.
   useEffect(() => {
-    if (isConnected) return
-    linkSentRef.current = false
-    if (timeoutRef.current === null) return
-    clearJoinTimeout()
-    setIsJoining(false)
-  }, [isConnected, clearJoinTimeout])
-
-  useEffect(() => {
-    if (!isConnected || !linkedPin || linkSentRef.current || attemptRef.current !== linkedPin) {
-      return
+    if (isConnected) {
+      if (!player) sendPin()
+    } else {
+      sendState.current = "ready"
+      setRequest(null)
     }
+  }, [isConnected, player, sendPin])
 
-    linkSentRef.current = true
-    if (/^\d{6}$/u.test(linkedPin)) setInvitation(linkedPin)
-    startJoin(linkedPin)
-  }, [linkedPin, isConnected, startJoin])
+  useEffect(() => {
+    if (!request) return
+    const timer = setTimeout(() => {
+      if (request.code !== attempt.current) return
+      sendState.current = "timedOut"
+      setRequest(null)
+      setBlocked(undefined)
+      setError("join:joinTimeout")
+    }, JOIN_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [request])
 
-  useEffect(() => clearJoinTimeout, [clearJoinTimeout])
+  useLayoutEffect(() => {
+    const entry = notice.current?.closest(".entry")
+    entry?.setAttribute("data-join-blocked", "")
+    return () => entry?.removeAttribute("data-join-blocked")
+  }, [blocked])
+
+  if (blocked) {
+    const loading = <p role="status">{t("common:loading")}</p>
+    return (
+      <div ref={notice} className="flex min-h-0 w-full flex-1 flex-col">
+        <Suspense fallback={loading}>
+          {ready ? (
+            <PhoneNotice
+              id={blocked}
+              onAction={() => {
+                if (!attempt.current) changePin(invitation)
+              }}
+              onSecond={() => {
+                changePin("")
+                setBlocked(undefined)
+                setSelectAllSignal((count) => count + 1)
+              }}
+            />
+          ) : loading}
+        </Suspense>
+      </div>
+    )
+  }
+
+  if (player) {
+    return (
+      <Username onBlocked={(reason) => {
+        setBlocked(reason)
+        reset()
+      }} />
+    )
+  }
 
   return (
-    <form onSubmit={handleJoin}>
+    <div ref={pinEntry} className="w-full" data-pin-keyboard={keyboardOpen || undefined}>
       <h1 className="entry-heading">{t("join:join.prompt")}</h1>
+      {!invalid && <p id="pin-hint" className="mt-1 text-center text-base">{t("common:phone.join.pinHint")}</p>}
       <PinInput
         data-testid="pin-input"
-        className="entry-pin"
+        className="entry-pin join-pin"
         placeholder="–"
         value={invitation}
         selectAllSignal={selectAllSignal}
         invalid={invalid}
-        errorId={error ? "join-error" : undefined}
-        readOnly={isJoining}
-        onChange={(value) => {
-          attemptRef.current = null
-          setInvitation(value)
-          setError("")
-        }}
+        describedBy={error ? "join-error" : "pin-hint"}
+        onChange={changePin}
       />
       {error && (
-        <p id="join-error" className="entry-error" role="alert">
-          <CircleAlert aria-hidden />{t([error, "join:joinTimeout"])}
+        <p id="join-error" className="entry-error join-error" role="alert">
+          <CircleAlert aria-hidden />
+          {invalid ? (
+            <span><strong>{t("common:phone.join.wrongPin")}</strong><br />{t("common:phone.join.wrongPinHint")}</span>
+          ) : t([error, "join:joinTimeout"])}
         </p>
       )}
-      <Button
-        data-testid="join-submit"
-        type="submit"
-        onClick={handleJoin}
-        className="entry-send"
-        disabled={isJoining || !isConnected}
-        aria-busy={isJoining}
-        aria-live="polite"
-      >
-        {!isConnected ? t("common:reconnecting") : isJoining ? (
-          <><Clock aria-hidden />{t("join:join.checking")}</>
-        ) : (
-          t("join:join.play")
-        )}
-      </Button>
-    </form>
+      {error === "join:joinTimeout" && isConnected && (
+        <Button type="button" className="entry-send" onClick={() => {
+          sendPin(true)
+          pinEntry.current?.querySelector<HTMLInputElement>("[data-pin-digit='0']")?.focus()
+        }}>
+          {t("common:offlinePage.action")}
+        </Button>
+      )}
+      <p role="status" className="mt-2 text-center text-base">
+        {!isConnected ? t("common:reconnecting") : request ? t("join:join.checking") : null}
+      </p>
+    </div>
   )
 }
 

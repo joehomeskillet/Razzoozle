@@ -40,6 +40,9 @@ pub struct TemplateMeta {
     pub can_use: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
+    /// File time in milliseconds; tells templates of the same name apart.
+    #[serde(rename = "updatedAt", skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<u64>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -105,6 +108,12 @@ fn load_template_file(path: &std::path::Path) -> Option<(Value, String)> {
     Some((serde_json::from_str(&raw).ok()?, raw))
 }
 
+fn modified_millis(path: &std::path::Path) -> Option<u64> {
+    let modified = fs::metadata(path).ok()?.modified().ok()?;
+    let since = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
+    u64::try_from(since.as_millis()).ok()
+}
+
 fn template_revision(content: &[u8]) -> String {
     format!("\"{:x}\"", Sha256::digest(content))
 }
@@ -165,6 +174,7 @@ fn list_templates_in_dir(dir: &std::path::Path, include_revisions: bool) -> Vec<
             if let Some((v, raw)) = load_template_file(&path) {
                 let questions = v.get("questions").and_then(|q| q.as_array());
                 out.push(TemplateMeta {
+                    updated_at: modified_millis(&path),
                     revision: include_revisions.then(|| template_revision(raw.as_bytes())),
                     id: v
                         .get("id")
@@ -1179,6 +1189,26 @@ mod tests {
         let stored = load();
         assert_eq!(stored.name, "Cities");
         assert_eq!(stored.questions, updated.questions);
+    }
+
+    #[test]
+    fn listed_templates_carry_the_time_of_their_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sample.json");
+        std::fs::write(&path, r#"{"id":"sample","name":"Sample"}"#).unwrap();
+        let changed = std::time::UNIX_EPOCH + std::time::Duration::from_millis(1_790_000_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(changed)
+            .unwrap();
+
+        let listed = super::list_templates_in_dir(dir.path(), false);
+        assert_eq!(
+            serde_json::to_value(&listed[0]).unwrap()["updatedAt"],
+            1_790_000_000_000_u64,
+        );
     }
 
     #[test]

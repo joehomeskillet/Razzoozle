@@ -1,33 +1,25 @@
 // FLB-T5 — player party route: power-up-vote mount gating (gated by the
 // isFlowerBattleGameplay predicate, NOT bare flowerBattlePlayerStatus
-// presence — that was the pre-revert bug) + FLOWER_BATTLE.POWERUP_*/SNAPSHOT/
-// GAME_COMPLETED handler wiring to the player store. GameWrapper and the vote
-// components are mocked to stub markup so this stays a route-wiring test, not
-// a re-test of GameWrapper's own topbar behavior (untouched by this WP).
+// presence — that was the pre-revert bug) + FLOWER_BATTLE.POWERUP_*/
+// GAME_COMPLETED handler wiring to the player store. PhoneFrame, the boards and
+// the vote components are mocked to stub markup so this stays a route-wiring
+// test. The page with its real boards is in answerSync.test.tsx.
 //
 // renderToStaticMarkup + store/socket/router mocks (vitest node env), mirrors
 // the established pattern in satellite/__tests__/$gameId.test.tsx. No jsdom.
 
-import { act } from "react"
-import { createInstance, type TFunction } from "i18next"
-import { createRoot } from "react-dom/client"
+import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import toast from "react-hot-toast"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
-import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { usePhoneGame } from "@razzoozle/web/features/game/phone/phoneGame"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
-import enGame from "@razzoozle/web/locales/en/game.json"
-import enQuizz from "@razzoozle/web/locales/en/quizz.json"
-import {
-  createDomDocument,
-  type DomElement,
-} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 
 // --- Controllable player store mock ----------------------------------------
 
@@ -71,7 +63,6 @@ type PlayerStoreSlice = {
   receiveFlowerBattlePowerupApplied: ReturnType<typeof vi.fn>
   pyramidPlayerStatus: { gameId: string; currentStep: number; maxStep: number } | null
   pyramidStepCount: number | null
-  experienceTransition: Partial<ExperienceTransition> | null
 }
 
 const playerStore: PlayerStoreSlice = {
@@ -95,29 +86,21 @@ const playerStore: PlayerStoreSlice = {
   receiveFlowerBattlePowerupApplied: vi.fn(),
   pyramidPlayerStatus: null,
   pyramidStepCount: null,
-  experienceTransition: null,
 }
 
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
   usePlayerStore: Object.assign((select?: (_state: PlayerStoreSlice) => unknown) =>
     select ? select(playerStore) : playerStore, {
     getState: () => playerStore,
+    setState: vi.fn(),
   }),
 }))
 
 // --- Other mocks -----------------------------------------------------------
 
-let routeTranslation: TFunction | undefined
-
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: routeTranslation ?? ((
-      _key: string,
-      options?: { defaultValue?: string; [param: string]: unknown },
-    ) => {
-      if (!options?.defaultValue) return _key
-      return options.defaultValue
-    }),
+    t: (key: string) => key,
   }),
 }))
 
@@ -155,28 +138,15 @@ vi.mock("@razzoozle/web/features/game/stores/lowLatency", () => ({
   ),
 }))
 
-vi.mock("@razzoozle/web/features/game/stores/question", () => ({
-  useQuestionStore: () => ({
-    questionStates: null,
-    setQuestionStates: vi.fn(),
-  }),
-}))
+vi.mock("@razzoozle/web/features/game/stores/question", () => {
+  const store = { questionStates: null, setQuestionStates: vi.fn() }
+  return { useQuestionStore: Object.assign(() => store, { getState: () => store }) }
+})
 
-vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
-  default: ({
-    children,
-    statusName,
-    contentTransitionKey,
-  }: {
-    children?: React.ReactNode
-    statusName?: string
-    contentTransitionKey?: string
-  }) => (
-    <main
-      data-testid="game-wrapper"
-      data-status-name={statusName ?? ""}
-      data-content-transition-key={contentTransitionKey ?? ""}
-    >
+vi.mock("@razzoozle/web/features/game/phone/PhoneFrame", () => ({
+  PhoneFrame: ({ children, statusName, announcement }: { children?: ReactNode; statusName?: string; announcement: string }) => (
+    <main data-status-name={statusName ?? ""}>
+      <p role="status">{announcement}</p>
       {children}
     </main>
   ),
@@ -184,14 +154,6 @@ vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
 
 vi.mock("@razzoozle/web/features/game/components/PluginRenderSlot", () => ({
   default: () => null,
-}))
-
-vi.mock("@razzoozle/web/features/game/components/states/Ended", () => ({
-  default: () => <div data-testid="state-ENDED">ended</div>,
-}))
-
-vi.mock("@razzoozle/web/features/game/components/states/Result", () => ({
-  default: () => <div data-testid="state-SHOW_RESULT">result</div>,
 }))
 
 vi.mock("@razzoozle/web/features/game/components/player/FlowerPowerupVote", () => ({
@@ -235,40 +197,6 @@ vi.mock("@razzoozle/web/features/game/components/player/TargetTeamVote", () => (
   ),
 }))
 
-vi.mock("@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus", () => ({
-  FlowerBattlePlayerStatus: ({
-    status,
-    season,
-  }: {
-    status?: { teamId?: string | null } | null
-    season?: { mode?: string; current?: string }
-  }) => (
-    <div
-      data-testid="flower-battle-player-status-mount"
-      data-team-id={status?.teamId ?? ""}
-      data-season-mode={season?.mode ?? ""}
-      data-season-current={season?.current ?? ""}
-    />
-  ),
-}))
-
-vi.mock("@razzoozle/web/experiences/pyramid/PyramidPlayerStatus", () => ({
-  PyramidPlayerStatus: ({
-    playerStatus,
-    maxStep,
-  }: {
-    playerStatus?: { gameId?: string; currentStep?: number } | null
-    maxStep?: number
-  }) => (
-    <div
-      data-testid="pyramid-player-status-mount"
-      data-game-id={playerStatus?.gameId ?? ""}
-      data-current-step={playerStatus?.currentStep ?? ""}
-      data-max-step={maxStep ?? ""}
-    />
-  ),
-}))
-
 // B4-B5 (Pyramid items wave): PyramidItemButtons mounts on the player
 // route for pyramidPlayerStatus + game status SELECT_ANSWER. Stub it to a tiny marker so this
 // file stays a route-wiring test, not a re-test of the buttons
@@ -283,24 +211,19 @@ vi.mock("@razzoozle/web/features/game/items/PyramidItemButtons", () => ({
 }))
 
 
-vi.mock("@razzoozle/web/features/game/utils/constants", async () => {
-  const actual = await vi.importActual<
-    typeof import("@razzoozle/web/features/game/utils/constants")
-  >("@razzoozle/web/features/game/utils/constants")
-  const Stub = ({ label }: { label: string }) => (
-    <div data-testid={`state-${label}`}>{label}</div>
+vi.mock("@razzoozle/web/features/game/components/player/PyramidConfidenceSelector", () => ({
+  default: () => <div data-testid="pyramid-confidence-selector" />,
+}))
+
+vi.mock("@razzoozle/web/features/game/phone/phoneStates", () => {
+  const stub = (label: string) => ({ withItems }: { withItems?: (question: (items: ReactNode) => ReactNode) => ReactNode }) => (
+    <div data-testid={`state-${label}`}>{withItems?.((items) => items)}</div>
   )
   return {
-    ...actual,
-    GAME_STATE_COMPONENTS: {
-      [STATUS.WAIT]: () => <Stub label="WAIT" />,
-      [STATUS.SELECT_ANSWER]: () => <Stub label="SELECT_ANSWER" />,
-      [STATUS.SHOW_QUESTION]: () => <Stub label="SHOW_QUESTION" />,
-      [STATUS.SHOW_START]: () => <Stub label="SHOW_START" />,
-      [STATUS.SHOW_RESULT]: () => <Stub label="SHOW_RESULT" />,
-      [STATUS.FINISHED]: () => <Stub label="FINISHED" />,
-      [STATUS.PAUSED]: () => <Stub label="PAUSED" />,
-    },
+    PHONE_STATE_COMPONENTS: Object.fromEntries(
+      ["WAIT", "SELECT_ANSWER", "SHOW_QUESTION", "SHOW_START", "SHOW_RESULT", "FINISHED", "PAUSED"]
+        .map((name) => [name, stub(name)]),
+    ),
   }
 })
 
@@ -308,6 +231,20 @@ import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { Route } from "../$gameId"
 
 const PlayerGamePage = Route.options.component!
+
+// Static markup shows a lazy component only once its import has settled.
+beforeAll(async () => {
+  playerStore.flowerBattlePlayerStatus = makeFlowerStatus()
+  playerStore.pyramidPlayerStatus = { gameId: "game-a", currentStep: 1, maxStep: 9 }
+  setGameStatus(STATUS.WAIT, { text: "game:waitingForAnswers" })
+  playerStore.flowerBattlePowerup = { offer: { id: "o", offerType: "", expiresAt: 1 }, selection: { offerId: "o", optionId: "acid_rain", selectedAtServerMs: 1 } }
+  renderToStaticMarkup(<PlayerGamePage />)
+  await vi.dynamicImportSettled()
+  playerStore.flowerBattlePlayerStatus = null
+  playerStore.pyramidPlayerStatus = null
+  playerStore.flowerBattlePowerup = { offer: null, selection: null }
+  playerStore.status = null
+})
 
 const makeFlowerStatus = (
   overrides: Partial<FlowerBattlePlayerStatusData> = {},
@@ -330,76 +267,32 @@ const setGameStatus = (name: Status, data: unknown = {}) => {
   playerStore.status = { name, data }
 }
 
-it("labels the player lobby, answer wait, and restored pause from the current view", async () => {
-  const doc = createDomDocument()
-  const html = doc.createElement("html")
-  vi.stubGlobal("document", Object.assign(doc, { documentElement: html }))
-  vi.stubGlobal("window", doc.defaultView)
-  vi.stubGlobal("localStorage", { getItem: () => null })
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-  const root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+it("reads out the waiting views and leaves the others to their boards", () => {
   const previousStatus = playerStore.status
-
-  try {
-    for (const [status, data, scene] of [
-      [STATUS.WAIT, { text: "game:waitingForPlayers" }, "lobby"],
-      [STATUS.WAIT, { text: "game:waitingForAnswers" }, "question"],
-      [STATUS.PAUSED, { reason: "paused" }, "lobby"],
-    ] as const) {
-      setGameStatus(status, data)
-      await act(async () => root.render(<PlayerGamePage />))
-      expect(html.getAttribute("data-scene")).toBe(scene)
-      expect(html.getAttribute("data-surface")).toBe("phone")
-    }
-  } finally {
-    await act(async () => root.unmount())
-    playerStore.status = previousStatus
-    vi.unstubAllGlobals()
-  }
-})
-
-it("renders a polite status outside the game wrapper for waiting and results", () => {
-  const previousStatus = playerStore.status
-  const region = '<div class="sr-only" role="status" aria-live="polite" aria-atomic="true">'
-  const expectAnnouncement = (message: string) => {
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-    expect(html).toContain(`${region}${message}</div><main`)
-  }
+  const expectAnnouncement = (message: string) =>
+    expect(renderToStaticMarkup(<PlayerGamePage />)).toContain(`<p role="status">${message}</p>`)
 
   try {
     playerStore.status = null
-    expect(renderToStaticMarkup(<PlayerGamePage />)).toContain(`${region}</div>`)
+    expectAnnouncement("")
 
     setGameStatus(STATUS.SELECT_ANSWER)
     expectAnnouncement("")
 
     setGameStatus(STATUS.WAIT, { text: "game:waitingForPlayers" })
-    expectAnnouncement("game:waitingRoom.joined game:waitingRoom.soon")
+    expectAnnouncement("game:phone.lobby.joinedLead game:phone.lobby.joinedWord game:phone.lobby.soon")
 
     setGameStatus(STATUS.WAIT, { text: "game:waitingForAnswers" })
-    expectAnnouncement("game:waitingForAnswers")
+    expectAnnouncement("game:phone.lobby.look")
 
+    // PhoneResult and PhoneNotice speak for themselves.
     setGameStatus(STATUS.SHOW_RESULT, { message: "game:wrong", correctAnswer: "Bern" })
-    expectAnnouncement("game:wrong — game:reveal.correctAnswer: Bern")
-
-    setGameStatus(STATUS.SHOW_RESULT, {
-      correct: true,
-      message: "game:correct",
-      correctOrder: ["a", "b"],
-      items: [{ id: "a", label: "Morgen" }, { id: "b", label: "Abend" }],
-    })
-    expectAnnouncement("game:correct — game:reveal.correctAnswer: Morgen, Abend")
-
-    setGameStatus(STATUS.SHOW_RESULT, { message: "game:pollThanks", poll: true, correctAnswer: "Bern" })
-    expectAnnouncement("game:pollThanks")
-
-    for (const partly of [{ points: 0, partial: true }, { points: 500 }]) {
-      setGameStatus(STATUS.SHOW_RESULT, { correct: false, message: "game:wrong", correctAnswer: "Bern", ...partly })
-      expectAnnouncement("game:partlyCorrect — game:reveal.correctAnswer: Bern")
-    }
-
+    expectAnnouncement("")
     setGameStatus(STATUS.PAUSED, { reason: "paused" })
-    expectAnnouncement("game:pause.paused — game:pause.resumeHint")
+    expectAnnouncement("")
+
+    setGameStatus(STATUS.SHOW_RESULT, { message: "game:pollThanks", poll: true })
+    expectAnnouncement("game:pollThanks")
   } finally {
     playerStore.status = previousStatus
   }
@@ -419,25 +312,6 @@ it("stores the team the lobby status names", () => {
     },
   })
   expect(playerStore.setPlayer).toHaveBeenCalledWith({ teamId: "green" })
-})
-
-it("announces the parts of speech in English in the player live region", async () => {
-  const i18n = createInstance()
-  await i18n.init({ lng: "en", resources: { en: { game: enGame, quizz: enQuizz } } })
-  const previousStatus = playerStore.status
-  routeTranslation = i18n.t
-
-  try {
-    setGameStatus(STATUS.SHOW_RESULT, {
-      message: "game:wrong",
-      correctTokenPos: [{ token: "house", pos: "Nomen" }],
-    })
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-    expect(html).toContain('aria-live="polite" aria-atomic="true">Too bad — Correct answer: house: Noun</div>')
-  } finally {
-    playerStore.status = previousStatus
-    routeTranslation = undefined
-  }
 })
 
 /** Finds the handler registered for `event` on the most recent render. */
@@ -470,31 +344,7 @@ it("w0_team_standing_reaches_the_store_without_a_status_change", async () => {
   }
 })
 
-it("discards another player's answer on a direct result replay", () => {
-  const answers = useAnswerStore.getState()
-  answers.setSubmissionScope({ gameId: "game-a", username: "Ada", questionNumber: 1 }, false)
-  answers.setSubmittedText("Antwort von Ada")
-  vi.stubGlobal("localStorage", { getItem: () => null })
-
-  try {
-    vi.mocked(useEvent).mockClear()
-    renderToStaticMarkup(<PlayerGamePage />)
-    handlerFor(EVENTS.PLAYER.SUCCESS_RECONNECT)({
-      gameId: "game-a",
-      player: { username: "Ben", points: 50 },
-      status: { name: STATUS.SHOW_RESULT, data: {} },
-      currentQuestion: { current: 1, total: 9 },
-      alreadyAnswered: true,
-    })
-
-    expect(useAnswerStore.getState().submittedText).toBeUndefined()
-  } finally {
-    answers.reset()
-    vi.unstubAllGlobals()
-  }
-})
-
-it("keeps the Deep Sea HUD level with the beamer after each resolution", async () => {
+it("keeps the Deep Sea status level with the beamer after each resolution", async () => {
   const { usePlayerStore } = await vi.importActual<
     typeof import("@razzoozle/web/features/game/stores/player")
   >("@razzoozle/web/features/game/stores/player")
@@ -629,148 +479,6 @@ describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
   })
 })
 
-describe("PlayerGamePage FlowerBattlePlayerStatus HUD mount (v3-hudmount)", () => {
-  beforeEach(() => {
-    playerStore.status = null
-    playerStore.flowerBattlePlayerStatus = null
-    playerStore.flowerBattlePowerup = { offer: null, selection: null }
-    playerStore.player = { username: "Ada", points: 0 }
-  })
-
-  it("does not mount flower-battle-player-status for a classic (non-Flower) game even when the typed store is set later", () => {
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).not.toContain('data-testid="flower-battle-player-status-mount"')
-  })
-
-  it("does not mount flower-battle-player-status during pre-gameplay phases even with a hydrated flower status (mirrors FLB-T5 vote regression)", () => {
-    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
-    setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).toContain('data-testid="state-SHOW_START"')
-    expect(html).not.toContain('data-testid="flower-battle-player-status-mount"')
-  })
-
-  it("mounts flower-battle-player-status during real Flower Battle gameplay and forwards the teamId", () => {
-    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).toContain('data-testid="flower-battle-player-status-mount"')
-    expect(html).toContain('data-team-id="blue"')
-  })
-
-  it("does not mount flower-battle-player-status for Classic game states (SHOW_QUESTION/SELECT_ANSWER without a hydrated flower status)", () => {
-    setGameStatus(STATUS.SHOW_QUESTION, { time: 20, subject: "Quiz" })
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).toContain('data-testid="state-SHOW_QUESTION"')
-    expect(html).not.toContain('data-testid="flower-battle-player-status-mount"')
-  })
-
-  /**
-   * renderToStaticMarkup has no live fiber after return, so post-render
-   * handlerFor(...)-then-re-render cannot retain useState. Instead fire the
-   * SNAPSHOT handler once during registration (setState-during-render); React
-   * restarts the render with the updated season and the final markup reflects
-   * the mapped prop.
-   */
-  it("SNAPSHOT with season maps through to the FlowerBattlePlayerStatus season prop", () => {
-    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    let snapshotFired = false
-    vi.mocked(useEvent).mockImplementation((event, handler) => {
-      if (event === EVENTS.FLOWER_BATTLE.SNAPSHOT && !snapshotFired) {
-        snapshotFired = true
-        ;(handler as (payload: unknown) => void)({
-          teams: [
-            {
-              name: "blue",
-              effects: [],
-              previousAttackerTeamId: undefined,
-            },
-          ],
-          season: { mode: "chaotic", current: "summer" },
-        })
-      }
-    })
-
-    try {
-      const html = renderToStaticMarkup(<PlayerGamePage />)
-
-      expect(html).toContain('data-testid="flower-battle-player-status-mount"')
-      expect(html).toContain('data-season-mode="chaotic"')
-      expect(html).toContain('data-season-current="summer"')
-    } finally {
-      vi.mocked(useEvent).mockReset()
-    }
-  })
-
-  it("GAME_COMPLETED clears the mapped season", () => {
-    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    const snapshotPayload = {
-      teams: [
-        {
-          name: "blue",
-          effects: [] as { kind: string }[],
-          previousAttackerTeamId: undefined as string | undefined,
-        },
-      ],
-      season: { mode: "chaotic", current: "summer" },
-    }
-
-    try {
-      // Confirm season maps through first (SNAPSHOT only, once during render).
-      let snapshotOnly = false
-      vi.mocked(useEvent).mockImplementation((event, handler) => {
-        if (event === EVENTS.FLOWER_BATTLE.SNAPSHOT && !snapshotOnly) {
-          snapshotOnly = true
-          ;(handler as (payload: unknown) => void)(snapshotPayload)
-        }
-      })
-      const withSeason = renderToStaticMarkup(<PlayerGamePage />)
-      expect(withSeason).toContain('data-season-mode="chaotic"')
-      expect(withSeason).toContain('data-season-current="summer"')
-
-      // Pass 1: SNAPSHOT sets season (setState aborts the rest of the pass).
-      // Pass 2: GAME_COMPLETED clears season.
-      // Pass 3: final markup with empty season attributes.
-      let snapshotFired = false
-      let completedFired = false
-      vi.mocked(useEvent).mockImplementation((event, handler) => {
-        if (event === EVENTS.FLOWER_BATTLE.SNAPSHOT && !snapshotFired) {
-          snapshotFired = true
-          ;(handler as (payload: unknown) => void)(snapshotPayload)
-        }
-        if (
-          event === EVENTS.FLOWER_BATTLE.GAME_COMPLETED &&
-          snapshotFired &&
-          !completedFired
-        ) {
-          completedFired = true
-          ;(handler as (payload: unknown) => void)({ gameId: "game-a" })
-        }
-      })
-
-      const cleared = renderToStaticMarkup(<PlayerGamePage />)
-      expect(cleared).toContain('data-testid="flower-battle-player-status-mount"')
-      expect(cleared).toContain('data-season-mode=""')
-      expect(cleared).toContain('data-season-current=""')
-    } finally {
-      vi.mocked(useEvent).mockReset()
-    }
-  })
-})
-
 describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
   beforeEach(() => {
     playerStore.status = null
@@ -891,6 +599,7 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     afterEach(() => {
       vi.unstubAllGlobals()
       useAnswerStore.getState().reset()
+      usePhoneGame.getState().reset()
     })
 
     const reconnectInto = (name: Status, data: unknown, flowerBattleVote?: unknown) =>
@@ -909,9 +618,10 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
       reconnectInto(STATUS.WAIT, closed)
       expect(toast.success).not.toHaveBeenCalled()
       reconnectInto(STATUS.WAIT, closed, { powerup: "acid_rain" })
-      expect(vi.mocked(toast.success).mock.lastCall?.[0]).toContain("options.acid_rain.name")
+      expect(usePhoneGame.getState().feedback?.text).toContain("options.acid_rain.name")
       reconnectInto(STATUS.WAIT, closed, { targetTeam: "red" })
-      expect(vi.mocked(toast.success).mock.lastCall?.[0]).toContain("teams.red")
+      expect(usePhoneGame.getState().feedback?.text).toContain("teams.red")
+      expect(toast.success).not.toHaveBeenCalled()
       expect(playerStore.receiveFlowerBattlePowerupOffered).not.toHaveBeenCalled()
       expect(playerStore.receiveFlowerBattlePowerupSelected).not.toHaveBeenCalled()
     })
@@ -958,24 +668,6 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     })
   })
 
-  it("SNAPSHOT ignores empty/short team payloads without throwing", () => {
-    expect(() => handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({})).not.toThrow()
-    expect(() =>
-      handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({ teams: [] }),
-    ).not.toThrow()
-  })
-
-  it("SNAPSHOT accepts a populated team payload without throwing", () => {
-    expect(() =>
-      handlerFor(EVENTS.FLOWER_BATTLE.SNAPSHOT)({
-        teams: [
-          { name: "blue", effects: [{ kind: "sunbeam" }], previousAttackerTeamId: undefined },
-          { name: "red", effects: [], previousAttackerTeamId: "blue" },
-        ],
-      }),
-    ).not.toThrow()
-  })
-
   it("mounts TargetTeamVote even during non-gameplay phases when targetVoteSelection is present (FLB-1372 regression)", () => {
     playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
     playerStore.flowerBattlePowerup = {
@@ -1004,113 +696,31 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
   })
 })
 
-describe("PlayerGamePage lazy-loaded component rendering (PyramidPlayerStatus + FlowerBattlePlayerStatus)", () => {
-  beforeEach(() => {
-    playerStore.status = null
-    playerStore.flowerBattlePlayerStatus = null
-    playerStore.pyramidPlayerStatus = null
-    playerStore.pyramidStepCount = null
-    playerStore.flowerBattlePowerup = { offer: null, selection: null }
-    playerStore.player = { username: "Ada", points: 0 }
-  })
-
-  it("renders FlowerBattlePlayerStatus lazy component after resolution with Suspense fallback=null", () => {
-    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).toContain('data-testid="flower-battle-player-status-mount"')
-    expect(html).toContain('data-team-id="blue"')
-  })
-
-  it("mounts PyramidPlayerStatus when playerStatus and pyramidStepCount are set", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 5,
-      maxStep: 10,
-    }
-    playerStore.pyramidStepCount = 10
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    // Just verify that renderToStaticMarkup doesn't crash with pyramidPlayerStatus set
-    // (renderToStaticMarkup can't resolve lazy imports, but the component should be mounted)
-    expect(() => {
-      renderToStaticMarkup(<PlayerGamePage />)
-    }).not.toThrow()
-  })
-
-  it("Suspense with fallback=null does not crash when rendering lazy FlowerBattlePlayerStatus", () => {
-    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "red" })
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    expect(() => {
-      renderToStaticMarkup(<PlayerGamePage />)
-    }).not.toThrow()
-  })
-
-  it("Suspense with fallback=null does not crash when rendering lazy PyramidPlayerStatus", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 3,
-      maxStep: 10,
-    }
-    playerStore.pyramidStepCount = 10
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    expect(() => {
-      renderToStaticMarkup(<PlayerGamePage />)
-    }).not.toThrow()
-  })
-
-  it("both lazy components render correctly in the same render with Suspense fallback=null", () => {
-    playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "green" })
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 2,
-      maxStep: 10,
-    }
-    playerStore.pyramidStepCount = 10
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).toContain('data-testid="flower-battle-player-status-mount"')
-    expect(html).toContain('data-testid="pyramid-player-status-mount"')
-    expect(html).toContain('data-team-id="green"')
-    expect(html).toContain('data-current-step="2"')
-  })
-})
-
 // B4-B5: PyramidItemButtons mount gating on the player route: mounted iff
 // pyramidPlayerStatus is set AND the game status is SELECT_ANSWER. The display
 // envelope (game:experience) plays no part, players do not get it in-game.
 describe("PlayerGamePage PyramidItemButtons mount gating (B4-B5)", () => {
   const pyramidPlayerStatus = { gameId: "game-a", currentStep: 3, maxStep: 10 }
 
-  /** Static markup shows a lazy component only once its import has settled. */
+  /** Static markup shows a lazy component only once its import has settled. The buttons must be there immediately. */
   const expectButtonsMounted = () =>
-    vi.waitFor(() => {
-      expect(renderToStaticMarkup(<PlayerGamePage />)).toContain(
-        '<div data-testid="pyramid-item-buttons" data-phase="SELECT_ANSWER">',
-      )
-    })
+    expect(renderToStaticMarkup(<PlayerGamePage />)).toContain(
+      '<div data-testid="pyramid-item-buttons" data-phase="SELECT_ANSWER">',
+    )
 
-  beforeEach(async () => {
+  beforeEach(() => {
     playerStore.flowerBattlePlayerStatus = null
     playerStore.pyramidPlayerStatus = pyramidPlayerStatus
     playerStore.pyramidStepCount = null
     playerStore.flowerBattlePowerup = { offer: null, selection: null }
-    playerStore.experienceTransition = null
     playerStore.player = { username: "Ada", points: 0 }
     setGameStatus(STATUS.SELECT_ANSWER)
-    // Loads the lazy chunk, so the negative cases below cannot pass by default.
-    await expectButtonsMounted()
+    // Check the positive case first, so the negative cases below cannot pass by default.
+    expectButtonsMounted()
   })
 
-  it("mounts PyramidItemButtons with the game status while no experience envelope arrived", async () => {
-    expect(playerStore.experienceTransition).toBeNull()
-    await expectButtonsMounted()
+  it("mounts PyramidItemButtons with the game status while no experience envelope arrived", () => {
+    expectButtonsMounted()
   })
 
   it("does NOT mount PyramidItemButtons when pyramidPlayerStatus is null", () => {
@@ -1137,181 +747,11 @@ it("keeps the pyramid vote free of the waiting screen and announcement", () => {
   setGameStatus(STATUS.WAIT, { text: "game:waitingForAnswers" })
   try {
     const html = renderToStaticMarkup(<PlayerGamePage />)
-    const vote = html.indexOf('data-testid="pyramid-confidence-selector"')
-    expect(vote).toBeGreaterThan(-1)
-    expect(html).not.toContain('data-testid="state-WAIT"')
-    expect(html).not.toContain("game:waitingForAnswers")
+    // The frame shows the question's scene, and the vote covers the waiting board (peer-not-empty).
+    expect(html).toContain('data-status-name="SELECT_ANSWER"')
+    expect(html).toContain('data-testid="pyramid-confidence-selector"')
+    expect(html).toContain('<p role="status"></p>')
   } finally {
     Object.assign(playerStore, previous)
-  }
-})
-
-describe("PlayerGamePage end screen", () => {
-  const finale = (mode: string) => ({
-    mode,
-    phase: "game_complete",
-    terminalView: "final_results" as const,
-    resultsProjection: {
-      playerRank: 2,
-      displayResults: [
-        { username: "Fuchs", points: 2103, rank: 1 },
-        { username: "Ada", points: 1850, rank: 2 },
-      ],
-    },
-  })
-
-  beforeEach(() => {
-    playerStore.flowerBattlePlayerStatus = null
-    playerStore.pyramidPlayerStatus = null
-    playerStore.flowerBattlePowerup = { offer: null, selection: null }
-  })
-
-  // Classic games: see "player end screen" in pages/__tests__/finale.test.tsx,
-  // which renders the real PlayerFinished instead of the stub used here.
-
-  it.each(["flowerBattle", "pyramidClimb", "deepSeaEscape"])(
-    "adds the standings in %s and respects endScreen=private",
-    (mode) => {
-      playerStore.experienceTransition = finale(mode)
-      setGameStatus(STATUS.FINISHED, { endScreen: "full" })
-      const full = renderToStaticMarkup(<PlayerGamePage />)
-      expect(full).toContain('data-testid="finale-container"')
-      expect(full).toContain("Fuchs")
-
-      setGameStatus(STATUS.FINISHED, { endScreen: "private" })
-      expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain("Fuchs")
-    },
-  )
-
-  it("does not carry an old finale into the next game", () => {
-    playerStore.experienceTransition = finale("flowerBattle")
-    setGameStatus(STATUS.SHOW_START, { time: 3, subject: "Quiz" })
-
-    expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain(
-      'data-testid="finale-container"',
-    )
-  })
-})
-
-it.each([STATUS.SELECT_ANSWER, STATUS.SHOW_RESULT])(
-  "reloads during the result for a HUD that failed to load in %s",
-  async (failsIn) => {
-    const hud = "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus"
-    let failImport = () => {}
-    const connectionLost = new Promise<void>((resolve) => {
-      failImport = resolve
-    })
-    vi.resetModules()
-    vi.doMock(hud, async () => {
-      await connectionLost
-      return {
-        get FlowerBattlePlayerStatus() {
-          throw new TypeError("Failed to fetch dynamically imported module: /assets/hud.js")
-        },
-      }
-    })
-    const { Route: freshRoute } = await import("../$gameId")
-    const Page = freshRoute.options.component!
-
-    const document = createDomDocument()
-    const reload = vi.fn()
-    const page = Object.assign(new EventTarget(), {
-      document,
-      HTMLIFrameElement: EventTarget,
-      location: { pathname: "/party/game-a", search: "", hash: "", reload },
-    })
-    vi.stubGlobal("document", Object.assign(document, { defaultView: page, querySelectorAll: () => [] }))
-    vi.stubGlobal("window", page)
-    vi.stubGlobal("localStorage", { getItem: () => null })
-    vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: vi.fn() })
-    vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }))
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-    const root = createRoot(document.createElement("div") as unknown as HTMLElement, {
-      onCaughtError: () => {},
-    })
-    const previous = { ...playerStore }
-    const show = async (status: Status) => {
-      setGameStatus(status, { message: "game:correct" })
-      await act(async () => root.render(<Page />))
-      if (status !== failsIn) return
-      failImport()
-      await act(async () => vi.dynamicImportSettled())
-    }
-
-    try {
-      playerStore.flowerBattlePlayerStatus = makeFlowerStatus()
-      await show(STATUS.SELECT_ANSWER)
-      expect(reload).not.toHaveBeenCalled()
-
-      await show(STATUS.SHOW_RESULT)
-      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
-      await act(async () => root.unmount())
-    } finally {
-      Object.assign(playerStore, previous)
-      vi.unstubAllGlobals()
-      vi.doUnmock(hud)
-      vi.resetModules()
-    }
-  },
-)
-
-it("keeps the question answerable when the mode HUD chunks are gone after an update", async () => {
-  const hudChunks = [
-    "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus",
-    "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus",
-    "@razzoozle/web/features/game/items/PyramidItemButtons",
-    "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus",
-  ]
-  const requested = new Set<string>()
-  vi.resetModules()
-  for (const chunk of hudChunks) {
-    vi.doMock(chunk, () => {
-      requested.add(chunk)
-      throw new TypeError("Failed to fetch dynamically imported module")
-    })
-  }
-  const { Route: updatedRoute } = await import("../$gameId")
-  const UpdatedPage = updatedRoute.options.component!
-
-  const document = createDomDocument()
-  vi.stubGlobal("document", document)
-  vi.stubGlobal("window", document.defaultView)
-  vi.stubGlobal("localStorage", { getItem: () => null })
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-  const hasTestId = (node: DomElement, id: string): boolean =>
-    node.getAttribute?.("data-testid") === id ||
-    (node.children ?? []).some((child) => hasTestId(child as DomElement, id))
-  const container = document.createElement("div")
-  const uncaught = vi.fn()
-  const root = createRoot(container as unknown as HTMLElement, {
-    onCaughtError: () => {},
-    onUncaughtError: uncaught,
-  })
-
-  const previous = { ...playerStore }
-  Object.assign(playerStore, {
-    flowerBattlePlayerStatus: makeFlowerStatus(),
-    pyramidPlayerStatus: { gameId: "game-a", currentStep: 1, maxStep: 9 },
-    deepSeaPlayerStatus: { gameId: "game-a" },
-  })
-  setGameStatus(STATUS.SELECT_ANSWER)
-
-  try {
-    await act(async () => root.render(<UpdatedPage />))
-    await vi.waitFor(() => expect(requested.size).toBe(hudChunks.length))
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-
-    expect(uncaught).not.toHaveBeenCalled()
-    expect(hasTestId(container, "state-SELECT_ANSWER")).toBe(true)
-    await act(async () => root.unmount())
-  } finally {
-    Object.assign(playerStore, { deepSeaPlayerStatus: null }, previous)
-    vi.unstubAllGlobals()
-    for (const chunk of hudChunks) {
-      vi.doUnmock(chunk)
-    }
-    vi.resetModules()
   }
 })

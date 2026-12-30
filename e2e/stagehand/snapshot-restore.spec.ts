@@ -2,11 +2,12 @@
  * e2e/stagehand/snapshot-restore.spec.ts — browser rejoin contract
  *
  * The player answers question 1. The browser stays open until the result
- * screen shows the Q1 score in the player footer. The host advances to the
+ * screen is up and the server has named the Q1 score. The host advances to the
  * leaderboard before the player browser closes. A fresh context rejoins with
- * the stored player token. The player footer must show the same username and
- * both the host row and player footer must show the exact Q1 score. The host
- * then advances and the player must see the expected text of question 2.
+ * the stored player token. The phone shows no name or total during play, so the
+ * server's answer to that token must name the same username, and it and the
+ * host row must both carry the exact Q1 score. The host then advances and the
+ * player must see the expected text of question 2.
  *
  * Restart conditions: the original player Stagehand is closed; the next
  * Stagehand is a new context; localStorage receives only
@@ -34,14 +35,54 @@ import {
   finishSnapshotRejoin,
   readRejoinNegControl,
   readVisibleText,
-  sameSeatFromFooter,
+  sameSeat as isSameSeat,
 } from './snapshot-restore-verdict.mjs';
 
 const PLAYER_NAME = 'Snapshot-Player';
 const testIdSel = (id: string) => `[data-testid="${id}"]`;
 const testIdPrefixSel = (prefix: string) => `[data-testid^="${prefix}"]`;
-const footerName = `${testIdSel('player-footer')} > p`;
-const footerPoints = `${testIdSel('player-footer')} > div`;
+
+type SeatWindow = Window & { ownSeat?: { username?: string; points?: number } };
+
+/** Keep what the server tells this phone about its own seat. */
+async function captureSeat(page: Page) {
+  // Send plain JavaScript so tsx's keepNames helpers stay out of the browser.
+  await page.addInitScript(String.raw`(() => {
+    const record = (data) => {
+      for (const packet of data.split('\x1e')) {
+        if (!packet.startsWith('42[')) continue;
+        const [event, body] = JSON.parse(packet.slice(2));
+        if (event === 'player:successReconnect') window.ownSeat = { ...body.player };
+        if (event === 'game:status' && body.name === 'SHOW_RESULT') {
+          window.ownSeat = { ...window.ownSeat, points: body.data.myPoints };
+        }
+      }
+    };
+
+    window.WebSocket = class extends WebSocket {
+      constructor(url, protocols) {
+        super(url, protocols);
+        if (this.url.includes('/socket.io/')) {
+          this.addEventListener('message', ({ data }) => {
+            if (typeof data === 'string') record(data);
+          });
+        }
+      }
+    };
+    window.XMLHttpRequest = class extends XMLHttpRequest {
+      constructor() {
+        super();
+        this.addEventListener('load', () => {
+          if (this.responseURL.includes('/socket.io/') && typeof this.response === 'string') {
+            record(this.response);
+          }
+        });
+      }
+    };
+  })()`);
+}
+
+const readSeat = (page: Page) => page.evaluate(() => (window as SeatWindow).ownSeat);
 
 function requireE2EPassword(): string {
   const password = process.env.E2E_PW;
@@ -86,7 +127,6 @@ async function joinPlayer(page: Page, pin: string) {
   await waitForTestId(page, 'pin-input-digit-0');
   await page.locator(testIdSel('pin-input-digit-0')).click();
   await page.type(pin);
-  await page.locator(testIdSel('join-submit')).click();
   await waitForTestId(page, 'username-input');
   await page.locator(testIdSel('username-input')).fill(PLAYER_NAME);
   await page.locator(testIdSel('join-submit')).click();
@@ -96,20 +136,19 @@ async function joinPlayer(page: Page, pin: string) {
 async function waitForRejoinedSeat(page: Page, username: string, timeoutMs: number) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (sameSeatFromFooter(await page.evaluate(readVisibleText, footerName), username)) {
+    if (isSameSeat((await readSeat(page))?.username, username)) {
       return { mounted: true, sameSeat: true };
     }
     await page.waitForTimeout(400);
   }
-  const footerVisible = (await page.evaluate(readVisibleText, testIdSel('player-footer'))) != null;
-  return { mounted: footerVisible, sameSeat: false };
+  return { mounted: (await readSeat(page)) != null, sameSeat: false };
 }
 
 async function waitForConfirmedQ1Score(playerPage: Page, managerPage: Page): Promise<number> {
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     const score = confirmedQ1Score(
-      await playerPage.evaluate(readVisibleText, footerPoints),
+      (await readSeat(playerPage))?.points,
       await isTestIdVisible(playerPage, 'answer-result'),
     );
     if (score != null) return score;
@@ -120,13 +159,11 @@ async function waitForConfirmedQ1Score(playerPage: Page, managerPage: Page): Pro
   );
 }
 
-async function footerKeepsScore(page: Page, expected: number, timeoutMs: number): Promise<boolean> {
+async function seatKeepsScore(page: Page, expected: number, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (
-      displayedScoreMatches(await page.evaluate(readVisibleText, footerPoints), expected) &&
-      sameSeatFromFooter(await page.evaluate(readVisibleText, footerName), PLAYER_NAME)
-    ) {
+    const seat = await readSeat(page);
+    if (displayedScoreMatches(seat?.points, expected) && isSameSeat(seat?.username, PLAYER_NAME)) {
       return true;
     }
     await page.waitForTimeout(400);
@@ -239,6 +276,7 @@ async function runSnapshotRestore() {
       );
     }
 
+    await captureSeat(playerPage);
     await joinPlayer(playerPage, pin);
     const gameId = new URL(playerPage.url()).pathname.split('/').filter(Boolean).at(-1);
     if (!gameId) throw new Error(`Could not derive game id from ${playerPage.url()}`);
@@ -276,6 +314,7 @@ async function runSnapshotRestore() {
     // block-player-view skips only the party route. The captured score is
     // still read on the host, and the token assertion then fails for real.
     if (neg !== 'block-player-view') {
+      await captureSeat(rejoinedPage);
       await rejoinedPage.goto(BASE_URL);
       await rejoinedPage.evaluate(
         ({ key, token }) => localStorage.setItem(key, token),
@@ -286,11 +325,11 @@ async function runSnapshotRestore() {
       const seat = await waitForRejoinedSeat(rejoinedPage, PLAYER_NAME, 20_000);
       tokenPathMounted = stored === playerToken && seat.mounted;
       sameSeat = stored === playerToken && seat.sameSeat;
-      const [footerScore, hostScore] = await Promise.all([
-        footerKeepsScore(rejoinedPage, q1Score, 8_000),
+      const [seatScore, hostScore] = await Promise.all([
+        seatKeepsScore(rejoinedPage, q1Score, 8_000),
         hostShowsExactScore(managerPage, PLAYER_NAME, q1Score),
       ]);
-      scoreContinued = footerScore && hostScore;
+      scoreContinued = seatScore && hostScore;
     } else {
       scoreContinued = await hostShowsExactScore(managerPage, PLAYER_NAME, q1Score);
     }
@@ -307,7 +346,7 @@ async function runSnapshotRestore() {
       if (
         neg === 'skip-question-2' &&
         !question2Visible &&
-        !sameSeatFromFooter(await rejoinedPage.evaluate(readVisibleText, footerName), PLAYER_NAME)
+        !isSameSeat((await readSeat(rejoinedPage))?.username, PLAYER_NAME)
       ) {
         throw new Error('W6-1 FAIL: skip-question-2 lost the rejoined player view');
       }

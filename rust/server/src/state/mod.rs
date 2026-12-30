@@ -18,6 +18,7 @@ pub mod socket_role;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub(crate) use game::DisplayPairing;
 pub use game::{AnswerWindow, FlowerBattleSettings, Game, PlayerItemInventory, PyramidSpawnState};
 pub use rate_limit::{client_throttle_key, RateLimiter};
 pub use registry::GameRegistry;

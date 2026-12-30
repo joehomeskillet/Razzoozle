@@ -79,7 +79,6 @@ async function joinPlayer(page: Page, pin: string, name: string) {
   await waitForTestId(page, 'pin-input-digit-0');
   await page.locator(testIdSel('pin-input-digit-0')).click();
   await page.type(pin);
-  await page.locator(testIdSel('join-submit')).click();
   await waitForTestId(page, 'username-input');
   await page.locator(testIdSel('username-input')).fill(name);
   await page.locator(testIdSel('join-submit')).click();
@@ -179,12 +178,10 @@ async function run() {
     const teamButtonCount = await teamButtons.count();
     console.log(`Team picker has ${teamButtonCount} buttons`);
     if (teamButtonCount < 2) throw new Error(`Team picker contract missing: expected at least 2 selectable teams, got ${teamButtonCount}`);
-    const firstTeam = teamButtons.first();
-    await firstTeam.click();
-    const firstPressed = await firstTeam.getAttribute('aria-pressed');
-    if (firstPressed !== 'true') {
-      throw new Error(`Team selection did not apply: first team button aria-pressed is ${String(firstPressed)}`);
-    }
+    await teamButtons.first().click();
+    // The choice gives way to the waiting room, which carries the band of the team.
+    await p1.waitForSelector('[data-testid="waiting-room"] .phone-board-band', { state: 'visible', timeout: 10_000 });
+    if ((await teamButtons.count()) > 0) throw new Error('Team selection did not apply: the choice is still open');
 
     console.log('W6-7 team-mode PASSED');
   } finally {

@@ -1,15 +1,11 @@
 {
   "join": {
-    "prompt": "输入游戏 PIN 码",
-    "play": "加入游戏",
+    "prompt": "输入 PIN 码",
     "checking": "正在验证 PIN 码…",
-    "incomplete": "请输入屏幕上的全部六位数字。",
-    "unknown": "未找到 PIN 码。请核对全部 6 位数字。",
     "identifier": "标识符（可选）",
     "identifierHint": "收到识别码才需要填写。"
   },
   "joinTimeout": "未能及时加入。请重试",
-  "usernameLabel": "昵称",
   "usernamePlaceholder": "你的名字",
   "usernameRequired": "请输入名字",
   "classJoin": {
@@ -465,7 +461,7 @@
     "notFound": "未找到游戏",
     "playerAlreadyConnected": "这台设备已加入游戏。请输入之前用过的名字。",
     "serverBusy": "服务器繁忙，请稍后再试",
-    "locked": "房间已被锁定 — 新玩家无法加入",
+    "locked": "等候室已锁定。新来的人无法再加入。",
     "invalidCredentials": "姓名或 PIN 与班级不匹配。",
     "alreadyJoined": "这个名字已经加入了。",
     "duplicateName": "该名字已被使用。",

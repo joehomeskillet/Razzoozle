@@ -5,16 +5,15 @@ import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/do
 import { renderToStaticMarkup } from "react-dom/server"
 import * as React from "react"
 import toast from "react-hot-toast"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import errorsDe from "@razzoozle/web/locales/de/errors.json"
 import joinDe from "@razzoozle/web/locales/de/join.json"
-import ConfigSelectQuizz, {
-  EndScreenModeField,
-  ExperienceModeField,
-  getPlayActionDisabledReasons,
-} from "./ConfigSelectQuizz"
-import { mount, resetHarness } from "./testHarness"
+import type { ConsoleSearch } from "@razzoozle/web/pages/manager/-configSearch"
+import ConfigSelectQuizz from "./ConfigSelectQuizz"
+import { savePlayOptions } from "./play/playOptions"
+import { mount, resetHarness, unmount } from "./testHarness"
 
 vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@razzoozle/web/experiences/shared/test-utils/dom-shim")>()
@@ -49,10 +48,11 @@ vi.mock("react-i18next", async () => {
   return {
     useTranslation: () => ({
       t: (key: string, options?: { count?: number; defaultValue?: string }) =>
-        key.startsWith("errors:") || key.startsWith("manager:quizz.noResults") ||
-        key === "manager:selectQuizz.meta.questions"
-          ? i18n.t(key, options)
+        key.startsWith("errors:") || key === "manager:play.nothing" || key === "manager:play.running" ||
+        key === "manager:selectQuizz.meta.questions" || key === "manager:quizList.edited"
+          ? i18n.t(key, { ...options, interpolation: { escapeValue: false } })
           : (options?.defaultValue ?? key),
+      i18n: { language: "de" },
     }),
   }
 })
@@ -204,18 +204,74 @@ vi.mock("@radix-ui/react-dialog", () => {
   }
 })
 
+// The confirmation is only there while it is open, unlike the options above.
+vi.mock("@radix-ui/react-alert-dialog", () => {
+  const closing = ({ children }: { asChild?: boolean; children: React.ReactElement<{ onClick?: (event: unknown) => void }> }) => {
+    const ctx = React.useContext(AlertMockContext)
+    return React.cloneElement(children, {
+      onClick: (event: unknown) => {
+        children.props.onClick?.(event)
+        ctx?.onOpenChange?.(false)
+      },
+    })
+  }
+  const inert = ({ children }: { children?: React.ReactNode }) => <>{children}</>
+  return {
+    Root: ({ children, ...ctx }: { open?: boolean; onOpenChange?: (open: boolean) => void; children: React.ReactNode }) => (
+      <AlertMockContext.Provider value={ctx}>{children}</AlertMockContext.Provider>
+    ),
+    Trigger: inert,
+    Portal: inert,
+    Overlay: () => null,
+    Content: ({ children }: { children: React.ReactNode }) =>
+      React.useContext(AlertMockContext)?.open ? <div role="alertdialog">{children}</div> : null,
+    Title: inert,
+    Description: inert,
+    Cancel: closing,
+    Action: closing,
+  }
+})
+const AlertMockContext = React.createContext<{ open?: boolean; onOpenChange?: (open: boolean) => void } | null>(null)
+
+let search: ConsoleSearch = {}
+const navigate = vi.fn()
 vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
+  useSearch: () => search,
 }))
 
+// The browser storage outlives a reload, here a second mount.
+const stored = new Map<string, string>()
+const stubStorage = () =>
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  })
+let connections = 0
+/** A refusal ends what an earlier page has left open. React looks for `window`. */
+const forgetStart = () => {
+  vi.stubGlobal("window", {})
+  socketListeners.get(EVENTS.GAME.ERROR_MESSAGE)?.("")
+  vi.unstubAllGlobals()
+}
+beforeEach(() => {
+  forgetStart()
+  mockedSocket.id = `socket-${++connections}`
+  search = {}
+  stored.clear()
+  stubStorage()
+  useManagerStore.setState({ username: "ada" })
+})
+
 const mockedEmit = vi.fn()
+const mockedSocket = { emit: mockedEmit, id: "" }
 const socketListeners = new Map<string, (...payload: unknown[]) => void>()
 let setConnected: (isConnected: boolean) => void
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => {
     const [isConnected, setIsConnected] = React.useState(true)
     setConnected = setIsConnected
-    return { socket: { emit: mockedEmit }, isConnected }
+    return { socket: mockedSocket, isConnected }
   },
   useEvent: (event: string, listener: (payload: unknown) => void) => {
     socketListeners.set(event, listener)
@@ -308,6 +364,71 @@ const clickOn = async (container: DomElement, id: string) => {
   await React.act(async () => props.onClick({}))
 }
 
+type Container = Awaited<ReturnType<typeof mount>>
+const byId = (container: DomElement, id: string) =>
+  findElement(container, (node) => node.getAttribute("data-testid") === id)
+const texts = (node: DomElement): string[] => {
+  const own: unknown = Reflect.get(node, "textContent")
+  return [
+    ...(typeof own === "string" && own ? [own] : []),
+    ...(node.children as DomElement[]).flatMap((child) =>
+      child.nodeType === 1 ? texts(child) : [String(Reflect.get(child, "nodeValue"))]),
+  ]
+}
+const all = (node: DomElement, matches: (element: DomElement) => boolean): DomElement[] => [
+  ...(matches(node) ? [node] : []),
+  ...(node.children as DomElement[]).flatMap((child) => child.nodeType === 1 ? all(child, matches) : []),
+]
+const buttonNamed = (container: DomElement, name: string) =>
+  findElement(container, (node) => node.tagName === "BUTTON" && texts(node).includes(name))
+const press = async (container: DomElement, name: string) => {
+  const props = reactProps(buttonNamed(container, name)!)
+  if (props.disabled) throw new Error(`${name} is disabled`)
+  await React.act(async () => props.onClick({}))
+}
+const radios = (container: DomElement, group: string) =>
+  all(byId(container, group)!, (node) => reactProps(node)?.type === "radio").map(reactProps)
+const choose = (container: DomElement, group: string, value: string | number) =>
+  React.act(async () => radios(container, group).find((radio) => radio.value === value).onChange())
+const chosen = (container: DomElement, group: string) =>
+  radios(container, group).find((radio) => radio.checked)?.value
+const switchOf = (container: DomElement, id: string) =>
+  reactProps(findElement(container, (node) => node.getAttribute("id") === `${id}-switch`)!)
+const flip = (container: DomElement, id: string) =>
+  React.act(async () => switchOf(container, id).onClick())
+const pickWorld = (container: DomElement, value: string) =>
+  React.act(async () => reactProps(byId(container, "experience-mode-select")!).onChange({ target: { value } }))
+const escape = (container: DomElement) =>
+  React.act(async () => reactProps(byId(container, "play-options-panel")!).onKeyDown({ key: "Escape" }))
+const creates = () => mockedEmit.mock.calls.filter(([event]) => event === EVENTS.GAME.CREATE).map(([, payload]) => payload)
+const alerts = (container: DomElement) => all(container, (node) => node.getAttribute("role") === "alert").flatMap(texts)
+const receive = (event: string, ...payload: unknown[]) =>
+  React.act(async () => socketListeners.get(event)?.(...payload))
+
+/** Mounts the page and always takes it down again. */
+const onPage = async (config: ManagerConfig, run: (container: Container) => Promise<void>, node = <ConfigSelectQuizz />) => {
+  currentUseConfig.mockReturnValue(config)
+  mockedEmit.mockClear()
+  navigate.mockClear()
+  const container = await mount(node)
+  try {
+    await run(container)
+  } finally {
+    await resetHarness()
+  }
+}
+// As on the live instance: no classes, no game worlds.
+const plainConfig: ManagerConfig = {
+  quizz: [QUIZZ],
+  results: [],
+  submissions: [],
+  scoringMode: "speed",
+  teamMode: true,
+  klassenEnabled: false,
+  endScreenModes: "full,top3,private",
+  experienceModesEnabled: "",
+}
+
 it("offers assignment creation only with class management and preserves the footer order", () => {
   const assignment = 'data-testid="play-assignment-btn"'
   expect(renderPlay({ ...fullConfig, klassenEnabled: false })).not.toContain(assignment)
@@ -318,7 +439,7 @@ it("offers assignment creation only with class management and preserves the foot
   expect(renderPlay({ ...fullConfig, quizz: [] })).toContain(assignment)
 })
 
-it("shows the search hint and clears the selection when no quiz matches", async () => {
+it("says that nothing matches and clears the selection", async () => {
   currentUseConfig.mockReturnValue(fullConfig)
   const container = await mount(<ConfigSelectQuizz />)
   const search = findElement(container, (node) => node.getAttribute("id") === "play-quizz-search")
@@ -335,12 +456,11 @@ it("shows the search hint and clears the selection when no quiz matches", async 
     expect(start()?.getAttribute("aria-disabled")).not.toBe("true")
 
     await typeSearch("astronomy")
-    expect(hasText("Keine Treffer")).toBeDefined()
-    expect(hasText("Passe deinen Suchbegriff an.")).toBeDefined()
+    expect(hasText("Nichts gefunden zu «astronomy».")).toBeDefined()
     expect(start()?.getAttribute("aria-disabled")).toBe("true")
 
     await typeSearch("")
-    expect(hasText("Keine Treffer")).toBeUndefined()
+    expect(hasText("Nichts gefunden zu «astronomy».")).toBeUndefined()
     expect(hasText(QUIZZ.subject)).toBeDefined()
     expect(start()?.getAttribute("aria-disabled")).toBe("true")
   } finally {
@@ -422,6 +542,7 @@ it("sends the only allowed end screen when opening the lobby", async () => {
     expect(mockedEmit).toHaveBeenCalledWith(EVENTS.GAME.CREATE, {
       quizzId: QUIZZ.id,
       selectedModes: { endScreen: "private", leaderboard: "top5" },
+      requestId: expect.any(Number),
     })
   } finally {
     await resetHarness()
@@ -470,10 +591,11 @@ it.each(["", "0", "201", "2.5"])("requires a valid custom cap before applying (%
     expect(byId("select-quizz-participant-cap-input")["aria-invalid"]).toBe(true)
     expect(byId("play-options-apply-btn").disabled).toBe(true)
     await clickOn(container, "play-options-cancel-btn")
-    expect(byId("play-options-discard-apply-btn").disabled).toBe(true)
+    const apply = "manager:selectQuizz.discardChangesDialog.apply"
+    expect(reactProps(buttonNamed(container, apply)!).disabled).toBe(true)
 
     await change("select-quizz-participant-cap-input", "73")
-    await clickOn(container, "play-options-discard-apply-btn")
+    await press(container, apply)
     await clickOn(container, "quizz-start-btn")
     const modes = mockedEmit.mock.calls.find(([event]) => event === EVENTS.GAME.CREATE)?.[1].selectedModes
     expect(modes.participantCap).toBe(73)
@@ -570,7 +692,7 @@ it("keeps search input and selected quiz intact when refreshed config updates a 
     const start = findElement(container, (node) => node.getAttribute("data-testid") === "quizz-start-btn")!
     const searchAfter = findElement(container, (node) => node.getAttribute("id") === "play-quizz-search")!
     const updatedTitle = findElement(row, (node) => Reflect.get(node, "textContent") === "Geography Bee Neu")
-    const updatedCount = findElement(row, (node) => Reflect.get(node, "textContent") === "13 Fragen")
+    const updatedCount = texts(row).includes("13 Fragen") || undefined
     expect(reactProps(searchAfter).value).toBe("Bee")
     expect(reactProps(row)["aria-checked"]).toBe(true)
     expect(start.getAttribute("aria-disabled")).not.toBe("true")
@@ -583,106 +705,50 @@ it("keeps search input and selected quiz intact when refreshed config updates a 
 })
 
 it("reports why the server refused to open the game and allows another try", async () => {
-  currentUseConfig.mockReturnValue(fullConfig)
-  mockedEmit.mockClear()
-  const container = await mount(<ConfigSelectQuizz />)
-  const creates = () =>
-    mockedEmit.mock.calls.filter(([event]) => event === EVENTS.GAME.CREATE)
-
-  try {
+  await onPage(fullConfig, async (container) => {
     await clickOn(container, "quizz-row-q-1")
     await clickOn(container, "quizz-start-btn")
     // A second click before the answer would open a second lobby.
     await expect(clickOn(container, "quizz-start-btn")).rejects.toThrow("is disabled")
     expect(creates()).toHaveLength(1)
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(alerts(container)).toEqual([])
 
-    await React.act(async () =>
-      socketListeners.get(EVENTS.GAME.ERROR_MESSAGE)?.("errors:game.serverBusy"),
-    )
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(joinDe.game.serverBusy)
+    await receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy")
+    expect(alerts(container)).toEqual([joinDe.game.serverBusy])
 
     await clickOn(container, "quizz-start-btn")
     expect(creates()).toHaveLength(2)
-    expect(creates()[1]).toEqual(creates()[0])
+    expect(creates()[1]).toEqual({ ...creates()[0], requestId: expect.any(Number) })
+    // The first start is over. Its number would find that game instead of a new one.
+    expect(creates()[1].requestId).not.toBe(creates()[0].requestId)
+    expect(alerts(container)).toEqual([])
 
-    await React.act(async () =>
-      socketListeners.get(EVENTS.GAME.ERROR_MESSAGE)?.(
-        "errors:game.createLimit",
-        { minutes: 7 },
-      ),
-    )
-    expect(toast.error).toHaveBeenLastCalledWith(
-      errorsDe.game.createLimit.replace("{{minutes}}", "7"),
-    )
+    await receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.createLimit", { minutes: 7 })
+    expect(alerts(container)).toEqual([errorsDe.game.createLimit.replace("{{minutes}}", "7")])
     await clickOn(container, "quizz-start-btn")
     expect(creates()).toHaveLength(3)
 
     // The answer to a request is lost together with the connection.
     await React.act(async () => setConnected(false))
-    await React.act(async () => setConnected(true))
+    expect(alerts(container)).toEqual([errorsDe.connection.interrupted])
+    // Without a connection the request would wait and open a lobby later on.
     await clickOn(container, "quizz-start-btn")
+    expect(alerts(container)).toEqual([errorsDe.connection.offline])
+    await React.act(async () => setConnected(true))
+    expect(creates()).toHaveLength(3)
+    await clickOn(container, "quizz-start-btn")
+    await receive(EVENTS.MANAGER.GAMES_DATA, [])
     expect(creates()).toHaveLength(4)
-  } finally {
-    await resetHarness()
-  }
+  })
 })
 
 describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", () => {
-  it("keeps start options in a single column inside the options panel", () => {
+  it("shows the options in two columns of a wide dialog", () => {
     const html = renderPlay()
-    const panelMarker = /<div[^>]*data-testid="play-options-panel"[^>]*>/.exec(
-      html,
-    )?.[0]
-
-    expect(panelMarker).toBeTruthy()
-    expect(panelMarker).toContain('id="play-options-panel"')
-    expect(panelMarker).toContain('class="')
-    const classMatch = /class="([^"]+)"/.exec(panelMarker ?? "")
-
-    expect(classMatch).toBeTruthy()
-    expect(classMatch?.[1]).toContain("max-h-dvh")
-    expect(classMatch?.[1]).toContain("overflow-y-auto")
-    expect(panelMarker).toContain('data-testid="play-options-panel"')
-
-    const panelStart = html.indexOf('data-testid="play-options-panel"')
-    expect(panelStart).toBeGreaterThan(-1)
-    const panelHtml = html.slice(panelStart)
-    expect(panelHtml).toContain('class="mt-4 grid grid-cols-1 gap-3"')
-    expect(panelHtml).not.toContain("xl:grid-cols-2")
-    expect(panelHtml).not.toContain("xl:gap-4")
-  })
-
-  it("does not render the six start-option control families in always-visible page content", () => {
-    const html = renderPlay()
-    const panelIndex = html.indexOf('data-testid="play-options-panel"')
-    const outsidePanelHtml = html.slice(0, Math.max(panelIndex, 0))
-    const panelMarker = /<div[^>]*data-testid="play-options-panel"[^>]*>/.exec(
-      html,
-    )?.[0]
-
-    expect(panelIndex).toBeGreaterThan(-1)
-    expect(panelMarker).toBeTruthy()
-    expect(panelMarker).toContain('id="play-options-panel"')
-    expect(panelMarker).toContain("max-h-dvh")
-    expect(panelMarker).toContain("overflow-y-auto")
-
-    // Scoring, experience, team mode, class mode, endscreen, participant cap.
-    const controlMarkers = [
-      'data-testid="play-scoring-mode"',
-      'data-testid="experience-mode-select"',
-      'data-testid="play-team-mode"',
-      'data-testid="play-klassen-mode"',
-      'id="endscreen-select"',
-      'data-testid="select-quizz-participant-cap-setting"',
-    ]
-
-    for (const marker of controlMarkers) {
-      expect(outsidePanelHtml).not.toContain(marker)
-      expect(html.indexOf(marker)).toBeGreaterThan(panelIndex)
-    }
-
-    expect(html).toContain('data-testid="play-options-panel"')
+    const panelHtml = html.slice(html.indexOf('id="play-options-panel"'))
+    expect(lastDialogContentProps?.id).toBe("play-options-panel")
+    expect(html).toMatch(/<div class="[^"]*dialog-sized dialog-l[ "][^>]*id="play-options-panel"/)
+    expect(panelHtml).toMatch(/<div class="grid [^"]*sm:grid-cols-2/)
   })
 
   it("registers the solo and study links alongside options and start", () => {
@@ -819,91 +885,32 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     expect(optionsMatch).toMatch(/aria-label="[^"]+"/)
   })
 
-  it("uses the class-required reason only when a selected quiz lacks a class", () => {
-    const reasons = {
-      selectQuiz: "select a quiz",
-      selectClass: "select a class",
-    }
-
-    expect(getPlayActionDisabledReasons(null, true, "", reasons)).toEqual({
-      copy: "select a quiz",
-      start: "select a quiz",
-    })
-    expect(getPlayActionDisabledReasons(QUIZZ.id, true, "", reasons)).toEqual({
-      copy: undefined,
-      start: "select a class",
-    })
-    expect(getPlayActionDisabledReasons(QUIZZ.id, true, "7", reasons)).toEqual({
-      copy: undefined,
-      start: undefined,
-    })
+  it("Leiste: gleiche vier testIds in gleicher Reihenfolge", () => {
+    const html = renderPlay(plainConfig)
+    const footer = html.slice(html.indexOf('data-testid="action-footer-compact"'))
+    expect([...footer.matchAll(/<button[^>]*data-testid="([^"]+)"/g)].map(([, id]) => id))
+      .toEqual(["play-copy-btn", "play-copy-study-btn", "play-options-btn", "quizz-start-btn"])
   })
 })
 
 describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.md, WP-1159)", () => {
-  it("fixes the label-shows-its-own-option-value bug: the row label is the scoring title, not the speed option text", () => {
-    const html = renderPlay()
-    const panelIndex = html.indexOf('data-testid="play-options-panel"')
-    const panelHtml = html.slice(panelIndex)
-
-    const rowStart = panelHtml.indexOf('id="play-scoring-mode-label"')
-    const controlStart = panelHtml.indexOf('data-testid="play-scoring-mode"')
-    expect(rowStart).toBeGreaterThan(-1)
-    expect(controlStart).toBeGreaterThan(rowStart)
-
-    const rowLabelHtml = panelHtml.slice(rowStart, controlStart)
-    // The row's own label text must be the scoring title, never the raw
-    // speed-option key (that was the bug: the field showed its own label
-    // as its value).
-    expect(rowLabelHtml).toContain("manager:gameMode.scoringTitle")
-    expect(rowLabelHtml).not.toContain("manager:gameMode.speedMode")
-
-    // The "speed" RADIO OPTION itself still legitimately carries the
-    // speedMode key as its option label (design.md: no new i18n key needed).
-    const controlHtml = panelHtml.slice(controlStart)
-    expect(controlHtml).toContain("manager:gameMode.speedMode")
-    expect(controlHtml).toContain("manager:gameMode.accuracyMode")
-  })
-
-  it("renders Gauge/Sparkles/Users icons on the scoring, experience and team rows", () => {
-    const html = renderPlay()
-    const panelHtml = html.slice(html.indexOf('data-testid="play-options-panel"'))
-
-    expect(panelHtml).toContain("lucide-gauge")
-    expect(panelHtml).toContain("lucide-sparkles")
-    expect(panelHtml).toContain("lucide-users")
-  })
-
-  it("converts the <=3-option scoring/team/klassen/endscreen selects into segmented radiogroups", () => {
-    const html = renderPlay()
-    const panelHtml = html.slice(html.indexOf('data-testid="play-options-panel"'))
-
-    for (const testid of [
-      "play-scoring-mode",
-      "play-team-mode",
-      "play-klassen-mode",
-      "endscreen-select",
-    ]) {
-      const tagMatch = new RegExp(
-        `<div[^>]*data-testid="${testid}"[^>]*>`,
-      ).exec(panelHtml)
-      expect(tagMatch?.[0]).toContain('role="radiogroup"')
-    }
-
-    // experienceMode has 4 catalog options — stays a native <select>.
-    expect(panelHtml).toMatch(
-      /<select[^>]*data-testid="experience-mode-select"/,
-    )
-  })
-
-  it("renders the dialog header icon and the 'settings apply on start' subtitle before the body", () => {
-    const html = renderPlay()
-    const panelStart = html.indexOf('data-testid="play-options-panel"')
-    const bodyStart = html.indexOf('class="grid grid-cols-1 gap-3"', panelStart)
-    const headerHtml = html.slice(panelStart, bodyStart)
-
-    expect(headerHtml).toContain("lucide-sliders-horizontal")
-    expect(headerHtml).toContain("manager:selectQuizz.optionsActivateHint")
+  it("lists the options in today's order, new ones beside their relatives, without icons", async () => {
+    // Teams, their number and the class are only there once they apply.
+    stored.set("razzoozle_play_options_v1:ada", JSON.stringify({ teams: "self", classId: "7" }))
+    await onPage(fullConfig, async (container) => {
+      const order = [
+        "play-scoring-mode", "play-time-limit", "experience-mode-select", "play-team-mode", "play-team-count",
+        "play-klassen-mode", "class-select", "play-round-recap", "leaderboard-select", "endscreen-select",
+        "select-quizz-participant-cap-setting", "play-sound",
+      ]
+      const panel = byId(container, "play-options-panel")!
+      const shown = all(panel, () => true)
+        .map((node) => node.getAttribute("data-testid") ?? node.getAttribute("id") ?? "")
+        .filter((id) => order.includes(id))
+      expect(shown).toEqual(order)
+      // The cross that closes the dialog is the only icon.
+      expect(all(panel, (node) => node.tagName === "SVG")).toHaveLength(1)
+    })
   })
 
   it("renders Abbrechen and Optionen übernehmen in the shared dialog footer", () => {
@@ -916,11 +923,6 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
     const cancelIndex = html.indexOf('data-testid="play-options-cancel-btn"')
     const applyIndex = html.indexOf('data-testid="play-options-apply-btn"')
     expect(cancelIndex).toBeLessThan(applyIndex)
-
-    const wrapperOpen = html.lastIndexOf("<div", cancelIndex)
-    expect(html.slice(wrapperOpen, cancelIndex)).toContain(
-      "mt-6 flex flex-wrap items-center justify-end gap-2",
-    )
   })
 
   it("keeps the options trigger addressable and collapsed before it is clicked open", () => {
@@ -953,183 +955,118 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
   })
 })
 
-describe("ConfigSelectQuizz — discard-changes warning (mgr-1)", () => {
-  // Radix mock always mounts DialogPanel children regardless of `open`, so
-  // we assert structural contract (keys + button order + primary/ghost),
-  // not open-state. Dirty-gate logic lives in hasOptionsDraftChanges tests.
-  it("renders the discard-changes DialogPanel with Verwerfen (ghost) then Übernehmen (primary)", () => {
-    const html = renderPlay()
+describe("ConfigSelectQuizz — Rückfrage beim Verwerfen", () => {
+  it("fragt nach einer Änderung in der Reihenfolge Abbrechen, Verwerfen, Übernehmen", async () => {
+    await onPage(plainConfig, async (container) => {
+      const question = () => findElement(container, (node) => node.getAttribute("role") === "alertdialog")
+      await clickOn(container, "play-options-btn")
+      await escape(container)
+      expect(question()).toBeUndefined()
 
-    expect(html).toContain('data-testid="play-options-discard-panel"')
-    expect(html).toContain("id=\"play-options-discard-title\"")
-    expect(html).toContain(
-      "manager:selectQuizz.discardChangesDialog.title",
-    )
-    expect(html).toContain(
-      "manager:selectQuizz.discardChangesDialog.description",
-    )
-    expect(html).toContain('data-testid="play-options-discard-btn"')
-    expect(html).toContain('data-testid="play-options-discard-apply-btn"')
-    expect(html).toContain(
-      "manager:selectQuizz.discardChangesDialog.discard",
-    )
-    expect(html).toContain(
-      "manager:selectQuizz.discardChangesDialog.apply",
-    )
+      await clickOn(container, "play-options-btn")
+      await flip(container, "play-time-limit")
+      await escape(container)
+      const labels = all(question()!, (node) => node.tagName === "BUTTON").flatMap(texts)
+      expect(labels).toEqual([
+        "common:cancel",
+        "manager:selectQuizz.discardChangesDialog.discard",
+        "manager:selectQuizz.discardChangesDialog.apply",
+      ])
 
-    const discardIndex = html.indexOf('data-testid="play-options-discard-btn"')
-    const applyIndex = html.indexOf(
-      'data-testid="play-options-discard-apply-btn"',
-    )
-    expect(discardIndex).toBeGreaterThan(-1)
-    expect(applyIndex).toBeGreaterThan(discardIndex)
+      // Cancel goes back to the options with the change still there.
+      await React.act(async () => reactProps(all(question()!, (node) => node.tagName === "BUTTON")[0]).onClick({}))
+      expect(question()).toBeUndefined()
+      expect(byId(container, "play-options-panel")?.getAttribute("data-state")).toBe("open")
+      expect(switchOf(container, "play-time-limit")["aria-checked"]).toBe(false)
+    })
+  })
+
+  it("nur Zeitlimit geändert, Esc, Verwerfen → Start sendet kein timeLimit: false, Speicher unverändert", async () => {
+    await onPage(plainConfig, async (container) => {
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "play-options-btn")
+      await flip(container, "play-time-limit")
+      await escape(container)
+      await press(container, "manager:selectQuizz.discardChangesDialog.discard")
+      expect(stored.size).toBe(0)
+      expect(byId(container, "play-options-panel")?.getAttribute("data-state")).toBe("closed")
+
+      await clickOn(container, "quizz-start-btn")
+      expect(creates()).toHaveLength(1)
+      expect(creates()[0].selectedModes).not.toHaveProperty("timeLimit")
+      expect(creates()[0].selectedModes.scoringMode).toBe("speed")
+
+      // The next time the dialog opens it starts from what is in force.
+      await clickOn(container, "play-options-btn")
+      expect(switchOf(container, "play-time-limit")["aria-checked"]).toBe(true)
+    })
+  })
+
+  it("ohne Zeitlimit steht Punkte fest auf der Richtigkeit, mit dem Grund darunter", async () => {
+    await onPage(plainConfig, async (container) => {
+      await clickOn(container, "play-options-btn")
+      expect(chosen(container, "play-scoring-mode")).toBe("speed")
+      expect(texts(container)).not.toContain("manager:play.timeLimitOff")
+      await flip(container, "play-time-limit")
+      expect(chosen(container, "play-scoring-mode")).toBe("accuracy")
+      expect(reactProps(byId(container, "play-scoring-mode")!).disabled).toBe(true)
+      expect(texts(container)).toContain("manager:play.timeLimitOff")
+      // Back on, the earlier choice counts again.
+      await flip(container, "play-time-limit")
+      expect(chosen(container, "play-scoring-mode")).toBe("speed")
+      await escape(container)
+      expect(byId(container, "play-options-panel")?.getAttribute("data-state")).toBe("closed")
+    })
+  })
+
+  it("lässt den Klassen-Modus nur mit einer Klasse übernehmen", async () => {
+    await onPage(fullConfig, async (container) => {
+      const apply = () => reactProps(byId(container, "play-options-apply-btn")!).disabled
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "play-options-btn")
+      await receive(EVENTS.CLASS.DATA, [])
+      await choose(container, "play-klassen-mode", "on")
+      expect(apply()).toBe(true)
+      expect(texts(container)).toContain("manager:selectQuizz.klassenModeNeedsClass")
+      await React.act(async () => reactProps(byId(container, "class-select")!).onChange({ target: { value: "7" } }))
+      expect(apply()).toBe(false)
+      await clickOn(container, "play-options-apply-btn")
+      await clickOn(container, "quizz-start-btn")
+      expect(creates()[0]).toMatchObject({ classId: 7, selectedModes: { klassen: true } })
+    })
   })
 })
 
-const descriptionFor = (html: string, controlTag: string) => {
-  const describedBy = /aria-describedby="([^"]+)"/.exec(controlTag)?.[1]
-  expect(describedBy).toBeTruthy()
-  return (
-    new RegExp(`<p[^>]*id="${describedBy}"[^>]*>([^<]*)</p>`).exec(html)?.[1] ??
-    ""
-  )
-}
-
 describe("ConfigSelectQuizz — start option explanations (GK-06)", () => {
-  it("swaps the end-screen description with the selected option", () => {
-    const modes = ["full", "top3", "private"]
-    const full = renderToStaticMarkup(
-      <EndScreenModeField
-        modes={modes}
-        value="full"
-        disabled={false}
-        onChange={() => undefined}
-      />,
-    )
-    const privateScreen = renderToStaticMarkup(
-      <EndScreenModeField
-        modes={modes}
-        value="private"
-        disabled={false}
-        onChange={() => undefined}
-      />,
-    )
-    const fullGroup =
-      /<div[^>]*data-testid="endscreen-select"[^>]*>/.exec(full)?.[0] ?? ""
-    const privateGroup =
-      /<div[^>]*data-testid="endscreen-select"[^>]*>/.exec(privateScreen)?.[0] ??
-      ""
+  /** The text a control of the dialog refers to. */
+  const explanation = (container: DomElement, id: string) => {
+    const described = byId(container, id)!.getAttribute("aria-describedby")
+    return texts(findElement(container, (node) => node.getAttribute("id") === described)!)
+  }
 
-    expect(descriptionFor(full, fullGroup)).toBe(
-      "manager:gameMode.endScreenModeDescription.full",
-    )
-    expect(descriptionFor(privateScreen, privateGroup)).toBe(
-      "manager:gameMode.endScreenModeDescription.private",
-    )
-    expect(full).not.toContain("manager:gameMode.endScreenModeDescription.private")
-    expect(privateScreen).not.toContain(
-      "manager:gameMode.endScreenModeDescription.full",
-    )
+  it("explains a choice only where its name does not say it all", async () => {
+    await onPage(fullConfig, async (container) => {
+      for (const id of ["endscreen-select", "experience-mode-select", "play-scoring-mode", "play-team-mode"]) {
+        expect(byId(container, id)!.getAttribute("aria-describedby"), id).toBeNull()
+      }
+      expect(texts(container).filter((text) => /[dD]escription|ActivateHint|recapClassicOnly/.test(text)))
+        .toEqual(["manager:selectQuizz.playWithClassListDescription"])
 
-    const many = renderToStaticMarkup(
-      <EndScreenModeField
-        modes={["full", "top3", "private", "board"]}
-        value="top3"
-        disabled={false}
-        onChange={() => undefined}
-      />,
-    )
-    const select =
-      /<select[^>]*id="endscreen-select"[^>]*>/.exec(many)?.[0] ?? ""
-    expect(descriptionFor(many, select)).toBe(
-      "manager:gameMode.endScreenModeDescription.top3",
-    )
+      await choose(container, "endscreen-select", "private")
+      await pickWorld(container, "pyramid_climb")
+      expect(explanation(container, "endscreen-select")).toEqual(["manager:gameMode.endScreenModeDescription.private"])
+      expect(explanation(container, "experience-mode-select"))
+        .toEqual(["manager:selectQuizz.experienceMode.options.pyramid_climb.description"])
+      expect(texts(container)).toContain("manager:play.recapClassicOnly")
+      expect(switchOf(container, "play-round-recap").disabled).toBe(true)
+    })
   })
 
-  it("swaps the experience-mode description with the selected option and keeps the mode name", () => {
-    const unlocked = new Set([
-      "classic",
-      "pyramidclimb",
-      "deepseaescape",
-      "flowerbattle",
-    ])
-    const classic = renderToStaticMarkup(
-      <ExperienceModeField
-        unlockedExperienceModes={unlocked}
-        active
-        value="classic"
-        disabled={false}
-        onChange={() => undefined}
-      />,
-    )
-    const pyramid = renderToStaticMarkup(
-      <ExperienceModeField
-        unlockedExperienceModes={unlocked}
-        active
-        value="pyramid_climb"
-        disabled={false}
-        onChange={() => undefined}
-      />,
-    )
-    const classicSelect =
-      /<select[^>]*data-testid="experience-mode-select"[^>]*>/.exec(classic)?.[0] ??
-      ""
-    const pyramidSelect =
-      /<select[^>]*data-testid="experience-mode-select"[^>]*>/.exec(pyramid)?.[0] ??
-      ""
-
-    expect(descriptionFor(classic, classicSelect)).toBe(
-      "manager:selectQuizz.experienceMode.options.classic.description",
-    )
-    expect(descriptionFor(pyramid, pyramidSelect)).toBe(
-      "manager:selectQuizz.experienceMode.options.pyramid_climb.description",
-    )
-    expect(classic).toContain("manager:selectQuizz.experienceMode.label")
-    expect(classic).not.toContain(
-      "manager:selectQuizz.experienceMode.options.pyramid_climb.description",
-    )
-    expect(pyramid).not.toContain(
-      "manager:selectQuizz.experienceMode.options.classic.description",
-    )
-  })
-
-  it("explains the class list in the start dialog and names the lobby action", () => {
-    const html = renderPlay()
-    const panel = html.slice(html.indexOf('data-testid="play-options-panel"'))
-    const klassen =
-      /<div[^>]*data-testid="play-klassen-mode"[^>]*>/.exec(panel)?.[0] ?? ""
-    const endScreen =
-      /<div[^>]*data-testid="endscreen-select"[^>]*>/.exec(panel)?.[0] ?? ""
-    const experience =
-      /<select[^>]*data-testid="experience-mode-select"[^>]*>/.exec(panel)?.[0] ??
-      ""
-    const classLabel =
-      /id="play-klassen-mode-label-title"[^>]*>[\s\S]*?<\/span>/.exec(
-        panel,
-      )?.[0] ?? ""
-
-    expect(descriptionFor(panel, klassen)).toBe(
-      "manager:selectQuizz.playWithClassListDescription",
-    )
-    expect(classLabel).toContain("manager:selectQuizz.playWithClassList")
-    expect(classLabel).not.toContain("manager:gameMode.klassenMode")
-    expect(descriptionFor(panel, endScreen)).toBe(
-      "manager:gameMode.endScreenModeDescription.full",
-    )
-    expect(panel).not.toContain("manager:gameMode.endScreenModeDescription.private")
-    expect(descriptionFor(panel, experience)).toBe(
-      "manager:selectQuizz.experienceMode.options.classic.description",
-    )
-    expect(panel).toContain("manager:selectQuizz.experienceMode.label")
-
-    const start =
-      /<button[^>]*data-action-key="play-start"[^>]*>/.exec(html)?.[0] ?? ""
-    expect(start).toContain('aria-label="manager:quizz.openLobby"')
-    expect(start).toContain('data-testid="quizz-start-btn"')
-    expect(start).toContain("h-11")
-    expect(start).toContain("w-11")
-    expect(start).not.toContain("manager:quizz.startGame")
-    expect(html).toContain('data-action-key="play-start"')
+  it("explains the class list in the start dialog and names the lobby action", async () => {
+    await onPage(fullConfig, async (container) => {
+      expect(explanation(container, "play-klassen-mode")).toEqual(["manager:selectQuizz.playWithClassListDescription"])
+      expect(byId(container, "quizz-start-btn")?.getAttribute("aria-label")).toBe("manager:quizz.openLobby")
+    })
   })
 
   it("keeps experienceMode.lockedHint role-safe across all six locales without Eszett", async () => {
@@ -1147,35 +1084,6 @@ describe("ConfigSelectQuizz — start option explanations (GK-06)", () => {
 })
 
 describe("ConfigSelectQuizz — Zwischenrangliste option (A9)", () => {
-  it("renders the leaderboard radiogroup directly above endscreen without a description", () => {
-    const html = renderPlay()
-    const panel = html.slice(html.indexOf('data-testid="play-options-panel"'))
-
-    const labelIndex = panel.indexOf('id="leaderboard-select-label"')
-    const groupIndex = panel.indexOf('data-testid="leaderboard-select"')
-    const endScreenIndex = panel.indexOf('id="endscreen-select-label"')
-    expect(labelIndex).toBeGreaterThan(-1)
-    expect(groupIndex).toBeGreaterThan(labelIndex)
-    expect(endScreenIndex).toBeGreaterThan(groupIndex)
-
-    expect(panel.slice(labelIndex, groupIndex)).toContain(
-      "manager:gameMode.leaderboardTitle",
-    )
-    expect(panel).not.toContain('id="leaderboard-select-label-desc"')
-
-    const groupTag =
-      /<div[^>]*data-testid="leaderboard-select"[^>]*>/.exec(panel)?.[0] ?? ""
-    expect(groupTag).toContain('role="radiogroup"')
-    expect(groupTag).toContain('aria-labelledby="leaderboard-select-label-title"')
-    expect(groupTag).not.toContain("aria-describedby=")
-
-    const groupHtml = panel.slice(groupIndex, endScreenIndex)
-    expect(groupHtml).toContain('value="top5"')
-    expect(groupHtml).toContain('value="all"')
-    expect(groupHtml).toContain("manager:gameMode.leaderboard.top5")
-    expect(groupHtml).toContain("manager:gameMode.leaderboard.all")
-  })
-
   it("sends top5 without opening options and hides the field for the three experience worlds", async () => {
     currentUseConfig.mockReturnValue(fullConfig)
     mockedEmit.mockClear()
@@ -1189,10 +1097,10 @@ describe("ConfigSelectQuizz — Zwischenrangliste option (A9)", () => {
       expect(mockedEmit).toHaveBeenCalledWith(EVENTS.GAME.CREATE, {
         quizzId: QUIZZ.id,
         selectedModes: expect.objectContaining({ leaderboard: "top5" }),
+        requestId: expect.any(Number),
       })
 
-      await React.act(async () => setConnected(false))
-      await React.act(async () => setConnected(true))
+      await receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy")
       await clickOn(container, "play-options-btn")
       expect(byId("leaderboard-select")).toBeDefined()
 
@@ -1214,8 +1122,7 @@ describe("ConfigSelectQuizz — Zwischenrangliste option (A9)", () => {
       expect(worldModes).toMatchObject({ experienceMode: "flowerBattle" })
       expect(worldModes).not.toHaveProperty("leaderboard")
 
-      await React.act(async () => setConnected(false))
-      await React.act(async () => setConnected(true))
+      await receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy")
       await clickOn(container, "play-options-btn")
       await React.act(async () =>
         reactProps(byId("experience-mode-select")!).onChange({
@@ -1260,38 +1167,32 @@ describe("ConfigSelectQuizz — Zwischenrangliste option (A9)", () => {
         (node) => node.hasAttribute("data-dialog-close-button"),
       )!
       await React.act(async () => reactProps(closeBtn).onClick({}))
-      expect(byId("play-options-discard-panel")?.getAttribute("data-state")).toBe("open")
+      const asked = () => findElement(container, (node) => node.getAttribute("role") === "alertdialog") !== undefined
+      expect(asked()).toBe(true)
       expect(byId("play-options-panel")?.getAttribute("data-state")).toBe("open")
 
-      // Dismissing the discard dialog keeps options open with the draft intact.
-      await React.act(async () =>
-        reactProps(byId("play-options-discard-panel")!).onKeyDown({
-          key: "Escape",
-          stopPropagation: vi.fn(),
-        }),
-      )
-      expect(byId("play-options-discard-panel")?.getAttribute("data-state")).toBe("closed")
+      // Dismissing the question keeps options open with the draft intact.
+      const cancel = findElement(
+        findElement(container, (node) => node.getAttribute("role") === "alertdialog")!,
+        (node) => node.tagName === "BUTTON",
+      )!
+      await React.act(async () => reactProps(cancel).onClick({}))
+      expect(asked()).toBe(false)
       expect(reactProps(radio("all")).checked).toBe(true)
 
-      // Closing via Esc also opens the discard confirmation.
-      await React.act(async () =>
-        reactProps(byId("play-options-panel")!).onKeyDown({
-          key: "Escape",
-          stopPropagation: vi.fn(),
-        }),
-      )
-      expect(byId("play-options-discard-panel")?.getAttribute("data-state")).toBe("open")
+      // Closing via Esc also asks.
+      await escape(container)
+      expect(asked()).toBe(true)
 
       // Discard ("Verwerfen") keeps committed state at "top5".
-      await clickOn(container, "play-options-discard-btn")
-      expect(byId("play-options-discard-panel")?.getAttribute("data-state")).toBe("closed")
+      await press(container, "manager:selectQuizz.discardChangesDialog.discard")
+      expect(asked()).toBe(false)
       expect(byId("play-options-panel")?.getAttribute("data-state")).toBe("closed")
 
       await clickOn(container, "quizz-start-btn")
       expect(latestCreateModes()).toMatchObject({ leaderboard: "top5" })
 
-      await React.act(async () => setConnected(false))
-      await React.act(async () => setConnected(true))
+      await receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy")
 
       // Reopen, switch only leaderboard to "all", and apply ("Übernehmen").
       await clickOn(container, "play-options-btn")
@@ -1310,5 +1211,581 @@ describe("ConfigSelectQuizz — Zwischenrangliste option (A9)", () => {
     } finally {
       await resetHarness()
     }
+  })
+})
+
+describe("Optionen offen und gemerkt", () => {
+  it("create trägt leaderboard, teamCount, timeLimit genau so", async () => {
+    await onPage(plainConfig, async (container) => {
+      await clickOn(container, "quizz-row-q-1")
+      await choose(container, "start-sheet-teams", "auto")
+      await choose(container, "start-sheet-team-count", 2)
+      await clickOn(container, "play-options-btn")
+      await flip(container, "play-time-limit")
+      await clickOn(container, "play-options-apply-btn")
+      await clickOn(container, "quizz-start-btn")
+      expect(creates()).toStrictEqual([{
+        quizzId: "q-1",
+        selectedModes: {
+          scoringMode: "accuracy", timeLimit: false, teamMode: true, teamAssignment: "auto", teamCount: 2,
+          leaderboard: "top5", endScreen: "full",
+        },
+        classId: undefined,
+        requestId: expect.any(Number),
+      }])
+    })
+  })
+
+  it("Änderung rechts gilt ohne Übernehmen, steht nach Neuladen noch da und erscheint im Fenster", async () => {
+    await onPage(plainConfig, async (container) => {
+      // Also without a chosen quiz.
+      await choose(container, "start-sheet-end-screen", "top3")
+      await unmount()
+
+      const reloaded = await mount(<ConfigSelectQuizz />)
+      expect(chosen(reloaded, "start-sheet-end-screen")).toBe("top3")
+      await clickOn(reloaded, "play-options-btn")
+      expect(chosen(reloaded, "endscreen-select")).toBe("top3")
+      await escape(reloaded)
+      await clickOn(reloaded, "quizz-row-q-1")
+      await clickOn(reloaded, "quizz-start-btn")
+      expect(creates()[0].selectedModes.endScreen).toBe("top3")
+      await unmount()
+
+      // Another account in the same browser starts from the defaults.
+      useManagerStore.setState({ username: "bea" })
+      expect(chosen(await mount(<ConfigSelectQuizz />), "start-sheet-end-screen")).toBe("full")
+    })
+  })
+
+  it("rechts «Beste drei» gewählt, dann Fenster geöffnet, geändert, verworfen → «Beste drei» gilt weiter", async () => {
+    await onPage(plainConfig, async (container) => {
+      await choose(container, "start-sheet-end-screen", "top3")
+      await clickOn(container, "play-options-btn")
+      await choose(container, "endscreen-select", "private")
+      expect(chosen(container, "start-sheet-end-screen")).toBe("top3")
+      await escape(container)
+      await press(container, "manager:selectQuizz.discardChangesDialog.discard")
+      expect(chosen(container, "start-sheet-end-screen")).toBe("top3")
+      expect(JSON.parse(stored.get("razzoozle_play_options_v1:ada")!).endScreen).toBe("top3")
+    })
+  })
+
+  it("«Privat» steht in der Startnachricht, auch wenn der Server keine Schlussbilder nennt", async () => {
+    await onPage({ ...plainConfig, endScreenModes: undefined }, async (container) => {
+      await clickOn(container, "quizz-row-q-1")
+      await choose(container, "start-sheet-end-screen", "private")
+      await clickOn(container, "quizz-start-btn")
+      expect(creates()[0].selectedModes.endScreen).toBe("private")
+    })
+  })
+
+  it("gemerkte Klasse: der Start wartet auf die Klassenliste, eine Änderung rechts bewahrt sie", async () => {
+    stored.set("razzoozle_play_options_v1:ada", JSON.stringify({ classId: "7" }))
+    await onPage({ ...plainConfig, klassenEnabled: true }, async (container) => {
+      await clickOn(container, "quizz-row-q-1")
+      await expect(clickOn(container, "quizz-start-btn")).rejects.toThrow("is disabled")
+      await choose(container, "start-sheet-leaderboard", "all")
+      expect(JSON.parse(stored.get("razzoozle_play_options_v1:ada")!)).toMatchObject({ classId: "7", leaderboard: "all" })
+
+      await receive(EVENTS.CLASS.DATA, [])
+      await clickOn(container, "quizz-start-btn")
+      expect(creates()).toMatchObject([{ classId: 7, selectedModes: { klassen: true, leaderboard: "all" } }])
+    })
+  })
+
+  it("eine Klasse, die es nicht mehr gibt, lässt sich im Fenster nicht übernehmen", async () => {
+    stored.set("razzoozle_play_options_v1:ada", JSON.stringify({ classId: "99" }))
+    await onPage({ ...plainConfig, klassenEnabled: true }, async (container) => {
+      await clickOn(container, "play-options-btn")
+      await flip(container, "play-time-limit")
+      await receive(EVENTS.CLASS.DATA, [])
+      expect(reactProps(byId(container, "play-options-apply-btn")!).disabled).toBe(true)
+      expect(texts(container)).toContain("manager:selectQuizz.klassenModeNeedsClass")
+      await choose(container, "play-klassen-mode", "off")
+      await clickOn(container, "play-options-apply-btn")
+      expect(JSON.parse(stored.get("razzoozle_play_options_v1:ada")!)).toMatchObject({ classId: null, timeLimit: false })
+    })
+  })
+
+  it("Übernehmen im Fenster ändert die rechte Seite", async () => {
+    await onPage(plainConfig, async (container) => {
+      await press(container, "manager:play.allOptions")
+      expect(byId(container, "play-options-panel")?.getAttribute("data-state")).toBe("open")
+      await choose(container, "leaderboard-select", "all")
+      await choose(container, "play-team-mode", "self")
+      await clickOn(container, "play-options-apply-btn")
+      expect(chosen(container, "start-sheet-leaderboard")).toBe("all")
+      expect(chosen(container, "start-sheet-teams")).toBe("self")
+      expect(chosen(container, "start-sheet-team-count")).toBe(4)
+    })
+  })
+
+  it("Pyramide im Fenster gewählt: Teams rechts steht fest auf Automatisch, mit worldTeams", async () => {
+    await onPage({ ...plainConfig, experienceModesEnabled: fullConfig.experienceModesEnabled }, async (container) => {
+      await clickOn(container, "play-options-btn")
+      await pickWorld(container, "pyramid_climb")
+      expect(chosen(container, "play-team-mode")).toBe("auto")
+      // Not before «Optionen übernehmen».
+      expect(chosen(container, "start-sheet-teams")).toBe("none")
+      await clickOn(container, "play-options-apply-btn")
+      expect(chosen(container, "start-sheet-teams")).toBe("auto")
+      expect(reactProps(byId(container, "start-sheet-teams")!).disabled).toBe(true)
+      expect(texts(byId(container, "start-sheet")!)).toContain("manager:play.worldTeams")
+      expect(byId(container, "start-sheet-leaderboard")).toBeUndefined()
+    })
+  })
+
+  it("eine im Fenster nur ausprobierte Spielwelt ändert die Teams nicht", async () => {
+    await onPage({ ...plainConfig, experienceModesEnabled: fullConfig.experienceModesEnabled }, async (container) => {
+      await clickOn(container, "play-options-btn")
+      await pickWorld(container, "pyramid_climb")
+      await pickWorld(container, "classic")
+      expect(chosen(container, "play-team-mode")).toBe("none")
+      await escape(container)
+      expect(byId(container, "play-options-panel")?.getAttribute("data-state")).toBe("closed")
+    })
+  })
+
+  it("genau ein Startknopf auf der Seite", async () => {
+    await onPage(plainConfig, async (container) => {
+      await clickOn(container, "quizz-row-q-1")
+      const starts = all(container, (node) =>
+        node.tagName === "BUTTON" &&
+        [node.getAttribute("aria-label"), ...texts(node)].some((text) => /openLobby|startGame/.test(text ?? "")))
+      expect(starts.map((node) => node.getAttribute("data-testid"))).toEqual(["quizz-start-btn"])
+      expect(all(byId(container, "start-sheet")!, (node) => /\bbutton-primary\b/.test(node.getAttribute("class") ?? ""))).toEqual([])
+    })
+  })
+
+  it("Schulmodus aus: weder Klasse noch Auftrag im DOM", () => {
+    const html = renderPlay(plainConfig)
+    expect(html).not.toMatch(/klass|class-select|assignment|Klasse/i)
+    expect(renderPlay({ ...plainConfig, klassenEnabled: true })).toMatch(/play-klassen-mode[\s\S]*play-assignment-btn/)
+  })
+})
+
+describe("Quizliste auf Spielen", () => {
+  it("zeigt Fragenzahl und Tag und sortiert wie auf Quiz, mit derselben gemerkten Wahl", async () => {
+    const yesterday = new Date()
+    yesterday.setDate(yesterday.getDate() - 1)
+    const quizz: QuizzMeta[] = [
+      { id: "a", subject: "Alpen", questionCount: 20, updatedAt: "2025-01-05T10:00:00Z" },
+      { id: "b", subject: "Brüche", questionCount: 12, updatedAt: yesterday.toISOString() },
+    ]
+    await onPage({ ...plainConfig, quizz }, async (container) => {
+      const rows = (page = container) => all(page, (node) => (node.getAttribute("data-testid") ?? "").startsWith("quizz-row-"))
+        .map((node) => node.getAttribute("data-testid"))
+      expect(rows()).toEqual(["quizz-row-b", "quizz-row-a"])
+      expect(texts(byId(container, "quizz-row-b")!).join("")).toBe("Brüche12 Fragen · bearbeitet gestern")
+
+      const sort = findElement(container, (node) => node.getAttribute("id") === "quizz-sort")!
+      await React.act(async () => reactProps(sort).onChange({ target: { value: "name-asc" } }))
+      expect(stored.get("razzoozle_quiz_sort_v1:ada")).toBe("name-asc")
+      // Mounted anew: the DOM of these tests cannot move a row.
+      await unmount()
+      const reloaded = await mount(<ConfigSelectQuizz />)
+      expect(rows(reloaded)).toEqual(["quizz-row-a", "quizz-row-b"])
+    })
+  })
+
+  it("findet jedes gesuchte Wort in beliebiger Reihenfolge", async () => {
+    await onPage(plainConfig, async (container) => {
+      const field = findElement(container, (node) => node.getAttribute("id") === "play-quizz-search")!
+      await React.act(async () => reactProps(field).onChange({ target: { value: "bee geo" } }))
+      expect(byId(container, "quizz-row-q-1")).toBeDefined()
+    })
+  })
+
+  it("drei leere Zustände: je ein Satz, ein Knopf, richtiges Ziel", async () => {
+    /** Sentences and buttons between the page title and the action bar. */
+    const body = (container: DomElement) => {
+      const page = byId(container, "play-page")!
+      return {
+        buttons: all(page, (node) => node.tagName === "BUTTON").flatMap(texts),
+        sentences: all(page, (node) => node.tagName === "P").flatMap(texts),
+        sheet: byId(container, "start-sheet"),
+      }
+    }
+
+    await onPage({ ...plainConfig, quizz: [] }, async (container) => {
+      expect(body(container)).toEqual({ buttons: ["manager:play.create"], sentences: ["manager:play.empty"], sheet: undefined })
+      await press(container, "manager:play.create")
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/quizz" })
+    })
+    await onPage({ ...plainConfig, quizz: [{ ...QUIZZ, archived: true }] }, async (container) => {
+      expect(body(container)).toEqual({ buttons: ["manager:play.openArchive"], sentences: ["manager:play.onlyArchived"], sheet: undefined })
+      await press(container, "manager:play.openArchive")
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config/$tab", params: { tab: "quiz" } })
+    })
+    await onPage(plainConfig, async (container) => {
+      const focus = vi.fn()
+      Object.assign(document, { getElementById: (id: string) => id === "play-quizz-search" ? { focus } : null })
+      const field = findElement(container, (node) => node.getAttribute("id") === "play-quizz-search")!
+      await React.act(async () => reactProps(field).onChange({ target: { value: "Vulkane" } }))
+      expect(body(container)).toEqual({
+        buttons: ["manager:play.clearSearch"], sentences: ["Nichts gefunden zu «Vulkane»."], sheet: undefined,
+      })
+      await press(container, "manager:play.clearSearch")
+      expect(reactProps(field).value).toBe("")
+      expect(byId(container, "quizz-row-q-1")).toBeDefined()
+      expect(focus).toHaveBeenCalledOnce()
+    })
+  })
+})
+
+describe("Weiterspielen und nochmals spielen", () => {
+  const game = { gameId: "g-1", inviteCode: "123456", subject: "Brüche", playerCount: 3, started: true, managerConnected: true, createdAt: 1, own: true }
+  const foreign = { ...game, gameId: "g-9", subject: "Fremdes Quiz", createdAt: 9, own: false }
+  const listRequests = () => mockedEmit.mock.calls.filter(([event]) => event === EVENTS.MANAGER.LIST_GAMES).length
+  const running = "Dein Spiel «Brüche» läuft noch."
+
+  it("bietet das eigene laufende Spiel über der Liste an", async () => {
+    await onPage(plainConfig, async (container) => {
+      expect(mockedEmit).toHaveBeenCalledWith(EVENTS.MANAGER.LIST_GAMES)
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(buttonNamed(container, "manager:play.resume")).toBeUndefined()
+
+      // An admin gets every game. Without the mark nothing says whose it is.
+      await receive(EVENTS.MANAGER.GAMES_DATA, [foreign, { ...foreign, own: undefined }])
+      expect(buttonNamed(container, "manager:play.resume")).toBeUndefined()
+
+      await receive(EVENTS.MANAGER.GAMES_DATA, [game, { ...game, gameId: "g-2", inviteCode: "654321", subject: "Vulkane", createdAt: 2 }, foreign])
+      expect(texts(container)).toContain("Dein Spiel «Vulkane» läuft noch.")
+      await press(container, "manager:play.resume")
+      expect(useManagerStore.getState()).toMatchObject({ gameId: "g-2", inviteCode: "654321" })
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/party/manager/$gameId", params: { gameId: "g-2" } })
+    })
+  })
+
+  it("ended mit Kennung führt zum Ergebnis, ohne Kennung sagt es, wo es steht", async () => {
+    search = { ended: "r-1" }
+    await onPage(plainConfig, async (container) => {
+      expect(texts(container)).toContain("manager:after.ended")
+      await press(container, "manager:after.result")
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config/$tab", params: { tab: "results" }, search: { result: "r-1" } })
+    })
+    search = { ended: "" }
+    stubStorage()
+    await onPage(plainConfig, async (container) => {
+      expect(texts(container)).toContain("manager:after.endedNoResult")
+      expect(texts(container)).not.toContain("manager:after.ended")
+      expect(buttonNamed(container, "manager:after.result")).toBeUndefined()
+    })
+  })
+
+  const twice = <React.StrictMode><ConfigSelectQuizz /></React.StrictMode>
+  const removesAgain = () => {
+    const calls = navigate.mock.calls.map(([target]) => target)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ to: "/manager/config/$tab", params: { tab: "play" }, replace: true })
+    expect(calls[0].search({ again: "q-1", ended: "" })).toEqual({ again: undefined, ended: "" })
+  }
+
+  it("again löst genau ein game:create aus, auch bei doppeltem Rendern", async () => {
+    savePlayOptions("ada", {
+      scoringMode: "speed", teams: "self", teamCount: 3, leaderboard: "all", endScreen: "top3", timeLimit: true,
+      roundRecap: false, participantCap: null, experienceMode: "classic", classId: null,
+    })
+    search = { again: "q-1" }
+    await onPage(plainConfig, async (container) => {
+      // The list of running games is late.
+      expect(creates()).toEqual([])
+      await receive(EVENTS.MANAGER.GAMES_DATA, [foreign])
+      expect(creates()).toEqual([{
+        quizzId: "q-1",
+        selectedModes: { scoringMode: "speed", teamMode: true, teamAssignment: "self", teamCount: 3, leaderboard: "all", endScreen: "top3" },
+        requestId: expect.any(Number),
+      }])
+      removesAgain()
+      expect(reactProps(byId(container, "quizz-row-q-1")!)["aria-checked"]).toBe(true)
+
+      // The address still names the quiz for a moment; new data renders the page again.
+      currentUseConfig.mockReturnValue({ ...plainConfig })
+      await receive(EVENTS.MANAGER.GAMES_DATA, [foreign])
+      expect(creates()).toHaveLength(1)
+
+      // A second «Nochmals spielen» for the same quiz counts again.
+      await receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy")
+      search = {}
+      await receive(EVENTS.MANAGER.GAMES_DATA, [game])
+      expect(creates()).toHaveLength(1)
+      search = { again: "q-1" }
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(creates()).toHaveLength(2)
+    }, twice)
+  })
+
+  it("again startet nichts, solange ein eigenes Spiel läuft, auch nicht mit dem Startknopf", async () => {
+    search = { again: "q-1" }
+    await onPage(plainConfig, async (container) => {
+      await receive(EVENTS.MANAGER.GAMES_DATA, [game, foreign])
+      removesAgain()
+      expect(alerts(container)).toContain(running)
+      expect(reactProps(byId(container, "quizz-row-q-1")!)["aria-checked"]).toBe(true)
+
+      await clickOn(container, "quizz-start-btn")
+      await receive(EVENTS.MANAGER.GAMES_DATA, [game, foreign])
+      expect(creates()).toEqual([])
+
+      // Ended in the meantime, for example under «Laufende Spiele» on another device.
+      await clickOn(container, "quizz-start-btn")
+      await receive(EVENTS.MANAGER.GAMES_DATA, [foreign])
+      expect(creates()).toHaveLength(1)
+    }, twice)
+  })
+
+  it("nach einem Verbindungsabbruch prüft der zweite Klick zuerst die laufenden Spiele", async () => {
+    await onPage(plainConfig, async (container) => {
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "quizz-start-btn")
+      expect(creates()).toHaveLength(1)
+
+      await React.act(async () => setConnected(false))
+      expect(alerts(container)).toEqual([errorsDe.connection.interrupted])
+      await React.act(async () => setConnected(true))
+      const asked = listRequests()
+      await clickOn(container, "quizz-start-btn")
+      expect(listRequests()).toBe(asked + 1)
+      expect(creates()).toHaveLength(1)
+
+      // The server had opened the lobby. Only its answer was lost.
+      await receive(EVENTS.MANAGER.GAMES_DATA, [game])
+      expect(creates()).toHaveLength(1)
+      expect(alerts(container)).toEqual([running, "manager:play.resume"])
+
+      await clickOn(container, "quizz-start-btn")
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(creates()).toHaveLength(2)
+    })
+  })
+
+  it("wiederholt einen Start ohne Antwort mit derselben Nummer, auch nach einem Reiterwechsel", async () => {
+    await onPage(plainConfig, async (container) => {
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "quizz-start-btn")
+      await React.act(async () => setConnected(false))
+      await React.act(async () => setConnected(true))
+      await clickOn(container, "quizz-start-btn")
+      // Empty: the first start may still wait for the database.
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      const [first, repeated] = creates()
+      expect(repeated.requestId).toBe(first.requestId)
+
+      await unmount()
+      search = { again: "q-1" }
+      await mount(<ConfigSelectQuizz />)
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(creates()[2].requestId).toBe(first.requestId)
+
+      await receive(EVENTS.MANAGER.GAME_CREATED, { gameId: "g-1", inviteCode: "123456", requestId: first.requestId })
+      expect(navigate).toHaveBeenLastCalledWith({ to: "/party/manager/$gameId", params: { gameId: "g-1" } })
+      await unmount()
+      search = {}
+      const next = await mount(<ConfigSelectQuizz />)
+      await clickOn(next, "quizz-row-q-1")
+      await clickOn(next, "quizz-start-btn")
+      expect(creates()[3].requestId).not.toBe(first.requestId)
+    })
+  })
+
+  it("ein unterbrochener Start prüft auch nach einem Reiterwechsel zuerst die laufenden Spiele", async () => {
+    const interrupt = async () => {
+      await React.act(async () => setConnected(false))
+      await React.act(async () => setConnected(true))
+      await unmount()
+      search = {}
+      const returned = await mount(<ConfigSelectQuizz />)
+      await clickOn(returned, "quizz-row-q-1")
+      await clickOn(returned, "quizz-start-btn")
+      return returned
+    }
+    await onPage(plainConfig, async (container) => {
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "quizz-start-btn")
+      const returned = await interrupt()
+      expect(creates()).toHaveLength(1)
+      await receive(EVENTS.MANAGER.GAMES_DATA, [game])
+      expect(creates()).toHaveLength(1)
+      expect(alerts(returned)).toContain(running)
+    })
+
+    // Interrupted while «Spielen» was still waiting for the list.
+    forgetStart()
+    stubStorage()
+    search = { again: "q-1" }
+    await onPage(plainConfig, async () => {
+      await interrupt()
+      expect(creates()).toEqual([])
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(creates()).toHaveLength(1)
+    })
+  })
+
+  it("ein anderes Quiz nach einem Abbruch ist ein neuer Start mit eigener Nummer", async () => {
+    await onPage({ ...plainConfig, quizz: [QUIZZ, { ...QUIZZ, id: "q-2" }] }, async (container) => {
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "quizz-start-btn")
+      await React.act(async () => setConnected(false))
+      await React.act(async () => setConnected(true))
+      await clickOn(container, "quizz-row-q-2")
+      await clickOn(container, "quizz-start-btn")
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      const [first, other] = creates()
+      expect(other.quizzId).toBe("q-2")
+      expect(other.requestId).not.toBe(first.requestId)
+    })
+  })
+
+  it("eine Antwort ohne Nummer öffnet nur den einzigen offenen Start", async () => {
+    const start = async (container: Container) => {
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "quizz-start-btn")
+    }
+    const answer = (gameId: string) => receive(EVENTS.MANAGER.GAME_CREATED, { gameId, inviteCode: "123456" })
+    await onPage(plainConfig, async (container) => {
+      await start(container)
+      await unmount()
+      const again = await mount(<ConfigSelectQuizz />)
+      await start(again)
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      // An older server: this may be the late answer to the first start.
+      await answer("g-first")
+      expect(navigate).not.toHaveBeenCalled()
+
+      // Nothing can end the wait any more, so the button is free, but asks first.
+      await clickOn(again, "quizz-start-btn")
+      expect(creates()).toHaveLength(2)
+      await unmount()
+
+      // Answers do not outlive their connection.
+      mockedSocket.id = "another-socket"
+      await start(await mount(<ConfigSelectQuizz />))
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      await answer("g-only")
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/party/manager/$gameId", params: { gameId: "g-only" } })
+    })
+  })
+
+  it("bricht die Verbindung während der Prüfung ab, startet eine späte Liste nichts", async () => {
+    search = { again: "q-1" }
+    await onPage(plainConfig, async (container) => {
+      await React.act(async () => setConnected(false))
+      expect(alerts(container)).toEqual([errorsDe.connection.interrupted])
+      await React.act(async () => setConnected(true))
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(creates()).toEqual([])
+    }, twice)
+  })
+
+  it.each([2, undefined] as const)("gameCreated öffnet den Warteraum der eigenen Anfrage mit Teamzahl %s", async (teamCount) => {
+    const created = (gameId: string, requestId?: number) =>
+      receive(EVENTS.MANAGER.GAME_CREATED, { gameId, inviteCode: "123456", requestId, ...(teamCount && { teamCount }) })
+    const opened = () => navigate.mock.calls.map(([target]) => target)
+    useManagerStore.setState({ gameId: null, inviteCode: null, status: null })
+    await onPage(plainConfig, async (container) => {
+      await created("g-unasked")
+      expect(opened()).toEqual([])
+
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "quizz-start-btn")
+      const { requestId } = creates()[0]
+      await created("g-earlier", requestId - 1)
+      expect(opened()).toEqual([])
+      expect(useManagerStore.getState().gameId).toBeNull()
+
+      await created("g-mine", requestId)
+      expect(opened()).toEqual([{ to: "/party/manager/$gameId", params: { gameId: "g-mine" } }])
+      expect(useManagerStore.getState()).toMatchObject({
+        gameId: "g-mine",
+        inviteCode: "123456",
+        status: { name: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123456", teamCount } },
+      })
+    })
+  })
+
+  it("gameCreated zu einer abgebrochenen Anfrage wechselt nicht und zeigt das Spiel als laufend", async () => {
+    await onPage(plainConfig, async (container) => {
+      await clickOn(container, "quizz-row-q-1")
+      await clickOn(container, "quizz-start-btn")
+      const { requestId } = creates()[0]
+      await React.act(async () => setConnected(false))
+      await React.act(async () => setConnected(true))
+      const asked = listRequests()
+      await receive(EVENTS.MANAGER.GAME_CREATED, { gameId: "g-1", inviteCode: "123456", requestId })
+      expect(navigate).not.toHaveBeenCalled()
+      expect(listRequests()).toBe(asked + 1)
+      await receive(EVENTS.MANAGER.GAMES_DATA, [game])
+      expect(texts(container)).toContain(running)
+    })
+  })
+
+  it("again: gelöschtes Quiz zeigt den Grund und startet nicht", async () => {
+    search = { again: "q-gone" }
+    await onPage(plainConfig, async (container) => {
+      expect(alerts(container)).toEqual([errorsDe.quizz.notFound])
+      expect(creates()).toEqual([])
+      expect(navigate).toHaveBeenCalledOnce()
+    }, twice)
+  })
+
+  it("again: Ablehnung zeigt den Grund, das Quiz bleibt gewählt, nichts wiederholt sich", async () => {
+    search = { again: "q-1" }
+    await onPage(plainConfig, async (container) => {
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      await receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy")
+      expect(alerts(container)).toEqual([joinDe.game.serverBusy])
+      expect(reactProps(byId(container, "quizz-row-q-1")!)["aria-checked"]).toBe(true)
+      expect(creates()).toHaveLength(1)
+    }, twice)
+  })
+
+  it("again: Verbindungsabbruch zeigt den Grund und startet nach dem Verbinden nicht von selbst", async () => {
+    search = { again: "q-1" }
+    await onPage(plainConfig, async (container) => {
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      await React.act(async () => setConnected(false))
+      expect(alerts(container)).toEqual([errorsDe.connection.interrupted])
+      await React.act(async () => setConnected(true))
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(creates()).toHaveLength(1)
+      expect(reactProps(byId(container, "quizz-row-q-1")!)["aria-checked"]).toBe(true)
+      await clickOn(container, "quizz-start-btn")
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(creates()).toHaveLength(2)
+    }, twice)
+  })
+
+  it("again wartet mit gemerkter Klasse auf die Klassenliste", async () => {
+    stored.set("razzoozle_play_options_v1:ada", JSON.stringify({ classId: "7" }))
+    search = { again: "q-1" }
+    await onPage({ ...plainConfig, klassenEnabled: true }, async () => {
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(creates()).toEqual([])
+      await receive(EVENTS.CLASS.DATA, [])
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(creates()).toMatchObject([{ quizzId: "q-1", classId: 7, selectedModes: { klassen: true } }])
+    })
+  })
+
+  it("again: Verbindungsabbruch vor der ersten Klassenliste beendet den Versuch", async () => {
+    stored.set("razzoozle_play_options_v1:ada", JSON.stringify({ classId: "7" }))
+    search = { again: "q-1" }
+    await onPage({ ...plainConfig, klassenEnabled: true }, async (container) => {
+      expect(navigate).not.toHaveBeenCalled()
+      await React.act(async () => setConnected(false))
+      expect(alerts(container)).toEqual([errorsDe.connection.offline])
+      removesAgain()
+      expect(reactProps(byId(container, "quizz-row-q-1")!)["aria-checked"]).toBe(true)
+
+      await React.act(async () => setConnected(true))
+      await receive(EVENTS.CLASS.DATA, [])
+      expect(creates()).toEqual([])
+      await clickOn(container, "quizz-start-btn")
+      await receive(EVENTS.MANAGER.GAMES_DATA, [])
+      expect(creates()).toMatchObject([{ quizzId: "q-1", classId: 7 }])
+    }, twice)
   })
 })

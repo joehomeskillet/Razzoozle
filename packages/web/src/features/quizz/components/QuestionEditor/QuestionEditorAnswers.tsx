@@ -1,48 +1,22 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
-import Markdown from "@razzoozle/web/components/Markdown"
-import {
-  ANSWERS_COLORS,
-  ANSWERS_LABELS,
-} from "@razzoozle/web/features/game/utils/constants"
+import Checkbox from "@razzoozle/web/components/Checkbox"
+import Radio from "@razzoozle/web/components/Radio"
+import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { EditorFeedbackContext } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import clsx from "clsx"
-import { Check } from "lucide-react"
-import { useContext, useEffect, useId } from "react"
+import { useContext, useEffect, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   AddButton,
   Disclosure,
   EditorCard,
-  EntryInput,
-  FieldIssue,
-  focusNextField,
   insertAt,
+  MathEntry,
   RemoveButton,
   UndoNotice,
   useRemoved,
 } from "./editorParts"
-import { syncMarkdownPreview } from "./QuestionEditorTitle"
-
-/** Non-color shape differentiator matching AnswerButton (design.md guardrail #3). */
-const AnswerShapeIcon = ({ index }: { index: number }) => {
-  const shape = index % 4
-
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      focusable="false"
-      className="size-3.5 shrink-0"
-    >
-      {shape === 0 && <polygon points="12,3 22,21 2,21" />}
-      {shape === 1 && <polygon points="12,2 22,12 12,22 2,12" />}
-      {shape === 2 && <circle cx="12" cy="12" r="10" />}
-      {shape === 3 && <rect x="3" y="3" width="18" height="18" rx="1.5" />}
-    </svg>
-  )
-}
 
 /** Replace one answer line. Ungraded editors call this without a solutions array. */
 export function applyAnswerDraft(answers: string[], index: number, value: string): string[] {
@@ -53,81 +27,33 @@ export function applyAnswerDraft(answers: string[], index: number, value: string
 
 const MAX_ANSWERS = 4
 
-/** Changing, adding, removing and restoring the answers of the open question. */
-const useAnswers = () => {
+/** Entries nobody selects: optional examples and the lines of a study note. */
+const AnswerLines = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
-  const { type } = currentQuestion
-  const isBoolean = type === "boolean"
-  const isUnscored = isUnscoredQuestionType(type)
-  const isSingleSolution = !type || type === "choice" || isBoolean
-  const stored = currentQuestion.answers ?? []
-  const answers = isBoolean && stored.length < 2
-    ? [stored[0] ?? "", ""]
-    : stored.length ? stored : [""]
-  const solutions = currentQuestion.solutions ?? []
-  const [removed, setRemoved] = useRemoved<{ index: number; text: string; marked: boolean }>(answers.length)
-
-  const save = (nextAnswers: string[], nextSolutions: number[]) => {
-    updateQuestion(
-      currentIndex,
-      isUnscored ? { answers: nextAnswers } : { answers: nextAnswers, solutions: nextSolutions },
-    )
-  }
-
-  const updateAnswer = (index: number, value: string) => {
-    updateQuestion(currentIndex, { answers: applyAnswerDraft(answers, index, value) })
-  }
-
-  const addAnswer = () => {
-    updateQuestion(currentIndex, { answers: [...answers, ""] })
-  }
+  const { t } = useTranslation("quizz")
+  const isMicroLesson = currentQuestion.type === "micro-lesson"
+  const answers = currentQuestion.answers?.length ? currentQuestion.answers : [""]
+  const [removed, setRemoved] = useRemoved<{ index: number; text: string }>(answers.length)
+  const save = (next: string[]) => updateQuestion(currentIndex, { answers: next })
 
   const removeAnswer = (index: number) => {
     const text = answers[index]
-    const marked = solutions.includes(index)
-    setRemoved(text.trim() || marked ? { index, text, marked } : null)
-    save(
-      answers.filter((_, i) => i !== index),
-      solutions
-        .filter((s) => s !== index && s >= 0 && s < answers.length)
-        .map((s) => (s > index ? s - 1 : s)),
-    )
+    setRemoved(text.trim() ? { index, text } : null)
+    save(answers.filter((_, i) => i !== index))
   }
-
-  const undoRemoval = removed && (() => {
-    const { index, text } = removed
-    const kept = solutions.map((s) => (s >= index ? s + 1 : s))
-    // Another answer may have been marked instead, and only one can be right.
-    const marked = removed.marked && !(isSingleSolution && kept.length > 0)
-    save(
-      insertAt(answers, index, text),
-      marked ? [...kept, index].sort((a, b) => a - b) : kept,
-    )
-    setRemoved(null)
-  })
-
-  return { answers, solutions, isUnscored, isSingleSolution, updateAnswer, addAnswer, removeAnswer, undoRemoval }
-}
-
-/** Entries nobody selects: optional examples and the lines of a study note. */
-const AnswerLines = () => {
-  const { currentQuestion } = useQuizzEditor()
-  const { t } = useTranslation("quizz")
-  const { answers, updateAnswer, addAnswer, removeAnswer, undoRemoval } = useAnswers()
-  const isMicroLesson = currentQuestion.type === "micro-lesson"
 
   const lines = (
     <>
       <div className="flex flex-col gap-2">
         {answers.map((answer, i) => (
           <div key={i} className="flex items-start gap-2">
-            <EntryInput
+            <MathEntry
               path={["answers", i]}
               data-testid={`answer-input-${i}`}
               aria-label={t(isMicroLesson ? "quizz:microLesson.lineInputLabel" : "quizz:examples.inputLabel", { label: isMicroLesson ? i + 1 : ANSWERS_LABELS[i] })}
               placeholder={t(isMicroLesson ? "quizz:microLesson.addLinePlaceholder" : "quizz:examples.placeholder")}
-              value={answer}
-              onChange={(e) => updateAnswer(i, e.target.value)}
+              text={answer}
+              onText={(text) => save(applyAnswerDraft(answers, i, text))}
             />
             {answers.length > 1 && (
               <RemoveButton
@@ -138,11 +64,18 @@ const AnswerLines = () => {
           </div>
         ))}
       </div>
-      {undoRemoval && <UndoNotice onUndo={undoRemoval} />}
+      {removed && (
+        <UndoNotice
+          onUndo={() => {
+            save(insertAt(answers, removed.index, removed.text))
+            setRemoved(null)
+          }}
+        />
+      )}
       {answers.length < MAX_ANSWERS && (
         <AddButton
           label={t(isMicroLesson ? "quizz:microLesson.addLineCountLabel" : "quizz:examples.add")}
-          onClick={addAnswer}
+          onClick={() => save([...answers, ""])}
         />
       )}
     </>
@@ -165,17 +98,24 @@ const AnswerLines = () => {
   )
 }
 
-/** Coloured tiles for the answers the players choose from. */
-const AnswerTiles = () => {
+/** One line per answer to choose from. Those left blank are dropped when saving. */
+const AnswerRows = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { issue, setIssue } = useContext(EditorFeedbackContext)
   const { t } = useTranslation(["quizz", "errors"])
   const baseId = useId()
-  const {
-    answers, solutions, isUnscored, isSingleSolution, updateAnswer, addAnswer, removeAnswer, undoRemoval,
-  } = useAnswers()
-  const isBoolean = currentQuestion.type === "boolean"
-  const isMultiSelect = currentQuestion.type === "multiple-select"
+  const { type } = currentQuestion
+  const isBoolean = type === "boolean"
+  const isMultiSelect = type === "multiple-select"
+  const isUnscored = isUnscoredQuestionType(type)
+  const isSingleSolution = !isUnscored && !isMultiSelect
+  const stored = currentQuestion.answers ?? []
+  const solutions = currentQuestion.solutions ?? []
+  const answers = Array.from(
+    { length: Math.max(isBoolean ? 2 : MAX_ANSWERS, stored.length) },
+    (_, i) => stored[i] ?? "",
+  )
+  const [openedWith] = useState(stored.length)
   const ruleId = `${baseId}-rule`
   const isSolutionError = issue?.questionId === currentQuestion.id && issue.path[0] === "solutions"
 
@@ -200,133 +140,109 @@ const AnswerTiles = () => {
     setIssue({ questionId: currentQuestion.id, path: ["answers", blankMarked], message: blankMarkedText })
   }, [isSolutionError, blankMarkedText, blankMarked, currentQuestion.id, setIssue])
 
+  const updateAnswer = (index: number, value: string) => {
+    const next = applyAnswerDraft(answers, index, value)
+    // Lines that were only offered and are blank again do not count as a change.
+    while (next.length > openedWith && next.at(-1) === "" && !solutions.includes(next.length - 1)) next.pop()
+    updateQuestion(currentIndex, { answers: next })
+  }
+
   const toggleSolution = (index: number) => {
     const others = solutions.filter((s) => s !== index)
     const next = isSingleSolution || !solutions.includes(index)
       ? [...(isSingleSolution ? [] : solutions), index]
       : others.length > 0 ? others : [index]
-    updateQuestion(currentIndex, { solutions: next })
+    updateQuestion(currentIndex, {
+      solutions: next,
+      // A mark must not point past the stored answers.
+      ...(index >= stored.length && { answers: answers.slice(0, index + 1) }),
+    })
   }
 
+  // An older single choice may hold several marks, which radios cannot show.
+  const Mark = isMultiSelect || solutions.length > 1 ? Checkbox : Radio
+
   return (
-    <div data-editor-fields className="z-10 flex flex-col gap-2" onKeyDown={focusNextField}>
-      {/* Keeps its height, so the tiles stay where they are once the rule is met. */}
+    <EditorCard>
+      {/* Keeps its height, so the answers stay where they are once the rule is met. */}
       <p
         id={ruleId}
         role={isSolutionError ? "alert" : rule ? "status" : undefined}
         className={clsx(
-          "min-h-5 px-3 text-sm",
+          "min-h-5 text-sm",
           isSolutionError
-            ? "-my-1 rounded-lg bg-status-offline-bg py-1 font-medium text-status-offline-text"
-            : "text-ink-medium",
+            ? "-mt-1 -mb-3 rounded-lg bg-status-offline-bg px-3 py-1 font-medium text-status-offline-text"
+            : "-mb-2 text-ink-medium",
         )}
       >
-        {currentQuestion.type === "poll"
+        {type === "poll"
           ? t("quizz:type.pollDesc")
           : rule && (blankMarkedText ? !issue && blankMarkedText : t(rule))}
       </p>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <div
+        role="group"
+        aria-label={t("quizz:canvas.answers")}
+        className={clsx("grid gap-2", isBoolean && "sm:grid-cols-2 sm:gap-4")}
+      >
         {answers.map((answer, i) => {
           const isSelected = solutions.includes(i)
+          const isLocked = isBoolean && i >= 2
           const label = ANSWERS_LABELS[i % ANSWERS_LABELS.length]
-          const inputId = `${baseId}-answer-${i}`
-          const labelId = `${inputId}-label`
-          const issueId = `${inputId}-issue`
 
           return (
-            <div
-              key={i}
-              className={clsx(
-                "grid grid-cols-[1fr_auto] content-start items-center gap-x-2 rounded-theme border border-hairline p-3 shadow-flat",
-                ANSWERS_COLORS[i % ANSWERS_COLORS.length],
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className="flex h-8 w-fit items-center gap-1.5 rounded-md bg-surface/40 px-2 text-sm font-bold text-answer-text md:text-base"
-              >
-                <AnswerShapeIcon index={i} />
-                <span>{label}</span>
+            <div key={i} className="flex min-w-0 items-start gap-2">
+              <span aria-hidden="true" className="flex h-11 w-4 shrink-0 items-center justify-center text-sm font-semibold text-ink-medium">
+                {label}
               </span>
-              {/* Tab reaches the text before the controls above it. */}
-              <div className="col-span-2 row-start-2 min-w-0">
-                <label id={labelId} htmlFor={inputId} className="sr-only">
-                  {t("quizz:answerInputLabel", { label })}
-                </label>
-                <input
-                  id={inputId}
-                  type="text"
-                  data-testid={`answer-input-${i}`}
-                  aria-labelledby={labelId}
-                  data-field-message={issueId}
-                  className="min-h-11 w-full rounded-lg border-0 bg-surface/40 px-3 py-2 font-semibold text-answer-text placeholder:font-normal placeholder:text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
-                  placeholder={t("quizz:addAnswerPlaceholder")}
-                  value={answer}
-                  onChange={(e) => updateAnswer(i, e.target.value)}
-                />
-                <FieldIssue
-                  id={issueId}
+              <div className={clsx(
+                "flex min-w-0 flex-1 flex-col sm:gap-2",
+                !isBoolean && "in-[.console-shell]:flex-row in-[.console-shell]:items-start in-[.console-shell]:gap-2 sm:flex-row sm:items-start",
+              )}>
+                <MathEntry
                   path={["answers", i]}
-                  className="mt-2 rounded-lg bg-status-offline-bg px-3 py-1.5 text-status-offline-text"
+                  data-testid={`answer-input-${i}`}
+                  aria-label={t("quizz:answerInputLabel", { label })}
+                  placeholder={t("quizz:addAnswerPlaceholder")}
+                  text={answer}
+                  onText={(text) => updateAnswer(i, text)}
                 />
-              </div>
-              <div className="col-start-2 row-start-1 flex min-h-11">
                 {!isUnscored && (
-                  <button
-                    type="button"
-                    onClick={() => toggleSolution(i)}
-                    disabled={isBoolean && i >= 2}
-                    aria-pressed={isSelected}
-                    aria-label={t("quizz:markAnswerCorrectLabel", { label })}
-                    aria-describedby={rule ? ruleId : undefined}
-                    data-field-message={rule && i === firstToMark ? ruleId : undefined}
+                  <label
                     className={clsx(
-                      "group flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-answer-text disabled:cursor-not-allowed disabled:opacity-40",
-                      // On a phone, the rule stays in view above the second tile.
-                      isSolutionError && "scroll-mt-52",
+                      "flex min-h-11 shrink-0 items-center gap-1.5 rounded-theme border border-transparent px-3 text-sm sm:px-2",
+                      // Beside the field, the words take two lines until there is room for one.
+                      !isBoolean && "sm:max-xl:w-30 xl:w-44.25 max-sm:in-[.console-shell]:w-30 max-sm:in-[.console-shell]:px-2",
+                      isSelected ? "font-semibold text-ink sm:border-ink sm:bg-surface-2" : "text-ink-muted sm:border-hairline",
+                      isLocked ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-surface-2",
                     )}
                   >
-                    <span
-                      aria-hidden="true"
+                    <Mark
+                      name={`${baseId}-correct`}
+                      checked={isSelected}
+                      onChange={() => toggleSolution(i)}
+                      disabled={isLocked}
+                      aria-label={t("quizz:markAnswerCorrectLabel", { label })}
+                      aria-describedby={rule ? ruleId : undefined}
+                      data-field-message={rule && i === firstToMark ? ruleId : undefined}
+                      data-issue-path={isSolutionError && issue.path.length === 1 && i === firstToMark ? "solutions" : `solutions.${i}`}
                       className={clsx(
-                        "flex size-7 items-center justify-center rounded-full border-2 transition group-enabled:group-hover:ring-2",
-                        isSelected
-                          ? "border-answer-text bg-surface text-status-online-text"
-                          : "border-answer-text supports-[color:color-mix(in_oklab,black,white)]:border-answer-text/70 bg-transparent supports-[color:color-mix(in_oklab,black,white)]:bg-surface/30 group-aria-invalid:border-status-offline-text group-aria-invalid:bg-status-offline-bg",
+                        "size-4 shrink-0 aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-status-offline-text",
+                        // On a phone, the rule stays in view above the second answer.
+                        isSolutionError && "scroll-mt-52",
                       )}
-                    >
-                      {isSelected && <Check className="size-4 stroke-5" />}
+                    />
+                    <span className="min-w-0 leading-tight">
+                      {t(isSelected ? "quizz:canvas.isCorrect" : "quizz:canvas.markCorrect")}
                     </span>
-                  </button>
-                )}
-                {answers.length > 2 && (
-                  <RemoveButton
-                    label={t("quizz:typeAnswer.removeAcceptedAnswer", { index: label })}
-                    onClick={() => removeAnswer(i)}
-                    className="text-answer-text supports-[color:color-mix(in_oklab,black,white)]:enabled:hover:bg-surface/40"
-                  />
+                  </label>
                 )}
               </div>
-              {answer.trim() !== "" && (
-                <div
-                  hidden
-                  ref={(preview) => syncMarkdownPreview(preview, answer)}
-                  className="col-span-2 px-3 pt-2 text-sm text-answer-text"
-                >
-                  <Markdown>{answer}</Markdown>
-                </div>
-              )}
             </div>
           )
         })}
       </div>
-
-      {undoRemoval && <UndoNotice label={t("quizz:editor.answerRemoved")} onUndo={undoRemoval} />}
-      {!isBoolean && answers.length < MAX_ANSWERS && (
-        <AddButton label={t("quizz:addAnswerCountLabel")} onClick={addAnswer} />
-      )}
-    </div>
+    </EditorCard>
   )
 }
 
@@ -343,7 +259,7 @@ const QuestionEditorAnswers = () => {
   }
   if (type !== "boolean" && !currentQuestion.answers) return null
 
-  return <AnswerTiles key={key} />
+  return <AnswerRows key={key} />
 }
 
 export default QuestionEditorAnswers

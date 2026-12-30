@@ -24,13 +24,14 @@ interface Props {
   to: number
   /** Starting value for the count-up. Defaults to 0. */
   from?: number
+  format?: (value: number) => string
   className?: string
 }
 
-const AnimatedPoints = ({ to, from = 0, className }: Props) => {
+const AnimatedPoints = ({ to, from = 0, format = String, className }: Props) => {
   const reduced = useReducedMotion() ?? false
   const count = useMotionValue(from)
-  const display = useTransform(count, (value) => Math.round(value))
+  const display = useTransform(count, (value) => format(Math.round(value)))
 
   useEffect(() => {
     // Reduced motion → jump straight to the final value.

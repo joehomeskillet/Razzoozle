@@ -3,7 +3,9 @@ import { DEFAULT_THEME, type Theme } from "./types/theme"
 const animated = { type: "creamBackdrop", speed: 1, intensity: 1, iconCount: 12, color: "" } as const
 
 // Frozen copy of the design bundled up to 9.3: never follow DEFAULT_THEME here.
-export const LEGACY_THEME_DEFAULTS: Readonly<Theme> = {
+type LegacyTheme = Omit<Theme, "soundMode" | "motionMode">
+
+export const LEGACY_THEME_DEFAULTS: Readonly<LegacyTheme> = {
   colorPrimary: "#7c3aed",
   colorSecondary: "#2e1065",
   colorText: "#ffffff",
@@ -82,7 +84,7 @@ function replaceLegacy(value: unknown, legacy: unknown, current: unknown, path: 
 }
 
 /** What a stored design leaves out has the default of the release that saved it. */
-export const themeDefaults = (stored: { designVersion?: unknown }): Readonly<Theme> =>
+export const themeDefaults = (stored: { designVersion?: unknown }): Readonly<LegacyTheme> =>
   stored.designVersion === undefined ? LEGACY_THEME_DEFAULTS : DEFAULT_THEME
 
 /**

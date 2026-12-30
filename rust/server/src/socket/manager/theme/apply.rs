@@ -306,6 +306,27 @@ mod tests {
         assert_eq!(save_and_reload(chosen).await["designVersion"], 2);
     }
 
+    #[tokio::test]
+    async fn saving_an_existing_svg_logo_still_works() {
+        let _dir = WorkingDir::scratch("svg-logo");
+        let (_client, _socket, ctx, server) =
+            connect_with_role(1, "admin", "svg-logo", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        fs::write("config/theme/school.svg", "<svg/>").unwrap();
+        let mut theme = get_default_theme();
+        theme["logo"] = json!("/theme/school.svg");
+
+        super::apply_theme(&theme, &ctx).await.unwrap();
+
+        let stored: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string("config/theme/theme.json").unwrap()).unwrap();
+        assert_eq!(stored["logo"], "/theme/school.svg");
+        assert_eq!(
+            fs::read_to_string("config/theme/school.svg").unwrap(),
+            "<svg/>"
+        );
+    }
+
     #[test]
     fn true_flags_clamped_to_false_when_files_absent() {
         let dir = scratch("absent");

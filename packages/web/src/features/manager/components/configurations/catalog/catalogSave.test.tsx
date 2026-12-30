@@ -60,6 +60,9 @@ vi.mock(
 vi.mock("@razzoozle/web/components/labels/LabelChip", () => ({
   default: ({ label }: { label: { name: string } }) => label.name,
 }))
+vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
+  default: ({ open, children }: { open: boolean; children: ReactNode }) => open ? children : null,
+}))
 vi.mock("@razzoozle/web/components/ui/ActionFooter.compact", () => ({
   ActionFooterCompact: ({ actions }: import("@razzoozle/web/components/ui").CompactIconBarProps) =>
     actions.map(({ key, onClick, testId }) => (
@@ -85,6 +88,8 @@ vi.mock("@radix-ui/react-dialog", () => ({
 
     return children
   },
+  Portal: ({ children }: { children: ReactNode }) => children,
+  Overlay: () => null,
   Content: ({
     children,
     onCloseAutoFocus,
@@ -529,14 +534,7 @@ describe("saving a catalog question", () => {
     click(label)
     expect(labelButton()["aria-pressed"]).toBe(false)
 
-    expect(
-      find(
-        (props) =>
-          typeof props.className === "string" &&
-          props.className.includes("min-h-0") &&
-          props.disabled === true,
-      ).disabled,
-    ).toBe(true)
+    expect(find((props) => props["aria-disabled"] === true).disabled).toBe(true)
   })
 
   it("keeps a drop-pin zone unchanged while the save is in flight", () => {
@@ -586,13 +584,12 @@ describe("saving a catalog question", () => {
 })
 
 describe("focus", () => {
-  it("is trapped, with the type list inside the dialog", () => {
+  it("can open the type picker from the modal catalog editor", () => {
     perform(() => manager.openAddModal())
     expect(dialog.modal).toBe(true)
 
     click(find((p) => p["data-testid"] === "question-type-trigger"))
 
-    // findAll only sees the rendered tree, not a portal to <body>.
     expect(findAll((p) => p.role === "listbox")).toHaveLength(1)
   })
 
@@ -993,6 +990,16 @@ describe("tags of an entry that can only be viewed", () => {
     ]) {
       expect(labelProps.className).toBe("block text-sm font-medium text-ink-muted")
     }
+
+    const labelButton = byLabel("Bio")
+    expect(labelButton).toBeDefined()
+    expect(
+      findAll((props) =>
+        typeof props.className === "string" &&
+        props.className.includes("shadow-flat") &&
+        props.className.includes("border-hairline"),
+      ),
+    ).toHaveLength(0)
   })
 })
 

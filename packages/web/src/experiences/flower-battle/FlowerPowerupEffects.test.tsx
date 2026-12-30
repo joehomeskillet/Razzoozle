@@ -2,13 +2,20 @@
 
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import type { Theme } from "@razzoozle/common/types/theme"
 
 import {
   AcidCloudTiming,
   UmbrellaTiming,
 } from "./flower-battle-motion"
 
-let mockReducedMotion: boolean | null = false
+let motionMode: Theme["motionMode"] = "normal"
+let soundMode: Theme["soundMode"] = "normal"
+
+vi.mock("@razzoozle/web/features/theme/store", () => ({
+  useThemeStore: (select: (s: { theme: Pick<Theme, "motionMode" | "soundMode">; loaded: boolean }) => unknown) =>
+    select({ theme: { motionMode, soundMode }, loaded: true }),
+}))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -27,7 +34,6 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("motion/react", () => ({
-  useReducedMotion: () => mockReducedMotion,
   useMotionValue: (initial: number) => {
     let current = initial
     return {
@@ -41,11 +47,17 @@ vi.mock("motion/react", () => ({
   motion: {
     g: ({
       children,
+      style,
       ...rest
     }: {
       children?: React.ReactNode
+      style?: { opacity?: { get: () => number } }
       [key: string]: unknown
-    }) => <g {...rest}>{children}</g>,
+    }) => (
+      <g {...rest} data-opacity={style?.opacity?.get()}>
+        {children}
+      </g>
+    ),
     circle: ({
       children,
       ...rest
@@ -86,7 +98,8 @@ import { FlowerPowerupEffects } from "./FlowerPowerupEffects"
 import { ANCHOR_POSITIONS } from "./flower-plant.constants"
 
 afterEach(() => {
-  mockReducedMotion = false
+  motionMode = "normal"
+  soundMode = "normal"
   vi.mocked(useSoundUrl).mockClear()
   vi.mocked(useSound).mockClear()
   playFertilizerMock.mockClear()
@@ -98,6 +111,15 @@ const countAttr = (html: string, testId: string): number =>
   (html.match(new RegExp(`data-testid="${testId}"`, "g")) ?? []).length
 
 describe("FlowerPowerupEffects", () => {
+  it("shows the fertilizer symbol without grains when motion is off", () => {
+    motionMode = "off"
+    const html = renderToStaticMarkup(
+      <FlowerPowerupEffects activeEffects={[]} fertilizerPlayKey={1} />,
+    )
+    expect(html).toMatch(/data-testid="flower-powerup-fertilizer-effect"[^>]*data-opacity="1"/)
+    expect(countAttr(html, "flower-powerup-fertilizer-grain")).toBe(0)
+  })
+
   it("returns null when no effects and no fertilizer play", () => {
     const html = renderToStaticMarkup(
       <FlowerPowerupEffects activeEffects={[]} />,
@@ -193,7 +215,7 @@ describe("FlowerPowerupEffects", () => {
   })
 
   it("reduced motion: text + icon without particle animations", () => {
-    mockReducedMotion = true
+    motionMode = "calm"
     const html = renderToStaticMarkup(
       <FlowerPowerupEffects
         activeEffects={["umbrella_shield", "acid_rain", "sunbeam"]}
@@ -226,14 +248,14 @@ describe("FlowerPowerupEffects", () => {
 
 describe("FlowerPowerupEffects — Audio Decoupling from Reduced-Motion (WP flbrm-1)", () => {
   it("Sunbeam effect renders correctly in both reduced and normal motion", () => {
-    mockReducedMotion = false
+    motionMode = "normal"
     const htmlNormal = renderToStaticMarkup(
       <FlowerPowerupEffects activeEffects={["sunbeam"]} />,
     )
     expect(htmlNormal).toContain('data-testid="flower-powerup-sunbeam-effect"')
     expect(htmlNormal).toContain('data-testid="flower-powerup-sunbeam-ray"')
 
-    mockReducedMotion = true
+    motionMode = "calm"
     const htmlReduced = renderToStaticMarkup(
       <FlowerPowerupEffects activeEffects={["sunbeam"]} />,
     )
@@ -242,14 +264,14 @@ describe("FlowerPowerupEffects — Audio Decoupling from Reduced-Motion (WP flbr
   })
 
   it("AcidRain effect renders correctly in both reduced and normal motion", () => {
-    mockReducedMotion = false
+    motionMode = "normal"
     const htmlNormal = renderToStaticMarkup(
       <FlowerPowerupEffects activeEffects={["acid_rain"]} />,
     )
     expect(htmlNormal).toContain('data-testid="flower-powerup-acid-rain-effect"')
     expect(htmlNormal).toContain('data-testid="flower-powerup-acid-droplet"')
 
-    mockReducedMotion = true
+    motionMode = "calm"
     const htmlReduced = renderToStaticMarkup(
       <FlowerPowerupEffects activeEffects={["acid_rain"]} />,
     )
@@ -259,7 +281,7 @@ describe("FlowerPowerupEffects — Audio Decoupling from Reduced-Motion (WP flbr
   })
 
   it("all three effects render simultaneously with reduced motion without errors", () => {
-    mockReducedMotion = true
+    motionMode = "calm"
     const html = renderToStaticMarkup(
       <FlowerPowerupEffects
         activeEffects={["sunbeam", "acid_rain"]}
@@ -274,6 +296,18 @@ describe("FlowerPowerupEffects — Audio Decoupling from Reduced-Motion (WP flbr
 })
 
 describe("FlowerPowerupEffects — Powerup SFX slots (WP-27)", () => {
+  it.each([["quiet", 0.06, true], ["off", 0, false]] as const)(
+    "applies %s to every powerup sound",
+    (mode, volume, soundEnabled) => {
+      soundMode = mode
+      renderToStaticMarkup(
+        <FlowerPowerupEffects activeEffects={["sunbeam", "acid_rain"]} fertilizerPlayKey={1} />,
+      )
+      for (const slot of ["flowerFertilizer", "flowerSunbeam", "flowerAcidRain"]) {
+        expect(useSound).toHaveBeenCalledWith(`/sounds/${slot}.mp3`, { volume, soundEnabled })
+      }
+    },
+  )
   it("resolves flowerFertilizer slot for fertilizer effect", () => {
     renderToStaticMarkup(
       <FlowerPowerupEffects activeEffects={[]} fertilizerPlayKey={1} />,

@@ -1,4 +1,3 @@
-import type { SoundSlot } from "@razzoozle/common/constants"
 import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 import { create } from "zustand"
 
@@ -8,9 +7,7 @@ interface ThemeState {
   setPlayTheme: (_theme: Theme | null) => void
   /** True once a complete theme is available. */
   loaded: boolean
-  pendingSounds: Partial<Theme["sounds"]>
   setTheme: (_theme: Theme) => void
-  setSound: (_slot: SoundSlot, _assetRef: string) => void
   initializeTheme: (_theme: Theme) => Theme | undefined
 }
 
@@ -26,7 +23,6 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   theme: DEFAULT_THEME,
   globalTheme: null,
   loaded: false,
-  pendingSounds: {},
   setPlayTheme: (theme) => set((state) => {
     const global = state.globalTheme ?? state.theme
     return theme
@@ -35,17 +31,12 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   }),
   setTheme: (theme) => set((state) => ({
     ...(state.globalTheme ? { globalTheme: theme, theme: playTheme(state.theme, theme) } : { theme }),
-    loaded: true, pendingSounds: {},
-  })),
-  setSound: (slot, assetRef) => set(({ theme, loaded, pendingSounds }) => ({
-    theme: { ...theme, sounds: { ...theme.sounds, [slot]: assetRef } },
-    pendingSounds: loaded ? pendingSounds : { ...pendingSounds, [slot]: assetRef },
+    loaded: true,
   })),
   initializeTheme: (theme) => {
-    const { loaded, pendingSounds, setTheme } = get()
+    const { loaded, setTheme } = get()
     if (loaded) return
-    const next = { ...theme, sounds: { ...theme.sounds, ...pendingSounds } }
-    setTheme(next)
+    setTheme(theme)
     return get().theme
   },
 }))

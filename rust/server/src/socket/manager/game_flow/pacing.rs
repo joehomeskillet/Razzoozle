@@ -123,7 +123,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
 
                 let delta_clamped = delta_seconds.clamp(-60, 60);
 
-                if game.is_outdated_host_command(&payload) {
+                if !game.selected_modes.time_limit_enabled() || game.is_outdated_host_command(&payload) {
                     info!("manager:adjustTimer ignored: outdated, gameId={}", game_id);
                     return Err(Refusal::Outdated);
                 }
@@ -2008,6 +2008,36 @@ mod tests {
             .find(|(event, _)| event == constants::flower_battle::POWERUP_VOTE_ACK)
             .unwrap();
         assert_eq!(ack["accepted"], true, "{ack}");
+    }
+
+    #[tokio::test]
+    async fn untimed_round_preserves_reading_pause_and_host_skip() {
+        let round = start_round(None, 2).await;
+        {
+            let mut game = round.game_ref.lock().unwrap();
+            game.selected_modes.time_limit = Some(false);
+            game.engine.set_time_limit(false);
+        }
+        wait_until(&round.game_ref, shows(Status::ShowQuestion)).await;
+        assert_eq!(
+            round
+                .click(constants::manager::PAUSE_GAME, "SHOW_QUESTION")
+                .await,
+            true
+        );
+        tokio::time::pause();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        tokio::time::resume();
+        assert!(round.game_ref.lock().unwrap().paused);
+        round.resume("SHOW_QUESTION").await;
+        wait_until(&round.game_ref, shows(Status::SelectAnswer)).await;
+        assert_eq!(
+            round
+                .click(constants::manager::SKIP_QUESTION, "SELECT_ANSWER")
+                .await,
+            true
+        );
+        wait_until(&round.game_ref, shows(Status::ShowResponses)).await;
     }
 
     #[tokio::test]

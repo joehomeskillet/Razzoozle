@@ -28,7 +28,6 @@ import {
   ACHIEVEMENT_META,
   TIER_ACCENT,
   TIER_INDEX,
-  getAchievementDisplay,
   loadAchievementMeta,
   type AchievementMeta,
 } from "@razzoozle/web/features/game/utils/achievements"
@@ -36,6 +35,7 @@ import { AnimatePresence, motion } from "motion/react"
 import { Coins, Flame, Star, Zap } from "lucide-react"
 import type { ReactNode } from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { trophyName } from "@razzoozle/web/features/game/utils/trophyName"
 import { useTranslation } from "react-i18next"
 
 interface RewardItem {
@@ -75,7 +75,7 @@ const RewardStack = ({
 }: Props) => {
   const reveal = useReveal()
   const reduced = reveal.reduced
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   // Server-merged metadata (name/description overrides). Fetched at most once.
   const [mergedList, setMergedList] = useState<MergedAchievement[]>([])
@@ -97,10 +97,6 @@ const RewardStack = ({
 
     for (const meta of metas) {
       const merged = mergedList.find((m) => m.id === meta.id)
-      const display = getAchievementDisplay(meta.id, merged, {
-        name: t(`${meta.i18nKey}.name`, { defaultValue: meta.id }),
-        desc: t(`${meta.i18nKey}.desc`, { defaultValue: "" }),
-      })
       result.push({
         id: meta.id,
         icon: (
@@ -110,7 +106,7 @@ const RewardStack = ({
             size="sm"
           />
         ),
-        title: display.name,
+        title: trophyName(meta.id, merged, t, i18n.language),
         badge: t(`game:tier.${meta.tier}`),
         accent: TIER_ACCENT[meta.tier],
         durationMs:
@@ -168,7 +164,7 @@ const RewardStack = ({
     // oxlint-disable-next-line
   }, [
     achievementIds,
-    mergedList,
+    mergedList, i18n.language,
     streak,
     streakBonus,
     bonus,

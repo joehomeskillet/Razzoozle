@@ -4,6 +4,7 @@ import Button from "@razzoozle/web/components/Button"
 import DateInput from "@razzoozle/web/components/DateInput"
 import Input from "@razzoozle/web/components/Input"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
+import { SelectionBar } from "@razzoozle/web/components/manager/SelectionBar"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import { EmptyState, SearchField } from "@razzoozle/web/features/manager/components/console"
@@ -163,6 +164,8 @@ function propsOf<T extends ElementType>(
   if (!props) throw new Error("Expected component was not rendered")
   return props
 }
+
+const bulkAction = (tree: ReactNode, name: string) => propsOf(tree, SelectionBar).actions.find(({ key }) => key === name)!
 
 const class5a = { id: 1, name: "5a", createdAt: "2026-01-01", studentCount: 1 }
 const student = {
@@ -626,10 +629,47 @@ describe("class management", () => {
     expect(propsOf(render(), ClassList).classes[1]?.students?.[0]?.birthdate).toBe(updated.birthdate)
   })
 
+  it("keeps classes selected that a search or the status hides, and counts them before deleting", () => {
+    const render = mountClasses()
+    receive(EVENTS.CLASS.DATA, [class5a, { ...class5a, id: 2, name: "6b", studentCount: 4, active: false }])
+    propsOf(render(), SelectionBar).onToggleAll()
+    const selected = () => { render(); return propsOf(render(), SelectionBar).selectedCount }
+    propsOf(render(), SearchField).onChange("5a")
+    expect(selected()).toBe(2)
+    propsOf(render(), SearchField).onChange("")
+    propsOf(render(), FilterPill, (p) => p.children === "manager:classes.filterActive").onClick()
+    expect(selected()).toBe(2)
+
+    bulkAction(render(), "delete").onClick()
+    const dialog = propsOf(render(), AlertDialog, (p) => p.title === "manager:classes.bulkConfirmTitleDelete")
+    expect(renderToStaticMarkup(<>{dialog.description}</>)).toContain("5a, 6b")
+    dialog.onConfirm()
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.BULK_DELETE, { ids: [1, 2] })
+  })
+
+  it("keeps students selected that a search hides, and names them before deleting", () => {
+    const state = createState()
+    const render = () => renderComponent(state, ConfigSchueler)
+    render()
+    receive(EVENTS.CLASS.ALL_STUDENTS_DATA, {
+      students: [{ ...student, classes: [] }, { id: 8, displayName: "Ben Kunz", firstName: "Ben", lastName: "Kunz", classes: [] }],
+    })
+    propsOf(render(), SelectionBar).onToggleAll()
+    propsOf(render(), SearchField).onChange("Ben")
+    render()
+    expect(propsOf(render(), StudentList).students).toHaveLength(1)
+    expect(propsOf(render(), SelectionBar).selectedCount).toBe(2)
+
+    bulkAction(render(), "delete").onClick()
+    const dialog = propsOf(render(), AlertDialog, (p) => p.title === "manager:schueler.bulkConfirmTitleDelete")
+    expect(dialog.description).toContain("Anna Maria Müller")
+    expect(dialog.description).toContain("Ben Kunz")
+  })
+
   it("allows retrying a failed bulk deletion with the same selection", () => {
     const render = mountClasses()
     propsOf(render(), ClassList).onToggleSelect?.(1)
-    const openConfirmation = () => propsOf(render(), Button, (p) => p.children === "manager:bulk.deleteSelected").onClick?.({} as never)
+    const openConfirmation = () => bulkAction(render(), "delete").onClick()
     const confirmation = () => propsOf(render(), AlertDialog, (p) => p.title === "manager:classes.bulkConfirmTitleDelete")
     openConfirmation()
     expect(confirmation().open).toBe(true)
@@ -649,7 +689,7 @@ describe("class management", () => {
   it.each(["disconnect", "timeout"])("unlocks a bulk deletion after %s and reloads the list with the selection intact", (failure) => {
     const render = mountClasses()
     propsOf(render(), ClassList).onToggleSelect?.(1)
-    const openConfirmation = () => propsOf(render(), Button, (p) => p.children === "manager:bulk.deleteSelected").onClick?.({} as never)
+    const openConfirmation = () => bulkAction(render(), "delete").onClick()
     const confirmation = () => propsOf(render(), AlertDialog, (p) => p.title === "manager:classes.bulkConfirmTitleDelete")
     openConfirmation()
     confirmation().onConfirm()
@@ -687,7 +727,7 @@ describe("class management", () => {
       list.onDelete(student)
     } else {
       list.onToggleSelect?.(student.id)
-      propsOf(render(), Button, (p) => p.children === "manager:bulk.deleteSelected").onClick?.({} as never)
+      bulkAction(render(), "delete").onClick()
     }
     const description = renderToStaticMarkup(propsOf(render(), AlertDialog, (p) => p.open === true).description)
     expect(description).toContain("Auftragsversuche")
@@ -701,9 +741,9 @@ describe("class management", () => {
     render()
     receive(EVENTS.CLASS.ALL_STUDENTS_DATA, data)
     propsOf(render(), StudentList).onToggleSelect?.(student.id)
-    const deleteButton = () => propsOf(render(), Button, (p) => p.children === "manager:bulk.deleteSelected")
+    const deleteButton = () => bulkAction(render(), "delete")
     const confirmation = () => propsOf(render(), AlertDialog, (p) => p.title === "manager:schueler.bulkConfirmTitleDelete")
-    deleteButton().onClick?.({} as never)
+    deleteButton().onClick()
     expect(confirmation().open).toBe(true)
     confirmation().onConfirm()
     expect(deleteButton().disabled).toBe(true)
@@ -730,7 +770,7 @@ describe("class management", () => {
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.LIST_ALL_STUDENTS)
     receive(EVENTS.CLASS.ALL_STUDENTS_DATA, data)
     expect(propsOf(render(), StudentList).selectedIds).toEqual(new Set([student.id]))
-    deleteButton().onClick?.({} as never)
+    deleteButton().onClick()
     confirmation().onConfirm()
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.BULK_DELETE_STUDENT, { studentIds: [student.id] })
     receive(EVENTS.CLASS.BULK_STUDENT_DELETED, { succeeded: [student.id], failed: [] })
@@ -744,7 +784,7 @@ describe("class management", () => {
     receive(EVENTS.CLASS.DATA, [{ ...class5a, active: false }])
     receive(EVENTS.CLASS.ALL_STUDENTS_DATA, { students: [{ ...student, classes: [] }] })
     propsOf(render(), StudentList).onToggleSelect?.(student.id)
-    expect(propsOf(render(), Button, (p) => p.children === "manager:schueler.assignDialogTitle").disabled).toBe(true)
+    expect(bulkAction(render(), "assign").disabled).toBe(true)
   })
 
   it("keeps selected students when one of several class assignments is rejected", () => {
@@ -758,7 +798,7 @@ describe("class management", () => {
     })
     propsOf(render(), StudentList).onToggleSelect?.(student.id)
     expect(findProps(render(), Button, (p) => p.children === "manager:schueler.addToClass")).toBeUndefined()
-    propsOf(render(), Button, (p) => p.children === "manager:schueler.assignDialogTitle").onClick?.({} as never)
+    bulkAction(render(), "assign").onClick()
     const assign = () => propsOf(render(), Button, (p) => p.children === "common:add")
     expect(assign().disabled).toBe(false)
     assign().onClick?.({} as never)

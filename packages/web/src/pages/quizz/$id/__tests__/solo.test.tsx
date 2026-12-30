@@ -81,42 +81,25 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: { component: React.ComponentType }) => opts,
   useNavigate: () => vi.fn(),
   useParams: () => ({ id: currentRouteId }),
-  useSearch: () => ({}),
 }))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,
+    i18n: { language: "de" },
   }),
 }))
+vi.mock("@razzoozle/web/features/game/phone/FitText", () => ({ FitText: ({ text }: { text: string }) => <span>{text}</span> }))
 
-vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({
-  default: ({ subject, totalPoints, replayDisabled, leaderboardStatus, onReplay }: {
-    subject: string
-    totalPoints: number
-    replayDisabled?: boolean
-    leaderboardStatus?: string
-    onReplay?: () => void
-  }) => (
-    <div
-      data-testid="finished-screen"
-      data-subject={subject}
-      data-points={totalPoints}
-      data-replay={replayDisabled ? "locked" : "open"}
-      data-leaderboard={leaderboardStatus ?? "landed"}
-    >
-      {onReplay && (
-        <button type="button" data-testid="solo-finished-restart" onClick={onReplay}>
-          replay
-        </button>
-      )}
-    </div>
-  ),
-}))
-
-vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
-  default: ({ phaseKey }: { phaseKey: string }) => <main data-phase-key={phaseKey} />,
-}))
+const mounts: string[] = []
+vi.mock("@razzoozle/web/features/game/phone/solo/PhoneSoloQuestion", async () => {
+  const { useState } = await import("react")
+  const View = ({ question }: { question: { question: string } }) => {
+    useState(() => mounts.push(question.question))
+    return null
+  }
+  return { PhoneSoloQuestion: View, PhoneSoloReading: () => null }
+})
 
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   default: ({
@@ -199,26 +182,42 @@ describe("soloDiscardTargetMatches", () => {
   })
 })
 
+function stageRoot() {
+  const domDocument = Object.assign(createDomDocument(), {
+    createElementNS: (_ns: string, tag: string) => domDocument.createElement(tag),
+  })
+  Object.assign(domDocument, { documentElement: domDocument.createElement("html") })
+  vi.stubGlobal("document", domDocument)
+  vi.stubGlobal("window", domDocument.defaultView)
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  return createRoot(domDocument.createElement("div") as unknown as HTMLElement)
+}
+
 describe("SoloPlayPage screen changes", () => {
   afterEach(() => {
     mockStore.questions = []
     mockStore.currentIndex = 0
   })
 
-  it("changes the screen from question to answers, but not from answers to result", () => {
-    mockStore.questions = [{ question: "A?" }, { question: "B?" }]
-    const screen = (phase: SoloPhase, index = 0) => {
+  it("keeps the answers on screen for the result and starts afresh with the next question", async () => {
+    const root = stageRoot()
+    mockStore.questions = ["A?", "B?"].map(question => ({ question, cooldown: 60 }))
+    mounts.length = 0
+    const screen = async (phase: SoloPhase, index = 0) => {
       mockStore.phase = phase
       mockStore.currentIndex = index
-      return /data-phase-key="([^"]+)"/.exec(renderToStaticMarkup(<SoloPlayPage />))?.[1]
+      await flushAct(() => root.render(<SoloPlayPage />))
+      return [...mounts]
     }
 
-    expect(screen("answering")).toBeDefined()
-    expect(screen("answering")).not.toBe(screen("question"))
-    // A new key would restart the countdown and the answer music.
-    expect(screen("result")).toBe(screen("answering"))
-    expect(screen("question", 1)).not.toBe(screen("question"))
-    expect(screen("question", 1)).not.toBe(screen("result"))
+    expect(await screen("question")).toEqual([])
+    expect(await screen("answering")).toEqual(["A?"])
+    // A second mount would restart the countdown and the answer music.
+    expect(await screen("result")).toEqual(["A?"])
+    expect(await screen("question", 1)).toEqual(["A?"])
+    expect(await screen("answering", 1)).toEqual(["A?", "B?"])
+    await flushAct(() => root.unmount())
+    vi.unstubAllGlobals()
   })
 })
 
@@ -281,15 +280,17 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
 
     expect(html).toContain('data-testid="solo-score-submit-error"')
     expect(html).toContain('role="alert"')
-    expect(html).toContain("errors:game.submitNetworkTitle")
     expect(html).toContain("errors:game.submitNetworkMessage")
-    expect(html).toContain('data-testid="solo-score-retry"')
-    expect(html).toContain("errors:game.submitRetry")
-    expect(html).toContain('data-testid="finished-screen"')
+    expect(html).toContain('data-testid="solo-score-submit-retry"')
+    expect(html).toContain("game:phone.solo.sendAgain")
+    expect(html).toContain('data-testid="solo-finished"')
   })
 
   it("locks replay during submission and offers replay alongside retry after a failure", () => {
-    const replay = () => /data-replay="(\w+)"/.exec(renderToStaticMarkup(<SoloPlayPage />))?.[1]
+    const replay = () => {
+      const button = /<button[^>]*data-testid="solo-finished-restart"[^>]*>/.exec(renderToStaticMarkup(<SoloPlayPage />))?.[0]
+      return button?.includes("disabled=\"\"") ? "locked" : button && "open"
+    }
 
     expect(replay()).toBe("open")
     mockStore.isSubmittingScore = true
@@ -299,7 +300,7 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
     expect(replay()).toBe("open")
     mockStore.submitError = { kind: "rejected", reason: "other", status: 500 }
     expect(replay()).toBe("open")
-    expect(renderToStaticMarkup(<SoloPlayPage />)).toContain('data-testid="solo-score-retry"')
+    expect(renderToStaticMarkup(<SoloPlayPage />)).toContain('data-testid="solo-score-submit-retry"')
     mockStore.submitError = { kind: "rejected", reason: "attemptLimit", status: 403 }
     expect(replay()).toBe("open")
   })
@@ -333,20 +334,18 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
 
     mockStore.submitError = { kind: "rejected", reason: "other", status: 429 }
     const html429 = renderToStaticMarkup(<SoloPlayPage />)
-    expect(html429).toContain('data-testid="solo-score-retry"')
+    expect(html429).toContain('data-testid="solo-score-submit-retry"')
 
     mockStore.submitError = { kind: "rejected", reason: "other", status: 404 }
     const html404 = renderToStaticMarkup(<SoloPlayPage />)
-    expect(html404).toContain("errors:game.submitRejectedTitle")
     expect(html404).toContain("errors:game.submitRejectedOther")
-    expect(html404).not.toContain('data-testid="solo-score-retry"')
+    expect(html404).not.toContain('data-testid="solo-score-submit-retry"')
 
     mockStore.submitError = { kind: "rejected", reason: "deadline", status: 403 }
     const htmlDeadline = renderToStaticMarkup(<SoloPlayPage />)
 
-    expect(htmlDeadline).toContain("errors:game.submitRejectedTitle")
     expect(htmlDeadline).toContain("errors:game.submitDeadlinePassed")
-    expect(htmlDeadline).not.toContain('data-testid="solo-score-retry"')
+    expect(htmlDeadline).not.toContain('data-testid="solo-score-submit-retry"')
 
     for (const status of [408, 429, 500, 502, 503, 504]) {
       expect(
@@ -360,7 +359,7 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
     const html = renderToStaticMarkup(<SoloPlayPage />)
 
     expect(html).not.toContain('data-testid="solo-score-submit-error"')
-    expect(html).toContain('data-testid="finished-screen"')
+    expect(html).toContain('data-testid="solo-finished"')
   })
 })
 
@@ -384,6 +383,7 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
         }
       },
     })
+    Object.assign(domDocument, { documentElement: domDocument.createElement("html") })
     vi.stubGlobal("document", domDocument)
     vi.stubGlobal("window", domDocument.defaultView)
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
@@ -421,9 +421,24 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
     expect(mockStore.reset).toHaveBeenCalledExactlyOnceWith({ keepProgress: true })
   })
 
-  it("does not wait for the leaderboard of a score that was sent before", () => {
-    mockStore.scoreSent = true
-    expect(renderToStaticMarkup(<SoloPlayPage />)).toContain('data-leaderboard="landed"')
+  it("names the place once the leaderboard has landed", () => {
+    mockStore.answers = [{ questionIndex: 0, correct: true, points: 250, achievements: [] }]
+    const html = () => renderToStaticMarkup(<SoloPlayPage />)
+    try {
+      mockStore.isSubmittingScore = true
+      expect(html()).toContain("game:phone.solo.right<")
+      mockStore.isSubmittingScore = false
+      mockStore.submitError = { kind: "network" }
+      expect(html()).toContain("game:phone.solo.right<")
+      mockStore.submitError = null
+      // Also for a score that was sent before.
+      mockStore.scoreSent = true
+      mockStore.leaderboard = [{ playerName: "Alex", score: 250, answeredAt: "" }]
+      expect(html()).toContain("game:phone.solo.rightRank<")
+    } finally {
+      mockStore.answers = []
+      mockStore.leaderboard = []
+    }
   })
 
   it("loads the quiz again after an error", async () => {
@@ -444,40 +459,12 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
     await flushAct(() => root.unmount())
   })
 
-  it("tells a leaderboard on its way from a failed and from a landed one", async () => {
-    type El = ReturnType<ReturnType<typeof createDomDocument>["createElement"]>
-    const domDocument = (globalThis as unknown as { document: ReturnType<typeof createDomDocument> })
-      .document
-    const container = domDocument.createElement("div")
-    const root = createRoot(container as unknown as HTMLElement)
-    const status = (node: El): string | null =>
-      node.getAttribute?.("data-leaderboard") ??
-      ((node.children ?? []) as El[]).reduce<string | null>((found, child) => found ?? status(child), null)
-    const shown: (string | null)[] = []
-    const show = async () => {
-      await flushAct(() => root.render(<SoloPlayPage />))
-      shown.push(status(container))
-    }
-    mockStore.resumePendingScore.mockReturnValue(true)
-    // The score is not sent before the first paint.
-    expect(renderToStaticMarkup(<SoloPlayPage />)).toContain('data-leaderboard="loading"')
-    mockStore.isSubmittingScore = true
-    await show()
-    mockStore.isSubmittingScore = false
-    mockStore.submitError = { kind: "network" }
-    await show()
-    mockStore.submitError = null
-    await show()
-    expect(shown).toEqual(["loading", "failed", "landed"])
-    await flushAct(() => root.unmount())
-  })
-
   it("asks for a new name before it sends a score with a refused one", async () => {
     const domDocument = (globalThis as unknown as { document: ReturnType<typeof createDomDocument> })
       .document
     // The name field takes the focus when it mounts.
     const createElement = domDocument.createElement.bind(domDocument)
-    domDocument.createElement = (tag) => Object.assign(createElement(tag), { focus() {} })
+    domDocument.createElement = (tag) => Object.assign(createElement(tag), { focus() {}, getBoundingClientRect: () => ({ bottom: 0 }) })
     const htmlRoot = domDocument.createElement("html")
     Object.assign(domDocument, { documentElement: htmlRoot })
     const root = createRoot(domDocument.createElement("div") as unknown as HTMLElement)
@@ -486,7 +473,7 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
     const html = renderToStaticMarkup(<SoloPlayPage />)
     expect(html).toContain("game:usernameRequired")
     expect(html).toContain("common:submit")
-    expect(html).not.toContain('data-testid="finished-screen"')
+    expect(html).not.toContain('data-testid="solo-finished"')
 
     await flushAct(() => {
       root.render(<SoloPlayPage />)
@@ -524,7 +511,7 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
 
     expect(mockStore.loadQuiz).toHaveBeenCalledTimes(1)
     const firstSignal = mockStore.loadQuiz.mock.calls[0]?.[1] as AbortSignal
-    expect(mockStore.loadQuiz).toHaveBeenNthCalledWith(1, "quiz-a", firstSignal, undefined)
+    expect(mockStore.loadQuiz).toHaveBeenNthCalledWith(1, "quiz-a", firstSignal)
     expect(firstSignal.aborted).toBe(false)
     expect(mockStore.finishGame).toHaveBeenCalledTimes(1)
     expect(mockStore.finishGame).toHaveBeenNthCalledWith(1, "quiz-a")
@@ -546,7 +533,7 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
     expect(mockStore.reset).toHaveBeenCalledTimes(1)
     expect(mockStore.loadQuiz).toHaveBeenCalledTimes(2)
     const secondSignal = mockStore.loadQuiz.mock.calls[1]?.[1] as AbortSignal
-    expect(mockStore.loadQuiz).toHaveBeenNthCalledWith(2, "quiz-b", secondSignal, undefined)
+    expect(mockStore.loadQuiz).toHaveBeenNthCalledWith(2, "quiz-b", secondSignal)
     expect(secondSignal.aborted).toBe(false)
     // Must not submit quiz-b while store still holds quiz-a's finished state.
     expect(mockStore.finishGame).toHaveBeenCalledTimes(1)
@@ -619,6 +606,7 @@ describe("SoloPlayPage replay keeps a sendable score", () => {
         }
       },
     })
+    Object.assign(domDocument, { documentElement: domDocument.createElement("html") })
     vi.stubGlobal("document", domDocument)
     vi.stubGlobal("window", domDocument.defaultView)
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)

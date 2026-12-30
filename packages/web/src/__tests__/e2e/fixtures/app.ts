@@ -31,7 +31,10 @@ export const COLOR_MIX = "(color: color-mix(in srgb, red, blue))"
 const PROBE = `<style>@supports ${COLOR_MIX} { :root { --contrast-pass: modern } }
   @supports not ${COLOR_MIX} { :root { --contrast-pass: chrome100 } }</style>`
 
-/** Stands in for socket.io-client: connects at once, sends nothing, receives what the test says. */
+/**
+ * Stands in for socket.io-client: connects at once, sends nothing, receives what the
+ * test says. A request with an acknowledgement gets its entry of `window.gameReplies`.
+ */
 const socketModule = `
   const emitter = () => {
     const handlers = new Map()
@@ -53,9 +56,16 @@ const socketModule = `
       const run = (...args) => { socket.off(event, run); handler(...args) }
       socket.on(event, run)
     },
-    emit: () => socket,
-    timeout: () => ({ emit: (event, ...args) => {
-      if (event === ${JSON.stringify(EVENTS.MANAGER.GET_CONFIG)}) args.at(-1)?.(null, true)
+    emit: (...message) => {
+      window.game.sent.push(message)
+      return socket
+    },
+    timeout: () => ({ emitWithAck: (event, ...args) => new Promise((resolve, reject) => {
+      socket.timeout().emit(event, ...args, (error, reply) => error ? reject(error) : resolve(reply))
+    }), emit: (event, ...args) => {
+      window.game.sent.push([event, ...args])
+      const replies = { ${JSON.stringify(EVENTS.MANAGER.GET_CONFIG)}: true, ...window.gameReplies }
+      if (event in replies) args.at(-1)?.(null, replies[event])
       else args.at(-1)?.(new Error("no server"))
     } }),
     onAny: () => {},
@@ -73,6 +83,8 @@ const socketModule = `
     },
   }
   window.game = {
+    /** Everything the app has sent. */
+    sent: [],
     connected: () => socket.connected,
     receive: socket.fire,
     drop: () => {
@@ -87,15 +99,14 @@ const socketModule = `
   export const io = () => socket
 `
 
-/** An alias stands in for one module of the app. */
-export async function buildApp(alias: Record<string, string> = {}) {
+export async function buildApp() {
   const bundle = await build({
     root: WEB,
     configFile: false,
     envDir: false,
     logLevel: "error",
     define: { __APP_VERSION__: JSON.stringify("contrast") },
-    resolve: { alias: { ...alias, "@razzoozle/web": join(WEB, "src"), "@razzoozle/common": join(WEB, "../common/src") } },
+    resolve: { alias: { "@razzoozle/web": join(WEB, "src"), "@razzoozle/common": join(WEB, "../common/src") } },
     plugins: [tailwindcss(), {
       name: "contrast-app",
       enforce: "pre",
@@ -140,7 +151,10 @@ export async function serve(page: Page | BrowserContext) {
     const { pathname } = new URL(route.request().url())
     const file = files[pathname]
     if (file) return route.fulfill(file)
-    if (route.request().resourceType() === "document") return route.fulfill({ contentType: "text/html", body: app.html })
+    if (route.request().resourceType() === "document") {
+      // Like rust/server/src/http/security_headers.rs: only our own pages may hold a page in a frame.
+      return route.fulfill({ contentType: "text/html", headers: { "X-Frame-Options": "SAMEORIGIN" }, body: app.html })
+    }
     const path = join(WEB, "public", pathname)
     return existsSync(path) ? route.fulfill({ path }) : route.fulfill({ status: 404 })
   })

@@ -29,7 +29,7 @@ import ConfigKlassen from "@razzoozle/web/features/manager/components/configurat
 import ConfigSchueler from "@razzoozle/web/features/manager/components/configurations/schueler"
 import ConfigLabels from "@razzoozle/web/features/manager/components/configurations/labels/ConfigLabels"
 import RunningGamesSection from "@razzoozle/web/features/manager/components/console/RunningGamesSection"
-import { navItemState } from "@razzoozle/web/features/manager/components/console/NavItem"
+import { headerItemState } from "@razzoozle/web/features/manager/components/console/NavItem"
 import ConsoleShell, {
   type ConsoleNavItem,
 } from "@razzoozle/web/features/manager/components/console/ConsoleShell"
@@ -55,6 +55,7 @@ import {
   Play,
   Puzzle,
   Radio,
+  SlidersHorizontal,
   Sparkles,
   Terminal,
   Trophy,
@@ -175,7 +176,7 @@ const TAB_VIEWS: Record<(typeof BUILTIN_TAB_RULES)[number]["key"], TabView> = {
   },
   gamemode: {
     nameKey: "manager:tabs.gamemode",
-    icon: Users,
+    icon: SlidersHorizontal,
     component: ConfigGameMode,
     actionFooter: "none",
     actionFooterReason:
@@ -360,7 +361,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
             aria-label={t("manager:tabs.profile")}
             aria-current={isProfileActive ? "page" : undefined}
             data-active={isProfileActive ? "true" : undefined}
-            className={navItemState(isProfileActive)}
+            className={headerItemState(isProfileActive)}
           >
             <User className="size-5" aria-hidden />
           </Button>
@@ -372,9 +373,13 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
             disabled={loggingOut}
             title={t("manager:logout")}
             aria-label={t("manager:logout")}
-            className={navItemState(false)}
+            // With the shell's gap-2 this keeps 24px to the profile. The gear
+            // keeps the same distance, so nobody logs out by a near miss.
+            className={clsx(headerItemState(false), "text-sm sm:ml-4 sm:w-auto sm:px-2.5")}
           >
-            <LogOut className="size-5" />
+            {/* Its word is enough where the tabs need the room, most of all in Spanish. */}
+            <LogOut className="size-5 md:max-lg:hidden" aria-hidden />
+            <span className="max-sm:hidden">{t("manager:logout")}</span>
           </Button>
         </>
       }

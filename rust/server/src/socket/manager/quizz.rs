@@ -203,7 +203,7 @@ fn register_write(socket: &SocketRef, ctx: HandlerCtx, event: &'static str) {
     });
 }
 
-/// Writes without an ID (imports, generated quizzes) are never repeated. They
+/// Writes without an ID (generated quizzes) are never repeated. They
 /// take no place in the replay cache and are not subject to its limits.
 async fn write_once(
     user_id: i64,

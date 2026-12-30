@@ -17,11 +17,12 @@ import {
   type PropsWithChildren,
 } from "react"
 import { useTranslation } from "react-i18next"
+import { MathInput } from "./MathInput"
 
 export const QUESTION_TEXT_ID = "question-text"
 
 // Fields in a folded section cannot take the focus.
-const FIELDS = 'input:not([type="radio"]):not(:disabled):not(details:not([open]) *)'
+const FIELDS = 'input:not([type="radio"], [type="checkbox"]):not(:disabled):not(details:not([open]) *)'
 
 /** Enter moves on to the next field. In the last one it does nothing. */
 export const focusNextField = (event: KeyboardEvent<HTMLElement>) => {
@@ -88,9 +89,24 @@ export const EntryInput = ({ className, path, ...props }: EntryInputProps) => {
     <div className={clsx("flex min-w-0 flex-1 flex-col gap-1", className)}>
       <Input
         data-field-message={messageId}
+        data-issue-path={path.join(".")}
         className="w-full aria-invalid:border-status-offline-text"
         {...props}
       />
+      <FieldIssue id={messageId} path={path} />
+    </div>
+  )
+}
+
+type MathEntryProps = ComponentProps<typeof MathInput> & { path: IssuePath }
+
+/** The same row field for text that may contain formulas. */
+export const MathEntry = ({ className, path, ...props }: MathEntryProps) => {
+  const messageId = useId()
+
+  return (
+    <div className={clsx("flex min-w-0 flex-1 flex-col gap-1", className)}>
+      <MathInput data-field-message={messageId} data-issue-path={path.join(".")} {...props} />
       <FieldIssue id={messageId} path={path} />
     </div>
   )
@@ -203,8 +219,9 @@ export const UndoNotice = ({ label, onUndo }: { label?: string; onUndo: () => vo
 export const Disclosure = ({
   label,
   open = false,
+  summaryClassName,
   children,
-}: PropsWithChildren<{ label: string; open?: boolean }>) => {
+}: PropsWithChildren<{ label: string; open?: boolean; summaryClassName?: string }>) => {
   const details = useRef<HTMLDetailsElement>(null)
   useLayoutEffect(() => {
     if (open && details.current) details.current.open = true
@@ -212,7 +229,7 @@ export const Disclosure = ({
 
   return (
     <details ref={details} className="group w-full min-w-0 flex-1">
-      <summary className="-mx-2 flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-sm font-medium text-ink-muted hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
+      <summary className={clsx("flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-sm font-medium text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden", summaryClassName)}>
         <ChevronDown className="size-5 shrink-0 group-open:rotate-180" aria-hidden />
         {label}
       </summary>

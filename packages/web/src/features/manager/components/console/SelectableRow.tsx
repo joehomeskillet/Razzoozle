@@ -4,14 +4,13 @@ import type { ButtonHTMLAttributes, ReactNode } from "react"
 import {
   rowShellBase,
   rowRestState,
-  rowShellDensity,
+  rowShellPadding,
   rowHoverState,
   rowSelectedState,
-  rowFocusState,
+  rowBodyFocusState,
   rowTextClass,
   rowTitleClass,
   rowMetaClass,
-  rowLeadingClass,
 } from "./rowStyles"
 
 export interface SelectableRowProps
@@ -23,8 +22,6 @@ export interface SelectableRowProps
   title: ReactNode
   /** Optional secondary meta line (e.g. "15 Fragen"). */
   meta?: ReactNode
-  /** Optional leading icon/marker slot. */
-  leading?: ReactNode
   /** Selected state. */
   selected?: boolean
 }
@@ -33,9 +30,9 @@ export interface SelectableRowProps
  * A single-choice list row (spec §4.3) — e.g. picking which quiz to start.
  * `role="radio"`; the caller wraps the set in a `role="radiogroup"`.
  *
- * Selected = accent outline + tinted bg + filled check indicator. Unselected =
- * `--line` (gray-200) outline + hollow ring. `p-4`, min-height ≥ 44px, full
- * focus ring. Presentational; selection state is owned by the caller.
+ * Selected = tinted bg + ink bar + filled check indicator. Unselected = hollow
+ * ring. Min-height 56px, focus ring inside the row because the rows touch.
+ * Presentational; selection state is owned by the caller.
  *
  * Shell/state classes from rowStyles (spec §3.1 S4): exclusive state branching
  * so selected replaces rest/hover rather than stacking additively.
@@ -43,7 +40,6 @@ export interface SelectableRowProps
 const SelectableRow = ({
   title,
   meta,
-  leading,
   selected = false,
   className,
   ...buttonProps
@@ -53,21 +49,15 @@ const SelectableRow = ({
     role="radio"
     aria-checked={selected}
     className={clsx(
-      "flex min-h-11 w-full items-center gap-3 text-left",
+      "flex w-full items-center gap-3 text-left",
       rowShellBase,
-      rowShellDensity.default,
+      rowShellPadding,
       selected ? rowSelectedState : clsx(rowRestState, rowHoverState),
-      rowFocusState,
+      rowBodyFocusState,
       className,
     )}
     {...buttonProps}
   >
-    {leading && (
-      <span className={rowLeadingClass} aria-hidden>
-        {leading}
-      </span>
-    )}
-
     <span className={clsx(rowTextClass, meta ? "max-sm:min-h-14" : "max-sm:min-h-10")}>
       <span className={rowTitleClass}>{title}</span>
       {meta && <span className={clsx("truncate", rowMetaClass)}>{meta}</span>}

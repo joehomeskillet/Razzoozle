@@ -805,7 +805,7 @@ for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
 for (const viewport of [PHONE, PHONES[1]!, LAPTOP]) {
   test(`display panels stay on screen at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, { path: HOST, players: players(3) })
-    await page.getByRole("button", { name: deManager.satellite.title }).click()
+    await page.getByRole("button", { name: deManager.satellite.title, exact: true }).click()
     const panel = page.locator("#display-control-popover")
     const pair = panel.getByRole("button", { name: deManager.satellite.pair })
     await expect(pair).toBeVisible()

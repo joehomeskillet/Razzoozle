@@ -1,13 +1,12 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { MediaMeta } from "@razzoozle/common/types/media"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
-import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
 import BulkNamePreview from "@razzoozle/web/components/manager/BulkNamePreview"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
+import { SelectionBar } from "@razzoozle/web/components/manager/SelectionBar"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import {
   useEvent,
@@ -19,6 +18,8 @@ import {
 } from "@razzoozle/web/features/manager/components/console"
 import LabelFilterPills from "@razzoozle/web/components/labels/LabelFilterPills"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { useDeleteFocus } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
+import { mergeKnown } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { useLabelManager } from "../labels/useLabelManager"
 import clsx from "clsx"
 import {
@@ -46,8 +47,11 @@ const ConfigMedia = () => {
   const { t } = useTranslation()
   const config = useConfig()
   const { labels } = useLabelManager()
+  const deleteFocus = useDeleteFocus("media-select-all", "media-heading")
 
   const [items, setItems] = useState<MediaMeta[]>([])
+  // Also what another scope hides: it can still be selected.
+  const [known, setKnown] = useState<MediaMeta[]>([])
   const [search, setSearch] = useState("")
   const [sourceFilter, setSourceFilter] = useState<"all" | MediaMeta["source"]>(
     "all",
@@ -109,6 +113,7 @@ const ConfigMedia = () => {
         setLoadedScope(requested)
         setListError(null)
         setItems(list)
+        setKnown((current) => mergeKnown(current, list, requested === "all"))
       },
       { next: true },
     )
@@ -150,6 +155,7 @@ const ConfigMedia = () => {
                 return complete(typeof reply === "string" ? reply : "errors:media.saveFailed")
               }
               setItems((current) => current.filter((item) => item.id !== id))
+              setKnown((current) => current.filter((item) => item.id !== id))
               complete(null)
             },
           )
@@ -184,6 +190,7 @@ const ConfigMedia = () => {
   }, [items, search, sourceFilter, labelFilter])
 
   const {
+    allSelected,
     bulkDeleteOpen,
     clearSelection,
     handleBulkDelete,
@@ -191,7 +198,8 @@ const ConfigMedia = () => {
     selected,
     selectionActive,
     setBulkDeleteOpen,
-  } = useMediaSelection({ filtered, deleteMedia })
+    toggleAll,
+  } = useMediaSelection({ filtered, known, deleteMedia })
 
   const changeScope = (next: MediaScope) => {
     if (next === latestScope.current) {
@@ -201,14 +209,13 @@ const ConfigMedia = () => {
     latestScope.current = next
     setLoadedScope(null)
     setListError(null)
-    clearSelection()
     setBulkDeleteOpen(false)
     setItems([])
     setScope(next)
   }
 
-  // Preview and warn about the same visible selection used for deletion.
-  const selectedItems = bulkDeleteOpen ? filtered.filter((item) => selected.has(item.id)) : []
+  // Preview and warn about the same selection used for deletion.
+  const selectedItems = bulkDeleteOpen ? known.filter((item) => selected.has(item.id)) : []
   const totalUsageCount = selectedItems.reduce((sum, item) => sum + (item.usage?.length ?? 0), 0)
 
   const clearFilters = () => {
@@ -260,10 +267,7 @@ const ConfigMedia = () => {
         </div>
       )}
       <div className="mb-4 flex shrink-0 flex-col gap-4">
-        <PageHeader
-          title={t("manager:media.title")}
-          subtitle={t("manager:media.intro")}
-        />
+        <PageHeader id="media-heading" title={t("manager:tabs.media")} />
 
         <SearchField
           id="media-search"
@@ -309,24 +313,33 @@ const ConfigMedia = () => {
         )}
       </div>
 
-      {selectionActive && (
-        <BulkActionToolbar
-          count={selected.size}
-          label={t("manager:media.bulk.selected", { count: selected.size })}
-          onClear={clearSelection}
-        >
-          <Button
-            type="button"
-            variant="danger"
-            size="sm"
-            disabled={queue.busy}
-            onClick={() => setBulkDeleteOpen(true)}
-          >
-            <Trash2 aria-hidden />
-            {t("manager:bulk.deleteSelected")}
-          </Button>
-        </BulkActionToolbar>
-      )}
+      <SelectionBar
+        id="media-select-all"
+        emptyFocusId="media-heading"
+        data-testid="media-bulk-toolbar"
+        label={t("manager:media.title")}
+        // Without a list there is nothing to select or delete. The selection
+        // itself stays and returns with the list.
+        selectedCount={listUnavailable ? 0 : selected.size}
+        totalCount={listUnavailable ? 0 : filtered.length}
+        allSelected={allSelected}
+        someSelected={selectionActive && !allSelected}
+        onToggleAll={toggleAll}
+        onClear={clearSelection}
+        actions={[
+          {
+            key: "delete",
+            icon: Trash2,
+            label: t("manager:bulk.deleteSelected"),
+            destructive: true,
+            disabled: queue.busy,
+            onClick: (event) => {
+              deleteFocus.capture(event)
+              setBulkDeleteOpen(true)
+            },
+          },
+        ]}
+      />
 
       {listUnavailable && loadError ? (
         <EmptyState
@@ -355,7 +368,6 @@ const ConfigMedia = () => {
         <EmptyState
           icon={SearchX}
           headline={t("manager:media.noResults")}
-          hint={t("manager:media.noResultsHint")}
           action={{
             label: t("manager:classes.resetFilters"),
             onClick: clearFilters,
@@ -391,7 +403,12 @@ const ConfigMedia = () => {
         onOpenChange={setBulkDeleteOpen}
         title={t("manager:media.bulk.delete")}
         description={
-          <BulkNamePreview items={selectedItems} getName={(item) => mediaDisplayName(item.filename)}>
+          <BulkNamePreview items={selectedItems} getName={(item) => (
+            <>
+              {mediaDisplayName(item.filename)}
+              <span className="block text-xs break-all">{item.filename}</span>
+            </>
+          )}>
             {t("manager:media.bulk.deleteConfirm", { count: selected.size })}
             {totalUsageCount > 0 && (
               <span className="mt-2 block">
@@ -403,6 +420,7 @@ const ConfigMedia = () => {
         confirmLabel={t("manager:bulk.deleteSelected")}
         confirmDisabled={queue.busy || listUnavailable || !selectionActive}
         onConfirm={handleBulkDelete}
+        onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
 
       <input

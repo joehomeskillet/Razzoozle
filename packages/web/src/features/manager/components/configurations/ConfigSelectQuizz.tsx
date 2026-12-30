@@ -1,318 +1,128 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import type { QuizzMeta } from "@razzoozle/common/types/game"
-import type {
-  ExperienceMode,
-  LeaderboardMode,
-  SelectedModes,
-} from "@razzoozle/common/types/game/socket"
-import Button from "@razzoozle/web/components/Button"
+import type { GameSummary, QuizzMeta } from "@razzoozle/common/types/game"
+import { STATUS } from "@razzoozle/common/types/game/status"
+import { InlineNotice } from "@razzoozle/web/components/manager/InlineNotice"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
-import { RadioGroup } from "@razzoozle/web/components/Radio"
-import Select from "@razzoozle/web/components/Select"
-import { ActionFooterCompact, LabelRow, ToggleField } from "@razzoozle/web/components/ui"
-import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import {
   EmptyState,
   SearchField,
   SelectableRow,
 } from "@razzoozle/web/features/manager/components/console"
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
-import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { rowListClass } from "@razzoozle/web/features/manager/components/console/rowStyles"
 import { useClassManager } from "@razzoozle/web/features/manager/components/configurations/klassen/useClassManager"
-import AssignmentCreateDialog from "./assignments/AssignmentCreateDialog"
-import { ParticipantCapSetting } from "@razzoozle/web/features/manager/components/configurations/ParticipantCapSetting"
-import {
-  applyOptionsDraft,
-  buildOptionsDraft,
-  hasOptionsDraftChanges,
-  withKlassenModeSelection,
-  withTeamModeSelection,
-  type OptionsDraft,
-} from "@razzoozle/web/features/manager/components/configurations/ConfigSelectQuizz.optionsDraft"
-import { useNavigate } from "@tanstack/react-router"
-import {
-  Flower2,
-  Gauge,
-  ListChecks,
-  Pyramid,
-  SearchX,
-  SlidersHorizontal,
-  Sparkles,
-  Users,
-  Waves,
-  type LucideIcon,
-} from "lucide-react"
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react"
+import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { formatDay } from "@razzoozle/web/utils/formatWhen"
+import { matchesWords } from "@razzoozle/web/utils/searchWords"
+import { useNavigate, useSearch } from "@tanstack/react-router"
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-/** Manager-selectable experience modes (WP-EXP-05, extended WP-FLB-18) — UI option keys. */
-export type ExperienceModeKey =
-  "classic" | "pyramid_climb" | "deep_sea_escape" | "flower_battle"
+import AssignmentCreateDialog from "./assignments/AssignmentCreateDialog"
+import { OptionsDialog } from "./play/OptionsDialog"
+import {
+  defaultPlayOptions,
+  loadPlayOptions,
+  normalizePlayOptions,
+  savePlayOptions,
+  summarizeOptions,
+  toSelectedModes,
+  type PlayOptions,
+} from "./play/playOptions"
+import { ALL_OPTIONS_BUTTON_ID, StartSheet } from "./play/StartSheet"
+import { compareQuizzes, QuizSortSelect, useQuizSort } from "./quizzes/quizSort"
 
-interface ExperienceModeOption {
-  key: ExperienceModeKey
-  /** Wire value for SelectedModes.experienceMode (rust ExperienceMode binding). */
-  wire: ExperienceMode
-  /** Token in the experienceModesEnabled CSV allow-list (lowercase, no separators). */
-  csvToken: string
-  icon: LucideIcon
-  /** Team play is required for this mode (E-13) — surfaces the assignment control. */
-  requiresTeams?: boolean
-}
+const SEARCH_ID = "play-quizz-search"
+const OPTIONS_BUTTON_ID = "play-options-panel-trigger"
 
-// Four options total. flower_battle joined in WP-FLB-18 (csvToken "flowerbattle"
-// mirrors the allow-list comment in packages/common/src/types/manager.ts —
-// no server-side canonicalization of this token exists yet to grep against).
-const EXPERIENCE_MODE_OPTIONS: readonly ExperienceModeOption[] = [
-  { key: "classic", wire: "classic", csvToken: "classic", icon: ListChecks },
-  {
-    key: "pyramid_climb",
-    wire: "pyramidClimb",
-    csvToken: "pyramidclimb",
-    icon: Pyramid,
-    requiresTeams: true,
-  },
-  {
-    key: "deep_sea_escape",
-    wire: "deepSeaEscape",
-    csvToken: "deepseaescape",
-    icon: Waves,
-  },
-  {
-    key: "flower_battle",
-    wire: "flowerBattle",
-    csvToken: "flowerbattle",
-    icon: Flower2,
-    requiresTeams: true,
-  },
-]
-
-export const getPlayActionDisabledReasons = (
-  selected: string | null,
-  klassenMode: boolean,
-  classId: string,
-  reasons: { selectQuiz: string; selectClass: string },
-) => {
-  const selectQuizReason = selected ? undefined : reasons.selectQuiz
-
-  return {
-    copy: selectQuizReason,
-    start:
-      selectQuizReason ??
-      (klassenMode && !classId ? reasons.selectClass : undefined),
-  }
-}
-
-const END_SCREEN_DESCRIPTION_ID = "endscreen-select-label-desc"
-const EXPERIENCE_MODE_DESCRIPTION_ID = "play-experience-mode-label-desc"
-const CLASS_LIST_DESCRIPTION_ID = "play-klassen-mode-label-desc"
-
-export interface EndScreenModeFieldProps {
-  modes: readonly string[]
-  value: string
-  disabled: boolean
-  onChange: (next: string) => void
-}
-
-/** End-screen choice plus the description of the selected option (P17). */
-export const EndScreenModeField = ({
-  modes,
-  value,
-  disabled,
-  onChange,
-}: EndScreenModeFieldProps) => {
-  const { t } = useTranslation()
-
-  if (modes.length <= 1) {
-    return null
-  }
-
-  return (
-    <LabelRow
-      id="endscreen-select-label"
-      label={t("manager:gameMode.endScreenSelectTitle")}
-      htmlFor={modes.length > 3 ? "endscreen-select" : undefined}
-      description={t(`manager:gameMode.endScreenModeDescription.${value}`)}
-    >
-      {modes.length <= 3 ? (
-        <RadioGroup
-          id="endscreen-select"
-          data-testid="endscreen-select"
-          name="play-endscreen-mode"
-          value={value}
-          onChange={onChange}
-          options={modes.map((mode) => ({
-            value: mode,
-            label: t(`manager:gameMode.endScreenMode.${mode}`),
-            disabled,
-          }))}
-          aria-labelledby="endscreen-select-label-title"
-          aria-describedby={END_SCREEN_DESCRIPTION_ID}
-          className="flex-row flex-wrap items-center gap-4"
-        />
-      ) : (
-        <Select
-          id="endscreen-select"
-          value={value}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.value)}
-          aria-describedby={END_SCREEN_DESCRIPTION_ID}
-          className="min-h-11 min-w-[9rem] sm:w-full"
-        >
-          {modes.map((mode) => (
-            <option key={mode} value={mode}>
-              {t(`manager:gameMode.endScreenMode.${mode}`)}
-            </option>
-          ))}
-        </Select>
-      )}
-    </LabelRow>
-  )
-}
-
-export interface ExperienceModeFieldProps {
-  unlockedExperienceModes: ReadonlySet<string>
-  active: boolean
-  value: ExperienceModeKey
-  disabled: boolean
-  onChange: (next: ExperienceModeKey) => void
-}
-
-/** Experience-mode select plus the description of the selected option (P24). */
-export const ExperienceModeField = ({
-  unlockedExperienceModes,
-  active,
-  value,
-  disabled,
-  onChange,
-}: ExperienceModeFieldProps) => {
-  const { t } = useTranslation()
-
-  return (
-    <LabelRow
-      id="play-experience-mode-label"
-      label={t("manager:selectQuizz.experienceMode.label")}
-      htmlFor="play-experience-mode"
-      icon={Sparkles}
-      disabled={!active}
-      description={
-        active
-          ? t(
-              `manager:selectQuizz.experienceMode.options.${value}.description`,
-            )
-          : t("manager:selectQuizz.experienceMode.lockedHint")
-      }
-    >
-      <Select
-        id="play-experience-mode"
-        value={value}
-        disabled={disabled || !active}
-        onChange={(event) => onChange(event.target.value as ExperienceModeKey)}
-        aria-describedby={EXPERIENCE_MODE_DESCRIPTION_ID}
-        data-testid="experience-mode-select"
-        className="min-h-11 min-w-[10rem] sm:w-full"
-      >
-        {EXPERIENCE_MODE_OPTIONS.map((opt) => (
-          <option
-            key={opt.key}
-            value={opt.key}
-            disabled={!unlockedExperienceModes.has(opt.csvToken)}
-          >
-            {t(`manager:selectQuizz.experienceMode.options.${opt.key}.name`)}
-          </option>
-        ))}
-      </Select>
-    </LabelRow>
-  )
-}
+/**
+ * The start that was sent or interrupted without an answer, kept across a tab
+ * change. The next one asks for the running games first. Exactly the same start
+ * keeps its number, so the server opens one game for both.
+ */
+let unanswered: { start?: string; requestId?: number; socketId?: string } | undefined
 
 const ConfigSelectQuizz = () => {
   const { socket, isConnected } = useSocket()
-  const { quizz: quizzList } = useConfig()
   const config = useConfig()
   const navigate = useNavigate()
+  const { again, ended } = useSearch({ strict: false })
   const { classes } = useClassManager()
+  const { t, i18n } = useTranslation()
+  const username = useManagerStore((state) => state.username)
+  const setGameId = useManagerStore((state) => state.setGameId)
+  const setInviteCode = useManagerStore((state) => state.setInviteCode)
+  const setStatus = useManagerStore((state) => state.setStatus)
   const [selectedId, setSelected] = useState<string | null>(null)
-  const [scoringMode, setScoringMode] = useState<"speed" | "accuracy">("speed")
-  const [teamMode, setTeamMode] = useState(false)
-  const [teamAssignment, setTeamAssignment] = useState<"self" | "auto">("self")
-  const [klassenMode, setKlassenMode] = useState(false)
-  const [classId, setClassId] = useState<string>("")
-  const [endScreen, setEndScreen] = useState<string>("full")
-  const [roundRecap, setRoundRecap] = useState(false)
-  const [leaderboard, setLeaderboard] = useState<LeaderboardMode>("top5")
-  const [participantCap, setParticipantCap] = useState<number | null>(null)
-  const [experienceMode, setExperienceMode] =
-    useState<ExperienceModeKey>("classic")
-  const [isOptionsPanelOpen, setIsOptionsPanelOpen] = useState(false)
-  const [assignmentQuiz, setAssignmentQuiz] = useState<QuizzMeta | null>(null)
   const [search, setSearch] = useState("")
-  // True from the create request until the server answers it.
+  const { sortKey, setSortKey } = useQuizSort()
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const optionsOpener = useRef(OPTIONS_BUTTON_ID)
+  const [assignmentQuiz, setAssignmentQuiz] = useState<QuizzMeta | null>(null)
+  const [running, setRunning] = useState<GameSummary>()
+  const [classesLoaded, setClassesLoaded] = useState(false)
+  // True from the start until the server answers it.
   const [isOpeningLobby, setIsOpeningLobby] = useState(false)
-  const { t } = useTranslation()
-  const list = useMemo(() => quizzList.filter((q) => !q.archived), [quizzList])
-  // Match subjects case-insensitively, as in the Quiz tab.
-  const filteredList = useMemo(() => {
-    const query = search.trim().toLowerCase()
+  /** Why the lobby did not open. */
+  const [startError, setStartError] = useState<string | null>(null)
+  /** The own running game held a start back. */
+  const [heldBack, setHeldBack] = useState(false)
+  // The create request that waits for its answer. `only`: no other start of this
+  // connection can still be answered.
+  const openRequest = useRef<{ requestId: number; only: boolean }>(undefined)
+  // The quiz that waits for the list of running games.
+  const quizToCheck = useRef<string>(undefined)
+  // After «Spielen» in a list the class may already wait in a lobby. A second
+  // game would leave it behind, so the next start asks first.
+  const mayRunAlready = useRef(false)
 
-    return query.length === 0
-      ? list
-      : list.filter((q) => q.subject.toLowerCase().includes(query))
-  }, [list, search])
-
-  const selected = useMemo(
-    () =>
-      selectedId && filteredList.some((q) => q.id === selectedId)
-        ? selectedId
-        : null,
-    [filteredList, selectedId],
+  const list = useMemo(
+    () => config.quizz.filter((quiz) => !quiz.archived).sort(compareQuizzes(sortKey)),
+    [config.quizz, sortKey],
   )
+  const filteredList = useMemo(
+    () => list.filter((quiz) => matchesWords(search, quiz.subject)),
+    [list, search],
+  )
+  const selectedQuiz = filteredList.find((quiz) => quiz.id === selectedId) ?? null
+  const selected = selectedQuiz?.id ?? null
 
   useEffect(() => {
     if (selectedId && !selected) setSelected(null)
   }, [selectedId, selected])
 
-  // Parse endScreenModes CSV and set defaults
-  useEffect(() => {
-    const modes = config.endScreenModes?.split(",").map((m) => m.trim()) ?? [
-      "full",
-      "top3",
-      "private",
-    ]
-    if (modes.length > 0) {
-      setEndScreen(modes[0])
-    }
-  }, [config.endScreenModes])
+  // The last choice of this account. Checked again whenever an admin changes
+  // the settings, so a game never starts with something no longer allowed.
+  const [choice, setChoice] = useState<{ username: string | null; options: PlayOptions }>()
+  const knownClasses = classesLoaded ? classes : null
+  const options = useMemo(() => {
+    if (choice?.username === username) return normalizePlayOptions(choice.options, config, knownClasses)
+    return username ? loadPlayOptions(username, config, knownClasses) : defaultPlayOptions(config)
+  }, [choice, username, config, knownClasses])
+  // A game must not open without the remembered class, only because its list is late.
+  const checkingClass = options.classId !== null && !classesLoaded
+  const changeOptions = (next: PlayOptions) => {
+    const allowed = normalizePlayOptions(next, config, knownClasses)
+    setChoice({ username, options: allowed })
+    if (username) savePlayOptions(username, allowed)
+  }
+  const openOptions = (opener: string) => {
+    optionsOpener.current = opener
+    setOptionsOpen(true)
+  }
 
-  // Reset classId when klassenMode is toggled off
-  useEffect(() => {
-    if (!klassenMode) {
-      setClassId("")
-    }
-  }, [klassenMode])
-
-  // Reset classId if it points to an inactive class (WP-E4). The `active`
-  // field only lands on the wire with WP-E1; `!== false` treats undefined as
-  // active so every class stays selectable pre-merge.
-  useEffect(() => {
-    if (
-      classId &&
-      !classes.some(
-        (cls) =>
-          String(cls.id) === classId &&
-          (cls as { active?: boolean }).active !== false,
-      )
-    ) {
-      setClassId("")
-    }
-  }, [classes, classId])
-
-  const handleSelect = (id: string) => () => setSelected(id)
+  const handleSelect = (id: string) => () => {
+    setSelected(id)
+    setStartError(null)
+    setHeldBack(false)
+  }
 
   const handleQuizListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const { key, currentTarget, target } = event
@@ -331,276 +141,144 @@ const ConfigSelectQuizz = () => {
     next.click()
   }
 
-  // Unlocked experience modes from the global CSV allow-list (toggled in the
-  // game-mode tab, WP-879 EXP-05). None unlocked → the RadioGroup stays hidden.
-  const unlockedExperienceModes = useMemo(() => {
-    const tokens = (config.experienceModesEnabled ?? "")
-      .split(",")
-      .map((m) => m.trim().toLowerCase())
-      .filter(Boolean)
+  // Reads only the options in force, never the draft of the open dialog.
+  const createGame = (quizzId: string) => {
+    const request = {
+      quizzId,
+      selectedModes: toSelectedModes(options, config),
+      classId: options.classId === null ? undefined : Number(options.classId),
+    }
+    const start = JSON.stringify(request)
+    const earlier = unanswered
+    const requestId = (earlier?.start === start && earlier.requestId) ||
+      crypto.getRandomValues(new Uint32Array(1))[0]
+    mayRunAlready.current = false
+    unanswered = { start, requestId, socketId: socket.id }
+    openRequest.current = { requestId, only: !earlier || earlier.socketId !== socket.id }
+    socket.emit(EVENTS.GAME.CREATE, { ...request, requestId })
+  }
 
-    return new Set(tokens)
-  }, [config.experienceModesEnabled])
-
-  const experienceModesActive = EXPERIENCE_MODE_OPTIONS.some((o) =>
-    unlockedExperienceModes.has(o.csvToken),
-  )
-
-  // Keep the selection on an unlocked mode when the allow-list changes.
-  useEffect(() => {
-    if (!experienceModesActive) {
+  const openLobby = (quizzId: string) => {
+    if (isOpeningLobby) return
+    setHeldBack(false)
+    if (!list.some((quiz) => quiz.id === quizzId)) {
+      setStartError(t("errors:quizz.notFound"))
       return
     }
-    const current = EXPERIENCE_MODE_OPTIONS.find(
-      (o) => o.key === experienceMode,
-    )
-    if (!current || !unlockedExperienceModes.has(current.csvToken)) {
-      const first = EXPERIENCE_MODE_OPTIONS.find((o) =>
-        unlockedExperienceModes.has(o.csvToken),
-      )
-      if (first) {
-        setExperienceMode(first.key)
-      }
-    }
-  }, [experienceModesActive, experienceMode, unlockedExperienceModes])
-
-  // E-13: pyramid_climb and flower_battle are team play — surface the shared
-  // team-assignment control and force teamMode in the create payload (server
-  // soft-gates it regardless, evaluate_experience_start_gate treats both the
-  // same way). Read from the COMMITTED experienceMode — handleSubmit only
-  // ever reads committed state, never the in-dialog draft (see Sicherheitsnetz
-  // note on handleSubmit below).
-  const selectedRequiresTeams =
-    experienceModesActive &&
-    (EXPERIENCE_MODE_OPTIONS.find((o) => o.key === experienceMode)
-      ?.requiresTeams ??
-      false)
-
-  const committedOptions: OptionsDraft = useMemo(
-    () => ({
-      scoringMode,
-      teamMode,
-      teamAssignment,
-      klassenMode,
-      classId,
-      endScreen,
-      roundRecap,
-      leaderboard,
-      participantCap,
-      experienceMode,
-    }),
-    [
-      scoringMode,
-      teamMode,
-      teamAssignment,
-      klassenMode,
-      classId,
-      endScreen,
-      roundRecap,
-      leaderboard,
-      participantCap,
-      experienceMode,
-    ],
-  )
-
-  // Draft-Semantik (star-brand.md Dialog-Muster, Owner-Entscheid 2026-08-04):
-  // the options dialog edits `draft`, never the committed state above
-  // directly. Only "Optionen übernehmen" (handleApplyOptions) copies the
-  // draft into the committed setters. ×/Esc/Overlay/"Abbrechen" all route
-  // through handleOptionsOpenChange(false): if the draft differs from
-  // committed, the discard-changes warning opens instead of closing silently
-  // (mgr-1). Confirmed "Verwerfen" discards; "Übernehmen" commits then closes.
-  const [draft, setDraft] = useState<OptionsDraft>(committedOptions)
-  const [showDiscardWarning, setShowDiscardWarning] = useState(false)
-
-  // Same requires-teams gate as `selectedRequiresTeams`, but evaluated
-  // against the in-dialog DRAFT experienceMode so the team-mode row reacts
-  // immediately while the options dialog is still open (before "Optionen
-  // übernehmen" commits anything).
-  const draftRequiresTeams =
-    experienceModesActive &&
-    (EXPERIENCE_MODE_OPTIONS.find((o) => o.key === draft.experienceMode)
-      ?.requiresTeams ??
-      false)
-
-  const handleOpenOptions = useCallback(() => {
-    setDraft(buildOptionsDraft(committedOptions))
-    setShowDiscardWarning(false)
-    setIsOptionsPanelOpen(true)
-  }, [committedOptions])
-
-  const handleApplyOptions = useCallback(() => {
-    const applied = applyOptionsDraft(draft, {
-      setScoringMode,
-      setTeamMode,
-      setTeamAssignment,
-      setKlassenMode,
-      setClassId,
-      setEndScreen,
-      setRoundRecap,
-      setLeaderboard,
-      setParticipantCap,
-      setExperienceMode,
-    })
-    if (!applied) return
-
-    setShowDiscardWarning(false)
-    setIsOptionsPanelOpen(false)
-  }, [draft])
-
-  const handleOptionsOpenChange = useCallback(
-    (open: boolean) => {
-      if (open) {
-        setIsOptionsPanelOpen(true)
-        return
-      }
-      // All three close paths (Esc, overlay, Abbrechen) land here.
-      if (hasOptionsDraftChanges(draft, committedOptions)) {
-        setShowDiscardWarning(true)
-        return
-      }
-      setShowDiscardWarning(false)
-      setIsOptionsPanelOpen(false)
-    },
-    [draft, committedOptions],
-  )
-
-  const handleDiscardChanges = useCallback(() => {
-    setShowDiscardWarning(false)
-    setIsOptionsPanelOpen(false)
-  }, [])
-
-  const handleApplyFromDiscardWarning = useCallback(() => {
-    handleApplyOptions()
-  }, [handleApplyOptions])
-
-  // Sicherheitsnetz: handleSubmit reads ONLY the committed scoringMode /
-  // teamMode / teamAssignment / klassenMode / classId / endScreen /
-  // participantCap / experienceMode state — never `draft` — and only runs
-  // when the manager clicks "Zum Warteraum" (quizz-start-btn), which emits
-  // EVENTS.GAME.CREATE. The options dialog therefore can never reconfigure a
-  // game that has already started: values are read exactly once, at game
-  // creation time, from whatever was last committed via "Optionen
-  // übernehmen" (or the field defaults if the dialog was never opened).
-  const handleSubmit = useCallback(() => {
-    if (!selected || isOpeningLobby) {
+    // The socket would keep the request and open a lobby at some later moment.
+    if (!isConnected) {
+      mayRunAlready.current = true
+      setStartError(t("errors:connection.offline"))
       return
     }
 
-    // Check if klassenMode is on but no class is selected
-    if (klassenMode && !classId) {
-      toast.error(t("manager:selectQuizz.klassenModeNeedsClass"))
-      return
-    }
-
-    // Check which modes are available and build the payload
-    const selectedModes: SelectedModes = {}
-    let hasCustomModes = false
-
-    if (config.scoringMode !== undefined) {
-      selectedModes.scoringMode = scoringMode
-      hasCustomModes = true
-    }
-
-    // Experience presentation mode (WP-879 EXP-05): only send the selected
-    // mode when it is unlocked — the server clamps against the same allow-list.
-    if (experienceModesActive) {
-      const opt = EXPERIENCE_MODE_OPTIONS.find((o) => o.key === experienceMode)
-      if (opt && unlockedExperienceModes.has(opt.csvToken)) {
-        selectedModes.experienceMode = opt.wire
-        hasCustomModes = true
-      }
-    }
-
-    const isClassicExperience =
-      !selectedModes.experienceMode || selectedModes.experienceMode === "classic"
-
-    if (isClassicExperience) {
-      selectedModes.leaderboard = leaderboard
-      hasCustomModes = true
-    }
-
-    if (roundRecap && isClassicExperience) {
-      selectedModes.roundRecap = true
-      hasCustomModes = true
-    }
-
-    if (config.teamMode === true) {
-      // E-13: pyramid_climb / flower_battle imply team play — force team
-      // mode + assignment even when the standalone team toggle is off.
-      const effectiveTeamMode =
-        selectedModes.experienceMode !== "deepSeaEscape" && (teamMode || selectedRequiresTeams)
-      selectedModes.teamMode = effectiveTeamMode
-      if (effectiveTeamMode) {
-        selectedModes.teamAssignment = teamAssignment
-      }
-      hasCustomModes = true
-    }
-
-    if (config.klassenEnabled === true) {
-      selectedModes.klassen = klassenMode
-      hasCustomModes = true
-    }
-
-    const endScreenModes =
-      config.endScreenModes?.split(",").map((m) => m.trim()) ?? []
-    if (endScreenModes[0]) {
-      selectedModes.endScreen = (
-        endScreenModes.includes(endScreen) ? endScreen : endScreenModes[0]
-      ) as SelectedModes["endScreen"]
-      hasCustomModes = true
-    }
-
-    // Participant cap from manager form (optional)
-    if (participantCap !== null) {
-      selectedModes.participantCap = participantCap
-      hasCustomModes = true
-    }
-
+    setStartError(null)
     setIsOpeningLobby(true)
-
-    if (hasCustomModes) {
-      socket.emit(EVENTS.GAME.CREATE, {
-        quizzId: selected,
-        selectedModes,
-        classId: klassenMode && classId ? parseInt(classId, 10) : undefined,
-      })
+    if (mayRunAlready.current || unanswered) {
+      quizToCheck.current = quizzId
+      socket.emit(EVENTS.MANAGER.LIST_GAMES)
     } else {
-      socket.emit(EVENTS.GAME.CREATE, selected)
+      createGame(quizzId)
     }
-  }, [
-    socket,
-    selected,
-    config,
-    scoringMode,
-    teamMode,
-    teamAssignment,
-    klassenMode,
-    classId,
-    endScreen,
-    roundRecap,
-    leaderboard,
-    participantCap,
-    experienceModesActive,
-    experienceMode,
-    unlockedExperienceModes,
-    selectedRequiresTeams,
-    isOpeningLobby,
-    t,
-  ])
+  }
 
   // The server refuses a create (hourly limit, inactive class) with this event.
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message, params) => {
+    unanswered = undefined
+    openRequest.current = undefined
+    quizToCheck.current = undefined
     setIsOpeningLobby(false)
-    toast.error(t(message, params))
+    setStartError(t(message, params))
+  })
+
+  useEvent(EVENTS.MANAGER.GAME_CREATED, ({ gameId, inviteCode, teamCount, requestId }) => {
+    const open = openRequest.current
+    // An older server names no request, so its answer has to fit without doubt.
+    if (!open || (requestId === undefined ? !open.only : requestId !== open.requestId)) {
+      if (open && requestId === undefined) {
+        // It may have been the answer to this start. Do not wait for another.
+        openRequest.current = undefined
+        setIsOpeningLobby(false)
+      }
+      // Not the start this page waits for: offer the game as running instead.
+      socket.emit(EVENTS.MANAGER.LIST_GAMES)
+      return
+    }
+    unanswered = undefined
+    openRequest.current = undefined
+    setGameId(gameId)
+    setInviteCode(inviteCode)
+    setStatus(STATUS.SHOW_ROOM, {
+      text: "game:waitingForPlayers",
+      inviteCode,
+      teamCount,
+    })
+    void navigate({ to: "/party/manager/$gameId", params: { gameId } })
   })
 
   // The answer to a request sent before the connection dropped never arrives.
   useEffect(() => {
-    if (!isConnected) {
+    if (isConnected || !isOpeningLobby) return
+    unanswered ??= {}
+    openRequest.current = undefined
+    quizToCheck.current = undefined
+    setIsOpeningLobby(false)
+    setStartError(t("errors:connection.interrupted"))
+  }, [isConnected, isOpeningLobby, t])
+
+  useEvent(EVENTS.CLASS.DATA, useCallback(() => setClassesLoaded(true), []))
+
+  // "Nochmals spielen" and «Spielen» in the quiz list (?again=<quizId>) open the
+  // lobby once per visit of the address, unless an own game still runs. The ref
+  // holds the quiz until the parameter is gone, so neither a second render nor a
+  // refusal starts it again.
+  const startedAgain = useRef<string>(undefined)
+  useEffect(() => {
+    if (startedAgain.current === again) return
+    // Losing the connection ends the wait as well: openLobby then names the reason.
+    if (again && checkingClass && isConnected) return
+    startedAgain.current = again
+    if (!again) return
+
+    void navigate({
+      to: "/manager/config/$tab",
+      params: { tab: "play" },
+      search: (previous) => ({ ...previous, again: undefined }),
+      replace: true,
+    })
+    setSearch("")
+    setSelected(again)
+    mayRunAlready.current = true
+    openLobby(again)
+  })
+
+  useEvent(EVENTS.MANAGER.GAMES_DATA, (games) => {
+    // An admin gets every game. Another person's class is not to be taken over here.
+    const newest = games.filter((game) => game.own).reduce<GameSummary | undefined>(
+      (latest, game) => (latest && latest.createdAt >= game.createdAt ? latest : game),
+      undefined,
+    )
+    setRunning(newest)
+
+    const quizzId = quizToCheck.current
+    if (quizzId === undefined) return
+    quizToCheck.current = undefined
+    if (newest) {
       setIsOpeningLobby(false)
+      setHeldBack(true)
+    } else {
+      createGame(quizzId)
     }
-  }, [isConnected])
+  })
+  useEffect(() => {
+    if (isConnected) socket.emit(EVENTS.MANAGER.LIST_GAMES)
+  }, [isConnected, socket])
+
+  const resumeGame = ({ gameId, inviteCode }: GameSummary) => {
+    setGameId(gameId)
+    setInviteCode(inviteCode)
+    void navigate({ to: "/party/manager/$gameId", params: { gameId } })
+  }
 
   const handleCopyLink = async (mode: "solo" | "study") => {
     if (!selected) {
@@ -628,17 +306,44 @@ const ConfigSelectQuizz = () => {
     }
   }
 
-  // Parse endScreenModes for the select
-  const endScreenModesList = useMemo(() => {
-    return (
-      config.endScreenModes?.split(",").map((m) => m.trim()) ?? [
-        "full",
-        "top3",
-        "private",
-      ]
-    )
-  }, [config.endScreenModes])
+  const quizMeta = ({ questionCount, updatedAt }: QuizzMeta) => {
+    const day = updatedAt && formatDay(updatedAt, i18n.language)
+    return [
+      questionCount != null && t("manager:selectQuizz.meta.questions", { count: questionCount }),
+      day && t("manager:quizList.edited", { day }),
+    ].filter(Boolean).join(" · ")
+  }
 
+  /** One sentence and one way on, instead of the list and the sheet. */
+  const empty =
+    config.quizz.length === 0
+      ? {
+          headline: t("manager:play.empty"),
+          action: { label: t("manager:play.create"), onClick: () => void navigate({ to: "/manager/quizz" }) },
+        }
+      : list.length === 0
+        ? {
+            headline: t("manager:play.onlyArchived"),
+            action: {
+              label: t("manager:play.openArchive"),
+              onClick: () => void navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } }),
+            },
+          }
+        : filteredList.length === 0
+          ? {
+              headline: t("manager:play.nothing", { query: search.trim() }),
+              action: {
+                label: t("manager:play.clearSearch"),
+                onClick: () => {
+                  setSearch("")
+                  // The button disappears together with the message.
+                  document.getElementById(SEARCH_ID)?.focus()
+                },
+              },
+            }
+          : null
+
+  const selectQuizReason = selected ? undefined : t("manager:quizz.pleaseSelect")
   const assignmentActions = config.klassenEnabled === true ? [{
     key: "play-assignment",
     iconName: "Assign",
@@ -646,12 +351,9 @@ const ConfigSelectQuizz = () => {
     showLabelOnLaptop: true,
     testId: "play-assignment-btn",
     label: t("manager:assignments.createTitle"),
-    onClick: () => {
-      const quiz = filteredList.find((entry) => entry.id === selected)
-      if (quiz) setAssignmentQuiz(quiz)
-    },
+    onClick: () => setAssignmentQuiz(selectedQuiz),
     disabled: !selected,
-    disabledReason: selected ? undefined : t("manager:quizz.pleaseSelect"),
+    disabledReason: selectQuizReason,
     popup: {
       hasPopup: "dialog",
       controls: "play-assignment-panel",
@@ -659,392 +361,104 @@ const ConfigSelectQuizz = () => {
     },
   } as const] : []
 
-  if (list.length === 0) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <PageHeader
-          title={t("manager:tabs.play")}
-          subtitle={t("manager:selectQuizz.intro")}
-        />
-        <div className="flex min-h-0 flex-1 flex-col justify-center">
-          <EmptyState
-            icon={ListChecks}
-            headline={t("manager:quizz.notFound")}
-            hint={t("manager:quizz.pleaseCreate")}
-            action={{
-              label: t("manager:quizz.create"),
-              onClick: () => void navigate({ to: "/manager/quizz" }),
-            }}
-          />
-        </div>
-        {assignmentActions.length > 0 && <ActionFooterCompact instanceId="play" actions={assignmentActions} /> /* token-ok: early return, never beside the footer below */}
-      </div>
-    )
-  }
-
-  const footerControlsDisabled = !selected
-  const actionDisabledReasons = getPlayActionDisabledReasons(
-    selected,
-    klassenMode,
-    classId,
-    {
-      selectQuiz: t("manager:quizz.pleaseSelect"),
-      selectClass: t("manager:selectQuizz.klassenModeNeedsClass"),
-    },
-  )
-  const startOptionsTitle = t("manager:selectQuizz.optionsTitle", {
-    defaultValue: "Startoptionen",
-  })
-  const optionsContent = (
-    <div className="mt-4 grid grid-cols-1 gap-3">
-      {config.scoringMode !== undefined && (
-        <LabelRow
-          id="play-scoring-mode-label"
-          label={t("manager:gameMode.scoringTitle")}
-          icon={Gauge}
-        >
-          <RadioGroup
-            id="play-scoring-mode"
-            data-testid="play-scoring-mode"
-            name="play-scoring-mode"
-            value={draft.scoringMode}
-            onChange={(v) =>
-              setDraft((prev) => ({
-                ...prev,
-                scoringMode: v === "accuracy" ? "accuracy" : "speed",
-              }))
-            }
-            options={[
-              {
-                value: "speed",
-                label: t("manager:gameMode.speedMode"),
-                disabled: footerControlsDisabled,
-              },
-              {
-                value: "accuracy",
-                label: t("manager:gameMode.accuracyMode"),
-                disabled: footerControlsDisabled,
-              },
-            ]}
-            aria-labelledby="play-scoring-mode-label-title"
-            className="flex-row flex-wrap items-center gap-4"
-          />
-        </LabelRow>
-      )}
-
-      {/* Visible-but-locked when the allow-list toggle (Mode tab) is off
-          (crit-1 c) — an option that disappears without explanation reads as
-          "not built yet"; a disabled control with a pointer to the switch
-          that unlocks it reads as "not turned on yet". */}
-      <ExperienceModeField
-        unlockedExperienceModes={unlockedExperienceModes}
-        active={experienceModesActive}
-        value={draft.experienceMode}
-        disabled={footerControlsDisabled}
-        onChange={(next) =>
-          setDraft((prev) => ({ ...prev, experienceMode: next }))
-        }
-      />
-
-      {config.teamMode === true && draft.experienceMode !== "deep_sea_escape" && (
-        <LabelRow
-          id="play-team-mode-label"
-          label={t("manager:gameMode.teamMode")}
-          icon={Users}
-        >
-          <RadioGroup
-            id="play-team-mode"
-            data-testid="play-team-mode"
-            name="play-team-mode"
-            value={
-              draft.teamMode || draftRequiresTeams
-                ? draft.teamAssignment
-                : "off"
-            }
-            onChange={(v) =>
-              setDraft((prev) =>
-                withTeamModeSelection(prev, v as "off" | "self" | "auto"),
-              )
-            }
-            options={[
-              ...(!draftRequiresTeams
-                ? [
-                    {
-                      value: "off",
-                      label: t("common:off", { defaultValue: "Aus" }),
-                      disabled: footerControlsDisabled,
-                    },
-                  ]
-                : []),
-              {
-                value: "self",
-                label: t("manager:selectQuizz.teamAssignment.self"),
-                disabled: footerControlsDisabled || draftRequiresTeams,
-              },
-              {
-                value: "auto",
-                label: t("manager:selectQuizz.teamAssignment.auto"),
-                disabled: footerControlsDisabled || draftRequiresTeams,
-              },
-            ]}
-            aria-labelledby="play-team-mode-label-title"
-            className="flex-row flex-wrap items-center gap-4"
-          />
-        </LabelRow>
-      )}
-
-      {config.klassenEnabled === true && (
-        <LabelRow
-          id="play-klassen-mode-label"
-          label={t("manager:selectQuizz.playWithClassList")}
-          description={t("manager:selectQuizz.playWithClassListDescription")}
-        >
-          <RadioGroup
-            id="play-klassen-mode"
-            data-testid="play-klassen-mode"
-            name="play-klassen-mode"
-            value={draft.klassenMode ? "on" : "off"}
-            onChange={(v) =>
-              setDraft((prev) => withKlassenModeSelection(prev, v === "on"))
-            }
-            options={[
-              {
-                value: "off",
-                label: t("common:off", { defaultValue: "Aus" }),
-                disabled: footerControlsDisabled,
-              },
-              {
-                value: "on",
-                label: t("common:on", { defaultValue: "An" }),
-                disabled: footerControlsDisabled,
-              },
-            ]}
-            aria-labelledby="play-klassen-mode-label-title"
-            aria-describedby={CLASS_LIST_DESCRIPTION_ID}
-            className="flex-row flex-wrap items-center gap-4"
-          />
-        </LabelRow>
-      )}
-
-      {config.klassenEnabled === true && draft.klassenMode && (
-        <LabelRow
-          label={t("manager:selectQuizz.selectClass")}
-          htmlFor="class-select"
-          className="**:min-w-0"
-        >
-          <Select
-            id="class-select"
-            value={draft.classId}
-            onChange={(e) =>
-              setDraft((prev) => ({ ...prev, classId: e.target.value }))
-            }
-            data-testid="class-select"
-            disabled={footerControlsDisabled}
-            className="w-full min-w-0 max-w-72 sm:w-full"
-          >
-            <option value="">{t("manager:selectQuizz.chooseClass")}</option>
-            {classes
-              .filter((cls) => (cls as { active?: boolean }).active !== false)
-              .map((cls) => (
-                <option key={cls.id} value={String(cls.id)}>
-                  {cls.name}
-                </option>
-              ))}
-          </Select>
-        </LabelRow>
-      )}
-
-      <ToggleField
-        id="play-round-recap"
-        label={t("manager:selectQuizz.roundRecap")}
-        description={t("manager:selectQuizz.roundRecapClassicOnly")}
-        checked={draft.roundRecap && (!experienceModesActive || draft.experienceMode === "classic")}
-        disabled={footerControlsDisabled || (experienceModesActive && draft.experienceMode !== "classic")}
-        onChange={(checked) => setDraft((prev) => ({ ...prev, roundRecap: checked }))}
-      />
-
-      {(!experienceModesActive || draft.experienceMode === "classic") && (
-        <LabelRow
-          id="leaderboard-select-label"
-          label={t("manager:gameMode.leaderboardTitle")}
-        >
-          <RadioGroup
-            id="leaderboard-select"
-            data-testid="leaderboard-select"
-            name="play-leaderboard-mode"
-            value={draft.leaderboard}
-            onChange={(v) =>
-              setDraft((prev) => ({
-                ...prev,
-                leaderboard: v === "all" ? "all" : "top5",
-              }))
-            }
-            options={[
-              {
-                value: "top5",
-                label: t("manager:gameMode.leaderboard.top5"),
-                disabled: footerControlsDisabled,
-              },
-              {
-                value: "all",
-                label: t("manager:gameMode.leaderboard.all"),
-                disabled: footerControlsDisabled,
-              },
-            ]}
-            aria-labelledby="leaderboard-select-label-title"
-            className="flex-row flex-wrap items-center gap-4"
-          />
-        </LabelRow>
-      )}
-
-      <EndScreenModeField
-        modes={endScreenModesList}
-        value={draft.endScreen}
-        disabled={footerControlsDisabled}
-        onChange={(next) =>
-          setDraft((prev) => ({ ...prev, endScreen: next }))
-        }
-      />
-
-      <ParticipantCapSetting
-        value={draft.participantCap}
-        onChange={(cap) =>
-          setDraft((prev) => ({ ...prev, participantCap: cap }))
-        }
-        disabled={footerControlsDisabled}
-        testIdPrefix="select-quizz-"
-      />
-    </div>
-  )
-
   return (
     <>
-      <div className="flex flex-1 flex-col">
+      <div data-testid="play-page" className="flex flex-1 flex-col">
         <div className="mb-4 flex shrink-0 flex-col gap-3">
-          <PageHeader
-            title={t("manager:tabs.play")}
-            subtitle={t("manager:selectQuizz.intro")}
-          />
-          <SearchField
-            id="play-quizz-search"
-            value={search}
-            onChange={setSearch}
-            placeholder={t("manager:quizz.searchPlaceholder")}
-            label={t("manager:quizz.search")}
-            className="relative w-full"
-          />
+          <div>
+            <PageHeader title={t("manager:tabs.play")} />
+            {!empty && (
+              <p data-testid="play-summary" className="mt-1 text-sm leading-6 text-ink-subtle lg:hidden">
+                {t("manager:play.summary", { options: summarizeOptions(options, t) })}
+              </p>
+            )}
+          </div>
+          {startError && <InlineNotice tone="error">{startError}</InlineNotice>}
+          {ended !== undefined && (
+            <InlineNotice
+              tone={ended ? "ok" : "info"}
+              action={ended ? {
+                label: t("manager:after.result"),
+                onClick: () => void navigate({
+                  to: "/manager/config/$tab",
+                  params: { tab: "results" },
+                  search: { result: ended },
+                }),
+              } : undefined}
+            >
+              {ended ? t("manager:after.ended") : t("manager:after.endedNoResult")}
+            </InlineNotice>
+          )}
+          {running && (
+            <InlineNotice
+              tone={heldBack ? "error" : "info"}
+              action={{ label: t("manager:play.resume"), onClick: () => resumeGame(running) }}
+            >
+              {t("manager:play.running", { name: running.subject })}
+            </InlineNotice>
+          )}
         </div>
 
-        {filteredList.length === 0 ? (
-          <EmptyState
-            icon={SearchX}
-            headline={t("manager:quizz.noResults")}
-            hint={t("manager:quizz.noResultsHint")}
-          />
-        ) : (
-          <div
-            role="radiogroup"
-            aria-label={t("manager:quizz.startGame")}
-            onKeyDown={handleQuizListKeyDown}
-            className="min-h-0 flex-1 space-y-3 -mx-0.5 p-0.5"
-            ref={listMotion("play", filteredList.length)}
-          >
-            {filteredList.map((quizz, index) => (
-              <div key={quizz.id}>
-                <SelectableRow
-                  data-testid={`quizz-row-${quizz.id}`}
-                  title={quizz.subject}
-                  meta={
-                    quizz.questionCount != null
-                      ? t("manager:selectQuizz.meta.questions", {
-                          count: quizz.questionCount,
-                        })
-                      : undefined
-                  }
-                  selected={selected === quizz.id}
-                  tabIndex={(selected ? selected === quizz.id : index === 0) ? 0 : -1}
-                  onClick={handleSelect(quizz.id)}
+        {/* Without a hit the columns stay, so the search field keeps its width while typing. */}
+        <div className={list.length === 0 ? "flex flex-1 flex-col" : "flex-1 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-6"}>
+          <div className={list.length === 0 ? "flex flex-1 flex-col justify-center" : "min-w-0"}>
+            {list.length > 0 && (
+              <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+                <SearchField
+                  id={SEARCH_ID}
+                  value={search}
+                  onChange={setSearch}
+                  placeholder={t("manager:quizz.searchPlaceholder")}
+                  label={t("manager:quizz.search")}
+                  className="relative min-w-0 flex-1"
                 />
+                <QuizSortSelect value={sortKey} onChange={setSortKey} />
               </div>
-            ))}
+            )}
+            {empty ? <EmptyState {...empty} /> : (
+              <div
+                role="radiogroup"
+                aria-label={t("manager:quizz.startGame")}
+                onKeyDown={handleQuizListKeyDown}
+                className={rowListClass}
+                ref={listMotion("play", filteredList.length)}
+              >
+                {filteredList.map((quiz, index) => (
+                  <div key={quiz.id}>
+                    <SelectableRow
+                      data-testid={`quizz-row-${quiz.id}`}
+                      title={quiz.subject}
+                      meta={quizMeta(quiz)}
+                      selected={selected === quiz.id}
+                      tabIndex={(selected ? selected === quiz.id : index === 0) ? 0 : -1}
+                      onClick={handleSelect(quiz.id)}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        )}
+          {!empty && (
+            <StartSheet
+              quiz={selectedQuiz}
+              options={options}
+              config={config}
+              onChange={changeOptions}
+              onOpenAll={() => openOptions(ALL_OPTIONS_BUTTON_ID)}
+            />
+          )}
+        </div>
       </div>
 
-      <DialogPanel
-        open={isOptionsPanelOpen}
-        onOpenChange={handleOptionsOpenChange}
-        titleId="play-options-title"
-        contentId="play-options-panel"
-        contentTestId="play-options-panel"
-        scrollable
-        title={startOptionsTitle}
-        headerIcon={SlidersHorizontal}
-        subtitle={t("manager:selectQuizz.optionsActivateHint")}
-        footer={
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => handleOptionsOpenChange(false)}
-              data-testid="play-options-cancel-btn"
-            >
-              {t("common:cancel")}
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={handleApplyOptions}
-              disabled={typeof draft.participantCap === "string"}
-              data-testid="play-options-apply-btn"
-            >
-              {t("manager:selectQuizz.applyOptions")}
-            </Button>
-          </>
-        }
-      >
-        {optionsContent}
-      </DialogPanel>
-
-      <DialogPanel
-        open={showDiscardWarning}
-        onOpenChange={(open) => {
-          // Esc / overlay on the warning only dismisses the prompt and
-          // returns to the still-open options dialog with the draft intact.
-          if (!open) {
-            setShowDiscardWarning(false)
-          }
-        }}
-        titleId="play-options-discard-title"
-        contentTestId="play-options-discard-panel"
-        maxWidth="md"
-        title={t("manager:selectQuizz.discardChangesDialog.title")}
-        footer={
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={handleDiscardChanges}
-              data-testid="play-options-discard-btn"
-            >
-              {t("manager:selectQuizz.discardChangesDialog.discard")}
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={handleApplyFromDiscardWarning}
-              disabled={typeof draft.participantCap === "string"}
-              data-testid="play-options-discard-apply-btn"
-            >
-              {t("manager:selectQuizz.discardChangesDialog.apply")}
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-ink-subtle">
-          {t("manager:selectQuizz.discardChangesDialog.description")}
-        </p>
-      </DialogPanel>
+      <OptionsDialog
+        open={optionsOpen}
+        options={options}
+        config={config}
+        classes={classes}
+        onApply={changeOptions}
+        onClose={() => setOptionsOpen(false)}
+        returnFocusTo={() => optionsOpener.current}
+      />
 
       {assignmentQuiz && (
         <AssignmentCreateDialog
@@ -1059,7 +473,7 @@ const ConfigSelectQuizz = () => {
 
       <ActionFooterCompact
         instanceId="play"
-        actions={[
+        actions={list.length === 0 ? assignmentActions : [
           {
             key: "play-copy",
             iconName: "Copy",
@@ -1067,8 +481,8 @@ const ConfigSelectQuizz = () => {
             testId: "play-copy-btn",
             label: t("manager:selectQuizz.copySoloLink"),
             onClick: () => void handleCopyLink("solo"),
-            disabled: actionDisabledReasons.copy !== undefined,
-            disabledReason: actionDisabledReasons.copy,
+            disabled: !selected,
+            disabledReason: selectQuizReason,
           },
           {
             key: "play-copy-study",
@@ -1077,8 +491,8 @@ const ConfigSelectQuizz = () => {
             testId: "play-copy-study-btn",
             label: t("manager:selectQuizz.copyStudyLink"),
             onClick: () => void handleCopyLink("study"),
-            disabled: actionDisabledReasons.copy !== undefined,
-            disabledReason: actionDisabledReasons.copy,
+            disabled: !selected,
+            disabledReason: selectQuizReason,
           },
           ...assignmentActions,
           {
@@ -1086,12 +500,12 @@ const ConfigSelectQuizz = () => {
             iconName: "SlidersHorizontal",
             intent: "secondary",
             testId: "play-options-btn",
-            label: startOptionsTitle,
-            onClick: handleOpenOptions,
+            label: t("manager:selectQuizz.optionsTitle"),
+            onClick: () => openOptions(OPTIONS_BUTTON_ID),
             popup: {
               hasPopup: "dialog",
               controls: "play-options-panel",
-              expanded: isOptionsPanelOpen,
+              expanded: optionsOpen,
             },
           },
           {
@@ -1100,10 +514,11 @@ const ConfigSelectQuizz = () => {
             intent: "primary",
             testId: "quizz-start-btn",
             label: t("manager:quizz.openLobby"),
-            onClick: handleSubmit,
-            disabled:
-              isOpeningLobby || actionDisabledReasons.start !== undefined,
-            disabledReason: actionDisabledReasons.start,
+            onClick: () => {
+              if (selected) openLobby(selected)
+            },
+            disabled: isOpeningLobby || checkingClass || !selected,
+            disabledReason: selectQuizReason ?? t("manager:reasons.busy"),
           },
         ]}
       />

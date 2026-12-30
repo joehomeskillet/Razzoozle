@@ -1,20 +1,17 @@
 # Theming
 
-Razzoozle ships a manager-driven theming engine. Open `/manager` → the **Design** tab.
+Open the **Design** tab in `/manager`. The editor previews changes on the projector and phone. Choose **Save** to apply the design to new games.
 
 ## What you can change
 
-- **Colors** — primary, secondary, accent, text, and the four answer-tile colors (kept color-blind-safe). Plus game-specific tokens for teams, tiers, state (correct/wrong), rank (up/down), timer, streak, and footer; `applyTheme` updates state and team text contrast dynamically when colors change.
-- **Logo and app title.**
-- **Landscape** — independent toggles for the Tagwerk mountain-lake landscape on the projector stage and player phones, plus optional custom CSS (kept off the entry and sign-in pages).
-- **Animation timing** — spring stiffness, damping, duration scale, and stagger scale.
-- **Sounds** — custom audio for music tracks and event cues.
+- **Logo.** Upload, replace or remove a PNG, JPG or WebP of up to 2 MB and 4096 pixels per side. With no custom logo, the preview shows the Razzoozle mark.
+- **Main colour.** Choose a preset or a custom colour for primary buttons, selection and keyboard focus. The editor darkens colours that are too light for readable text. The landscape, answers and timer ring keep their colours.
+- **Sound.** Choose Off, Quiet or Normal for game sounds on the projector and phones.
+- **Motion.** Choose Off, Calm or Normal for motion on the projector and phones. The device's reduced-motion preference still applies. Use **Test sound and motion** to try both settings in the preview.
 
-Changes preview live and apply via CSS custom properties over the active scene ground (`html[data-scene]` / `html[data-surface]`) — no rebuild needed.
+## Back to original
 
-## Templates
-
-Save your own theme templates and restore them at any time. Templates are stored as JSON files (`config/theme-templates/*.json`) and can be imported, exported, and managed through the Design tab's template card; when loading an older unversioned template, `dropLegacyDefaults` replaces any legacy bundled default values with Tagwerk defaults while preserving your customized values (versioned themes keep their stored colors).
+Regular saves preserve additional settings from older designs. **Back to original** opens a confirmation and warns when those additional settings will also reset. Choose **Use original** to restore the default design in the draft. Choose **Save** to apply it. Custom CSS and JavaScript switches are managed separately in the developer settings.
 
 ## Local AI imagery
 

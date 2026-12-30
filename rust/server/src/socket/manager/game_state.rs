@@ -1,6 +1,6 @@
 //! MANAGER.REVEAL_ANSWER, SHOW_LEADERBOARD — host live-controls
 //!
-//! Both handlers below only ever INTERRUPT whatever abortable wait the single
+//! Both handlers below advance the abortable wait the single
 //! game-lifecycle task (`socket::lifecycle::run_game_lifecycle`) is currently
 //! in — they never build/emit a status themselves. This mirrors node's
 //! `revealAnswer() { this.skipQuestion(socket) }` (reveal delegates straight to
@@ -56,7 +56,7 @@ fn register_reveal_answer(socket: &SocketRef, ctx: HandlerCtx) {
                     };
 
                     if let Some(game_ref) = game_opt {
-                        let game = game_ref.lock().unwrap();
+                        let mut game = game_ref.lock().unwrap();
                         // Authorization check: allow if satellite-authenticated OR is game host
                         let is_authorized = if auth::can_authorize_display_event(&ctx) {
                             // Satellite displays can reveal answers
@@ -74,9 +74,7 @@ fn register_reveal_answer(socket: &SocketRef, ctx: HandlerCtx) {
                             return Err(Refusal::Denied);
                         }
 
-                        if game.is_outdated_host_command(&payload)
-                            || !game.abort_phase(GamePhase::SelectAnswer)
-                        {
+                        if game.is_outdated_host_command(&payload) || !game.abort_answer_window() {
                             info!("manager:revealAnswer ignored: outdated, gameId={}", game_id);
                             return Err(Refusal::Outdated);
                         }

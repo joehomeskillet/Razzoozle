@@ -4,6 +4,12 @@ import { describe, expect, it, vi } from "vitest"
 
 import MediaCard, { restoreMediaDialogFocus } from "./MediaCard"
 
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({
+  default: ({ title, description }: { title: string; description: React.ReactNode }) => (
+    <div data-alert-title={title}>{description}</div>
+  ),
+}))
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,
@@ -43,8 +49,8 @@ describe("media card keyboard structure", () => {
   it("names two cards and keeps selection separate from their actions", () => {
     const html = renderCards()
 
-    expect(html).toContain('<article aria-label="Alpha.png"')
-    expect(html).toContain('<article aria-label="Beta.png"')
+    expect(html).toContain('<article aria-label="Alpha"')
+    expect(html).toContain('<article aria-label="Beta"')
     expect(html).not.toContain('role="option"')
     expect(html).not.toContain("aria-selected")
     expect(html.match(/role="checkbox"/g)).toHaveLength(2)
@@ -65,8 +71,51 @@ it("names a card without the ID that the editor puts in front of an upload", () 
     />,
   )
 
-  expect(html).toContain('<article aria-label="igel-9ce1f56a.webp"')
-  expect(html).not.toContain("01a2aef4")
+  expect(html).toContain('<article aria-label="igel"')
+  // The ID stays in the full file name only, not in what names the card.
+  expect(html).toContain(">igel</p>")
+  expect(html).not.toContain('aria-label="01a2aef4')
+})
+
+it("Löschtaste der Kachel hat keine rote Fläche und behält ihren Namen", () => {
+  const html = renderCards()
+  const button = /<button[^>]*aria-label="manager:media.delete"[^>]*>/.exec(html)?.[0] ?? ""
+  const classes = /class="([^"]*)"/.exec(button)?.[1].split(" ") ?? []
+
+  expect(classes).toContain("button-ghost")
+  expect(classes).toContain("text-ink-muted")
+  expect(classes).not.toContain("button-danger")
+  expect(classes).not.toContain("bg-button-danger")
+  expect(classes).toContain("hover:text-status-offline-text")
+  expect(classes).toContain("focus-visible:text-status-offline-text")
+})
+
+it("fragt vor dem Löschen mit «Medium löschen?»", () => {
+  expect(renderCards()).toContain('data-alert-title="manager:mediaPage.deleteTitle"')
+})
+
+it("legt die Fläche nur hinter die Vorschau, nicht hinter das Info-Symbol, auch beim Zeigen", () => {
+  const html = renderCards()
+  const button = /<button[^>]*aria-label="manager:media.details"[^>]*>/.exec(html)?.[0] ?? ""
+  const classes = /class="([^"]*)"/.exec(button)?.[1].split(" ") ?? []
+
+  expect(classes.filter((name) => /(^|:)bg-/.test(name))).toEqual([])
+  expect(html).toMatch(/<span class="[^"]*aspect-square[^"]*bg-surface-2 [^"]*group-hover:bg-surface-3[^"]*">/)
+})
+
+it("nennt den vollen Dateinamen an der Kachel und in der Rückfrage", () => {
+  const html = renderToStaticMarkup(
+    <MediaCard
+      item={media("ansage", "ansage-a1b2c3d4.wav")}
+      isSelected={false}
+      handleCardSelect={() => () => {}}
+      handleDelete={() => {}}
+    />,
+  )
+
+  expect(html).toMatch(/<article[^>]*title="ansage-a1b2c3d4.wav"/)
+  expect(html).not.toContain('title="ansage"')
+  expect(html).toMatch(/<span class="[^"]*text-xs[^"]*">ansage-a1b2c3d4.wav<\/span>/)
 })
 
 describe("restoreMediaDialogFocus", () => {

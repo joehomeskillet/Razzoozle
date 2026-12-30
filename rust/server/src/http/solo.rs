@@ -180,7 +180,7 @@ fn sequencing_answer_from_wire(
 }
 
 /// Engine input for a solo answer (shared by /check-answer and /solo-score).
-fn solo_answer_input(
+pub(super) fn solo_answer_input(
     quiz_id: &str,
     question_index: usize,
     question: &Question,
@@ -202,7 +202,7 @@ fn solo_answer_input(
 
 /// Only a slider takes a fractional `answerId`; for every other type it is an
 /// option index.
-fn answer_id_is_valid(question: Option<&Question>, answer_id: Option<f64>) -> bool {
+pub(super) fn answer_id_is_valid(question: Option<&Question>, answer_id: Option<f64>) -> bool {
     let is_slider = question.is_some_and(|q| q.r#type == Some(QuestionType::Slider));
     is_slider
         || answer_id.is_none()
@@ -623,7 +623,7 @@ pub async fn handle_check_answer(
     ))
 }
 
-async fn check_answer_response(
+pub(super) async fn check_answer_response(
     question: &Question,
     answer_input: AnswerInput,
     access: impl std::future::Future<Output = Result<(), &'static str>>,

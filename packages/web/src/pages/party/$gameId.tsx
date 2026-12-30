@@ -1,22 +1,13 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import {
   STATUS,
   type CommonStatusDataMap,
   type Status,
 } from "@razzoozle/common/types/game/status"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
-import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
-import { sendPendingAnswer } from "@razzoozle/web/features/game/components/states/Answers"
-import Ended from "@razzoozle/web/features/game/components/states/Ended"
-import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRenderSlot"
-import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
-import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
-import PlayerFinalResults, { ownFinalResult } from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
-import PyramidConfidenceSelector from "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector"
 import { ExperienceCanvasErrorBoundary } from "@razzoozle/web/experiences/_core/pixi-host/ExperienceCanvasErrorBoundary"
-import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
 import type { TargetVoteSelection } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import { TARGETED_POWERUP_IDS } from "@razzoozle/web/features/game/components/player/hooks/useTargetTeamVote"
 import {
@@ -28,25 +19,31 @@ import {
 import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
 import { usePyramidPlayerStatusSync } from "@razzoozle/web/features/game/hooks/usePyramidPlayerStatusSync"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
+import { PyramidItemButtons } from "@razzoozle/web/features/game/items/PyramidItemButtons"
+import { loadAnswerField } from "@razzoozle/web/features/game/phone/answers/PhoneAnswers"
+import type { PhoneSelection } from "@razzoozle/web/features/game/phone/answers/types"
+import { LeaveBoard } from "@razzoozle/web/features/game/phone/leave"
+import type { NoticeId } from "@razzoozle/web/features/game/phone/notices"
+import { PhoneFrame } from "@razzoozle/web/features/game/phone/PhoneFrame"
+import { usePhoneGame } from "@razzoozle/web/features/game/phone/phoneGame"
+import { PhoneNotice } from "@razzoozle/web/features/game/phone/PhoneNotice"
+import { PHONE_STATE_COMPONENTS } from "@razzoozle/web/features/game/phone/phoneStates"
+import { PhoneTeamStanding } from "@razzoozle/web/features/game/phone/states/PhoneTeamStanding"
+import { sendPendingAnswer } from "@razzoozle/web/features/game/phone/useLiveAnswer"
+import { worldExtra } from "@razzoozle/web/features/game/phone/worldExtra"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-import {
-  GAME_STATE_COMPONENTS,
-  isKeyOf,
-} from "@razzoozle/web/features/game/utils/constants"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
-import { sceneFromStatus, useScene } from "@razzoozle/web/features/theme/scene"
-import { posLabel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
-import Result from "@razzoozle/web/features/game/components/states/Result"
 import {
   isChunkFailure,
   reloadWhenReachable,
 } from "@razzoozle/web/utils/chunkRecovery"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import {
+  type ComponentType,
   lazy,
   type ReactNode,
   Suspense,
@@ -57,34 +54,15 @@ import {
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-// Lazy-loaded mode components
-const FlowerBattlePlayerStatus = lazy(() =>
-  import("@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus").then(
-    (m) => ({ default: m.FlowerBattlePlayerStatus }),
-  ),
-)
+// The votes of the game worlds. A classic game never loads them.
+const FlowerPowerupVote = lazy(() => import("@razzoozle/web/features/game/components/player/FlowerPowerupVote"))
+const TargetTeamVote = lazy(() => import("@razzoozle/web/features/game/components/player/TargetTeamVote"))
+const loadConfidence = () => import("@razzoozle/web/features/game/components/player/PyramidConfidenceSelector")
+const PyramidConfidenceSelector = lazy(loadConfidence)
 
-const PyramidPlayerStatus = lazy(() =>
-  import("@razzoozle/web/experiences/pyramid/PyramidPlayerStatus").then((m) => ({
-    default: m.PyramidPlayerStatus,
-  })),
-)
-
-const PyramidItemButtons = lazy(() =>
-  import("@razzoozle/web/features/game/items/PyramidItemButtons").then((m) => ({
-    default: m.PyramidItemButtons,
-  })),
-)
-
-const DeepSeaPlayerStatus = lazy(() =>
-  import("@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus").then((m) => ({
-    default: m.DeepSeaPlayerStatus,
-  })),
-)
-
-// A mode HUD is optional: after an update its chunk can be gone from the server.
-// Then only the HUD is missing, and the player can still answer the question.
-const OptionalHud = ({
+// A vote is optional: after an update its chunk can be gone from the server.
+// Then only the vote is missing, and the player can still answer the question.
+const OptionalVote = ({
   children,
   onMissing,
 }: {
@@ -103,9 +81,7 @@ const OptionalHud = ({
 
 /**
  * Positive whitelist of Flower Battle gameplay phases. Only these statuses
- * show the compact player HUD even when the typed store is hydrated.
- * FINISHED and any unknown status return false, allowing the game Ended
- * component to take over for post-game results display.
+ * mount the votes even when the typed store is hydrated.
  * SHOW_ROOM and any unknown status return false.
  */
 const FLOWER_BATTLE_GAMEPLAY_STATUSES: ReadonlySet<string> = new Set([
@@ -130,6 +106,12 @@ export const isFlowerBattleGameplay = (
 
 const RECONNECT_RETRY_MS = 8000
 const OPENED_IN_OTHER_TAB = "errors:game.openedInOtherTab"
+/** Reasons of GAME.RESET that stay on this page as a board. */
+const ENDINGS: Record<string, NoticeId> = {
+  [OPENED_IN_OTHER_TAB]: "otherTab",
+  "errors:game.managerDisconnected": "ended",
+  "errors:game.kickedByManager": "kicked",
+}
 const reconnectStorageKey = (gameId: string) => `player_reconnect:${gameId}`
 
 const loadReconnectSocketIds = (gameId: string): string[] => {
@@ -167,21 +149,25 @@ const PlayerGamePage = () => {
     receiveFlowerBattlePowerupOffered,
     receiveFlowerBattlePowerupSelected,
     receiveFlowerBattlePowerupApplied,
-    experienceTransition,
+    teamStanding,
     setExperienceTransition,
   } = usePlayerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
   const setLowLatencyActive = useLowLatencyStore((s) => s.setActive)
-  const setSubmissionScope = useAnswerStore((s) => s.setSubmissionScope)
   const setAlreadyAnswered = useAnswerStore((s) => s.setAlreadyAnswered)
   const alreadyAnswered = useAnswerStore((s) => s.alreadyAnswered && s.gameId === gameIdParam)
+  const savedAnswerQuestion = useRef<number | undefined>(undefined)
   const waitAnswer = useAnswerStore((s) => {
     if (status?.name !== STATUS.WAIT || status.data.text !== "game:waitingForAnswers") return
-    if (s.answerSaved && s.gameId === gameIdParam) return "game:hud.answerSaved"
+    if (s.answerSaved && s.gameId === gameIdParam && savedAnswerQuestion.current === questionStates?.current) {
+      return "game:hud.answerSaved"
+    }
     if (questionStates && s.pendingAnswers.some(({ message }) =>
       message.gameId === gameIdParam && message.data.questionIndex === questionStates.current - 1
     )) return "game:sending"
   })
+  const setAnswered = usePhoneGame((s) => s.setAnswered)
+  const late = usePhoneGame((s) => s.late !== null && s.late === questionStates?.current)
   const { t } = useTranslation()
   // PyramidClimb teamSteps LWW (WP-pyr-p6-b2 / conf-1 confidence follow-up).
   usePyramidPlayerStatusSync()
@@ -199,32 +185,13 @@ const PlayerGamePage = () => {
     undefined,
   )
 
-  const [endedMessage, setEndedMessage] = useState<string | null>(null)
-  const [flowerBattleSeason, setFlowerBattleSeason] = useState<
-    FlowerBattleSeasonHudState | undefined
-  >(undefined)
+  const [ending, setEnding] = useState<NoticeId | null>(null)
 
   // Also while connecting (no status yet, e.g. after a reload): leaving would
   // drop the player from a lobby they are still registered in.
   const isBackGuarded =
-    endedMessage === null && status?.name !== STATUS.FINISHED
+    ending === null && status?.name !== STATUS.FINISHED
   const backConfirmation = useBackConfirmation(isBackGuarded)
-
-  const isLeaveDialogOpen = backConfirmation.status === "blocked"
-  const leaveOpenerRef = useRef<HTMLElement | null>(null)
-  const wasLeaveDialogOpenRef = useRef(false)
-
-  // Capture focus before Radix mounts AlertDialog.Content and moves focus to Cancel.
-  if (
-    isLeaveDialogOpen &&
-    !wasLeaveDialogOpenRef.current &&
-    typeof document !== "undefined"
-  ) {
-    const active = document.activeElement as HTMLElement | null
-    leaveOpenerRef.current =
-      active && typeof active.focus === "function" ? active : null
-  }
-  wasLeaveDialogOpenRef.current = isLeaveDialogOpen
 
   // The game can end while the Back question is still open. Disabling the
   // blocker does not settle that navigation, so end it here: stay on the page.
@@ -281,18 +248,16 @@ const PlayerGamePage = () => {
 
   // Two tabs must not take the game from each other on every network change, and
   // a game that is over must not replace its end screen with a "not found".
-  const openedInOtherTab = endedMessage === OPENED_IN_OTHER_TAB
   useEvent("connect", () => {
-    if (!endedMessage) requestReconnect()
+    if (!ending) requestReconnect()
   })
 
   // Coming back to the route on a live socket never re-fires `connect`. The same
   // request serves a fresh join: whatever the server sent before this page was
-  // mounted is lost, so a player without a status always asks for the current one.
+  // mounted is lost, and only the answer to this request opens the answer fields.
   useEffect(() => {
-    if (socket.connected && !usePlayerStore.getState().status) {
-      requestReconnect()
-    }
+    usePhoneGame.getState().reset()
+    if (socket.connected) requestReconnect()
 
     return clearReconnectTimeout
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per game/socket
@@ -313,22 +278,55 @@ const PlayerGamePage = () => {
     }
   }
 
-  // The server's verdict comes on the connection the answer was sent on. After a
-  // reconnect a retry can still recover the verdict on a previous question.
+  const receiveTotal = (count: number) => {
+    usePlayerStore.setState({ totalPlayers: count })
+    usePhoneGame.setState({ playerCount: count })
+  }
+
+  // What the phone keeps of an open question. The same one can come again, with
+  // another time or after a reconnect: then an answer that was given stays.
+  const openAnswers = (data: PhoneSelection) => {
+    const question = useQuestionStore.getState().questionStates?.current
+    if (question === undefined) return
+    const { own, answered } = usePhoneGame.getState()
+    // Without an answer the result still needs the question, to show the solution as its tile.
+    if (own?.question !== question) usePhoneGame.setState({ own: { question, data, value: null } })
+    if (data.answeredCount !== undefined || answered?.question !== question) setAnswered(question, data.answeredCount)
+    if (usePlayerStore.getState().totalPlayers === null) receiveTotal(data.totalPlayer)
+  }
+
+  // The answer does not count. The board says so as long as this question is on.
+  const rejectAnswer = (questionIndex: number | undefined) => {
+    const current = useQuestionStore.getState().questionStates?.current
+    if (questionIndex === undefined || current !== questionIndex + 1) return
+    // A paused question opens again, and the answer can be given then.
+    if (usePlayerStore.getState().status?.name === STATUS.PAUSED) return
+    usePhoneGame.setState({ late: current })
+    setAlreadyAnswered(gameIdParam, true)
+  }
+
+  const saveAnswer = (question: number) => {
+    savedAnswerQuestion.current = question
+    useAnswerStore.getState().setAnswerSaved(gameIdParam)
+  }
+
+  // A reconnect can retry the current answer. Earlier questions are over.
   const settleLostAnswers = (currentIndex: number, open: boolean) => {
     const { pendingAnswers, takePendingAnswer } = useAnswerStore.getState()
 
     for (const { message, socketId } of pendingAnswers) {
-      if (message.gameId !== gameIdParam || (!reconcileAfterTabReset.current && socketId === socket.id)) {
+      if (message.gameId !== gameIdParam) continue
+      const index = message.data.questionIndex
+      const previousQuestion = index !== undefined && index < currentIndex
+      if (!previousQuestion && !reconcileAfterTabReset.current && socketId === socket.id) {
         continue
       }
 
-      const index = message.data.questionIndex
-      if (index !== undefined && (index < currentIndex || (open && index === currentIndex))) {
+      if (open && index === currentIndex) {
         sendPendingAnswer(socket, { message })
       } else {
         takePendingAnswer(message.data.clientMessageId)
-        toast.error(t("errors:game.answerTooLate"))
+        rejectAnswer(index)
       }
     }
   }
@@ -344,14 +342,14 @@ const PlayerGamePage = () => {
     }
 
     if (!ack.accepted) {
-      toast.error(t("errors:game.answerTooLate"))
+      rejectAnswer(pending.message.data.questionIndex)
       return
     }
 
     // UPDATE_QUESTION can arrive in the same render batch as this ACK.
     const current = useQuestionStore.getState().questionStates?.current
     if (current && pending.message.data.questionIndex === current - 1) {
-      useAnswerStore.getState().setAnswerSaved(gameIdParam)
+      saveAnswer(current)
     }
 
     // Observability: report send→ack latency for the host health widget.
@@ -387,21 +385,7 @@ const PlayerGamePage = () => {
         rememberReconnectSockets([socket.id])
       }
       clearReconnectTimeout()
-      setEndedMessage((message) => message === OPENED_IN_OTHER_TAB ? null : message)
-
-      // A replay can open the result directly, without mounting Answers.
-      setSubmissionScope(
-        {
-          gameId: gameIdParam,
-          username: player.username,
-          playerToken: localStorage.getItem(`player_token:${gameIdParam}`) ?? undefined,
-          questionNumber: currentQuestion.current,
-          questionStartAtServerMs: reconnectStatus.name === STATUS.SELECT_ANSWER
-            ? (reconnectStatus.data as CommonStatusDataMap["SELECT_ANSWER"]).questionStartAtServerMs
-            : undefined,
-        },
-        reconnectStatus.name === STATUS.SELECT_ANSWER || (alreadyAnswered ?? false),
-      )
+      setEnding((id) => id === "otherTab" ? null : id)
 
       setGameId(gameIdParam)
       setQuestionStates(currentQuestion)
@@ -410,6 +394,9 @@ const PlayerGamePage = () => {
       }
       syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
       setStatus(reconnectStatus.name, reconnectStatus.data)
+      // While waiting the server names no count: rather none than an old one.
+      if (reconnectStatus.name === STATUS.SELECT_ANSWER) openAnswers(reconnectStatus.data as PhoneSelection)
+      else setAnswered(currentQuestion.current)
 
       // A stored vote may be long over, this device missed the events that end
       // it. The server repeats an open one right after this state. Only while the
@@ -428,16 +415,18 @@ const PlayerGamePage = () => {
               t(`game:flowerBattle.powerupVote.options.${flowerBattleVote.powerup}.name`)]
           : [t("game:flowerBattle.targetVote.status.submitted"),
               t(`game:teams.${flowerBattleVote.targetTeam}`)]
-        toast.success(confirmation.join(" · "), { id: `flower-vote-${gameIdParam}` })
+        usePhoneGame.setState({ feedback: { text: confirmation.join(" · ") } })
       }
 
       setPlayer(player)
+      if (skipped || savedAnswerQuestion.current !== currentQuestion.current) {
+        useAnswerStore.setState({ answerSaved: false })
+      }
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
 
-      const { pendingAnswers, setAnswerSaved, takePendingAnswer } =
-        useAnswerStore.getState()
+      const { pendingAnswers, takePendingAnswer } = useAnswerStore.getState()
       if (alreadyAnswered && !skipped) {
-        setAnswerSaved(gameIdParam)
+        saveAnswer(currentQuestion.current)
         // The state says it as well: this answer has arrived.
         const arrived = pendingAnswers.find(
           ({ message }) =>
@@ -458,6 +447,8 @@ const PlayerGamePage = () => {
       hydrateFlowerBattlePlayerStatus(flowerBattlePlayerStatus, gameIdParam)
       hydratePyramidPlayerStatus(pyramidPlayerStatus, gameIdParam)
       hydrateDeepSeaPlayerStatus(deepSeaPlayerStatus, gameIdParam)
+      // Last, with everything in place: the answer fields open.
+      usePhoneGame.setState({ synced: true })
     },
   )
 
@@ -501,27 +492,11 @@ const PlayerGamePage = () => {
     receiveFlowerBattlePowerupApplied(payload, gameIdParam)
   })
 
-  useEvent(EVENTS.FLOWER_BATTLE.SNAPSHOT, (payload) => {
-    if (!payload?.teams?.length) {
-      return
-    }
-    setFlowerBattleSeason(
-      payload.season
-        ? {
-            mode: payload.season.mode,
-            current: payload.season.current,
-            activeWeather: payload.season.activeWeather,
-          }
-        : undefined,
-    )
-  })
-
   useEvent(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, (_payload) => {
     if (!gameIdParam) {
       return
     }
     clearFlowerBattlePlayerStatus()
-    setFlowerBattleSeason(undefined)
     receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
   })
 
@@ -532,11 +507,16 @@ const PlayerGamePage = () => {
   useEvent(EVENTS.GAME.TEAM_STANDING, (payload) => usePlayerStore.getState().receiveTeamStanding(payload))
 
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
-    if (name in GAME_STATE_COMPONENTS) {
+    if (name in PHONE_STATE_COMPONENTS) {
       if (name === STATUS.SHOW_QUESTION) {
         receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
         setAlreadyAnswered(gameIdParam, false)
       }
+      if (name === STATUS.SHOW_PREPARED) {
+        // The answers are there when they open. If not now, they are asked for again then.
+        loadAnswerField((data as CommonStatusDataMap["SHOW_PREPARED"]).type).catch(() => {})
+      }
+      if (name === STATUS.SELECT_ANSWER) openAnswers(data as PhoneSelection)
       if (name === STATUS.SHOW_RESULT) {
         resultQuestionNumber.current = useQuestionStore.getState().questionStates?.current
       }
@@ -558,12 +538,17 @@ const PlayerGamePage = () => {
   })
 
   // The total can arrive before the answer screen that shows it is mounted.
-  useEvent(EVENTS.GAME.TOTAL_PLAYERS, (totalPlayers) => usePlayerStore.setState({ totalPlayers }))
+  useEvent(EVENTS.GAME.TOTAL_PLAYERS, receiveTotal)
+
+  useEvent(EVENTS.GAME.PLAYER_ANSWER, (count) => {
+    const question = useQuestionStore.getState().questionStates?.current
+    if (question !== undefined) setAnswered(question, count)
+  })
 
   useEvent(EVENTS.GAME.RESET, (message) => {
     clearReconnectTimeout()
 
-    if (endedMessage && !openedInOtherTab) return
+    if (ending && ending !== "otherTab") return
 
     if (message !== OPENED_IN_OTHER_TAB && usePlayerStore.getState().status?.name === STATUS.FINISHED) {
       return
@@ -573,11 +558,16 @@ const PlayerGamePage = () => {
     reset()
     setQuestionStates(null)
     reconcileAfterTabReset.current = message === OPENED_IN_OTHER_TAB
-    if (!reconcileAfterTabReset.current) useAnswerStore.getState().clearPendingAnswers()
+    if (reconcileAfterTabReset.current) {
+      usePhoneGame.setState({ synced: false })
+    } else {
+      useAnswerStore.getState().clearPendingAnswers()
+      usePhoneGame.getState().reset()
+    }
 
-    if (message === "errors:game.managerDisconnected" || message === OPENED_IN_OTHER_TAB ||
-      (wasPlaying && message === "errors:game.notFound")) {
-      setEndedMessage(message)
+    const board = wasPlaying && message === "errors:game.notFound" ? "gone" : ENDINGS[message]
+    if (board) {
+      setEnding(board)
       return
     }
 
@@ -588,141 +578,83 @@ const PlayerGamePage = () => {
   useEffect(() => {
     if (!isConnected) {
       clearReconnectTimeout()
+      // The host may open another question meanwhile. A live socket alone opens nothing.
+      usePhoneGame.setState({ synced: false })
     }
   }, [isConnected])
 
-  // A mode HUD that did not load stays away until the page reloads. Do that
-  // while a result is on screen: no answer is open then.
-  const [hudMissing, setHudMissing] = useState(false)
-  const reportMissingHud = () => setHudMissing(true)
+  // A vote that did not load stays away until the page reloads. Do that while a
+  // result is on screen: no answer is open then.
+  const [voteMissing, setVoteMissing] = useState(false)
+  const reportMissingVote = () => setVoteMissing(true)
   const showsResult = status?.name === STATUS.SHOW_RESULT
   useEffect(() => {
-    if (showsResult && hudMissing) return reloadWhenReachable()
-  }, [showsResult, hudMissing])
+    if (showsResult && voteMissing) return reloadWhenReachable()
+  }, [showsResult, voteMissing])
 
-  const waitingForAnswers = status?.name === STATUS.WAIT && status.data.text === "game:waitingForAnswers"
-  useScene(
-    endedMessage || !gameIdParam ? "work" : waitingForAnswers ? "question" : sceneFromStatus(status?.name),
-    "phone",
-  )
+  const isPyramidClimb = pyramidPlayerStatus?.gameId === gameIdParam || Boolean(pyramidTeamSteps?.length)
+  // It opens right after the answer.
+  useEffect(() => {
+    if (isPyramidClimb) loadConfidence().catch(() => {})
+  }, [isPyramidClimb])
 
   if (!gameIdParam) {
     return null
   }
 
-  const CurrentComponent =
-    status && isKeyOf(GAME_STATE_COMPONENTS, status.name)
-      ? GAME_STATE_COMPONENTS[status.name]
-      : null
+  const waitingForAnswers = status?.name === STATUS.WAIT && status.data.text === "game:waitingForAnswers"
+  const showPyramidConfidence = isPyramidClimb && !late &&
+    (waitingForAnswers || (status?.name === STATUS.SELECT_ANSWER && alreadyAnswered))
+  const teamId = player?.teamId ?? flowerBattlePlayerStatus?.teamId ?? pyramidPlayerStatus?.teamId
+  const team = TEAMS.find((id) => id === teamId)
 
-  const isPyramidClimb = pyramidPlayerStatus?.gameId === gameIdParam || Boolean(pyramidTeamSteps?.length)
-  const votingWhileWaiting = isPyramidClimb && waitingForAnswers
-  const showPyramidConfidence = votingWhileWaiting ||
-    (isPyramidClimb && status?.name === STATUS.SELECT_ANSWER && alreadyAnswered)
-
+  // The other views speak for themselves (PhoneNotice, PhoneResult) or stand still.
   let announcement = ""
-  if (!endedMessage && status?.name === STATUS.WAIT) {
+  if (status?.name === STATUS.WAIT && !late) {
     if (status.data.text === "game:waitingForPlayers") {
-      const teamId = status.data.teamAssignment === "auto" ? player?.teamId : undefined
-      const assigned = teamId
-        ? ` ${t("game:teams.assigned", { team: t(`game:teams.${teamId}`) })}`
-        : ""
-      announcement = `${t("game:waitingRoom.joined")} ${t("game:waitingRoom.soon")}${assigned}`
-    } else if (votingWhileWaiting) {
-      announcement = waitAnswer ? t(waitAnswer) : ""
+      const assigned = status.data.teamAssignment === "auto" ? player?.teamId : undefined
+      announcement = [
+        t("game:phone.lobby.joinedLead", { name: player?.username }),
+        t("game:phone.lobby.joinedWord"),
+        t("game:phone.lobby.soon"),
+        assigned && t("game:teams.assigned", { team: t(`game:teams.${assigned}`) }),
+      ].filter(Boolean).join(" ")
     } else {
-      announcement = waitAnswer
-        ? `${t(waitAnswer)}. ${t(status.data.text)}`
-        : t(status.data.text)
+      announcement = [
+        waitAnswer === "game:hud.answerSaved" && t("game:phone.lobby.saved") + t("game:phone.result.stop"),
+        waitAnswer === "game:sending" && t(waitAnswer),
+        !showPyramidConfidence && t("game:phone.lobby.look"),
+      ].filter(Boolean).join(" ")
     }
-  } else if (!endedMessage && status?.name === STATUS.PAUSED) {
-    announcement = `${t("game:pause.paused")} — ${t("game:pause.resumeHint")}`
-  } else if (!endedMessage && status?.name === STATUS.SHOW_RESULT) {
-    const { message, correct, partial, points, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
-    // Same rule as the headline in Result.
-    announcement = t(!poll && !correct && (partial || points > 0) ? "game:partlyCorrect" : message)
-    if (!poll) {
-      const solution =
-        correctTokenPos?.map(({ token, pos }) => `${token}: ${posLabel(pos, t)}`).join(", ") ||
-        correctAnswer ||
-        correctOrder
-          ?.map((id) => items?.find((item) => item.id === id)?.label ?? id)
-          .join(", ") ||
-        correctChunks?.filter(Boolean).join(" ")
-      if (solution) {
-        announcement = `${announcement} — ${t("game:reveal.correctAnswer")}: ${solution}`
-      }
-    }
-  }
-  // Keep the same live region before the game content in every phase.
-  const gameStatusRegion = (
-    <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-      {announcement}
-    </div>
-  )
-
-  if (endedMessage) {
-    return (
-      <>
-        {gameStatusRegion}
-        <GameWrapper statusName={undefined}>
-          <Ended
-            data={{ message: endedMessage }}
-            onResume={
-              openedInOtherTab
-                ? () => {
-                    setEndedMessage(null)
-                    requestReconnect(false)
-                  }
-                : undefined
-            }
-          />
-        </GameWrapper>
-      </>
-    )
+  } else if (status?.name === STATUS.SHOW_RESULT && status.data.poll) {
+    announcement = t(status.data.message)
   }
 
-  const leaveDialog = (
-    <AlertDialog
-      gameTheme
-      open={isLeaveDialogOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          backConfirmation.reset?.()
-        }
-      }}
-      onCloseAutoFocus={(event) => {
-        event.preventDefault()
-        const opener = leaveOpenerRef.current
-        leaveOpenerRef.current = null
-        if (
-          opener?.isConnected &&
-          opener !== document.body &&
-          opener !== document.documentElement &&
-          !(opener as { disabled?: boolean }).disabled
-        ) {
-          opener.focus({ preventScroll: true })
-          if (document.activeElement === opener) {
-            return
-          }
-        }
-        document
-          .querySelector<HTMLElement>('[data-audience="player"]')
-          ?.focus({ preventScroll: true })
-      }}
-      title={t("game:leave.title")}
-      description={t("game:leave.description")}
-      confirmLabel={t("game:leave.confirm")}
-      onConfirm={() => backConfirmation.proceed?.()}
+  const leaveBoard = (
+    <LeaveBoard
+      open={backConfirmation.status === "blocked"}
+      onStay={() => backConfirmation.reset?.()}
+      onLeave={() => backConfirmation.proceed?.()}
     />
   )
 
-  if (!status) {
+  if (ending || !status) {
     return (
       <>
-        {gameStatusRegion}
-        <LoadingScreen text={t("common:connecting")} />
-        {leaveDialog}
+        <PhoneFrame announcement="">
+          {ending ? (
+            <PhoneNotice
+              id={ending}
+              onAction={ending === "otherTab"
+                ? () => {
+                    setEnding(null)
+                    requestReconnect(false)
+                  }
+                : () => navigate({ to: "/" })}
+            />
+          ) : <LoadingScreen text={t("common:connecting")} />}
+        </PhoneFrame>
+        {leaveBoard}
       </>
     )
   }
@@ -743,119 +675,81 @@ const PlayerGamePage = () => {
     powerupSelection && TARGETED_POWERUP_IDS.includes(powerupSelection.optionId)
       ? { ...powerupSelection, optionId: powerupSelection.optionId as TargetVoteSelection["optionId"] }
       : null
-  const experienceFinalResults =
-    status.name === STATUS.FINISHED && experienceTransition?.mode !== "classic"
-      ? experienceTransition?.resultsProjection
-      : undefined
-  const ownRow = experienceFinalResults && ownFinalResult(experienceFinalResults, player?.username)
-  const showResultCard = !(
-    experienceFinalResults?.playerRank && experienceFinalResults.displayResults?.length
-  )
+
+  const world = worldExtra({
+    flower: flowerBattlePlayerStatus,
+    pyramid: pyramidPlayerStatus,
+    pyramidStepCount,
+    deepSea: deepSeaPlayerStatus,
+    aheadOfMe: status.name === STATUS.SHOW_RESULT ? status.data.aheadOfMe : null,
+  })
+  const View = status.name in PHONE_STATE_COMPONENTS
+    ? PHONE_STATE_COMPONENTS[status.name as keyof typeof PHONE_STATE_COMPONENTS] as ComponentType<Record<string, unknown>>
+    : null
+  const viewProps: Partial<Record<Status, object>> = {
+    [STATUS.WAIT]: { waitAnswer, late },
+    [STATUS.PAUSED]: { id: "paused" },
+    [STATUS.SHOW_RESULT]: { questionNumber: resultQuestionNumber.current ?? 0, band: team, world },
+    [STATUS.SELECT_ANSWER]: {
+      band: team,
+      withItems: pyramidPlayerStatus
+        ? (question: (items: ReactNode) => ReactNode) => (
+            <PyramidItemButtons board phase={status.name} renderQuestion={question} />
+          )
+        : undefined,
+    },
+  }
+  // The table arrives while the result or, after a reconnect, the waiting board is on.
+  const standing = showsResult || status.name === STATUS.WAIT ? teamStanding : null
 
   return (
     <>
-      {gameStatusRegion}
-      <GameWrapper
-        statusName={status.name}
-        hidePlayerPoints={Boolean(experienceFinalResults && (ownRow || showResultCard))}
-        contentTransitionKey={flowerBattleGameplay ? "flowerBattle" : undefined}
+      <PhoneFrame
+        // The vote belongs to the question, also while the answer waits for the others.
+        statusName={showPyramidConfidence ? STATUS.SELECT_ANSWER : status.name}
+        announcement={announcement}
       >
-        {flowerBattleGameplay && flowerBattlePlayerStatus && (
-          <OptionalHud onMissing={reportMissingHud}>
-            <FlowerBattlePlayerStatus
-              status={flowerBattlePlayerStatus}
-              season={flowerBattleSeason}
-            />
-          </OptionalHud>
-        )}
-        {pyramidPlayerStatus && (
-          <OptionalHud onMissing={reportMissingHud}>
-            <PyramidPlayerStatus
-              playerStatus={pyramidPlayerStatus}
-              maxStep={pyramidStepCount ?? 10}
-            />
-          </OptionalHud>
-        )}
-        {/* Pyramid item buttons (WP pyr-b-items-1, B1). Bound to the game status:
-            players get no game:experience before the finale, that envelope is
-            for the display. */}
-        {pyramidPlayerStatus && status.name === STATUS.SELECT_ANSWER && (
-          <OptionalHud onMissing={reportMissingHud}>
-            <PyramidItemButtons phase={status.name} />
-          </OptionalHud>
-        )}
-        {deepSeaPlayerStatus && (
-          <OptionalHud onMissing={reportMissingHud}>
-            <DeepSeaPlayerStatus
-              playerStatus={deepSeaPlayerStatus}
-              playerName={player?.username}
-            />
-          </OptionalHud>
-        )}
-        {/* Experience modes only: classic games get the same envelope, but
-            PlayerFinished below already is their complete end screen. */}
-        {experienceFinalResults && (
-          <PlayerFinalResults
-            projection={experienceFinalResults}
-            ownRow={ownRow}
-            endScreen={
-              (status.data as CommonStatusDataMap["FINISHED"]).endScreen
-            }
-          />
-        )}
-        {votingWhileWaiting && waitAnswer && (
-          <p
-            className="text-center text-lg font-bold text-field-ink"
-            data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
-          >
-            {t(waitAnswer)}
-          </p>
-        )}
-        {showPyramidConfidence && (
-          <PyramidConfidenceSelector key={`confidence-${questionStates?.current}`} gameId={gameIdParam} />
-        )}
-        {CurrentComponent && !votingWhileWaiting && (
-          <CurrentComponent
-            // A reconnect can go straight to the question or result of a later round.
-            key={status.name === STATUS.SELECT_ANSWER
-              ? questionStates?.current
-              : status.name === STATUS.SHOW_RESULT ? resultQuestionNumber.current : undefined}
-            {...(status.name === STATUS.WAIT ? { waitAnswer } : {})}
-            {...(CurrentComponent === Result ? { audience: "player", questionNumber: resultQuestionNumber.current } : {})}
-            {...(status.name === STATUS.FINISHED
-              ? {
-                  showStandings: !experienceFinalResults?.displayResults?.length,
-                  finalPoints: ownRow?.points,
-                  showResultCard,
-                }
-              : {})}
-            data={status.data as never}
-          />
-        )}
-        {CurrentComponent && (
-          <PluginRenderSlot status={status.name} data={status.data} />
-        )}
-        {/* FLB-T5: pre-gameplay bleibt vote-frei — gemountet wird bei Gameplay
-            ODER vorliegendem Offer (die Offer-Phase hat keinen Gameplay-Status,
-            WP 1358). */}
-        {(flowerBattleGameplay || flowerBattlePowerup?.offer) &&
-          flowerBattlePlayerStatus && (
-            <FlowerPowerupVote
-              mode="flowerBattle"
-              offer={flowerBattlePowerup?.offer}
-            />
+        {/* An open vote covers the view, which stays mounted below it. */}
+        <div className="peer flex min-h-0 flex-1 flex-col empty:hidden">
+          {showPyramidConfidence && (
+            <OptionalVote onMissing={reportMissingVote}>
+              <PyramidConfidenceSelector board key={`confidence-${questionStates?.current}`} gameId={gameIdParam} />
+            </OptionalVote>
           )}
-        {/* FLB-1372: Target vote mountet bei Gameplay ODER vorliegender Selection
-            (nach Vote-Submit, wenn die Phase nicht mehr als Gameplay gelten kann,
-            muss der Dialog trotzdem sichtbar sein für die Ziel-Wahl). */}
-        {(flowerBattleGameplay || targetVoteSelection) && flowerBattlePlayerStatus && (
-          <TargetTeamVote
-            mode="flowerBattle"
-            selection={targetVoteSelection}
-          />
-        )}
-      </GameWrapper>
-      {leaveDialog}
+          {/* FLB-T5: pre-gameplay bleibt vote-frei — gemountet wird bei Gameplay
+              ODER vorliegendem Offer (die Offer-Phase hat keinen Gameplay-Status,
+              WP 1358). */}
+          {(flowerBattleGameplay || flowerBattlePowerup?.offer) && flowerBattlePlayerStatus && (
+            <OptionalVote onMissing={reportMissingVote}>
+              <FlowerPowerupVote board mode="flowerBattle" offer={flowerBattlePowerup?.offer} />
+            </OptionalVote>
+          )}
+          {/* FLB-1372: Target vote mountet bei Gameplay ODER vorliegender Selection
+              (nach Vote-Submit, wenn die Phase nicht mehr als Gameplay gelten kann,
+              muss die Tafel trotzdem sichtbar sein für die Ziel-Wahl). */}
+          {(flowerBattleGameplay || targetVoteSelection) && flowerBattlePlayerStatus && (
+            <OptionalVote onMissing={reportMissingVote}>
+              <TargetTeamVote board mode="flowerBattle" selection={targetVoteSelection} />
+            </OptionalVote>
+          )}
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col peer-not-empty:hidden">
+          <PhoneTeamStanding standing={standing} team={team} world={world}>
+            {View && (
+              <View
+                // A reconnect can go straight to the question or result of a later round.
+                key={status.name === STATUS.SELECT_ANSWER
+                  ? questionStates?.current
+                  : status.name === STATUS.SHOW_RESULT ? resultQuestionNumber.current : undefined}
+                {...viewProps[status.name]}
+                data={status.data}
+              />
+            )}
+          </PhoneTeamStanding>
+          {View && <PluginRenderSlot status={status.name} data={status.data} />}
+        </div>
+      </PhoneFrame>
+      {leaveBoard}
     </>
   )
 }
@@ -868,5 +762,6 @@ export const Route = createFileRoute("/party/$gameId")({
     // waiting room they are no longer in when they navigate forward again.
     usePlayerStore.getState().reset()
     useAnswerStore.getState().clearPendingAnswers()
+    usePhoneGame.getState().reset()
   },
 })

@@ -24,8 +24,7 @@ use razzoozle_engine::chunks::shuffle_chunks_with_guard;
 use razzoozle_engine::flower_battle::VoteKind;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use razzoozle_protocol::game::ExperienceMode;
-use razzoozle_protocol::game::GameUpdateQuestion;
+use razzoozle_protocol::game::{EndScreen, ExperienceMode, GameUpdateQuestion};
 use razzoozle_protocol::quizz::Question;
 use razzoozle_protocol::status::{
     FinishedData, GameStatus, SelectAnswerData, ShowPreparedData, ShowRoundRecapData,
@@ -71,6 +70,8 @@ const PREPARED_DWELL_SECS: u64 = 2;
 /// reveal if its time was already up. A device waits up to 7.5 s between two
 /// attempts to reconnect.
 const RECONNECT_GRACE: Duration = Duration::from_secs(10);
+// Keep the same open/closed marker across snapshots, without a client deadline.
+const UNTIMED_WINDOW_SECS: i64 = 315_360_000;
 
 fn vote_time_left(game: &Game, kind: VoteKind) -> Option<Duration> {
     let end = game
@@ -341,10 +342,13 @@ async fn open_answer_window(
             .map_or((0, question_ms, 0), |window| {
                 (window.elapsed_ms, window.remaining_ms, window.extra_ms)
             });
-        let remaining_ms = left_ms.max(question_ms.min(RECONNECT_GRACE.as_millis() as i64));
-        game.engine
-            .reopen_answers(elapsed_ms, extra_ms + remaining_ms - left_ms)
-            .ok()?;
+        let (remaining_ms, extra_ms) = if game.selected_modes.time_limit_enabled() {
+            let remaining = left_ms.max(question_ms.min(RECONNECT_GRACE.as_millis() as i64));
+            (remaining, extra_ms + remaining - left_ms)
+        } else {
+            (UNTIMED_WINDOW_SECS * 1000, 0)
+        };
+        game.engine.reopen_answers(elapsed_ms, extra_ms).ok()?;
         // A host can skip as soon as this lock is released, before the first tick.
         let abort = game.arm_abort();
         let total_players = game.players.len() as i32;
@@ -555,9 +559,15 @@ async fn run_lifecycle_from(
         // countdown UI. Resolves at 0 (timeout) OR early via signal_abort
         // (manager:skipQuestion / manager:revealAnswer / all-answered).
         // FIX L105: use the signal armed with the answer window, including any pending click.
-        let seconds = { game_ref.lock().unwrap().engine.current_question().time };
+        let (seconds, timed) = {
+            let game = game_ref.lock().unwrap();
+            (
+                game.engine.current_question().time,
+                game.selected_modes.time_limit_enabled(),
+            )
+        };
         let reconnect_until = tokio::time::Instant::now() + RECONNECT_GRACE;
-        let cooldown = run_cooldown_with_deadline(seconds, abort, emit_cooldown, || {
+        let cooldown = run_cooldown_with_deadline(seconds, abort.clone(), emit_cooldown, || {
             // Drive the tick loop off tokio's clock (`Game::remaining_answer_secs`),
             // NOT wall-clock `SystemTime`/`deadline_ms`: under `tokio::time::pause()`
             // (the whole test suite) `SystemTime::now()` never advances even as
@@ -577,7 +587,15 @@ async fn run_lifecycle_from(
             }
             game.remaining_answer_secs()
         });
-        if wait_in_game(&game_ref, cooldown).await.is_none() {
+        let wait = async {
+            if timed {
+                cooldown.await;
+            } else if !time_was_up {
+                // A closed snapshot has already waited for reconnects above.
+                abort.notified().await;
+            }
+        };
+        if wait_in_game(&game_ref, wait).await.is_none() {
             return;
         }
 
@@ -895,14 +913,14 @@ pub(crate) struct PendingGameResult {
     pub(crate) game_id: String,
     // This UUID is also the share capability. The game ID is sent to players.
     #[serde(default = "uuid::Uuid::new_v4")]
-    result_id: uuid::Uuid,
+    pub(crate) result_id: uuid::Uuid,
     quiz_id: String,
     subject: String,
     date: chrono::DateTime<chrono::Utc>,
     players: serde_json::Value,
     questions: serde_json::Value,
     recap: Option<serde_json::Value>,
-    owner_user_id: Option<i64>,
+    pub(crate) owner_user_id: Option<i64>,
 }
 
 impl PendingGameResult {
@@ -1087,11 +1105,26 @@ fn broadcast_finale(
     game.finish_broadcast_done = true;
     before_broadcast();
     if let Some(completed) = flower_battle_emit::completed_payload(&game) {
-        io.to(game_id.to_string())
-            .emit(constants::flower_battle::GAME_COMPLETED, &completed)
-            .ok();
-        flower_battle_emit::emit_flb_snapshot(io, game_id, &game);
-        flower_battle_emit::emit_player_statuses(io, game_id, &mut game);
+        if game.selected_modes.end_screen == Some(EndScreen::Private) {
+            let display_room = format!("display:{game_id}");
+            io.to(display_room.clone())
+                .emit(constants::flower_battle::GAME_COMPLETED, &completed)
+                .ok();
+            if let Ok(sid) = game.manager_socket_id.parse() {
+                if let Some(mgr) = io.get_socket(sid) {
+                    if !super::status_emit::socket_was_in_display_room(&mgr, &display_room) {
+                        mgr.emit(constants::flower_battle::GAME_COMPLETED, &completed)
+                            .ok();
+                    }
+                }
+            }
+        } else {
+            io.to(game_id.to_string())
+                .emit(constants::flower_battle::GAME_COMPLETED, &completed)
+                .ok();
+            flower_battle_emit::emit_flb_snapshot(io, game_id, &game);
+            flower_battle_emit::emit_player_statuses(io, game_id, &mut game);
+        }
     }
 
     info!("Game finished: gameId={}", game_id);

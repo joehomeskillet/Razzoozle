@@ -77,7 +77,7 @@
   },
   "pyramidPresenter": {
     "teamCard": {
-      "ariaLabel": "Team {{name}} — Scalino {{step}} di {{maxStep}}, rango {{rank}}",
+      "ariaLabel": "Squadra {{name}} — Gradino {{step}} di {{maxStep}}, rango {{rank}}",
       "progressAria": "Progresso di scalata {{step}} di {{maxStep}}",
       "ratioAria": "Percentuale di successo dell’ultimo turno {{ratioPercent}} percento",
       "streakAria": "Serie attiva — bonus sulla prossima risposta"

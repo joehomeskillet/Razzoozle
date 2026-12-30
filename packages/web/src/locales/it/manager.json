@@ -3,11 +3,8 @@
     "showPassword": "Mostra password",
     "hidePassword": "Nascondi password",
     "signIn": "Accedi",
-    "title": "Manager",
-    "subtitle": "Accedi per gestire la tua partita.",
     "signedOut": "La tua sessione non è più attiva. Accedi di nuovo.",
     "usernameLabel": "Nome utente",
-    "usernamePlaceholder": "Nome utente",
     "invalidInput": "Nome utente e password sono obbligatori",
     "invalidCredentials": "Nome utente o password non valido",
     "sessionsFull": "Tutte le sessioni di questo account stanno conducendo una partita. Termina prima una di queste partite.",
@@ -21,25 +18,22 @@
   "editor": {
     "unsavedChanges": "Modifiche non salvate",
     "leaveTitle": "Modifiche non salvate",
-    "leaveDescription": "Hai modifiche che non sono ancora state salvate. Vuoi salvarle prima di uscire dal quiz?",
     "discard": "Scarta"
   },
   "mediaPicker": {
-    "title": "Scegli dalla libreria",
     "search": "Cerca",
     "searchPlaceholder": "Cerca immagini…",
     "empty": "Ancora nessuna immagine nella libreria. Caricane qualcuna nella scheda Media.",
-    "noResults": "Nessuna immagine corrispondente trovata.",
-    "openButton": "Libreria"
+    "noResults": "Nessuna immagine corrispondente trovata."
   },
   "quizz": {
     "withAi": "Con l’IA",
     "aiUnavailable": "L’IA non è ancora configurata per i quiz.",
     "aiNeedsAdmin": "Un amministratore deve prima attivare un fornitore di IA.",
     "importErrors": "Errori nel file",
-    "importMore": "Altre domande ({{count}})",
     "create": "Crea quiz",
     "delete": "Elimina quiz",
+    "deleteTitle": "Eliminare il quiz?",
     "deleteConfirm": "Sei sicuro di voler eliminare «{{name}}»? Questa azione non può essere annullata.",
     "deleted": "Quiz eliminato",
     "duplicate": "Duplica «{{name}}»",
@@ -72,44 +66,47 @@
     "sortCountDesc": "Più domande",
     "sortCountAsc": "Meno domande",
     "noResults": "Nessuna corrispondenza",
-    "noResultsHint": "Modifica il termine di ricerca.",
-    "duplicateTitle": "Duplica quiz",
+    "duplicateTitle": "Duplicare il quiz?",
     "duplicateConfirm": "Verrà creata una copia di «{{name}}» con il suffisso «(Copia)».",
     "duplicateAction": "Duplica",
-    "bulkSelected": "{{count}} selezionati",
-    "bulkDelete": "Elimina",
-    "bulkDeleteTitle": "Elimina quiz",
+    "bulkDeleteTitle": "Eliminare i quiz?",
     "bulkDeleteConfirm_one": "{{count}} quiz selezionato verrà eliminato definitivamente.",
     "bulkDeleteConfirm_other": "{{count}} quiz selezionati verranno eliminati definitivamente.",
     "selectQuiz": "Seleziona «{{name}}»",
     "moreActions": "Altre opzioni",
-    "intro": "Crea, modifica e organizza i quiz.",
     "chooseFile": "Scegli file",
     "importFormats": "Scegli un quiz esportato (JSON) o un file CSV con una domanda per riga. Le colonne obbligatorie del CSV sono question, answer1, answer2 e correctIndex.",
     "readError": "Impossibile leggere il file",
     "importTooLarge": "Il file è troppo grande (max. {{limit, number}} MB). Scegli un file più piccolo.",
     "imported": "Quiz importato",
     "csv": {
-      "title": "Controlla importazione CSV",
-      "instructions": "In correctIndex, la prima risposta compilata è la 0. Se non indichi un tempo, ogni domanda dura 20 secondi.",
-      "ready_one": "{{count}} domanda verrà importata.",
-      "ready_other": "{{count}} domande verranno importate.",
+      "instructions": "In correctIndex, la prima risposta compilata è la 0. Separa più risposte corrette con la virgola, per esempio 0,1. Se non indichi un tempo, ogni domanda dura 20 secondi.",
       "skipped_one": "{{count}} riga verrà saltata:",
       "skipped_other": "{{count}} righe verranno saltate:",
       "line": "Riga {{line}}",
-      "confirm": "Importa",
       "emptyFile": "Il file è vuoto.",
       "missingHeaders": "Includi question, answer1, answer2 e correctIndex, oppure Frage, Antwort 1, Antwort 2 e Richtig.",
       "unclosedQuote": "Una virgoletta non viene chiusa. Da qui in poi non è stato letto nulla.",
       "textAfterQuote": "Dopo una virgoletta di chiusura c’è altro testo.",
       "extraColumns": "La riga contiene più campi dell’intestazione.",
-      "invalidCorrectAnswer": "Richtig deve contenere il numero di una risposta compilata a partire da 1, oppure il suo testo.",
-      "ambiguousCorrectAnswer": "In Richtig, il numero indica la posizione di una risposta e coincide con il testo di un’altra. Usa la colonna correctIndex per scegliere la risposta senza ambiguità.",
-      "invalidCorrectIndex": "Colonna correctIndex: numero della risposta corretta. La prima vale 0. Contano solo le risposte compilate.",
+      "invalidCorrectAnswer": "Richtig contiene i numeri delle risposte corrette a partire da 1, separati da virgole, oppure il testo della risposta.",
+      "ambiguousCorrectAnswer": "Il numero in Richtig corrisponde a una posizione e anche a un’altra risposta. Spunta la risposta corretta.",
+      "invalidCorrectIndex": "Colonna correctIndex: numeri delle risposte corrette, la prima vale 0, separati da virgole. Contano solo le risposte compilate.",
       "invalidField": "Valore non valido in «{{field}}».",
-      "sampleFile": "File di esempio"
+      "sampleFile": "File di esempio",
+      "fixed": "La riga {{line}} ora è corretta",
+      "otherFile": "Scegli un altro file",
+      "fix_one": "{{count}} riga richiede una correzione",
+      "fix_other": "{{count}} righe richiedono una correzione",
+      "fix_many": "{{count}} righe richiedono una correzione",
+      "importCount_one": "Importa {{count}} domanda",
+      "importCount_other": "Importa {{count}} domande",
+      "importCount_many": "Importa {{count}} domande",
+      "leftOut_one": "{{count}} riga non verrà importata",
+      "leftOut_other": "{{count}} righe non verranno importate",
+      "leftOut_many": "{{count}} righe non verranno importate",
+      "markCorrect": "Segna come corretta"
     },
-    "importPreviewTitle": "Anteprima dell’importazione",
     "sortLastEdited": "Ultima modifica"
   },
   "result": {
@@ -124,23 +121,19 @@
     "searchPlaceholder": "Cerca risultati…",
     "dateFilter": "Filtra per data",
     "noResults": "Nessun risultato corrispondente",
-    "noResultsHint": "Modifica la ricerca o il filtro data.",
-    "showNames": "Mostra nomi",
-    "anonymizedPlayer": "Giocatore {{index}}",
     "unassignedPoints": "Non attribuiti",
     "stats": {
       "correctAnswers": "Risposte corrette",
-      "playersAnswered": "Giocatori che hanno risposto",
+      "playersAnswered": "Alunni che hanno risposto",
       "avgResponseTime": "Tempo medio",
       "median": "Mediana {{value}}"
     },
     "table": {
-      "answered": "Risposto",
       "answer": "Risposta",
       "correct": " Corretta",
       "correctIncorrect": "Corretta / Errata",
       "incorrect": " Errata",
-      "player": "Giocatore",
+      "player": "Alunno",
       "points": "Punti",
       "totalPoints": "Punti totali",
       "rank": "Posizione",
@@ -149,9 +142,9 @@
       "responseMs": "Tempo di risposta (ms)",
       "yes": "Sì",
       "no": "No",
-      "label": "Tabella dei giocatori"
+      "label": "Tabella degli alunni"
     },
-    "playerCount": "{{count}} giocatore/i",
+    "playerCount": "{{count}} alunno/i",
     "timeLimitSuffix": "s limite di tempo",
     "aria": {
       "prevQuestion": "Domanda precedente",
@@ -166,17 +159,11 @@
     "share": {
       "action": "Condividi link",
       "copied": "Link copiato",
-      "copyFailed": "Impossibile copiare il link",
-      "confirmTitle": "Condividere il risultato?",
-      "confirmDescription": "Chiunque abbia questo link vede i nomi e i punti, senza autenticazione.",
-      "confirmAction": "Copia il link"
+      "copyFailed": "Impossibile copiare il link"
     },
     "export": {
-      "csv": "Esporta come CSV",
-      "done": "File scaricato",
-      "json": "Esporta come JSON"
+      "done": "File scaricato"
     },
-    "intro": "Consulta le partite passate e condividi i risultati.",
     "bulkDeleteTitle_one": "Eliminare {{count}} risultato?",
     "bulkDeleteTitle_other": "Eliminare {{count}} risultati?",
     "bulkDeleteWarning": "Questa azione non può essere annullata.",
@@ -189,7 +176,7 @@
     "quizz": "Quiz",
     "results": "Risultati",
     "design": "Design",
-    "satellite": "Schermo",
+    "satellite": "Proiettore",
     "submissions": "Proposte",
     "catalog": "Catalogo",
     "ki": "IA",
@@ -201,7 +188,7 @@
     "klassen": "Classi",
     "profile": "Il mio profilo",
     "users": "Gestione utenti",
-    "schueler": "Gestione studenti",
+    "schueler": "Gestione alunni",
     "labels": "Etichette",
     "groups": {
       "operations": "Operazioni",
@@ -234,7 +221,7 @@
       "title": "Osservabilità",
       "description": "Stato e diagnostica in tempo reale.",
       "serverHealth": "Stato del server",
-      "players": "giocatori",
+      "players": "alunni",
       "noGames": "Nessuna partita attiva",
       "reconnects": "Riconnessioni",
       "rejected": "Risposte rifiutate",
@@ -247,8 +234,8 @@
       "grafana": "Grafana",
       "loki": "Loki",
       "prometheus": "Prometheus",
-      "players_one": "{{count}} giocatore",
-      "players_other": "{{count}} giocatori"
+      "players_one": "{{count}} alunno",
+      "players_other": "{{count}} alunni"
     },
     "logs": {
       "title": "Logs",
@@ -264,28 +251,23 @@
       "resetDescription": "Il CSS animato viene svuotato e il tema viene salvato.",
       "resetConfirm": "Ripristina"
     },
-    "title": "Strumenti di sviluppo",
-    "intro": "Diagnostica, dati di test e strumenti API per la modalità di sviluppo.",
     "mode": "Modalità sviluppo",
     "section": {
       "debug": "Debug e diagnosi",
       "export": "Esportazione dati",
       "api": "API e docs",
       "theme": "Sviluppo tema"
-    },
-    "danger": {
-      "title": "Zona pericolosa",
-      "description": "Azioni irreversibili. Conferma richiesta."
     }
   },
   "satellite": {
-    "title": "Schermo satellite",
-    "howto": "Apri questo indirizzo sul proiettore o scansiona il codice QR. Inserisci qui sotto il codice di associazione mostrato sullo schermo.",
+    "title": "Proiettore",
+    "howto": "Apri questo indirizzo sul proiettore o scansiona il codice. Poi digita qui i caratteri mostrati dal proiettore.",
     "codePlaceholder": "ABC123",
     "pair": "Abbina",
     "openHere": "Apri su questo dispositivo",
-    "paired": "Schermo abbinato",
-    "codeLabel": "Codice di abbinamento"
+    "paired": "Proiettore connesso",
+    "codeLabel": "Codice di abbinamento",
+    "kept": "Il proiettore resta connesso per la tua prossima partita."
   },
   "sim": {
     "button": "Bots (Sim)",
@@ -304,8 +286,8 @@
   },
   "display": {
     "status": {
-      "title": "Schermi connessi",
-      "empty": "Ancora nessuno schermo connesso",
+      "title": "Proiettori connessi",
+      "empty": "Ancora nessun proiettore connesso",
       "lastSeen": "visto {{seconds}}s fa",
       "online": "Online",
       "stale": "Offline",
@@ -314,165 +296,32 @@
   },
   "kickPlayer": {
     "aria": "Rimuovi {{name}} dal gioco",
-    "title": "Rimuovere il giocatore?",
+    "title": "Rimuovere l’alunno?",
     "description": "Vuoi davvero rimuovere «{{name}}» dal gioco?",
     "confirm": "Rimuovi"
   },
   "aria": {
     "openNav": "Apri navigazione",
     "navTitle": "Navigazione",
-    "actionFooterCompact": "Controlli di gioco compatti",
-    "exportQuestionsCsv": "Esporta risposte per domanda come CSV",
-    "actions": {
-      "autoToggle": "Attiva o disattiva l’avanzamento automatico",
-      "skipQuestion": "Salta domanda",
-      "revealAnswer": "Mostra risposta",
-      "subtractTime": "Sottrai 10 secondi",
-      "addTime": "Aggiungi 10 secondi"
-    },
     "actionFooter": "Azioni della pagina"
   },
   "theme": {
-    "contrast": {
-      "hint": "Contrasto",
-      "fail": "Contrasto basso"
-    },
-    "sounds": {
-      "slots": {
-        "answersMusic": "Musica delle risposte",
-        "answersSound": "Suono di risposta",
-        "podiumThree": "Podio 3° posto",
-        "podiumSecond": "Podio 2° posto",
-        "podiumFirst": "Podio 1° posto",
-        "podiumSnearRoll": "Rullo del podio",
-        "results": "Suono dei risultati",
-        "show": "Suono di rivelazione",
-        "boump": "Suono d’impatto",
-        "tierBronze": "Livello bronzo",
-        "tierSilver": "Livello argento",
-        "tierGold": "Livello oro",
-        "tierDiamant": "Livello diamante",
-        "flowerFertilizer": "Suono Fertilizzante (Battaglia dei Fiori)",
-        "flowerSunbeam": "Suono Raggio di Sole (Battaglia dei Fiori)",
-        "flowerAcidRain": "Suono Pioggia Acida (Battaglia dei Fiori)"
-      },
-      "custom": "Suono personalizzato",
-      "default": "Predefinito",
-      "description": "Slot sonori per gli eventi di gioco.",
-      "reset": "Reimposta",
-      "test": "Prova",
-      "title": "Suoni",
-      "toast": {
-        "uploaded": "Suono caricato"
-      },
-      "upload": "Carica"
-    },
-    "title": "Design",
-    "intro": "Personalizza l’aspetto del tuo quiz.",
-    "default": "Predefinito",
-    "branding": "Identità visiva",
-    "appTitle": "Titolo dell’app",
-    "logo": "Logo",
-    "uiColors": "Colori dell’interfaccia",
-    "colors": {
-      "primary": "Primario",
-      "background": "Sfondo",
-      "accent": "Accento",
-      "text": "Testo"
-    },
-    "answerColors": "Colori delle risposte",
-    "contrastNote": "Il contrasto si adatta automaticamente per una buona leggibilità.",
-    "showFooter": "Mostra piè di pagina",
-    "tokens": {
-      "teamsTiers": {
-        "title": "Squadre e livelli"
-      },
-      "statesMisc": {
-        "title": "Stati e altri colori"
-      },
-      "fields": {
-        "teamColors": {
-          "red": "Squadra Volpe",
-          "blue": "Squadra Aquila",
-          "green": "Squadra Lupo",
-          "yellow": "Squadra Castoro"
-        },
-        "tierColors": {
-          "bronze": "Bronzo",
-          "silver": "Argento",
-          "gold": "Oro",
-          "diamant": "Diamante"
-        },
-        "stateColors": {
-          "correct": "Corretto",
-          "wrong": "Errato"
-        },
-        "rankColors": {
-          "up": "Posizione guadagnata",
-          "down": "Posizione persa"
-        },
-        "timerUrgent": "Avviso del timer",
-        "streakColor": "Distintivo della serie",
-        "surfaceMuted": "Superficie attenuata",
-        "footerColors": {
-          "bg": "Sfondo del piè di pagina",
-          "text": "Testo del piè di pagina"
-        }
-      }
-    },
     "preview": {
-      "sampleQuestion": "Quale forma vedi?",
-      "sampleAnswer": "Risposta {{label}}",
-      "openWindow": "Apri finestra di anteprima",
-      "join": "Partecipa",
-      "leaderboard": "Classifica",
-      "question": "Domanda",
       "title": "Anteprima"
     },
-    "templates": {
-      "delete": "Elimina modello",
-      "deleteConfirm": "Vuoi davvero eliminare «{{name}}»? L’azione non può essere annullata.",
-      "importError": "File del modello non valido",
-      "readError": "Impossibile leggere il file",
-      "apply": "Applica",
-      "edit": "Modifica",
-      "emptyHeadline": "Ancora nessun modello",
-      "export": "Esporta",
-      "import": "Importa",
-      "namePrompt": "Nome del modello",
-      "none": "Nessun modello disponibile",
-      "save": "Salva",
-      "title": "Modelli",
-      "saved": "Modello salvato"
-    },
     "animatedBg": {
-      "uploadDisabled": "Sfondo animato attivo",
       "css": {
         "description": "CSS personalizzato per lo sfondo animato. Salvando si applica il design attuale.",
         "placeholder": "/* CSS qui */",
         "title": "CSS di animazione"
       }
     },
-    "animation": {
-      "description": "Impostazioni di animazione per lo schermo dei giocatori.",
-      "previewLabel": "Anteprima",
-      "replay": "Riproduci di nuovo",
-      "title": "Animazione"
-    },
     "toast": {
-      "imageUploaded": "Immagine caricata",
       "saved": "Design salvato"
     },
-    "upload": "Carica",
-    "leaveDescription": "Le modifiche al design non sono salvate e andranno perse se esci.",
-    "landscape": {
-      "title": "Paesaggio",
-      "stage": "Proiettore",
-      "phone": "Telefoni"
-    }
+    "leaveDescription": "Le modifiche al design non sono salvate e andranno perse se esci."
   },
   "submissions": {
-    "empty": "Nessuna proposta in sospeso.",
     "emptyHeadline": "Nessuna proposta",
     "approve": "Approva",
     "reject": "Rifiuta",
@@ -517,14 +366,12 @@
       "other": "Altro"
     },
     "submitLinkUnavailable": "Il tuo link personale per gli invii non è disponibile.",
-    "intro": "Esamina le domande inviate e approvale.",
     "approved": "Proposta approvata",
     "rejected": "Proposta rifiutata",
     "edited": "Proposta salvata"
   },
   "media": {
     "title": "Libreria multimediale",
-    "intro": "Gestisci immagini, audio e contenuti generati in un unico posto.",
     "empty": "Ancora nessun media.",
     "emptyHeadline": "La libreria è vuota",
     "upload": "Carica",
@@ -535,7 +382,6 @@
     "search": "Cerca media",
     "searchPlaceholder": "Cerca media…",
     "noResults": "Nessun media corrispondente",
-    "noResultsHint": "Modifica la ricerca o i filtri.",
     "tooLarge": "{{name}}: Il file è troppo grande",
     "uploadFailed": "Caricamento non riuscito",
     "filters": {
@@ -558,7 +404,6 @@
       "audio": "Audio"
     },
     "bulk": {
-      "selected": "{{count}} selezionati",
       "delete": "Elimina",
       "deleteConfirm_one": "Eliminare davvero {{count}} file?",
       "deleteConfirm_other": "Eliminare davvero {{count}} file?",
@@ -588,15 +433,11 @@
   },
   "catalog": {
     "title": "Catalogo delle domande",
-    "intro": "Raccogli domande riutilizzabili e inseriscile in qualsiasi quiz.",
     "empty": "Salva qui le domande migliori e inseriscile in qualsiasi quiz.",
     "emptyHeadline": "Il catalogo è vuoto",
     "addManual": "Crea nuova domanda",
     "saveToCatalog": "Salva nel catalogo",
     "saved": "Domanda salvata nel catalogo",
-    "insert": "Inserisci",
-    "insertTitle": "Scegli una domanda dal catalogo",
-    "insertSuccess": "Domanda inserita",
     "delete": "Rimuovi dal catalogo",
     "deleteConfirm": "Rimuovere la domanda «{{name}}» dal catalogo?",
     "deleted": "Domanda rimossa",
@@ -608,7 +449,6 @@
     "search": "Cerca",
     "searchPlaceholder": "Cerca nel catalogo…",
     "noResults": "Nessuna domanda corrispondente",
-    "noResultsHint": "Modifica la ricerca o i filtri.",
     "count": "{{count}} domanda",
     "count_other": "{{count}} domande",
     "source": {
@@ -629,18 +469,14 @@
     "editEntry": "Modifica «{{name}}»",
     "viewEntry": "Vedi «{{name}}»",
     "locked": "Puoi modificare solo le tue domande.",
-    "bulkSelected": "{{count}} selezionati",
-    "bulkDelete": "Elimina",
     "bulkDeleteTitle": "Elimina domande",
     "bulkDeleteConfirm_one": "{{count}} domanda selezionata verrà rimossa definitivamente dal catalogo.",
     "bulkDeleteConfirm_other": "{{count}} domande selezionate verranno rimosse definitivamente dal catalogo.",
     "savedCount": "{{count}} domande salvate nel catalogo",
     "discardDescription": "Le tue modifiche a questa domanda andranno perse.",
-    "openPicker": "Dal catalogo",
-    "saveQuestionToCatalog": "Salva la domanda {{index}} nel catalogo"
+    "openPicker": "Dal catalogo"
   },
   "ai": {
-    "title": "Impostazioni IA",
     "intro": "Collega i provider per la generazione di testo e immagini. Le chiavi API restano sul server e non vengono mai inviate al browser.",
     "text": {
       "title": "Generazione di testo",
@@ -711,7 +547,6 @@
         "replaceQuestion": "Sostituisci domanda e soluzione",
         "fillAnswers": "Completa le risposte vuote",
         "noChanges": "Il suggerimento non cambia nulla.",
-        "apply": "Applica",
         "discard": "Scarta",
         "typeChanged": "Il tipo di domanda è cambiato. Scarta la proposta e generala di nuovo."
       },
@@ -740,45 +575,28 @@
     }
   },
   "selectQuizz": {
-    "roundRecap": "Riepilogo dopo ogni turno",
-    "roundRecapClassicOnly": "Il riepilogo del turno è disponibile solo nella modalità classica.",
-    "copySoloLink": "Copia link solo",
+    "copySoloLink": "Copia il link per esercitarsi",
     "copyStudyLink": "Copia il link per studiare",
-    "studyLinkHint": "Link per studiare: i bambini non vedono le soluzioni finché è aperto un compito con voto o è in corso una partita dal vivo.",
+    "studyLinkHint": "Link per studiare: gli alunni non vedono le soluzioni finché è aperto un compito con voto o è in corso una partita dal vivo.",
     "meta": {
       "questions": "Domande",
       "questions_one": "{{count}} domanda",
       "questions_other": "{{count}} domande"
     },
-    "modeSelector": {
-      "scoringModeHint": "Considera la velocità di risposta",
-      "teamModeHint": "I giocatori scelgono le squadre",
-      "klassenModeHint": "Attiva l’iscrizione per classi"
-    },
     "selectClass": "Seleziona classe",
-    "chooseClass": "Scegli una classe…",
     "klassenModeNeedsClass": "Seleziona una classe",
     "playWithClassList": "Giocare con l’elenco di classe",
-    "playWithClassListDescription": "I bambini entrano con il loro nome dal tuo elenco di classe.",
-    "intro": "Scegli un quiz e avvia una partita.",
+    "playWithClassListDescription": "Gli alunni entrano con il loro nome dal tuo elenco di classe.",
     "optionsTitle": "Opzioni del gioco",
     "applyOptions": "Applica opzioni",
-    "optionsActivateHint": "Le impostazioni valgono non appena apri la sala d’attesa.",
     "discardChangesDialog": {
       "title": "Scartare le modifiche?",
       "description": "Hai modificato delle opzioni che non sono ancora state applicate. Vuoi salvarle?",
       "discard": "Scarta",
       "apply": "Applica"
     },
-    "teamAssignment": {
-      "label": "Assegnazione squadra",
-      "self": "Scegli da solo",
-      "selfHint": "I giocatori scelgono la propria squadra",
-      "auto": "Automatico",
-      "autoHint": "Il server assegna alla squadra più piccola"
-    },
     "experienceMode": {
-      "label": "Modalità esperienza",
+      "label": "Mondo di gioco",
       "options": {
         "classic": {
           "name": "Classica",
@@ -797,14 +615,12 @@
           "description": "Le squadre gareggiano facendo crescere le loro piante — le risposte corrette fruttano punti sole."
         }
       },
-      "devicesOnlyHint": "Le domande appaiono solo sui dispositivi dei giocatori",
       "teamsRequiredHint": "Questa modalità funziona meglio con almeno due squadre.",
       "skippedQuestions": "{{count}} domande non possono essere usate in questa modalità e verranno saltate",
-      "lockedHint": "Bloccato. Un admin può attivare le modalità esperienza nella scheda Modalità."
+      "lockedHint": "Bloccato. Un admin può attivare i mondi di gioco nella scheda Modalità."
     }
   },
   "gameMode": {
-    "title": "Modalità di gioco",
     "description": "In modalità squadre, i punti vengono sommati per squadra e viene mostrata una classifica a squadre.",
     "teamMode": "Modalità squadre",
     "teamModeEnabled": "Modalità squadre attivata",
@@ -814,15 +630,12 @@
     "lowLatencyEnabled": "Modalità a bassa latenza attivata",
     "lowLatencyDisabled": "Modalità a bassa latenza disattivata",
     "klassenTitle": "Modalità Classe",
-    "klassenDescription": "I bambini entrano con il loro nome dal tuo elenco di classe.",
-    "klassenMode": "Modalità classe disponibile",
+    "klassenDescription": "Gli alunni entrano con il loro nome dal tuo elenco di classe.",
     "klassenEnabled": "Modalità classe abilitata",
     "klassenDisabled": "Modalità classe disabilitata",
-    "endScreenTitle": "Opzioni Schermata Finale",
-    "endScreenDescription": "Seleziona quali opzioni di visualizzazione della schermata finale devono essere disponibili per l’insegnante.",
     "endScreenModesUpdated": "Opzioni schermata finale aggiornate",
     "lobbyTitle": "Blocca sala d’attesa",
-    "lobbyDescription": "Non possono più entrare nuovi bambini. Chi è già dentro resta nella partita.",
+    "lobbyDescription": "Non possono più entrare nuovi alunni. Chi è già dentro resta nella partita.",
     "lobbyLocked": "Sala d’attesa bloccata",
     "lobbyUnlocked": "Sala d’attesa aperta",
     "randomizeAnswersTitle": "Mescola le risposte",
@@ -834,33 +647,28 @@
     "speedMode": "Velocità",
     "accuracyMode": "Precisione",
     "endScreenMode": {
-      "full": "Completo",
-      "top3": "Top 3",
+      "full": "Tutti i posti",
+      "top3": "Primi tre",
       "private": "Privato"
     },
-    "endScreenSelectTitle": "Schermata finale",
     "sections": {
       "flow": "Flusso del gioco",
-      "scoring": "Punteggio",
       "school": "Scuola",
-      "endScreen": "Schermata finale",
-      "experience": "Modalità esperienza"
+      "endScreen": "Schermata finale"
     },
     "endScreenModeDescription": {
       "full": "Mostra la classifica completa alla fine del gioco.",
       "top3": "Mostra solo i tre migliori alla fine del gioco.",
-      "private": "Alla fine i bambini non vedono alcuna classifica sul proprio dispositivo. Resta visibile sul tuo schermo e sul proiettore."
+      "private": "Alla fine gli alunni non vedono alcuna classifica sul proprio dispositivo. Resta visibile sul tuo schermo e sul proiettore."
     },
     "endScreenMinOneActive": "Almeno un’opzione della schermata finale deve rimanere attiva.",
-    "experienceModesTitle": "Modalità esperienza",
-    "experienceModesDescription": "Sblocca altri mondi di gioco. Le domande appaiono quindi solo sui dispositivi dei bambini.",
-    "experienceModesEnabled": "Modalità esperienza attivate",
-    "experienceModesDisabled": "Modalità esperienza disattivate",
+    "experienceModesTitle": "Mondi di gioco",
+    "experienceModesDescription": "Sblocca altri mondi di gioco. Le domande appaiono quindi solo sui dispositivi degli alunni.",
+    "experienceModesEnabled": "Mondi di gioco attivati",
+    "experienceModesDisabled": "Mondi di gioco disattivati",
     "flowerBattle": {
       "name": "Battaglia dei Fiori",
       "description": "Le risposte giuste fanno crescere il vostro fiore. La partita continua fino all’ultima domanda. Vince il più alto. A pari livello contano i punti del quiz. Se sono pari, le squadre vincono insieme.",
-      "recommendedParticipants": "Consigliato: almeno due squadre (come per Scalata alla piramide).",
-      "nextGame": "Le modifiche valgono dalla prossima partita.",
       "powerupsEnabled": {
         "label": "Power-up",
         "description": "Le squadre possono ottenere potenziamenti e votare per sceglierli."
@@ -879,31 +687,21 @@
       },
       "powerupThresholdSaved": "Soglia: {{threshold}} punti sole"
     },
-    "intro": "Stabilisci come si svolgono le partite e come vengono valutate.",
-    "leaderboardTitle": "Classifica parziale",
-    "leaderboard": {
-      "top5": "I primi cinque",
-      "all": "Tutti"
-    }
+    "note": "Impostazioni predefinite per le nuove partite. All’avvio puoi cambiarle per una singola partita."
   },
   "achievementsConfig": {
-    "title": "Trofei",
-    "hint": "Attiva o disattiva i trofei e modifica nomi, testi e punti.",
     "enabled": "Attivo",
     "name": "Nome",
     "description": "Descrizione",
-    "threshold": "Soglia",
     "bonus": "Punti bonus",
-    "bonusHint": "Punti extra allo sblocco",
     "save": "Salva",
     "saved": "Salvato",
     "reset": "Ripristina valori predefiniti",
     "resetDone": "Valori predefiniti ripristinati",
-    "resetTitle": "Ripristinare i trofei?",
     "resetDescription": "Le soglie tornano ai valori predefiniti e i trofei disattivati vengono riattivati. I nomi, le descrizioni e i punti bonus personalizzati già salvati vengono mantenuti. Le modifiche non salvate vengono scartate. La modifica viene salvata.",
     "thresholdHint": {
       "lastPercent": "Ultimi % del tempo",
-      "maxMs": "Tempo di risposta max (ms)",
+      "maxMs": "Tempo di risposta max (s)",
       "streak": "Risposte corrette di fila",
       "minAccuracyPct": "Precisione min del cursore (%)",
       "minRanksUp": "Posizioni scalate in classifica",
@@ -915,39 +713,29 @@
   "achievements": {
     "active": "attivo"
   },
-  "console": {
-    "resetAsset": "Reimposta"
-  },
-  "themePreview": {
-    "playerName": "Giocatore {{rank}}"
-  },
   "runningGames": {
-    "description": "Gestisci le partite attualmente attive.",
     "refresh": "Aggiorna",
     "emptyHeadline": "Nessuna partita in corso",
     "emptyHint": "Non appena avvii una partita, comparirà qui.",
     "pin": "PIN {{pin}}",
-    "playerCount": "{{count}} giocatori",
+    "playerCount": "{{count}} alunni",
     "phase": {
       "lobby": "Sala d’attesa",
       "running": "In corso"
     },
-    "hostOffline": "Host offline",
-    "takeOver": "Prendi il controllo",
+    "hostOffline": "Non sei connesso",
+    "takeOver": "Continua",
     "end": "Termina",
-    "endConfirm": "Terminare davvero la partita «{{name}}»?",
+    "endConfirm": "Terminare la partita «{{name}}»? Le domande già risolte restano salvate, quella aperta no.",
     "ended": "Partita terminata.",
-    "goToPlayTab": "Vai alla scheda Gioca"
+    "goToPlayTab": "Vai alla scheda Gioca",
+    "since": "dalle {{time}}",
+    "endTitle": "Terminare la partita?",
+    "playerCount_one": "{{count}} alunno"
   },
   "auto": {
     "nextIn": "Avanti tra {{seconds}}s",
     "countdownLabel": "Conto alla rovescia automatico"
-  },
-  "exit": {
-    "title": "Terminare davvero la partita?",
-    "description": "Tutti i giocatori verranno avvisati e la partita terminerà.",
-    "confirm": "Termina",
-    "keepRunning": "Alla console, la partita continua"
   },
   "classes": {
     "create": "Crea classe",
@@ -960,37 +748,35 @@
     "updated": "Classe aggiornata",
     "deleteClass": "Elimina classe",
     "deleteTitle": "Elimina classe",
-    "deleteConfirm": "Eliminare davvero la classe «{{name}}»? Vengono rimosse le assegnazioni; gli account studenti e i risultati restano.",
+    "deleteConfirm": "Eliminare davvero la classe «{{name}}»? Vengono rimosse le assegnazioni; gli account degli alunni e i risultati restano.",
     "deleted": "Classe eliminata",
     "none": "Nessuna classe creata ancora",
     "pleaseCreate": "Crea prima una classe",
     "noResults": "Nessuna classe corrispondente",
     "resetFilters": "Reimposta filtri",
     "search": "Cerca classe",
-    "searchPlaceholder": "Cerca classi o studenti…",
+    "searchPlaceholder": "Cerca classi o alunni…",
     "classNamePlaceholder": "Nome della classe",
     "studentCount": "membri",
-    "addStudent": "Aggiungi studente",
-    "studentAdded": "Studente aggiunto",
-    "editStudent": "Modifica studente",
-    "editStudentTitle": "Cambia nome dello studente",
-    "editStudentDescription": "Immetti un nuovo nome per lo studente.",
-    "studentUpdated": "Studente aggiornato",
-    "deleteStudent": "Rimuovi studente",
-    "deleteStudentTitle": "Rimuovi studente",
+    "addStudent": "Aggiungi alunno",
+    "studentAdded": "Alunno aggiunto",
+    "editStudent": "Modifica alunno",
+    "editStudentTitle": "Cambia nome dell’alunno",
+    "editStudentDescription": "Immetti un nuovo nome per l’alunno.",
+    "studentUpdated": "Alunno aggiornato",
+    "deleteStudent": "Rimuovi alunno",
+    "deleteStudentTitle": "Rimuovi alunno",
     "removeStudent": "Rimuovi",
     "deleteStudentConfirm": "Vuoi davvero rimuovere «{{name}}» dalla classe?",
-    "studentRemoved": "Studente rimosso",
-    "noStudents": "Nessuno studente in questa classe",
+    "studentRemoved": "Alunno rimosso",
+    "noStudents": "Nessun alunno in questa classe",
     "errorEmptyName": "Il nome non può essere vuoto",
-    "pickerTitle": "Aggiungi studente",
-    "pickerSearchPlaceholder": "Cerca studenti…",
-    "pickerEmpty": "Nessuno studente ancora. Crea nuovi studenti nella gestione studenti.",
+    "pickerTitle": "Aggiungi alunno",
+    "pickerSearchPlaceholder": "Cerca alunni…",
+    "pickerEmpty": "Ancora nessun alunno. Crea nuovi alunni nella gestione alunni.",
     "pickerAlreadyIn": "Già in questa classe",
-    "pickerHint": "Scegli gli studenti da aggiungere alla classe «{{className}}».",
-    "pickerNoResults": "Nessuno studente trovato",
-    "intro": "Gestisci le classi e le assegnazioni degli studenti.",
-    "statusActive": "Attiva",
+    "pickerHint": "Scegli gli alunni da aggiungere alla classe «{{className}}».",
+    "pickerNoResults": "Nessun alunno trovato",
     "statusInactive": "Disattivata",
     "filterAll": "Tutte",
     "filterActive": "Attive",
@@ -998,19 +784,16 @@
     "bulkConfirmTitleActivate": "Attivare {{count}} classi?",
     "bulkConfirmTitleDeactivate": "Disattivare {{count}} classi?",
     "bulkConfirmTitleDelete": "Eliminare {{count}} classi?",
-    "deleteImpactStudents": "Verranno rimosse {{count}} associazioni di studenti",
+    "deleteImpactStudents": "Verranno rimosse {{count}} associazioni di alunni",
     "deleteImpactLabels": "Verranno rimosse {{count}} associazioni di materie",
-    "deleteKeepNote": "Gli account degli studenti e i risultati restano conservati.",
+    "deleteKeepNote": "Gli account degli alunni e i risultati restano conservati.",
     "activate": "Attiva",
     "deactivate": "Disattiva",
-    "selectAll": "Seleziona tutte le classi",
-    "selectFiltered": "Seleziona tutte le classi filtrate",
     "studentCount_one": "{{count}} membro",
     "studentCount_other": "{{count}} membri"
   },
   "users": {
     "title": "Gestione Utenti",
-    "intro": "Gestisci utenti, docenti e amministratori.",
     "createTitle": "Crea nuovo utente",
     "created": "Utente creato",
     "loadFailed": "Impossibile caricare gli utenti",
@@ -1035,7 +818,6 @@
     "passwordRequired": "Password obbligatoria",
     "passwordReset": "Password reimpostata",
     "resetFailed": "Reimpostazione non riuscita",
-    "enterNewPassword": "Inserisci la nuova password",
     "role": {
       "user": "Utente",
       "admin": "Amministratore",
@@ -1045,7 +827,7 @@
     "delete": "Elimina",
     "deleteConfirmTitle": "Eliminare l’utente?",
     "deleteConfirmDescription": "{{name}} verrà eliminato definitivamente. Questa azione non può essere annullata.",
-    "deleteConfirmCascade": "Avvertenza: Tutte le classi e gli studenti di questo insegnante verranno eliminati.",
+    "deleteConfirmCascade": "Avvertenza: Tutte le classi e gli alunni di questo insegnante verranno eliminati.",
     "deleted": "{{name}} è stato eliminato",
     "deleteFailed": "Eliminazione non riuscita",
     "cannot_modify_own_account": "Non puoi modificare il tuo account",
@@ -1072,7 +854,6 @@
   },
   "profile": {
     "clearInputs": "Svuota i campi",
-    "intro": "Il tuo profilo e le tue impostazioni personali.",
     "changePassword": {
       "title": "Cambia password",
       "description": "Cambia la tua password per proteggere il tuo account.",
@@ -1103,41 +884,39 @@
       "unavailable": "Le chiavi personali non sono configurate su questa istanza. Non devi fare nulla.",
       "removeConfirmTitle": "Rimuovere la chiave per «{{label}}»?",
       "removeConfirmDescription": "La tua chiave API salvata per «{{label}}» verrà eliminata. Non può essere recuperata."
-    },
-    "welcome": "Benvenuto"
+    }
   },
   "schueler": {
-    "title": "Gestione Studenti",
-    "description": "Gestisci gli studenti di tutte le classi e stampa i loro dati di accesso.",
-    "empty": "Ancora nessuno studente",
-    "emptyHint": "Aggiungi il primo con «Crea studente».",
-    "create": "Crea studente",
-    "createTitle": "Crea studente",
-    "createDescription": "Crea un nuovo studente e assegnalo facoltativamente a una o più classi subito.",
-    "createMany": "Aggiungi più studenti",
+    "title": "Gestione alunni",
+    "empty": "Ancora nessun alunno",
+    "emptyHint": "Aggiungi il primo con «Crea alunno».",
+    "create": "Crea alunno",
+    "createTitle": "Crea alunno",
+    "createDescription": "Crea un nuovo alunno e assegnalo facoltativamente a una o più classi subito.",
+    "createMany": "Aggiungi più alunni",
     "createManyNames": "Un nome per riga",
     "createManyHint": "Per esempio «Mia Modello». La prima parola è il nome. Al massimo {{max}} nomi.",
     "createManyTooMany": "Sono {{count}} nomi. Se ne possono aggiungere al massimo {{max}} alla volta.",
     "createManyPreview": "Anteprima ({{count}})",
-    "createManyDuplicates": "Nomi doppi: {{count}}. Controllali prima di aggiungere gli studenti.",
+    "createManyDuplicates": "Nomi doppi: {{count}}. Controllali prima di aggiungere gli alunni.",
     "createManyRepeated": "doppio nell’elenco",
     "createManyExisting": "già nella classe",
-    "createManySaving": "Aggiunta degli studenti…",
-    "createManyDone": "Studenti aggiunti: {{count}}.",
+    "createManySaving": "Aggiunta degli alunni…",
+    "createManyDone": "Alunni aggiunti: {{count}}.",
     "createManyRest": "Gli altri nomi sono ancora nel campo.",
     "createManyClassGone": "La classe «{{name}}» non è più disponibile. Riattivala oppure scarta i nomi rimanenti.",
     "createManyDiscard": "Scarta i nomi rimanenti",
     "createManyDiscardTitle": "Scartare i nomi rimanenti?",
-    "createManyDiscardDescription": "Nomi non ancora aggiunti: {{count}}. Verranno cancellati dal campo. Gli studenti già aggiunti restano.",
+    "createManyDiscardDescription": "Nomi non ancora aggiunti: {{count}}. Verranno cancellati dal campo. Gli alunni già aggiunti restano.",
     "firstNamePlaceholder": "Nome",
     "firstNameInvalid": "Inserisci un nome da 1 a 255 byte in UTF-8.",
     "lastNamePlaceholder": "Cognome",
     "birthdateLabel": "Data di nascita (facoltativo)",
     "selectClasses": "Classi (facoltativo)",
     "noClasses": "Nessuna classe ancora",
-    "created": "Studente creato",
+    "created": "Alunno creato",
     "pinTitle": "Codice di accesso",
-    "pinHint": "Annota il codice o mostralo al bambino — lo userà per accedere al gioco.",
+    "pinHint": "Annota il codice o mostralo all’alunno — lo userà per accedere al gioco.",
     "showPin": "Mostra codice",
     "regenPin": "Genera nuovo codice",
     "regenConfirm": "Vuoi davvero generare un nuovo codice? Il vecchio codice smetterà di funzionare.",
@@ -1146,26 +925,23 @@
     "removeFromClassTitle": "Rimuovi dalla classe",
     "removeFromClassConfirm": "Vuoi davvero rimuovere «{{name}}» dalla classe «{{className}}»?",
     "removedFromClass": "Rimosso dalla classe",
-    "deleteTitle": "Elimina studente",
+    "deleteTitle": "Elimina alunno",
     "deleteConfirm": "Eliminare definitivamente «{{name}}»?",
-    "deleted": "Studente eliminato",
-    "search": "Cerca studente",
+    "deleted": "Alunno eliminato",
+    "search": "Cerca alunno",
     "searchPlaceholder": "Cerca per nome o classe…",
-    "noResults": "Nessuno studente trovato",
+    "noResults": "Nessun alunno trovato",
     "statusActive": "Attivo",
     "statusInactive": "Disattivato",
     "filterAll": "Tutti",
     "filterActive": "Attivi",
     "filterInactive": "Disattivati",
-    "removeFromClass": "Rimuovi dalla classe",
     "bulkConfirmTitleActivate": "Attivare {{count}} alunni?",
     "bulkConfirmTitleDeactivate": "Disattivare {{count}} alunni?",
     "bulkConfirmTitleDelete": "Eliminare {{count}} alunni?",
     "deleteImpactNote": "Verranno eliminati gli accessi ai compiti, tutti i tentativi di svolgimento e le iscrizioni alle classi. I risultati delle partite resteranno associati al nome precedente.",
     "assignDialogTitle": "Assegna classe",
     "assignOnlyActive": "Vengono mostrate solo le classi attive.",
-    "selectAll": "Seleziona tutti gli alunni",
-    "selectFiltered": "Seleziona tutti gli alunni filtrati",
     "printCredentials": "Stampa credenziali",
     "printDialogTitle": "Stampa credenziali",
     "printSummaryTitle": "Codici di accesso degli alunni",
@@ -1177,17 +953,15 @@
     "printScopeAll": "Tutti gli alunni",
     "printScopeSelected": "Selezione corrente",
     "printSelectionEmpty": "Nessuno della tua selezione è in questa classe. Non verrà stampato nulla.",
-    "printNoClass": "Assegna prima gli studenti a una classe",
+    "printNoClass": "Assegna prima gli alunni a una classe",
     "printFormatSheets": "Fogli singoli",
     "printFormatSummary": "Foglio riepilogativo per l’insegnante",
     "printConfidentialNote": "Riservato — non condividere.",
     "printLoginHint": "Accedi con il tuo PIN:",
-    "printedAt": "Stampato il {{date}}",
     "printScope": "Ambito",
     "printFormat": "Formato"
   },
   "labels": {
-    "title": "Etichette",
     "description": "Definisci etichette globali (materie) per organizzare quiz, media e voci di catalogo.",
     "emptyState": "Inserisci un nome qui sopra e scegli ‹Crea etichetta›.",
     "create": "Crea etichetta",
@@ -1228,11 +1002,6 @@
     "deleteLabel": "Elimina etichetta"
   },
   "skeleton": {
-    "import": {
-      "title": "Importare lo scheletro?",
-      "confirm": "Il tema attuale, CSS e JS verranno sostituiti dal contenuto del ZIP.",
-      "confirmLabel": "Scegli ZIP"
-    },
     "js": {
       "confirmTitle": "Salvare JavaScript?",
       "confirm": "Questo codice verrà eseguito su ogni dispositivo connesso. Salva solo codice attendibile.",
@@ -1240,7 +1009,7 @@
       "description": "JavaScript libero eseguito su ogni dispositivo connesso.",
       "label": "Codice JavaScript",
       "placeholder": "// Codice JavaScript\nconsole.log(window.razzoozle.theme)",
-      "warning": "⚠ Questo JavaScript viene eseguito su ogni dispositivo del giocatore — incolla solo codice attendibile (rischio di XSS archiviato).",
+      "warning": "⚠ Questo JavaScript viene eseguito sul dispositivo di ogni alunno — incolla solo codice attendibile (rischio di XSS archiviato).",
       "save": "Salva JavaScript"
     },
     "transfer": {
@@ -1280,20 +1049,15 @@
   "bulk": {
     "selected": "{{count}} selezionati",
     "selectAll": "Seleziona tutto",
-    "selectAllFiltered": "Seleziona tutti i filtrati",
     "clearSelection": "Annulla selezione",
     "activate": "Attiva",
     "deactivate": "Disattiva",
-    "deleteSelected": "Elimina selezionati",
+    "deleteSelected": "Elimina",
     "andNMore": "e altri {{count}}",
-    "skippedProtected": "{{count}} account protetti saltati",
     "resultSucceeded": "{{count}} riusciti",
     "resultSkipped": "{{count}} saltati",
     "resultFailed": "{{count}} non riusciti",
-    "resultCompleted": "Completato",
-    "allSelected": "Tutte le {{count}} voci selezionate",
-    "allFilteredSelected": "Tutte le {{count}} voci filtrate selezionate",
-    "selectedOfTotal": "{{selected}} di {{total}} selezionati"
+    "resultCompleted": "Completato"
   },
   "templates": {
     "useTitle": "Crea quiz dal modello",
@@ -1303,7 +1067,6 @@
       "history": "Storia",
       "math": "Matematica"
     },
-    "title": "Modelli",
     "use": "Usa",
     "draft": "Bozza",
     "open": "Da modello",
@@ -1337,17 +1100,22 @@
       "tagsHint": "Separate da virgole"
     },
     "deleteConfirm": {
-      "title": "Eliminare il modello?",
-      "confirm": "Elimina"
+      "title": "Eliminare il modello?"
     },
     "saved": "Modello salvato",
-    "deleted": "Modello eliminato",
-    "createError": "Impossibile creare il modello.",
     "saveError": "Impossibile salvare il modello.",
     "conflictTitle": "Il modello è stato modificato",
-    "conflictDescription": "Se ricarichi, perderai le modifiche non salvate.",
     "deleteError": "Impossibile eliminare il modello.",
-    "quizTitle": "Titolo del quiz"
+    "quizTitle": "Titolo del quiz",
+    "saveTitle": "Crea modello",
+    "existsText": "Esiste già un modello con questo nome.",
+    "replace": "Sostituisci",
+    "createSecond": "Crea un secondo modello",
+    "pickReplace": "Quale modello vuoi sostituire?",
+    "replaceConflict": "Il modello è stato modificato nel frattempo. Controllalo e salva di nuovo.",
+    "saveText_one": "Il modello riprende lo stato attuale con {{count}} domanda.",
+    "saveText_other": "Il modello riprende lo stato attuale con {{count}} domande.",
+    "saveText_many": "Il modello riprende lo stato attuale con {{count}} domande."
   },
   "balanceTeams": "Bilancia squadre",
   "startWarning": {
@@ -1359,8 +1127,6 @@
   },
   "cap": {
     "invalid": "Inserisci un numero intero da 1 a 200.",
-    "title": "Limite di partecipanti",
-    "unlimited": "Illimitato",
     "custom": "Personalizzato"
   },
   "showLeaderboard": "Classifica",
@@ -1442,7 +1208,7 @@
     "partial": "parzialmente corretta",
     "wrong": "sbagliata",
     "answered": "risposta data",
-    "viewPin": "Vedi il PIN nella scheda Alunni",
+    "viewPin": "Vedi il PIN in Gestione alunni",
     "save": "Salva",
     "reopenWarning": "Il compito era chiuso. Nel frattempo gli alunni hanno potuto vedere le soluzioni.",
     "confirmCloseTitle": "Chiudere il compito ora?",
@@ -1464,5 +1230,188 @@
     "attemptDetails": "Tentativo {{number}} · {{date}} · {{count}} su {{total}} corrette · {{percent}}%",
     "attemptDetailsUnscored": "Tentativo {{number}} · {{date}} · Consegnato",
     "actions": "Azioni del compito"
+  },
+  "play": {
+    "points": "Punti",
+    "pointsSpeed": "La velocità conta",
+    "pointsAccuracy": "Conta solo la correttezza",
+    "teams": "Squadre",
+    "teamsNone": "Nessuna",
+    "teamsSelf": "Scelta libera",
+    "teamsAuto": "Automatico",
+    "teamCount": "Numero di squadre",
+    "ranking": "Classifica parziale",
+    "rankingTop5": "Primi cinque",
+    "rankingAll": "Tutti",
+    "endScreen": "Schermata finale",
+    "timeLimit": "Limite di tempo per domanda",
+    "timeLimitOff": "Riveli tu la soluzione di ogni domanda. La velocità non conta.",
+    "sound": "Audio sul proiettore",
+    "recap": "Riepilogo dopo ogni domanda",
+    "recapClassicOnly": "Solo nel gioco classico",
+    "cap": "Numero massimo",
+    "capNone": "Nessun limite",
+    "summary": "All’avvio: {{options}}",
+    "worldTeams": "Con questo mondo di gioco le squadre si formano automaticamente.",
+    "withLimit": "con limite di tempo",
+    "withoutLimit": "senza limite di tempo",
+    "running": "La tua partita «{{name}}» è ancora in corso.",
+    "resume": "Continua",
+    "empty": "Ancora nessun quiz. Crea il primo.",
+    "create": "Crea quiz",
+    "onlyArchived": "Tutti i tuoi quiz sono in archivio.",
+    "openArchive": "Vedi archivio",
+    "nothing": "Nessun risultato per «{{query}}».",
+    "clearSearch": "Cancella ricerca",
+    "more": "Inoltre",
+    "allOptions": "Tutte le opzioni di gioco",
+    "nextGame": "Per la prossima partita",
+    "short": {
+      "speed": "la velocità conta",
+      "accuracy": "conta solo la correttezza",
+      "teamsNone": "senza squadre",
+      "teamsSelf": "{{teams}} squadre a scelta",
+      "teamsAuto": "{{teams}} squadre automatiche",
+      "top5": "primi cinque",
+      "all": "classifica parziale completa",
+      "full": "tutti i posti",
+      "top3": "primi tre",
+      "private": "schermata finale privata",
+      "recap": "riepilogo dopo ogni domanda",
+      "cap": "massimo {{max}} persone",
+      "classList": "con l’elenco di classe"
+    }
+  },
+  "after": {
+    "again": "Gioca di nuovo",
+    "result": "Vedi risultato",
+    "exitTitle": "Terminare la partita?",
+    "exitText": "Le domande già risolte restano salvate, quella aperta no. Puoi anche lasciare la partita in corso e tornare più tardi.",
+    "keepRunning": "Lascia in corso",
+    "exit": "Termina",
+    "ended": "Partita terminata. Il risultato è salvato.",
+    "endedNoResult": "Partita terminata. C’è un risultato appena è stata risolta una domanda. Lo trovi in «Risultati».",
+    "top3": "Primi tre",
+    "allPlaces": "Tutti i posti"
+  },
+  "quizList": {
+    "edited": "modificato {{day}}",
+    "play": "Gioca",
+    "archiveHits_one": "{{count}} risultato in archivio",
+    "archiveHits_other": "{{count}} risultati in archivio",
+    "importTitle": "Importa quiz"
+  },
+  "resultView": {
+    "byPerson": "Per persona",
+    "byQuestion": "Per domanda",
+    "hideNames": "Nascondi i nomi",
+    "showNames": "Mostra i nomi",
+    "person": "Persona {{index}}",
+    "everyone": "Tutti",
+    "place": "Posto",
+    "name": "Nome",
+    "correct": "Corrette",
+    "points": "Punti",
+    "average_one": "{{count}} alunno, in media {{correct}} su {{total}} corrette",
+    "average": "{{count}} alunni, in media {{correct}} su {{total}} corrette",
+    "noAnswer": "Nessuna risposta",
+    "chosenBy_one": "{{count}} persona ha scelto «{{answer}}»",
+    "chosenBy": "{{count}} hanno scelto «{{answer}}»",
+    "export": "Esporta",
+    "exportTable": "Posti e punti (CSV)",
+    "exportAnswers": "Tutte le risposte (CSV)",
+    "exportJson": "Dati (JSON)",
+    "separator": "Separatore",
+    "semicolon": "Punto e virgola, per Excel in Svizzera",
+    "comma": "Virgola",
+    "share": "Condividi",
+    "shareTitle": "Condividere il risultato con i nomi?",
+    "shareText": "Chi ha il link vede tutti i nomi e i punti, senza accedere.",
+    "shareAction": "Copia il link con i nomi",
+    "again": "Rigioca il quiz"
+  },
+  "sheet": {
+    "back": "Torna alla panoramica",
+    "score": "{{correct}} su {{total}} corrette",
+    "question": "Domanda",
+    "yours": "La tua risposta",
+    "right": "La risposta giusta è",
+    "previous": "Persona precedente",
+    "next": "Persona successiva",
+    "print": "Stampa il foglio"
+  },
+  "mediaPage": {
+    "deleteTitle": "Eliminare il contenuto multimediale?"
+  },
+  "catalogPage": {
+    "edit": "Modifica domanda del catalogo",
+    "create": "Nuova domanda del catalogo",
+    "deleteTitle": "Rimuovere la domanda dal catalogo?",
+    "remove": "Rimuovi"
+  },
+  "trophies": {
+    "hint": "Allo sblocco i punti bonus si aggiungono ai punti del quiz.",
+    "from": "Da",
+    "reset": "Ripristina tutto",
+    "resetTitle": "Ripristinare tutti i trofei?",
+    "resetText": "Le soglie tornano ai valori iniziali e i trofei disattivati sono di nuovo attivi. I tuoi nomi, descrizioni e punti bonus restano."
+  },
+  "design": {
+    "logo": "Logo",
+    "logoHint": "Sul proiettore nella sala d’attesa, sul telefono quando si entra.",
+    "logoFormat": "PNG, JPG o WebP, fino a 2 MB. Ideale: 800 × 240 pixel.",
+    "logoChoose": "Scegli logo",
+    "logoChange": "Cambia logo",
+    "logoRemove": "Rimuovi",
+    "logoEmpty": "Nessun logo personale. Compare Razzoozle.",
+    "tooBig": "Il file è troppo grande. Scegli un’immagine fino a 2 MB.",
+    "tooManyPixels": "L’immagine è troppo grande. Scegli un’immagine con al massimo 4096 pixel per lato.",
+    "unreadable": "Il file non è un PNG, JPG o WebP leggibile. Scegli un’altra immagine.",
+    "color": "Colore principale",
+    "colorHint": "Colora i pulsanti principali e segnala la selezione e il focus da tastiera. Paesaggio, risposte e anello del tempo mantengono i loro colori.",
+    "tones": {
+      "night": "Blu notte",
+      "lake": "Acque profonde",
+      "fir": "Verde abete",
+      "slate": "Blu ardesia",
+      "plum": "Prugna",
+      "rust": "Rosso ruggine"
+    },
+    "customColor": "Colore personalizzato",
+    "darkened": "Il colore era troppo chiaro. Nel gioco appare più scuro, così il testo resta leggibile.",
+    "sound": "Audio",
+    "soundHint": "Disattiva, abbassa o riporta a volume normale i suoni del gioco su proiettore e telefoni.",
+    "motion": "Movimento",
+    "motionHint": "Disattiva il movimento su proiettore e telefoni, usa dissolvenze delicate o mostra gli effetti come al solito.",
+    "modes": {
+      "off": "Disattivato",
+      "quiet": "Basso",
+      "calm": "Calmo",
+      "normal": "Normale"
+    },
+    "test": "Prova audio e movimento",
+    "status": "Audio {{sound}} · Movimento {{motion}}",
+    "deviceReduced": "Movimento ridotto sul dispositivo",
+    "reset": "Torna all’originale",
+    "resetTitle": "Tornare all’originale?",
+    "resetText": "Nella bozza vanno persi il tuo logo, il colore principale e le impostazioni di audio e movimento. Si salva solo con «Salva».",
+    "resetConfirm": "Usa l’originale",
+    "scope": "Vale per tutte le nuove partite",
+    "save": "Salva",
+    "saving": "Salvataggio…",
+    "saved": "Salvato",
+    "retry": "Salva di nuovo",
+    "failed": "Salvataggio non riuscito. Le tue modifiche sono ancora qui.",
+    "stage": "Proiettore",
+    "phone": "Telefono",
+    "legacy": "Questo design ha altre modifiche della vecchia versione. Vengono mantenute.",
+    "resetLegacy": "Vanno perse anche le altre modifiche della vecchia versione.",
+    "changedElsewhere": "Qualcuno ha appena modificato il design. Le tue modifiche sono ancora qui."
+  },
+  "reasons": {
+    "noChanges": "Nessuna modifica",
+    "passwordFields": "Compila tutti e tre i campi",
+    "name": "Inserisci prima un nome",
+    "busy": "Un momento…"
   }
 }

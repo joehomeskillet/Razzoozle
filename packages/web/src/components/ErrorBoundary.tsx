@@ -1,5 +1,5 @@
 import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
-import type { ErrorVariant } from "@razzoozle/web/components/errorQuotes"
+import { errorBackPath, PublicErrorNotice, type ErrorVariant } from "@razzoozle/web/components/ErrorPage"
 import {
   isChunkFailure,
   reloadWhenReachable,
@@ -24,7 +24,7 @@ type State = {
 // Top-level safety net for NON-router render errors. The router already has its
 // own errorComponent (-> ErrorPage) for route render failures; this class
 // component catches anything that slips past it (e.g. a render throw inside a
-// provider subtree) so the user sees the animated error page instead of a
+// provider subtree) so the user sees a recovery action instead of a
 // white screen.
 //
 // Must be a class — getDerivedStateFromError / componentDidCatch have no hooks
@@ -46,8 +46,7 @@ class ErrorBoundary extends Component<Props, State> {
       this.stopReload = reloadWhenReachable()
     }
     // Dev-only: surface the component stack to the console. In production we
-    // stay quiet (the animated page + collapsible detail is the user signal),
-    // so normal use adds 0 console errors.
+    // stay quiet because the error page gives the user a recovery action.
     if (import.meta.env.DEV) {
       console.error("[ErrorBoundary] uncaught render error:", error, info)
     }
@@ -68,12 +67,16 @@ class ErrorBoundary extends Component<Props, State> {
     // Clear the boundary, then hard-navigate home. The full navigation gives a
     // clean tree even if app state was corrupted by the error.
     this.setState({ error: null })
-    window.location.assign("/")
+    window.location.assign(errorBackPath(window.location.pathname) ?? "/")
   }
 
   render(): ReactNode {
     const { error } = this.state
     if (error) {
+      const backTo = errorBackPath(window.location.pathname)
+      if (!backTo) {
+        return <PublicErrorNotice id="crash" onAction={() => window.location.reload()} />
+      }
       const t = i18n.t.bind(i18n)
       return (
         <AnimatedErrorPage
@@ -82,6 +85,7 @@ class ErrorBoundary extends Component<Props, State> {
           description={t(["errors:route.description", "common:bootFailure"])}
           detail={error.message || undefined}
           onBack={this.handleReset}
+          backTo={backTo}
         />
       )
     }

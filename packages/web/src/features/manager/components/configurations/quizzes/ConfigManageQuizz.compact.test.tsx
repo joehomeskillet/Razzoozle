@@ -5,11 +5,13 @@
 // the suite keeps selecting, and uses the IconBarDock role="group" landmark
 // instead of the legacy text-footer `<footer>`.
 
+import type { QuizzMeta } from "@razzoozle/common/types/game"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
+  quizz: [] as QuizzMeta[],
   navigate: vi.fn(),
   fileInputClick: vi.fn(),
   setTemplatePickerOpen: vi.fn(),
@@ -87,7 +89,7 @@ vi.mock(
 
 vi.mock("../quizzes/useQuizzManager", () => ({
   useQuizzManager: () => ({
-    quizz: [],
+    quizz: mocks.quizz,
     navigate: mocks.navigate,
     fileInputRef: { current: null },
     importOpen: false,
@@ -103,9 +105,10 @@ vi.mock("../quizzes/useQuizzManager", () => ({
     setPendingDuplicate: vi.fn(),
     bulkDeleteOpen: false,
     setBulkDeleteOpen: mocks.setBulkDeleteOpen,
-    activeQuizz: [],
+    activeQuizz: mocks.quizz,
     archivedQuizz: [],
-    hasMatches: false,
+    archiveHits: 0,
+    hasMatches: mocks.quizz.length > 0,
     handleExport: vi.fn(),
     handleBulkDelete: mocks.handleBulkDelete,
     handleDelete: vi.fn(),
@@ -127,20 +130,8 @@ vi.mock("@razzoozle/web/features/manager/hooks/useEntitySelection", () => ({
   }),
 }))
 
-vi.mock("../quizzes/QuizzList", () => ({
-  default: () => null,
-}))
-
 vi.mock("../quizzes/QuizzDialogs", () => ({
   default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/Button", () => ({
-  default: ({ children }: { children: ReactNode }) => (
-    <button type="button" data-testid="quizz-body-action">
-      {children}
-    </button>
-  ),
 }))
 
 vi.mock("@razzoozle/web/components/Input", () => ({
@@ -159,13 +150,7 @@ vi.mock("@razzoozle/web/components/manager/FilterGroup", () => ({
   default: () => null,
 }))
 
-vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
-  default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/manager/SelectAllControl", () => ({
-  default: () => null,
-}))
+vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({ SelectionBar: () => null }))
 
 vi.mock("@razzoozle/web/components/labels/LabelFilterPills", () => ({
   default: () => null,
@@ -197,6 +182,7 @@ import ConfigManageQuizz from "../quizzes/ConfigManageQuizz"
 const render = () => renderToStaticMarkup(<ConfigManageQuizz />)
 
 beforeEach(() => {
+  mocks.quizz = []
   mocks.fileInputClick.mockClear()
   mocks.navigate.mockClear()
   mocks.setTemplatePickerOpen.mockClear()
@@ -215,6 +201,17 @@ beforeEach(() => {
 })
 
 describe("ConfigManageQuizz — compact ActionFooter (wp-b-1)", () => {
+  it("Spielen steht vor Bearbeiten, Duplizieren und Mehr-Menü in heutiger Reihenfolge", () => {
+    mocks.quizz = [{ id: "a", subject: "BED finden Kurs", questionCount: 12 }]
+    const html = render()
+    const positions = ["quizList.play", "quizz.edit", "quizz.duplicate", "quizz.moreActions"]
+      .map((key) => html.indexOf(`aria-label="manager:${key}"`))
+    expect(positions).not.toContain(-1)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+    expect(html).toContain(">manager:quizList.play</span>")
+    expect(html).not.toContain("manager:labels.assignTitle")
+  })
+
   it("renders three 44x44 icon actions with the legacy test ids and a single group landmark", () => {
     const html = render()
 

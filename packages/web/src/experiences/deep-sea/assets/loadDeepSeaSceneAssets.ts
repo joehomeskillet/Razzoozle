@@ -19,6 +19,7 @@
  */
 
 import { Texture, TextureSource } from "pixi.js"
+import { loadHtmlImage } from "../../_core/pixi-host/loadHtmlImage"
 
 import type { RasterBudgetEntry } from "../../_core/svg-bake"
 import { targetRasterSize } from "../../_core/svg-bake"
@@ -86,18 +87,6 @@ function isTexture(value: unknown): value is Texture {
   )
 }
 
-async function loadHtmlImage(src: string): Promise<HTMLImageElement> {
-  const img = new Image()
-  img.decoding = "async"
-  img.crossOrigin = "anonymous"
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve()
-    img.onerror = () => reject(new Error("Image decode failed"))
-    img.src = src
-  })
-  return img
-}
-
 /**
  * Build a correctly auto-detected Pixi source without entering global Cache.
  * `Texture.from(resource, true)` still installs a destroy listener that may
@@ -120,8 +109,9 @@ function createUncachedTexture(
 export async function loadDeepSeaRasterTexture(
   url: string,
   alias: DeepSeaSceneAssetAlias,
+  signal?: AbortSignal,
 ): Promise<Texture> {
-  const img = await loadHtmlImage(url)
+  const img = await loadHtmlImage(url, signal)
   const iw = Math.max(1, img.naturalWidth || 1)
   const ih = Math.max(1, img.naturalHeight || 1)
   const target = targetRasterSize(
@@ -198,7 +188,7 @@ function pickAliasGroup(
  * Load every licensed deep-sea vendor PNG. Safe to call once per attach;
  * concurrent callers should share externally (garden loader precedent).
  */
-export async function loadDeepSeaSceneAssets(): Promise<DeepSeaSceneLoadedAssets> {
+export async function loadDeepSeaSceneAssets(signal?: AbortSignal): Promise<DeepSeaSceneLoadedAssets> {
   const aliases = Object.keys(
     DEEP_SEA_SCENE_ASSET_URLS,
   ) as DeepSeaSceneAssetAlias[]
@@ -210,9 +200,10 @@ export async function loadDeepSeaSceneAssets(): Promise<DeepSeaSceneLoadedAssets
   const failedUrls: string[] = []
 
   for (const alias of aliases) {
+    if (signal?.aborted) break
     const url = DEEP_SEA_SCENE_ASSET_URLS[alias]
     try {
-      const texture = await loadDeepSeaRasterTexture(url, alias)
+      const texture = await loadDeepSeaRasterTexture(url, alias, signal)
       ownedTextures.add(texture)
       if (!isTexture(texture)) {
         missingAliases.push(alias)
@@ -225,6 +216,11 @@ export async function loadDeepSeaSceneAssets(): Promise<DeepSeaSceneLoadedAssets
       missingAliases.push(alias)
       failedUrls.push(url)
     }
+  }
+
+  if (signal?.aborted) {
+    createDeepSeaAssetRelease(ownedTextures)()
+    throw signal.reason
   }
 
   const requiredMissing = DEEP_SEA_SCENE_REQUIRED_ALIASES.filter(

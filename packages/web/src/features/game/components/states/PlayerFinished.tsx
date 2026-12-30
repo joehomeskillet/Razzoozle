@@ -3,6 +3,7 @@ import type { Player, PlayerRecap } from "@razzoozle/common/types/game"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import Button, { buttonClass } from "@razzoozle/web/components/Button"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import type { MergedAchievement } from "@razzoozle/common/achievements"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import TrophyGallery, { readStoredAchievements } from "@razzoozle/web/features/game/components/TrophyGallery"
 import { persistAchievements } from "@razzoozle/web/features/game/utils/achievementsStore"
@@ -11,6 +12,7 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import {
   ACHIEVEMENT_META,
+  loadAchievementMeta,
   TIER_GRADIENT,
   TIER_ORDER,
   TIER_TEXT,
@@ -26,7 +28,9 @@ import { Share2, Trophy, Award } from "lucide-react"
 import { motion } from "motion/react"
 import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
+import { trophyName } from "@razzoozle/web/features/game/utils/trophyName"
 import { useTranslation } from "react-i18next"
+import { gameNumberFormat } from "../../utils/score"
 
 interface Props {
   data: CommonStatusDataMap["FINISHED"]
@@ -60,7 +64,8 @@ const TopThreeLeaderboard = ({
   topPlayers: Player[]
   topThree: boolean
 }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameNumberFormat(i18n?.language)
   const reveal = useReveal()
 
   if (!topPlayers || topPlayers.length === 0) {
@@ -114,7 +119,7 @@ const TopThreeLeaderboard = ({
                 </span>
               </div>
               <span className="shrink-0 font-bold tabular-nums text-field-ink">
-                {player.points}
+                {format(player.points)}
               </span>
             </motion.div>
           )
@@ -215,7 +220,11 @@ const HighlightBadge = ({
 }
 
 const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [mergedList, setMergedList] = useState<MergedAchievement[]>([])
+  useEffect(() => {
+    loadAchievementMeta().then(setMergedList)
+  }, [])
   const reveal = useReveal()
 
   const [expanded, setExpanded] = useState(false)
@@ -288,9 +297,8 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
               {ids.map((id) => {
                 const count = counts[id] ?? 0
                 const isNew = thisGameSet.has(id)
-                const name = t(`game:achievements.${id}.name`, {
-                  defaultValue: id.replace(/_/g, " "),
-                })
+                const merged = mergedList.find((m) => m.id === id)
+                const name = trophyName(id, merged, t, i18n.language)
                 const aria = isNew
                   ? t("game:recap.trophies.badgeAriaNew", { name, count })
                   : t("game:recap.trophies.badgeAria", { name, count })
@@ -401,7 +409,7 @@ const PlayerFinished = ({
   const { rank, subject, top, recap, endScreen } = data
   const { player, gameId } = usePlayerStore()
   const points = finalPoints ?? player?.points ?? 0
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const reveal = useReveal()
 
   const rankKey = typeof rank === "number" ? rankKeyFor(rank) : null
@@ -470,7 +478,7 @@ const PlayerFinished = ({
             variants={reveal.item()}
             transition={reveal.spring}
           >
-            {points} {t("game:recap.sticker.points")}
+            {gameNumberFormat(i18n?.language)(points)} {t("game:recap.sticker.points")}
           </motion.p>
         </motion.div>
       )}

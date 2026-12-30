@@ -1,6 +1,6 @@
 // achievement_awards.rs — Compute badge unlocks + bonus folding.
 // Verbatim port of packages/socket/src/services/game/round-manager/achievement-awards.ts
-// with 14 triggers, underdog O(n) backward-run, and bonus-point mutation.
+// with 13 triggers, underdog O(n) backward-run, and bonus-point mutation.
 
 use crate::achievements::{bonus, enabled, threshold};
 use crate::state::GameCounter;
@@ -15,6 +15,7 @@ pub struct AwardRow {
     pub is_correct: bool,
     pub base_factor: f64,
     pub streak_after: i32,
+    pub answered: bool,
     pub response_time_ms: Option<i64>,
     pub points_before: i32,
     pub points_after: i32,
@@ -92,8 +93,8 @@ pub fn compute_achievement_awards(
             // Update counters (this is a simplification; in the real port we track
             // whether this player answered THIS round separately). For now, assume
             // any scored row counts as answered.
-            let answered_this_round = row.response_time_ms.is_some();
-            counter.answered += if answered_this_round { 1 } else { 0 };
+            // Untimed answers count for participation without a trophy time.
+            counter.answered += i32::from(row.answered);
             counter.correct += if row.is_correct { 1 } else { 0 };
             counter.ever = counter.ever || row.is_correct;
 
@@ -169,12 +170,6 @@ pub fn compute_achievement_awards(
             // streak_5: streak equals threshold (default 5)
             award("streak_5", row.streak_after as f64 == thr("streak_5", 5.0));
 
-            // perfect_round: streak equals threshold (default 5)
-            award(
-                "perfect_round",
-                row.streak_after as f64 == thr("perfect_round", 5.0),
-            );
-
             // underdog: max_before_strictly_below - points_before > threshold (default 2000)
             let underdog_thr = thr("underdog", 2000.0);
             award(
@@ -239,6 +234,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn perfect_round_is_never_awarded() {
+        let cfg = crate::achievements::default_config();
+        assert_eq!(cfg.len(), 13);
+        let mut counters = HashMap::new();
+        let question: Question = serde_json::from_value(serde_json::json!({
+            "question": "Test", "type": "choice", "cooldown": 0, "time": 30
+        }))
+        .unwrap();
+        let mut unlocked = HashMap::new();
+
+        for streak_after in 1..=5 {
+            let row = AwardRow {
+                client_id: "player1".to_string(),
+                is_bot: false,
+                scored: true,
+                is_correct: true,
+                base_factor: 1.0,
+                streak_after,
+                answered: true,
+                response_time_ms: Some(5000),
+                points_before: 0,
+                points_after: 0,
+            };
+            unlocked = compute_achievement_awards(
+                &cfg,
+                &mut counters,
+                &[row],
+                &HashMap::new(),
+                false,
+                None,
+                false,
+                streak_after,
+                &question,
+                question.time,
+            )
+            .0;
+        }
+
+        assert_eq!(unlocked["player1"], vec!["streak_5".to_string()]);
+    }
+
+    #[test]
     fn test_streak_3_unlock() {
         let cfg = crate::achievements::default_config();
         let mut counters = HashMap::new();
@@ -285,6 +322,7 @@ mod tests {
             is_correct: true,
             base_factor: 1.0,
             streak_after: 3,
+            answered: true,
             response_time_ms: Some(5000),
             points_before: 1000,
             points_after: 1100,
@@ -354,6 +392,7 @@ mod tests {
             is_correct: true,
             base_factor: 1.0,
             streak_after: 1,
+            answered: true,
             response_time_ms: Some(5000),
             points_before: 1000,
             points_after: 1100,

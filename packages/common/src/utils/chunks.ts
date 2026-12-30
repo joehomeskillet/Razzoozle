@@ -1,3 +1,5 @@
+import { splitMath } from "./mathText"
+
 /**
  * Splits a correct sentence into word chunks in their correct order.
  * If sentence has 5 words or fewer, splits word-by-word.
@@ -226,13 +228,16 @@ export function autoGenerateChunks(sentence: string): string[] {
     "fra",
   ])
 
-  const words = cleanSentence.split(/\s+/u)
-  let baseChunks: string[] = []
-
-  if (words.length <= 5) {
-    baseChunks = words
-  } else {
-    const chunks: string[] = []
+  // Split only prose on whitespace. Formulas and any adjoining punctuation
+  // stay in the same word through both chunking passes.
+  const words = [""]
+  for (const part of splitMath(cleanSentence)) {
+    const [first, ...rest] = part.kind === "math" ? [part.raw] : part.text.split(/\s+/u)
+    words[words.length - 1] += first!
+    words.push(...rest)
+  }
+  if (words.length > 5) {
+    const chunks: string[][] = []
     let currentChunkWords: string[] = []
 
     for (let idx = 0; idx < words.length; idx += 1) {
@@ -255,7 +260,7 @@ export function autoGenerateChunks(sentence: string): string[] {
         currentChunkWords.length >= 3
 
       if (shouldSplit) {
-        chunks.push(currentChunkWords.join(" "))
+        chunks.push(currentChunkWords)
         currentChunkWords = []
       }
     }
@@ -266,7 +271,7 @@ export function autoGenerateChunks(sentence: string): string[] {
       let maxWordsCount = 0
 
       for (let j = 0; j < chunks.length; j += 1) {
-        const wordCount = chunks[j]!.split(/\s+/u).length
+        const wordCount = chunks[j]!.length
 
         if (wordCount > maxWordsCount) {
           maxWordsCount = wordCount
@@ -278,19 +283,15 @@ export function autoGenerateChunks(sentence: string): string[] {
         break
       }
 
-      const chunkToSplit = chunks[maxWordsIndex]!
-      const wordsInChunk = chunkToSplit.split(/\s+/u)
+      const wordsInChunk = chunks[maxWordsIndex]!
       const mid = Math.ceil(wordsInChunk.length / 2)
-      const part1 = wordsInChunk.slice(0, mid).join(" ")
-      const part2 = wordsInChunk.slice(mid).join(" ")
-
-      chunks.splice(maxWordsIndex, 1, part1, part2)
+      chunks.splice(maxWordsIndex, 1, wordsInChunk.slice(0, mid), wordsInChunk.slice(mid))
     }
 
-    baseChunks = chunks
+    return chunks.map(chunk => chunk.join(" "))
   }
 
-  return baseChunks
+  return words
 }
 
 /**

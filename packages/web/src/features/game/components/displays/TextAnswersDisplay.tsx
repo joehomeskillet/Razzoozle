@@ -1,3 +1,4 @@
+import { RichText } from "@razzoozle/web/components/RichText"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { RIGHT_MARK } from "@razzoozle/web/features/game/utils/answers"
@@ -44,7 +45,7 @@ const TextAnswersDisplay = ({
               key={a}
               className="min-w-0 max-w-full rounded-full border border-hairline bg-surface px-4 py-2 wrap-anywhere lg:py-[0.8vh]"
             >
-              {a}
+              <RichText text={a} />
             </span>
           ))}
         </div>
@@ -52,6 +53,7 @@ const TextAnswersDisplay = ({
       <RankedAnswerList
         textResponses={textResponses}
         isRight={(text) => matchAnswer(text, accepted, isSentenceBuilder ? "normalized" : matchMode)}
+        authoredSolutions={accepted}
       />
       {isSentenceBuilder && !!correctChunks?.length && (
         <motion.div

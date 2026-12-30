@@ -50,7 +50,7 @@ const TAB_LABELS: Record<string, { en: string; de: string }> = {
   quiz: { en: 'Quiz', de: 'Quiz' },
   catalog: { en: 'Catalog', de: 'Katalog' },
   classes: { en: 'Classes', de: 'Klassen' },
-  students: { en: 'Student management', de: 'Schülerverwaltung' },
+  students: { en: 'Student management', de: 'Lernendenverwaltung' },
   media: { en: 'Media', de: 'Medien' },
   results: { en: 'Results', de: 'Ergebnisse' },
   submissions: { en: 'Suggestions', de: 'Vorschläge' },

@@ -202,6 +202,13 @@ function coversAllPlurals(flat, key, locale) {
     .pluralCategories.every((category) => `${key}_${category}` in flat);
 }
 
+// "many" exists in es/fr/it only; other locales read their "other" form instead.
+function isForeignPlural(flat, key, locale) {
+  const [, base, category] = /^(.+)_(zero|one|two|few|many)$/.exec(key) ?? [];
+  return base !== undefined && `${base}_other` in flat &&
+    !new Intl.PluralRules(locale).resolvedOptions().pluralCategories.includes(category);
+}
+
 // Deep key-parity report across ALL locales (pairwise vs. union of all keys
 // seen for that namespace). Returns { [ns]: { [loc]: [dottedPath, ...] } }.
 function computeCheck() {
@@ -231,7 +238,7 @@ function computeCheck() {
     const nsReport = {};
     for (const locale of locales) {
       const flat = flatByLocale[locale] ?? {};
-      const missing = [...allKeys].filter((k) => !(k in flat) && !coversAllPlurals(flat, k, locale)).sort((a, b) => a.localeCompare(b));
+      const missing = [...allKeys].filter((k) => !(k in flat) && !coversAllPlurals(flat, k, locale) && !isForeignPlural(flat, k, locale)).sort((a, b) => a.localeCompare(b));
       if (missing.length > 0) nsReport[locale] = missing;
     }
     if (Object.keys(nsReport).length > 0) report[ns] = nsReport;

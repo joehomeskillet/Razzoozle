@@ -1,11 +1,10 @@
-import { useTranslation } from "react-i18next"
-import { toast } from "react-hot-toast"
-
 import { EVENTS } from "@razzoozle/common/constants"
 import type { PlayerItemGranted } from "@razzoozle/common/types/game/socket"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
+import { usePhoneGame } from "@razzoozle/web/features/game/phone/phoneGame"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 
 /**
  * Player-side listener for the shared `game:experience` envelope
@@ -18,10 +17,9 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
  * `features/game/utils/pyramidGameplayGuard.ts`).
  *
  * Also handles W3-D: player:item:granted events (Collect-Grant Phase 2)
- * for server-authoritative inventory updates and toast notifications (R-6).
+ * for server-authoritative inventory updates and result notifications (R-6).
  */
 export const usePyramidPlayerStatusSync = (): void => {
-  const { t } = useTranslation("game", { useSuspense: false })
   const receivePyramidExperienceTransition = usePlayerStore(
     (s) => s.receivePyramidExperienceTransition,
   )
@@ -53,10 +51,14 @@ export const usePyramidPlayerStatusSync = (): void => {
     // Server sends newCount as authoritative post-grant; set it directly (R-6).
     setCountItem(payload.gameId, clientId, payload.itemId, payload.newCount)
 
-    // Toast notification (pattern: react-hot-toast, Masterplan §3 D4)
-    const item = t(`pyramid.item.${payload.itemId}.label`)
-    toast.success(t("pyramid.item.collected", { item, amount: payload.newCount }), {
-      duration: 3000,
-    })
+    // Only grants sent at reveal count as new. A restored inventory does not.
+    const question = useQuestionStore.getState().questionStates?.current
+    if (question === undefined) return
+    usePhoneGame.setState(({ grants }) => ({
+      grants: {
+        question,
+        counts: { ...(grants?.question === question && grants.counts), [payload.itemId]: payload.newCount },
+      },
+    }))
   })
 }

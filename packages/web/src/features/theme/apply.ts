@@ -80,7 +80,8 @@ export const applyTheme = (theme: Theme) => {
     ...theme,
     animation: { ...DEFAULT_THEME.animation, ...theme.animation },
   }
-  const { style } = document.documentElement
+  const { style, dataset } = document.documentElement
+  dataset.motion = t.motionMode ?? "normal"
   const opt = t as unknown as Record<string, unknown>
   const themedPrimary = hexToRgb(t.colorPrimary)
   const primary = themedPrimary ?? DEFAULT_PRIMARY

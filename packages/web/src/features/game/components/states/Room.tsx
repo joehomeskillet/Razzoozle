@@ -7,6 +7,7 @@ import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
+import { useMedia } from "@razzoozle/web/features/game/hooks/useMedia"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { buildJoinUrl, resolveJoinBase } from "@razzoozle/web/features/game/utils/joinUrl"
@@ -83,21 +84,10 @@ function assignPlaces(
   }
 }
 
-function useMedia(query: string) {
-  const [matches, setMatches] = useState(
-    () => typeof window !== "undefined" && !!window.matchMedia?.(query).matches,
-  )
-
-  useEffect(() => {
-    const media = window.matchMedia?.(query)
-    if (!media) return
-    const update = () => setMatches(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [query])
-
-  return matches
+function lobbyCapacity(count: number) {
+  if (count > 2 * SIDE_COLS * SIDE_ROWS) return 2 * SIDE_COLS * FULL_SIDE_ROWS
+  if (count > LOBBY_SLOTS.length) return 2 * SIDE_COLS * SIDE_ROWS
+  return count > WIDE_CARD_PLACES ? LOBBY_SLOTS.length : WIDE_CARD_PLACES
 }
 
 interface Props {
@@ -118,8 +108,8 @@ const Room = ({ data, controls = true }: Props) => {
   const [qrOpen, setQrOpen] = useState(false)
   const shortStage = useMedia(SHORT_STAGE_QUERY)
   const narrowStage = useMedia(NARROW_STAGE_QUERY)
-  // The most players the lobby of this game has held.
-  const [peak, setPeak] = useState({ gameId, count: 0 })
+  const needed = lobbyCapacity(playerList.length)
+  const [peak, setPeak] = useState({ gameId, capacity: needed })
   const [showAllPlayers, setShowAllPlayers] = useState(false)
   // Single shared kick dialog — the targeted player. Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
@@ -182,11 +172,10 @@ const Room = ({ data, controls = true }: Props) => {
     controls && (hasTeams || teamsUnbalanced)
 
   // The peak holds until the room closes, so a lost connection does not flip the layout.
-  const peakCount = gameId !== null && peak.gameId === gameId ? Math.max(peak.count, playerList.length) : playerList.length
-  if (peak.gameId !== gameId || peak.count < peakCount) setPeak({ gameId, count: peakCount })
-  const classLobby = peakCount > LOBBY_SLOTS.length
-  const rows = peakCount > 2 * SIDE_COLS * SIDE_ROWS ? FULL_SIDE_ROWS : SIDE_ROWS
-  const sidePlaces = 2 * SIDE_COLS * rows
+  const sidePlaces = gameId !== null && peak.gameId === gameId ? Math.max(peak.capacity, needed) : needed
+  if (peak.gameId !== gameId || peak.capacity !== sidePlaces) setPeak({ gameId, capacity: sidePlaces })
+  const classLobby = sidePlaces > LOBBY_SLOTS.length
+  const rows = sidePlaces > 2 * SIDE_COLS * SIDE_ROWS ? FULL_SIDE_ROWS : SIDE_ROWS
   const sideColumnsFit = classLobby && !shortStage && !narrowStage
   // A class that fits again must not spring open with the next child.
   if (showAllPlayers && playerList.length <= sidePlaces) setShowAllPlayers(false)
@@ -195,15 +184,11 @@ const Room = ({ data, controls = true }: Props) => {
   const useRosterGrid = shortStage || expanded
   const floating = !sideColumns && !useRosterGrid
   // The PIN below the address leaves room for names on both sides.
-  const narrowCentre = sideColumns || (floating && peakCount > WIDE_CARD_PLACES)
+  const narrowCentre = sideColumns || (floating && sidePlaces > WIDE_CARD_PLACES)
   useLandscapeFit(hasTeams || expanded || rows === FULL_SIDE_ROWS ? "none" : classLobby ? "side" : "full")
 
   // The last side place turns into the "+ n" tile when it cannot hold everyone.
-  const capacity = !classLobby
-    ? LOBBY_SLOTS.length
-    : playerList.length > sidePlaces
-      ? sidePlaces - 1
-      : sidePlaces
+  const capacity = playerList.length > sidePlaces ? sidePlaces - 1 : sidePlaces
   const placesRef = useRef(new Map<string, number>())
   // React key of the card, for players whose id has changed since it appeared.
   const cardKeysRef = useRef(new Map<string, string>())

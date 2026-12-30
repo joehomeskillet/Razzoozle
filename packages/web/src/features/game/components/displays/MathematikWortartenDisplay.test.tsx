@@ -48,10 +48,10 @@ describe("MathematikWortartenDisplay — Value Display Component", () => {
 
   it("renders correct answer as number", async () => {
     const markup = await renderWithI18n(
-      <MathematikWortartenDisplay correctAnswer={99} />,
+      <MathematikWortartenDisplay correctAnswer={98400} />,
     )
 
-    expect(markup).toContain("99")
+    expect(markup).toContain("98’400")
     expect(markup).toContain("Richtige Antwort")
   })
 

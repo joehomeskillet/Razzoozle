@@ -47,6 +47,8 @@ import type {
   ExperienceScene,
 } from "./experience-pixi.types"
 
+const CONTEXT_RESTORE_MS = 3_000
+
 const ExperienceCanvasHostContext = createContext<ExperiencePixiHookValue>({
   app: null,
   isReady: false,
@@ -231,30 +233,45 @@ export function ExperienceCanvasHost<
     setScene(null)
     setApp(null)
     setIsReady(false)
-    let cancelled = false
+    const controller = new AbortController()
+    const { signal } = controller
+    disposeRef.current = () => controller.abort()
     let stopReload: (() => void) | undefined
 
-    const handleContextLoss = () => {
-      cancelled = true
-      setContextLost(true)
-    }
-    canvas.addEventListener("webglcontextlost", handleContextLoss)
+    // Browsers often give a lost context back after a moment. Pixi then rebuilds itself.
+    let handle: unknown
+    let lost: ReturnType<typeof setTimeout> | undefined
+    canvas.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault()
+      clearTimeout(lost)
+      lost = setTimeout(() => setContextLost(true), CONTEXT_RESTORE_MS)
+    }, { signal })
+    canvas.addEventListener("webglcontextrestored", () => {
+      clearTimeout(lost)
+      // Reduced motion has no ticker. Pixi's own listener runs after this one.
+      setTimeout(() => {
+        if (!signal.aborted && isMotionReduced()) (handle as { render?: () => void } | undefined)?.render?.()
+      })
+    }, { signal })
+    signal.addEventListener("abort", () => clearTimeout(lost), { once: true })
 
     void (async () => {
       try {
         const result = await attachRef.current(canvas, {
+          signal,
           quality: effectiveQuality,
           backgroundToken: backgroundTokenRef.current,
           attachOptions: attachOptionsRef.current,
           environment: environmentRef.current,
-          onReady: (handle, nextScene) => {
-            if (cancelled) return
-            setApp(handle)
+          onReady: (nextHandle, nextScene) => {
+            if (signal.aborted) return
+            handle = nextHandle
+            setApp(nextHandle)
             liveScene.current = nextScene
             setScene(nextScene)
             setIsReady(true)
             setError(null)
-            onReadyRef.current?.(handle)
+            onReadyRef.current?.(nextHandle)
           },
         })
 
@@ -263,16 +280,13 @@ export function ExperienceCanvasHost<
           e2eProbePropertyNameRef.current,
           result.dispose,
         )
-        if (cancelled) {
+        if (signal.aborted) {
           dispose()
           return
         }
         disposeRef.current = dispose
       } catch (caught) {
-        if (cancelled) {
-          clearExperienceE2EProbe(canvas, e2eProbePropertyNameRef.current)
-          return
-        }
+        if (signal.aborted) return
         disposeCurrent(canvas)
         setApp(null)
         setScene(null)
@@ -291,10 +305,9 @@ export function ExperienceCanvasHost<
     })()
 
     return () => {
-      cancelled = true
-      canvas.removeEventListener("webglcontextlost", handleContextLoss)
       stopReload?.()
       disposeCurrent(canvas)
+      controller.abort()
       // Avoid setState-after-unmount; next mount starts from idle defaults.
     }
     // attach / attachOptions / environment / config read via refs — identity

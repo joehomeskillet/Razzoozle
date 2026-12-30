@@ -29,8 +29,8 @@
  *     ))}
  *   </motion.ul>
  */
-import { useReducedMotion } from "motion/react"
 import type { Transition, Variants } from "motion/react"
+import { useMotionMode, useMotionReduced } from "@razzoozle/web/features/theme/preferences"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 
 type Bezier = [number, number, number, number]
@@ -304,14 +304,16 @@ const FALLBACK_TOKENS: AnimationTokens = {
 /**
  * Reduced-motion-aware bundle. Prefer this over the raw tokens in components:
  * it guarantees the opacity-only fallback and stagger collapse without each file
- * re-implementing the `useReducedMotion` guard.
+ * re-implementing the `useMotionReduced` guard.
  *
  * The lifecycle spring, tween duration, and stagger rhythm are tuned by the active
  * theme's `animation` tokens. Pass `override` (e.g. the manager preview's DRAFT
  * tokens) to tune the feel without committing the theme: `useReveal(draft.animation)`.
  */
 export const useReveal = (override?: Partial<AnimationTokens>): Reveal => {
-  const reduced = useReducedMotion() ?? false
+  const mode = useMotionMode()
+  const reduced = useMotionReduced(!override)
+  const off = !override && mode === "off"
   const themeAnimation = useThemeStore((s) => s.theme.animation)
 
   // Default every field so a partial / `undefined`-carrying override can never
@@ -333,7 +335,7 @@ export const useReveal = (override?: Partial<AnimationTokens>): Reveal => {
     themeAnimation?.staggerScale ??
     FALLBACK_TOKENS.staggerScale
 
-  const instant: Transition = { duration: DURATION.instant }
+  const instant: Transition = { duration: off ? 0 : DURATION.instant }
   const spring: Transition = {
     type: "spring",
     stiffness: springStiffness,
@@ -352,9 +354,9 @@ export const useReveal = (override?: Partial<AnimationTokens>): Reveal => {
         reduced ? 0 : delayChildren,
       ),
     item: (distance = RISE) =>
-      reduced ? fadeSlideUp.reduced(distance) : fadeSlideUp(distance),
+      off ? staticVariants : reduced ? fadeSlideUp.reduced(distance) : fadeSlideUp(distance),
     pop: (from, delay) =>
-      reduced ? popIn.reduced(from, delay) : popIn(from, delay),
+      off ? staticVariants : reduced ? popIn.reduced(from, delay) : popIn(from, delay),
     tween: (duration = DURATION.base, ease = EASE.out) =>
       reduced ? instant : { duration: duration * durationScale, ease },
   }

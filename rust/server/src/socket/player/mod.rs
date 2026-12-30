@@ -40,23 +40,18 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 /// ScoreboardThrottle) — not replicated here, since that's a perf optimization
 /// rather than a functional parity gap.
 pub(super) fn broadcast_player_update(
-    registry: &crate::state::GameRegistry,
     io_handle: &SocketIo,
-    game_id: &str,
-    manager_socket_id: &str,
-    player: Player,
+    game: &crate::state::Game,
+    player: &Player,
 ) {
-    if let Ok(sid) = manager_socket_id.parse() {
+    if let Ok(sid) = game.manager_socket_id.parse() {
         if let Some(mgr) = io_handle.get_socket(sid) {
-            mgr.emit(constants::manager::NEW_PLAYER, &player).ok();
+            mgr.emit(constants::manager::NEW_PLAYER, player).ok();
         }
     }
 
-    if let Some(game_ref) = registry.get_game_by_id(game_id) {
-        let game = game_ref.lock().unwrap();
-        emit_leaderboard(io_handle, game_id, &game.players);
-        super::display::broadcast_lobby_players(io_handle, &game);
-    }
+    emit_leaderboard(io_handle, &game.game_id, &game.players);
+    super::display::broadcast_lobby_players(io_handle, game);
 }
 
 pub(super) fn emit_leaderboard(io: &SocketIo, game_id: &str, players: &[Player]) {
@@ -65,7 +60,10 @@ pub(super) fn emit_leaderboard(io: &SocketIo, game_id: &str, players: &[Player])
         .except(format!("display:{game_id}"))
         .emit(
             constants::player::UPDATE_LEADERBOARD,
-            &PlayerUpdateLeaderboard { leaderboard },
+            &PlayerUpdateLeaderboard {
+                leaderboard,
+                refused_team: None,
+            },
         )
         .ok();
 }

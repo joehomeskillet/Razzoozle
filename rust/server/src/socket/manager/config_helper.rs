@@ -87,6 +87,7 @@ async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthU
     }
     let results = db::get_results(&ctx.db_pool, me).await;
 
+    let ai_settings = super::super::ai_config::get_ai_settings();
     let payload = razzoozle_protocol::manager::ManagerConfig {
         quizz: serde_json::Value::Array(quizz),
         results: serde_json::Value::Array(results),
@@ -119,7 +120,10 @@ async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthU
         observability: None,
         submit_token,
         text_ai_configured: Some(super::super::ai_provider::text_provider_configured(
-            &super::super::ai_config::get_ai_settings(),
+            &ai_settings,
+        )),
+        image_ai_configured: Some(super::super::ai_provider::image_provider_configured(
+            &ai_settings,
         )),
         klassen_enabled,
         end_screen_modes,

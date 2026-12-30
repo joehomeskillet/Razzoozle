@@ -124,6 +124,7 @@ const DisplayPlayPage = () => {
   const joinedThisConnection = useRef(false)
   const awaitingPin = useRef(false)
   const awaitingToken = useRef(false)
+  const returningToPairing = useRef(false)
   const pinRejected = useRef(false)
   const heldStatus = useRef<{ gameId: string; status: ShownStatus } | null>(null)
   const setDisplayMuted = useSoundStore((s) => s.setDisplayMuted)
@@ -185,7 +186,7 @@ const DisplayPlayPage = () => {
   // Without either the reconnect must stay read-only even if the socket has a
   // manager session.
   const reconnectDisplay = useCallback(() => {
-    if (pin || !gameId) {
+    if (pin || !gameId || returningToPairing.current) {
       return
     }
 
@@ -200,8 +201,24 @@ const DisplayPlayPage = () => {
     }
   }, [pin, gameId, socket])
 
+  const returnToPairing = () => {
+    if (returningToPairing.current) return
+    returningToPairing.current = true
+    heldStatus.current = null
+    setDisplayMuted(null)
+    window.sessionStorage.removeItem(PIN_STORAGE_KEY)
+    window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
+    void navigate({ to: "/display", replace: true })
+  }
+
   // WP-6c: Listen for PAIR_SUCCESS (from PAIR, PIN_JOIN and RECONNECT handlers)
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId: successGameId }) => {
+    if (returningToPairing.current) return
+    if (gameIdParam && successGameId && successGameId !== gameIdParam) {
+      // A follow-up pairing can arrive while this route still shows the old game.
+      returnToPairing()
+      return
+    }
     awaitingPin.current = false
     awaitingToken.current = false
     pinRejected.current = false
@@ -213,6 +230,7 @@ const DisplayPlayPage = () => {
 
     if (successGameId) {
       if (pin) {
+        window.sessionStorage.removeItem(DISPLAY_TOKEN_STORAGE_KEY)
         window.sessionStorage.setItem(PIN_GAME_STORAGE_KEY, successGameId)
       }
       setGameId(successGameId)
@@ -223,9 +241,15 @@ const DisplayPlayPage = () => {
   // operator can enter another PIN. A stray error during a code-paired game
   // is not that reply and leaves the running game alone.
   useEvent(EVENTS.DISPLAY.PAIR_ERROR, (message) => {
+    if (returningToPairing.current) return
+
     // The token is void, e.g. when an older snapshot was restored. A signed-in browser may
     // still get in; for anyone else UNAUTHORIZED ends the pairing.
     if (awaitingToken.current) {
+      if (message === "errors:game.notFound") {
+        returnToPairing()
+        return
+      }
       window.sessionStorage.removeItem(DISPLAY_TOKEN_STORAGE_KEY)
       reconnectDisplay()
 
@@ -294,13 +318,8 @@ const DisplayPlayPage = () => {
     }
   }, [socket, gameId, appTitle, pairingLost, t])
 
-  useEvent(EVENTS.GAME.RESET, () => {
-    heldStatus.current = null
-    setDisplayMuted(null)
-    window.sessionStorage.removeItem(PIN_STORAGE_KEY)
-    window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
-    window.sessionStorage.removeItem(DISPLAY_TOKEN_STORAGE_KEY)
-    void navigate({ to: "/display", replace: true })
+  useEvent(EVENTS.GAME.RESET, (_message, endedGameId) => {
+    if (!endedGameId || !gameId || endedGameId === gameId) returnToPairing()
   })
 
   const { status, experienceTransition, isPaused, recapProgress, roundRecapProgress } =

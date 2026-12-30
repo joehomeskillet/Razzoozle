@@ -105,16 +105,9 @@ async function isDisabledSelector(page: Page, selector: string): Promise<boolean
   }, selector);
 }
 
-async function waitForDisabledTestId(page: Page, id: string, timeoutMs = 15_000) {
-  const selector = testIdSel(id);
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if ((await isDisabledSelector(page, selector)) === true) {
-      return;
-    }
-    await page.waitForTimeout(200);
-  }
-  throw new Error(`Timed out waiting for "${selector}" to become disabled (submit never registered)`);
+/** The verdict takes the place of the send button. */
+async function waitForVerdict(page: Page) {
+  await page.waitForSelector(testIdSel('solo-note'), { state: 'visible', timeout: 15_000 });
 }
 
 /** Inverse of waitForDisabledTestId — proves a control has reached the fresh,
@@ -230,20 +223,11 @@ async function resolveQuiz(page: Page): Promise<ResolvedQuiz | null> {
   return null;
 }
 
-// ── Target-type answer strategies (SoloAnswers.tsx contract) ────────────────
-// IMPORTANT divergence from solo-types.spec.ts: SoloAnswers.submitSlotAnswer
-// / submitDropPin never call setSubmitted(true), and SoloShell keeps
-// SoloAnswers mounted across the answering→result transition (keyed on the
-// question index, not the phase) — so for these three types the answer
-// controls NEVER gain `disabled` after submitting. The reliable "submit
-// registered" post-condition is the result phase itself: SoloFooterControls'
-// Next/Finish button is rendered (via SoloShell.footerAction) only when
-// phase === "result", i.e. only after the check-answer round-trip resolved.
-// The footer lives in SoloShell's bottom bar — the only div carrying both
-// z-50 and border-t — and the auto-advance toggle next to it always has
-// aria-pressed, so this selector matches exactly the Next/Finish button and
-// nothing else (in particular not the still-enabled board submit buttons).
-const RESULT_NEXT_SEL = 'div.z-50.border-t button:not([aria-pressed]):not([disabled])';
+// ── Target-type answer strategies (PhoneSoloQuestion.tsx contract) ──────────
+// The next/finish button stands in the last row of the board and is hidden
+// until the check-answer round-trip resolved. The auto-advance toggle next to
+// it always has aria-pressed.
+const RESULT_NEXT_SEL = '[data-phone-bar] button:not([aria-pressed]):not([disabled])';
 
 async function waitForResultPhaseAndAdvance(page: Page, timeoutMs = 20_000) {
   await page.waitForSelector(RESULT_NEXT_SEL, { state: 'visible', timeout: timeoutMs });
@@ -274,48 +258,24 @@ async function waitForResultPhaseAndAdvance(page: Page, timeoutMs = 20_000) {
 }
 
 
-/** fill-blank AND matching share SlotDropdownBoard: one native <select> per
-    slot (`solo-slot-select-<idx>` — matching only adds row labels), and a
-    submit (`solo-slot-submit`) that stays disabled until EVERY slot has a
-    selection. The v3 Locator has no selectOption, so each <select> is set
-    the React-safe way (native value setter + dispatched input/change — the
-    same pattern setRangeValue uses for range inputs). */
+/** fill-blank AND matching go step by step: tiles `solo-slot-option-<step>-<index>`,
+    one tap leads to the next step, and the review at the end holds the submit
+    (`solo-slot-submit`). correctIndex is stripped server-side, so any option
+    exercises the flow. */
 async function answerSlotDropdown(page: Page, type: 'fill-blank' | 'matching', budgetMs: number) {
-  const slotsSel = testIdPrefixSel('solo-slot-select');
-  await page.waitForSelector(slotsSel, { state: 'visible', timeout: budgetMs });
-  // Fresh-phase proof: the first <select> must be ENABLED before touching it
-  // (a stale post-submit phase renders the same testids disabled).
-  await waitForEnabledSelector(page, testIdSel('solo-slot-select-0'));
-
-  const slotCount = await page.locator(slotsSel).count();
-  if (slotCount === 0) {
-    throw new Error(`${type}: slot board visible but no [data-testid^="solo-slot-select"] elements found`);
+  await page.waitForSelector(testIdPrefixSel('solo-slot-option-0-'), { state: 'visible', timeout: budgetMs });
+  const submitSel = testIdSel('solo-slot-submit');
+  for (let step = 0; step < 40; step++) {
+    // The next step takes a tap only after the lock against double taps.
+    await page.waitForTimeout(400);
+    if (await page.locator(submitSel).isVisible().catch(() => false)) {
+      await page.locator(submitSel).click();
+      await waitForResultPhaseAndAdvance(page);
+      return;
+    }
+    await page.locator(testIdPrefixSel(`solo-slot-option-${step}-`)).first().click();
   }
-  for (let i = 0; i < slotCount; i++) {
-    await page.evaluate((idx) => {
-      const el = document.querySelector(`[data-testid="solo-slot-select-${idx}"]`);
-      if (!(el instanceof HTMLSelectElement)) {
-        throw new Error(`slot select ${idx}: element missing or not a <select>`);
-      }
-      // First real option (index 0 is the disabled "Select option" placeholder
-      // with value ""). correctIndex is stripped server-side, so any valid
-      // option exercises the flow.
-      const option = Array.from(el.options).find((o) => o.value !== '' && !o.disabled);
-      if (!option) {
-        throw new Error(`slot select ${idx}: no selectable option`);
-      }
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-      setter ? setter.call(el, option.value) : (el.value = option.value);
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    }, i);
-  }
-
-  // allFilled gate: an ENABLED submit proves every select registered its
-  // change (SlotDropdownBoard keeps submit disabled until all slots are set).
-  await waitForEnabledSelector(page, testIdSel('solo-slot-submit'));
-  await page.locator(testIdSel('solo-slot-submit')).click();
-  await waitForResultPhaseAndAdvance(page);
+  throw new Error(`${type}: the review never came up`);
 }
 
 /** drop-pin: click the hotspot image to place the pin (this enables submit),
@@ -356,11 +316,12 @@ async function answerDropPin(page: Page, budgetMs: number) {
 // tested; unreachable targets count as skipped) because those other types
 // are covered by solo-types.spec.ts.
 
-/** Sentence-builder + sequencing share the chip-bank mechanic: clicking a
-    bank chip moves it into the placed row, so first() is always a fresh,
-    not-yet-placed chip; submit enables once the bank is drained. */
+/** Sentence-builder + sequencing share one mechanic: a tap gives a tile its
+    place, so first() is always a fresh, not-yet-placed tile; submit enables
+    once all of them have one. */
 async function drainBankAndSubmit(page: Page, bankPrefix: string, submitId: string, budgetMs: number) {
-  const bankSel = testIdPrefixSel(bankPrefix);
+  // A placed tile stays on the board and is marked as pressed.
+  const bankSel = `${testIdPrefixSel(bankPrefix)}[aria-pressed="false"]`;
   await page.waitForSelector(bankSel, { state: 'visible', timeout: budgetMs });
   for (let guard = 0; guard < 40; guard++) {
     if ((await page.locator(bankSel).count()) === 0) {
@@ -373,7 +334,7 @@ async function drainBankAndSubmit(page: Page, bankPrefix: string, submitId: stri
     throw new Error(`bank never drained for "${bankPrefix}"`);
   }
   await page.locator(testIdSel(submitId)).click();
-  await waitForDisabledTestId(page, submitId);
+  await waitForVerdict(page);
 }
 
 async function passThroughNonTarget(page: Page, q: SoloQuestion, budgetMs: number): Promise<void> {
@@ -382,7 +343,7 @@ async function passThroughNonTarget(page: Page, q: SoloQuestion, budgetMs: numbe
     case 'boolean':
     case 'poll': {
       // Choice-like tiles submit on tap and disable synchronously.
-      const sel = `${testIdSel('solo-choice-tile-0')} button`;
+      const sel = testIdSel('solo-choice-tile-0');
       await page.waitForSelector(sel, { state: 'visible', timeout: budgetMs });
       await page.locator(sel).click();
       const start = Date.now();
@@ -398,22 +359,22 @@ async function passThroughNonTarget(page: Page, q: SoloQuestion, budgetMs: numbe
       await page.waitForSelector(testIdSel('solo-slider-input'), { state: 'visible', timeout: budgetMs });
       await setRangeValue(page, testIdSel('solo-slider-input'), Math.round(((q.min ?? 0) + (q.max ?? 100)) / 2));
       await page.locator(testIdSel('solo-slider-submit')).click();
-      await waitForDisabledTestId(page, 'solo-slider-submit');
+      await waitForVerdict(page);
       return;
     }
     case 'multiple-select': {
-      const sel = `${testIdSel('solo-multiple-select-tile-0')} button`;
+      const sel = testIdSel('solo-multiple-select-tile-0');
       await page.waitForSelector(sel, { state: 'visible', timeout: budgetMs });
       await page.locator(sel).click();
       await page.locator(testIdSel('solo-multiple-select-submit')).click();
-      await waitForDisabledTestId(page, 'solo-multiple-select-submit');
+      await waitForVerdict(page);
       return;
     }
     case 'type-answer': {
       await page.waitForSelector(testIdSel('solo-type-answer-input'), { state: 'visible', timeout: budgetMs });
       await page.locator(testIdSel('solo-type-answer-input')).fill('e2e-pass-through');
       await page.locator(testIdSel('solo-type-answer-submit')).click();
-      await waitForDisabledTestId(page, 'solo-type-answer-submit');
+      await waitForVerdict(page);
       return;
     }
     case 'sentence-builder':
@@ -427,7 +388,7 @@ async function passThroughNonTarget(page: Page, q: SoloQuestion, budgetMs: numbe
       await page.waitForSelector(testIdSel('mathematik-input'), { state: 'visible', timeout: budgetMs });
       await page.locator(testIdSel('mathematik-input')).fill('0');
       await page.locator(testIdSel('mathematik-submit')).click();
-      await waitForDisabledTestId(page, 'mathematik-submit');
+      await waitForVerdict(page);
       return;
     }
     case 'wortarten': {
@@ -435,19 +396,18 @@ async function passThroughNonTarget(page: Page, q: SoloQuestion, budgetMs: numbe
       if (tokenCount === 0) {
         throw new Error('wortarten question carries no tokens — cannot pass through');
       }
-      await page.waitForSelector(testIdSel('solo-wortarten-token-0'), { state: 'visible', timeout: budgetMs });
+      await page.waitForSelector(testIdPrefixSel('solo-wortarten-pos-'), { state: 'visible', timeout: budgetMs });
       for (let i = 0; i < tokenCount; i++) {
-        const tokenSel = testIdSel(`solo-wortarten-token-${i}`);
-        if ((await isDisabledSelector(page, tokenSel)) === true) {
-          continue; // editor-disabled token: intentionally untaggable
-        }
-        await page.locator(tokenSel).click();
+        await page.waitForTimeout(400);
         const posSel = testIdPrefixSel(`solo-wortarten-pos-${i}-`);
-        await page.waitForSelector(posSel, { state: 'visible', timeout: 5_000 });
+        if (!(await page.locator(posSel).first().isVisible().catch(() => false))) {
+          continue; // editor-disabled token: it has no step
+        }
         await page.locator(posSel).first().click();
       }
+      await page.waitForTimeout(400);
       await page.locator(testIdSel('solo-wortarten-submit')).click();
-      await waitForDisabledTestId(page, 'solo-wortarten-submit');
+      await waitForVerdict(page);
       return;
     }
     default:

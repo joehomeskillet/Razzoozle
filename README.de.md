@@ -23,7 +23,7 @@
 
 ## Was ist Razzoozle?
 
-Razzoozle ist eine selbstgehostete, echtzeitfähige **Quiz-Plattform** für Klassenzimmer, Events und Spieleabende. Ein Moderator öffnet ein Spiel auf dem großen Bildschirm, Spieler treten von ihren Handys mit einer PIN bei, und schnellere richtige Antworten erzielen mehr Punkte. Es ist ein freundlicher Fork von [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) mit einem moderatorgesteuerten Design-Cockpit, Gamification, Team- und Einzelspiel sowie lokalen KI-Bildern — mit dem klassischen Kahoot-Stil aus farbigen Antwort-Kacheln und Handyerlebnis.
+Razzoozle ist eine selbstgehostete, echtzeitfähige **Quiz-Plattform** für Klassenzimmer, Events und Spieleabende. Ein Moderator öffnet ein Spiel auf dem grossen Bildschirm, Spieler treten von ihren Handys mit einer PIN bei, und schnellere richtige Antworten erzielen mehr Punkte. Es ist ein freundlicher Fork von [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) mit einem moderatorgesteuerten Design-Reiter, Gamification, Team- und Einzelspiel sowie lokalen KI-Bildern — mit dem klassischen Kahoot-Stil aus farbigen Antwort-Kacheln und Handyerlebnis.
 
 > Unabhängiges Open-Source-Projekt. Nicht mit Kahoot!® oder einer anderen kommerziellen Quiz-Plattform verbunden.
 
@@ -67,12 +67,12 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 
 | | Feature |
 | --- | --- |
-| 🎨 | **Design-Cockpit** — ein Live-Moderator-„Design"-Tab mit Farben, ansichtenabhängigen Hintergründen, Logo, Radius, Presets und kontrastbewusstem Farbwähler. |
-| 🏔️ | **Bergsee-Design** — ein ruhiges, flaches Erscheinungsbild: Nachtblau mit Bergsee-Landschaft beim Beitreten und im Warteraum, helle Tagesfarben für Fragen und Ergebnisse, Antwort-Kacheln mit dunkler Schrift und Umrandung. Die Landschaft lässt sich für Beamer und Handys getrennt ausschalten. |
+| 🎨 | **Design-Reiter** — Logo, Hauptfarbe, Ton und Bewegung mit einer Vorschau für Beamer und Handy. Farben, die für lesbaren Text zu hell sind, werden abgedunkelt. |
+| 🏔️ | **Bergsee-Design** — ein ruhiges, flaches Erscheinungsbild: Nachtblau mit Bergsee-Landschaft beim Beitreten und im Warteraum, helle Tagesfarben für Fragen und Ergebnisse, Antwort-Kacheln mit dunkler Schrift und Umrandung. |
 | 🎯 | **Kahoot-treue Spielbildschirme** — Antwort-Kacheln mit den klassischen Form-Icons (Dreieck / Diamant / Kreis / Quadrat), zirkulärer Countdown-Timer, Antwort-Zähler und animiertes Podium. |
 | 🧑‍🎨 | **Spieler-Avatare** — jeder Spieler erhält einen generierten DiceBear-Avatar (Stil wählen + erneuern oder eigene hochladen); Avatare stehen in der Lobby rund um den QR-Code und erscheinen auf Leaderboards, Podium und Auszeichnungen. |
-| 🏆 | **Gamification** — 14 Erfolge, Medaillen, Serien, Konfetti und Soundklingel, plus persönliche Pokalgalerie. |
-| 🥇 | **End-Game-Auszeichnungs-Recap** — eine animierte Superlative-Sequenz (schnellster Finger, größter Aufsteiger, längste Serie, Comeback-Kind…) mit Avatar und Namen jedes Gewinner, automatisch im Autoplay-Modus. |
+| 🏆 | **Gamification** — 13 Erfolge, Medaillen, Serien, Konfetti und Soundklingel, plus persönliche Pokalgalerie. |
+| 🥇 | **End-Game-Auszeichnungs-Recap** — eine animierte Superlative-Sequenz (schnellster Finger, grösster Aufsteiger, längste Serie, Comeback-Kind…) mit Avatar und Namen jedes Gewinner, automatisch im Autoplay-Modus. |
 | 👥 | **Spiel- & Teammodi** — klassisches Präsentations-Quiz plus 3 visuelle Erlebnis-Modi (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), Teammodus (`red`/`blue`/`green`/`yellow`, Zuweisung `self` oder `auto` + Ausgleich), Scoring (`speed` vs. `accuracy`), Endbildschirme (`full`/`top3`/`private`) sowie optionaler Low-Latency-Modus (`lowLatencyMode`). |
 | 📱 | **Solo, Üben und Lernen** — spiele allein über `/quizz/:id/solo` (mit Punkteverlauf) oder `/quizz/:id/practice`. Im Lernmodus (`/quizz/:id/study`) siehst du die Lösungen sofort, im Solo-Spiel nach einer falschen Antwort. Eigentümer und Admins haben immer Zugriff. Mit der Quiz-ID kannst du bei `public`, `link` und `org` auch ohne Anmeldung lernen. Für alle ohne Verwaltungsrecht sind die Lösungen gesperrt, solange ein bewerteter Auftrag offen ist oder ein Live-Spiel läuft, einschliesslich Warteraum. Die öffentliche Liste zeigt nur `public`. |
 | 🏫 | **Klassenmodus für Schulen** — ein optionaler Lehrer-Modus: erstelle Klassen, verwalte Schülerlisten (Schüler hinzufügen, zwischen Klassen verschieben, entfernen), gib jedem Schüler eine eigene 4-Emoji-PIN und weise ein Quiz einer ganzen Klasse mit Frist, Versuchslimit und, falls gewünscht, Lösungen nach der Frist zu, per Link oder QR-Code. Die Kinder können auf einem anderen Gerät weitermachen. Die Lehrperson sieht, wer abgegeben hat, jeden Versuch und je Frage, wie viele Kinder sie in ihrem besten Versuch richtig haben, und kann eine CSV-Datei herunterladen. |
@@ -103,15 +103,15 @@ Zu den Schutzmassnahmen des Servers gehören eine Allowlist gegen Path-Traversal
 
 ### Präsentator- & Moderator-Bildschirm
 
-Der Moderator steuert das Spiel auf einem großen Bildschirm mit den klassischen Kahoot-Stil-Antwort-Kacheln:
+Der Moderator steuert das Spiel auf einem grossen Bildschirm mit den klassischen Kahoot-Stil-Antwort-Kacheln:
 
 <div align="center">
-<img src="docs/screenshots/presenter.webp" width="680" alt="Präsentator-Bildschirm mit großen Antwort-Kacheln, Timer und Antwort-Zähler" />
+<img src="docs/screenshots/presenter.webp" width="680" alt="Präsentator-Bildschirm mit grossen Antwort-Kacheln, Timer und Antwort-Zähler" />
 </div>
 
 ### Spieler-Handys & Desktop-Clients
 
-Spieler treten von mobilen Geräten oder Desktops bei und sehen die gleiche Frage mit Kacheln, ihren aktuellen Score und einen Countdown-Timer:
+Spieler treten von mobilen Geräten oder Desktops bei und antworten auf einer eigenen Ansicht mit der Frage, ihren Antworten und einem Countdown:
 
 <div align="center">
 
@@ -143,9 +143,9 @@ Teile ein Quiz mit Abgabefrist und Anzahl Versuche an eine Klasse aus. Die Kinde
 
 ---
 
-## Moderator-Design-Cockpit
+## Design-Reiter
 
-Passe das gesamte Aussehen und Verhalten in Echtzeit an — Farben, Hintergründe, Animationen und Typografie — ohne Code zu schreiben:
+Lege Logo, Hauptfarbe, Ton und Bewegung fest, mit einer Vorschau für Beamer und Handy:
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Moderator-Designkontroll-Panel mit Theme-Einstellungen und Live-Vorschau" />
@@ -165,7 +165,7 @@ Der Server setzt laufende Spiele vom letzten verwendbaren Checkpoint unter `CONF
 
 ## Agentisch entwickelt
 
-Razzoozle wird fast ausschließlich von KI-Coding-Agenten entwickelt, orchestriert durch menschliche Aufsicht. Ein vielfältiges Team spezialisierter Modelle und Tools arbeitet zusammen, um Features zu bauen, zu testen, zu überprüfen und bereitzustellen.
+Razzoozle wird fast ausschliesslich von KI-Coding-Agenten entwickelt, orchestriert durch menschliche Aufsicht. Ein vielfältiges Team spezialisierter Modelle und Tools arbeitet zusammen, um Features zu bauen, zu testen, zu überprüfen und bereitzustellen.
 
 | Agent | Rolle |
 | --- | --- |

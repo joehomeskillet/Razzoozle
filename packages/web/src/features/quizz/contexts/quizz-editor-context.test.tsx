@@ -4,6 +4,7 @@
  */
 import type { Question } from "@razzoozle/common/types/game"
 import { createDomDocument } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import i18n from "i18next"
 import { act, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest"
@@ -389,15 +390,93 @@ describe("duplicateQuestion", () => {
   })
 })
 
-it("inserts after the open question and only copies its timings", () => {
+it("adding_inherits_time_and_points", () => {
   mount(quizz("A", "B"))
   act(() => {
-    editor.updateQuestion(0, { cooldown: 9, time: 60, bonus: true })
+    editor.updateQuestion(0, { cooldown: 9, time: 30, bonus: true })
     editor.addQuestion()
+    editor.addQuestion("poll")
   })
-  expect(titles()).toEqual(["A", "", "B"])
-  expect(editor.currentQuestion).toMatchObject({ cooldown: 9, time: 60, solutions: [] })
+  expect(titles()).toEqual(["A", "", "", "B"])
+  expect(editor.questions[1]).toMatchObject({ cooldown: 9, time: 30, bonus: true, solutions: [] })
+  expect(editor.currentQuestion).toMatchObject({ type: "poll", cooldown: 9, time: 30, solutions: [] })
   expect(editor.currentQuestion.bonus).toBeUndefined()
+  expect(editor.currentQuestion.practice).toBeUndefined()
+})
+
+it("adding_matching_replaces_only_the_untouched_start_question", () => {
+  mount()
+  expect(editor.isDirty).toBe(false)
+  act(() => editor.addQuestion("matching"))
+  expect(editor.questions).toHaveLength(1)
+  expect(editor.currentQuestion).toMatchObject({
+    type: "matching",
+    leftItems: [{ label: "", options: ["", ""], correctIndex: 0 }],
+  })
+  expect(editor.currentQuestion.answers).toBeUndefined()
+
+  act(() => {
+    editor.updateQuestion(0, { question: "Match the animals", practice: true })
+    editor.addQuestion("matching")
+  })
+  expect(titles()).toEqual(["Match the animals", ""])
+  expect(editor.currentIndex).toBe(1)
+  expect(editor.currentQuestion).toMatchObject({ type: "matching", practice: true })
+})
+
+it("adding_boolean_uses_the_editor_language", async () => {
+  await i18n.init({ lng: "fr", resources: { fr: { quizz: { boolean: { true: "Vrai", false: "Faux" } } } } })
+  mount()
+  act(() => editor.addQuestion("boolean"))
+  expect(editor.currentQuestion.answers).toEqual(["Vrai", "Faux"])
+})
+
+it("apply_to_all_and_undo", () => {
+  const initial = quizz("A", "B", "C", "D", "E", "F")!
+  const types = ["choice", "poll", "word-cloud", "brainstorm", "confidence", "micro-lesson"] as const
+  initial.questions = initial.questions.map((question, index) => ({ ...question, type: types[index], time: 20 + index }))
+  mount(initial)
+
+  act(() => editor.applyToQuestions("all", { time: 45, cooldown: 9, bonus: true, practice: false }))
+  expect(editor.questions.map(({ time }) => time)).toEqual([45, 45, 45, 45, 45, 45])
+  expect(editor.questions.map(({ cooldown }) => cooldown)).toEqual([9, 9, 9, 9, 9, 9])
+  expect(editor.questions[0]).toMatchObject({ bonus: true, practice: false })
+  for (const question of editor.questions.slice(1)) {
+    expect(question.bonus).toBeUndefined()
+    expect(question.practice).toBeUndefined()
+  }
+  expect(editor.undoKind).toBe("settings")
+  act(() => editor.updateQuestion(0, { answers: ["Edited answer", "b"] }))
+  act(() => editor.undo())
+  expect(editor.questions.map(({ time }) => time)).toEqual([20, 21, 22, 23, 24, 25])
+  expect(editor.questions.map(({ cooldown }) => cooldown)).toEqual([5, 5, 5, 5, 5, 5])
+  expect(editor.questions[0]).toMatchObject({ answers: ["Edited answer", "b"] })
+  expect(editor.questions[0].bonus).toBeUndefined()
+  expect(editor.questions[0].practice).toBeUndefined()
+  expect(editor.undoKind).toBeUndefined()
+})
+
+it("apply_to_selected_ids_and_undo_keeps_later_changes", () => {
+  mount(quizz("A", "B", "C"))
+  const [, second, third] = ids()
+  act(() => editor.applyToQuestions([second, "missing", third, second], { time: 45, cooldown: 8 }))
+  expect(editor.questions.map(({ time }) => time)).toEqual([20, 45, 45])
+  act(() => editor.applyToQuestions([second], { time: 45 }))
+  act(() => editor.updateQuestionById(second, { time: 60 }))
+  act(() => editor.undo())
+  expect(editor.questions.map(({ time }) => time)).toEqual([20, 60, 20])
+  expect(editor.questions.map(({ cooldown }) => cooldown)).toEqual([5, 5, 5])
+})
+
+it("undoes the batch time while keeping a later individual scoring change", () => {
+  const initial = quizz("A", "B")!
+  initial.questions = initial.questions.map(question => ({ ...question, bonus: true }))
+  mount(initial)
+  act(() => editor.applyToQuestions("all", { time: 45, bonus: false, practice: true }))
+  act(() => editor.updateQuestion(0, { bonus: false, practice: false }))
+  act(() => editor.undo())
+  expect(editor.questions[0]).toMatchObject({ time: 20, bonus: false, practice: false })
+  expect(editor.questions[1]).toMatchObject({ time: 20, bonus: true })
 })
 
 it("restores disjoint deletions in place without rolling back edits to survivors", () => {
