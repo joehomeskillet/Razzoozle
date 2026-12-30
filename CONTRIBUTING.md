@@ -61,7 +61,7 @@ pnpm e2e               # End-to-end tests (Playwright)
 
 - **TypeScript/React:** Match surrounding code. Prettier + oxlint enforce style. Run `pnpm format:fix` to reformat.
 - **Rust:** `cargo fmt` handles style; `cargo clippy` catches idioms. No pre-commit hook, but gate.sh runs both.
-- **UI Components:** Use the design system. Never hardcode hex colors or arbitrary class names (`#7c3aed`, `bg-[#xyz]`). Always use mapped Tailwind v4 token utilities (`bg-brand-primary`, `bg-answer-1`, etc.). See `CLAUDE.md` for component scaffold generators.
+- **UI components.** Start with the [design manifesto](docs/design/MANIFEST.md). Use mapped Tailwind v4 token utilities such as `bg-brand-primary` and `bg-answer-1`. Never hardcode colours or use unmapped classes. See `CLAUDE.md` for component scaffold generators.
 
 ### Testing
 
@@ -102,6 +102,6 @@ Use the issue templates. Include steps to reproduce, expected vs actual behavior
 
 - **Architecture:** `docs/architecture/README.md`
 - **Configuration:** `docs/Configuration.md`
-- **Design system & theming:** `design.md`
+- [Measurements and tokens](design.md) · [Theming](docs/Theming.md)
 - **Module structure:** `docs/module-boundaries.md`
 - **Known findings register:** `docs/finding-register.md`

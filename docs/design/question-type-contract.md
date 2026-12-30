@@ -288,7 +288,7 @@ Ein Fragetyp ist nur dann **abgenommen**, wenn **ALLE** der folgenden Kriterien 
 
 - [ ] Matches `design.md` §3 Komponenten-Inventar (oder neue Erweiterung dokumentiert)
 - [ ] Tokens verwendet (`--game-fg`, `--state-correct`, `--answer-text`, etc.)
-- [ ] Auf Cream + Ink getestet (beide Field-Backgrounds)
+- [ ] Auf hellen und dunklen Spielflächen getestet
 - [ ] Radius durchgehend `rounded-[var(--radius-theme)]`
 
 ---

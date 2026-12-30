@@ -154,4 +154,3 @@ und `quality` erreichen die Pyramiden-Szene, abgestuft statt eingefroren ·
 - Bindende Spec: `docs/design/pyramid-polish-spec.md`
 - Contract: `docs/design/deep-sea-sprite-hydration-contract.md`
 - Design: `docs/design/pyramid-maya-design.md`, `docs/design/tiefsee-fischrennen-design.md`
-- Quellenmaterial (überholt): `docs/handoff/pyramid-polish-spec-{agy,grok,minimax}.md`

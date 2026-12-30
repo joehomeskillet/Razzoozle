@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" width="640" alt="Écran de bienvenue Razzoozle avec saisie de code PIN au-dessus d'un paysage de lac de montagne" />
+<img src="docs/screenshots/hero.webp" width="640" alt="Écran de bienvenue de Razzoozle avec saisie du code PIN" />
 
 # Razzoozle
 
-### Plateforme de quiz en direct auto-hébergée et open source — un présentateur de style Kahoot + jeu téléphone avec un design calme de lac de montagne.
+### Quiz en direct, libres et auto-hébergés, sur grand écran et sur téléphone.
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · 🌐 **Français** · [Italiano](README.it.md) · [中文](README.zh.md)
 
@@ -68,8 +68,8 @@ Ouvrez `/manager` via le proxy inverse. Il doit réécrire `/_rust/socket.io/` e
 | | Fonctionnalité |
 | --- | --- |
 | 🎨 | **Onglet Apparence** — logo, couleur principale, son et mouvement avec un aperçu du projecteur et du téléphone. Les couleurs trop claires pour un texte lisible sont assombries. |
-| 🏔️ | **Design lac de montagne** — une apparence plate et calme : bleu nuit avec un paysage de lac de montagne pour rejoindre la partie et dans la salle d'attente, couleurs claires de jour pour les questions et les résultats, tuiles de réponse avec texte et contour foncés. |
-| 🎯 | **Écrans de jeu fidèles à Kahoot** — tuiles de réponse avec les icônes de forme classiques (triangle / diamant / cercle / carré), minuteur de compte à rebours circulaire, compteur de réponses reçues et podium animé. |
+| ▲ ◆ ● ■ | Le [manifeste du design](docs/design/MANIFEST.md) explique comment reconnaître les mêmes réponses sur le téléphone et le grand écran. |
+| 🎯 | **Écrans de jeu fidèles à Kahoot** — tuiles de réponse avec les icônes de forme classiques (triangle / diamant / cercle / carré), compte à rebours, compteur de réponses reçues et podium animé. |
 | 🧑‍🎨 | **Avatars de joueurs** — chaque joueur obtient un avatar DiceBear généré (choisir un style + renouvelez ou téléchargez le vôtre); les avatars entourent le code QR dans le hall et apparaissent sur les tableaux de classement, podium et prix. |
 | 🏆 | **Gamification** — 13 succès, médailles, séries, confettis et carillons sonores, plus une galerie de trophées personnelle. |
 | 🥇 | **Récapitulatif des prix de fin de partie** — une séquence de superlatifs animée (doigt le plus rapide, plus grand grimpeur, plus longue série, enfant qui revient…) montrant l'avatar et le nom de chaque gagnant, rythme automatique en lecture automatique. |

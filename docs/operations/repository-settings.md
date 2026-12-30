@@ -1,10 +1,10 @@
 # Repository Settings — GOV-003 Proposal
 
-## Current State (GitHub API, 2026-07-29)
+## Repository description and topics
 
 ### Description
 ```
-Self-hosted, open-source live quiz platform with a warm flat cream design — a fork of Razzia.
+Self-hosted, open-source live quizzes for phones and projectors. A fork of Razzia.
 Theming cockpit, gamification, 17 question types, team, class & solo play, local AI images, 6 languages, PWA, Rust backend.
 ```
 
@@ -27,7 +27,7 @@ vite
 ### Public Repository (`<owner>/<repo>`)
 Navigate to **Settings > General**:
 1. **Repository name:** Razzoozle (no change)
-2. **Description:** Self-hosted, open-source live quiz platform with a warm flat cream design — a fork of Razzia. Theming cockpit, gamification, 17 question types, team, class & solo play, local AI images, 6 languages, PWA, Rust backend.
+2. **Description:** Self-hosted, open-source live quizzes for phones and projectors. A fork of Razzia. Theming cockpit, gamification, 17 question types, team, class & solo play, local AI images, 6 languages, PWA, Rust backend.
 3. **Topics:** ✓ Apply the topics listed above
 4. **Visibility:** Public (verify)
 5. **Default branch:** main (verify)

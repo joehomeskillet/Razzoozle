@@ -17,6 +17,8 @@ rtk --version         # Verify RTK version
 
 Refer to `AGENTS.md` §Key Commands for all repository operations (`pnpm verify`, `pnpm g:*`, `pnpm tokens:*`, `bash rust/gate.sh`, Docker builds).
 
+**First design rule.** Start every UI task with the [design manifesto](docs/design/MANIFEST.md). Use [design.md](design.md) for measurements and tokens.
+
 <!-- UNIFIED DESIGN SYSTEM GOVERNANCE RULES (AUTO-SYNCED) -->
 # MANDATORY UI & DESIGN SYSTEM GOVERNANCE RULES FOR ALL AI AGENTS
 

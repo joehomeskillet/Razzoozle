@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle Willkommensbildschirm mit PIN-Eingabe über einer Bergsee-Landschaft" />
+<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle-Startseite mit PIN-Eingabe" />
 
 # Razzoozle
 
-### Selbstgehostete, quelloffene Live-Quiz-Plattform — ein Kahoot-Stil-Präsentator + Handyspiel mit ruhigem Bergsee-Design.
+### Selbstgehostete, quelloffene Live-Quizze für Beamer und Handy.
 
 [English](README.md) · 🌐 **Deutsch** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [中文](README.zh.md)
 
@@ -68,8 +68,8 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 | | Feature |
 | --- | --- |
 | 🎨 | **Design-Reiter** — Logo, Hauptfarbe, Ton und Bewegung mit einer Vorschau für Beamer und Handy. Farben, die für lesbaren Text zu hell sind, werden abgedunkelt. |
-| 🏔️ | **Bergsee-Design** — ein ruhiges, flaches Erscheinungsbild: Nachtblau mit Bergsee-Landschaft beim Beitreten und im Warteraum, helle Tagesfarben für Fragen und Ergebnisse, Antwort-Kacheln mit dunkler Schrift und Umrandung. |
-| 🎯 | **Kahoot-treue Spielbildschirme** — Antwort-Kacheln mit den klassischen Form-Icons (Dreieck / Diamant / Kreis / Quadrat), zirkulärer Countdown-Timer, Antwort-Zähler und animiertes Podium. |
+| ▲ ◆ ● ■ | Das [Designmanifest](docs/design/MANIFEST.de.md) zeigt, wie man dieselben Antworten am Handy und am Beamer erkennt. |
+| 🎯 | **Kahoot-treue Spielbildschirme** — Antwort-Kacheln mit den klassischen Form-Icons (Dreieck / Diamant / Kreis / Quadrat), Countdown, Antwort-Zähler und animiertes Podium. |
 | 🧑‍🎨 | **Spieler-Avatare** — jeder Spieler erhält einen generierten DiceBear-Avatar (Stil wählen + erneuern oder eigene hochladen); Avatare stehen in der Lobby rund um den QR-Code und erscheinen auf Leaderboards, Podium und Auszeichnungen. |
 | 🏆 | **Gamification** — 13 Erfolge, Medaillen, Serien, Konfetti und Soundklingel, plus persönliche Pokalgalerie. |
 | 🥇 | **End-Game-Auszeichnungs-Recap** — eine animierte Superlative-Sequenz (schnellster Finger, grösster Aufsteiger, längste Serie, Comeback-Kind…) mit Avatar und Namen jedes Gewinner, automatisch im Autoplay-Modus. |

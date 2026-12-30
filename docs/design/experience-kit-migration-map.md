@@ -29,8 +29,8 @@ Each category aggregates multiple wave-3 work packages (WP-KIT-04 through WP-KIT
 
 | Component | File | Type | Animation | Reduced Motion | Decision |
 |-----------|------|------|-----------|---|---|
-| `Background.tsx` | `packages/web/src/features/game/components/Background.tsx` | Global | Gradients + particles (needs inspection) | N/A | NEEDS_INSPECTION |
-| `CreamBackdrop.tsx` | `packages/web/src/features/game/components/CreamBackdrop.tsx` | Global | Static backdrop | N/A | REUSE_AS_IS |
+| `Background.tsx` | [Background.tsx](../../packages/web/src/components/Background.tsx) | Global | Static branding and layout | N/A | REUSE_AS_IS |
+| Scene selection | [scene.ts](../../packages/web/src/features/theme/scene.ts) | Global | Theme surface by game state and route | N/A | REUSE_AS_IS |
 | Lobby avatar bob | `index.css:424` | CSS @keyframes | `lobby-bob` animation (2-3s loop) | ✓ @media guard line 424 | REUSE_AS_IS |
 | `GameWrapper.tsx` | `packages/web/src/features/game/components/GameWrapper.tsx` | Page | Fade transition with wait mode | via useReducedMotion() | REUSE_AS_IS |
 
@@ -39,7 +39,7 @@ Each category aggregates multiple wave-3 work packages (WP-KIT-04 through WP-KIT
 - `packages/web/src/experiences/_core/atmosphere/` — particle pool, wind simulation, noop fallback
 - `packages/web/src/experiences/shared/stage/ExperienceViewport.tsx` — viewport sizing, safe area boundaries
 - `packages/web/src/experiences/shared/stage/ExperienceLayer.tsx` — layer composition + z-index management
-- `packages/common/src/theme-tokens/` — cream/primary color tokens
+- `packages/common/src/theme-tokens.ts` — surface and primary colour tokens
 
 **Wave-3 Work Packages:**
 

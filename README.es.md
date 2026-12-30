@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" width="640" alt="Pantalla de bienvenida de Razzoozle con entrada de PIN sobre un paisaje de lago de montaña" />
+<img src="docs/screenshots/hero.webp" width="640" alt="Pantalla de bienvenida de Razzoozle con entrada de PIN" />
 
 # Razzoozle
 
-### Plataforma de cuestionarios en vivo autoalojada y de código abierto — un presentador estilo Kahoot + juego móvil con un diseño tranquilo de lago de montaña.
+### Cuestionarios en directo de código abierto, alojados en tu servidor, para la pantalla grande y el móvil.
 
 [English](README.md) · [Deutsch](README.de.md) · 🌐 **Español** · [Français](README.fr.md) · [Italiano](README.it.md) · [中文](README.zh.md)
 
@@ -68,8 +68,8 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 | | Característica |
 | --- | --- |
 | 🎨 | **Pestaña Diseño** — logo, color principal, sonido y movimiento con vista previa del proyector y el móvil. Los colores demasiado claros para un texto legible se oscurecen. |
-| 🏔️ | **Diseño de lago de montaña** — un aspecto plano y tranquilo: azul noche con un paisaje de lago de montaña para unirse y en la sala de espera, colores claros de día para preguntas y resultados, y azulejos de respuesta con texto y contorno oscuros. |
-| 🎯 | **Pantallas de juego fieles a Kahoot** — azulejos de respuesta con los iconos de forma clásicos (triángulo / diamante / círculo / cuadrado), temporizador de cuenta atrás circular, contador de respuestas recibidas y podio animado. |
+| ▲ ◆ ● ■ | El [manifiesto de diseño](docs/design/MANIFEST.md) explica cómo reconocer las mismas respuestas en el móvil y en la pantalla grande. |
+| 🎯 | **Pantallas de juego fieles a Kahoot** — azulejos de respuesta con los iconos de forma clásicos (triángulo / diamante / círculo / cuadrado), cuenta atrás, contador de respuestas recibidas y podio animado. |
 | 🧑‍🎨 | **Avatares de jugadores** — cada jugador obtiene un avatar DiceBear generado (elige un estilo + renueva o carga el tuyo); los avatares rodean el código QR en el lobby y aparecen en clasificaciones, podio y premios. |
 | 🏆 | **Gamificación** — 13 logros, medallas, rachas, confeti y campanas de sonido, más una galería personal de trofeos. |
 | 🥇 | **Resumen de premios de fin de juego** — una secuencia de superlativos animados (dedo más rápido, mayor escalador, racha más larga, niño regreso…) mostrando avatar y nombre de cada ganador, auto-paced en autoplay. |

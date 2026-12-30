@@ -333,7 +333,7 @@ Jede WP braucht:
 
 - **Finale-Wire-Contract:** `docs/design/finale-wire-contract.md` (Terminal-View, nicht item-bezogen)
 - **Flower-Battle-Asset-Inventory:** `docs/design/flower-battle-asset-inventory.md`
-- **Pyramiden-WP-Briefs:** `docs/design/pyramid-climb-wp-briefs.md`
+- [Pyramiden-Client-Vertrag](../../design/pyramid-wps/contracts/client-contract.md)
 
 ---
 

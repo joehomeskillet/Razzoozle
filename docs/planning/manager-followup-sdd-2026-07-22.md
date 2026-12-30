@@ -445,7 +445,7 @@ Bezeichnung; Auswahländerungen über Live-Region (sofern System vorhanden).
 ## 11.2 Switches
 Semantisches Switch-Control; Label klickbar; Beschreibung via
 `aria-describedby`; Badge nicht Teil des Namens aber zugänglich; Fokus
-sichtbar; Status nicht nur über Violett/Grau.
+sichtbar. Der Status bleibt auch ohne Farbe erkennbar.
 
 ## 11.3 Dialoge
 Titel + Beschreibung; Fokus beim Öffnen sinnvoll; Fokus zurück zum Trigger;

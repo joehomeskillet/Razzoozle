@@ -1,7 +1,7 @@
 # SDD — Quiz-Vorlagen (Template Library) · 2026-07-24
 
 **Fläche:** Manager-Konsole, Tab *Inhalte → Quiz* (`/manager/config/quiz`)
-**Kanon:** `design.md` §8·B (Console/Backstage, D1–D28) + W6 Row-System-Kanon
+**Gestaltung** gemäss [Designmanifest](MANIFEST.de.md), `design.md` §8·B und Zeilensystem.
 **Status:** Spec eingefroren (Wave-0-Contract), Umsetzung in Wellen 1–3
 
 ---
@@ -16,22 +16,16 @@ widersprechen, gewinnt der Kanon.
 
 | Quelle | Was sie regelt | Relevanz hier |
 |---|---|---|
-| [`design.md`](../../design.md) | **Design-Verfassung**, kanonische Zusammenfassung | gesamte Spec |
+| [Designmanifest](MANIFEST.de.md) | Formensprache und Bedeutung der Farben | gesamte Spec |
 | [`design.md` §2](../../design.md) | Non-Negotiable Guardrails (u.a. ink-on-fill, kein Glass) | jedes UI-WP |
 | [`design.md` §3](../../design.md) | Color Tokens — Brand, Surfaces, State | Farbwahl, verboten: Literale |
 | [`design.md` §3·B](../../design.md) | **Component Inventory** — die vorgeplanten Bausteine | §5 komponiert ausschliesslich hieraus |
 | [`design.md` §4](../../design.md) | Typografie (Rubik, tabular-nums) | Zeilen-/Dialogtypografie |
 | [`design.md` §8·B](../../design.md) | **Console (Backstage)** inkl. Tokens + D1–D28 | die Leitplanke dieser Fläche |
-| [`design.md` §8·B / W4](../../design.md) | Chip-Kanon D19, Filter-Pill-Kanon D20, Overflow-Kanon D21, Scrollbar-Kanon D28 | Kategorie-Pills, Tag-Chips, ⋮-Menü, Dialog-Scrollfläche |
-| [`design.md` §8·B / W6](../../design.md) | Row-System-Kanon (violetter Card-Hover, `rowStyles.ts`, Dichte, Selection, Bulk, Dialog, i18n) | Vorlagen-Zeile im Dialog |
+| [`design.md` §8·B / W4](../../design.md) | Labels D19, Filter D20, Overflow D21, Scrollbar D28 | Kategoriefilter, Tag-Chips, ⋮-Menü, Dialog-Scrollfläche |
+| [`design.md` §8·B / W6](../../design.md) | Row-System-Kanon (Zeilen-Hover, `rowStyles.ts`, Dichte, Selection, Bulk, Dialog, i18n) | Vorlagen-Zeile im Dialog |
 | [`docs/specs/manager-row-system.md`](../specs/manager-row-system.md) | Row-System-SDD **R1–R27** — die Langfassung des W6-Kanons | `ListRow`-Nutzung in §5.1 |
-| [`docs/design/manager-uiux-sdd.md`](./manager-uiux-sdd.md) | Manager-UI/UX-Refactor — Herkunft von D1–D18, ActionFooter-Muster (D14) | §5, WP-7 |
-| [`docs/design/w7-manager-perfection-sdd.md`](./w7-manager-perfection-sdd.md) | Feinschliff-Entscheide der Konsole | Dialog- und Formdetails |
-| [`docs/design/w6-card-anatomy.md`](./w6-card-anatomy.md) | Karten-/Zeilen-Anatomie | Aufbau der Vorlagen-Zeile |
-| [`docs/design/w4-row-primitive-unification.md`](./w4-row-primitive-unification.md) | Vereinheitlichung auf das Row-Primitive | Verbot handgebauter Zeilen (V4) |
-| [`docs/design/razzoozle-flat-design-decisions.md`](./razzoozle-flat-design-decisions.md) | Grundsatzentscheide des Flat-Systems | Begründung hinter §2/§3 |
-| [`docs/design/razzoozle-flat-palette-verified.md`](./razzoozle-flat-palette-verified.md) | WCAG-Kontrastnachweise der Palette | Farbpaare gelten als geprüft |
-| [`docs/design/razzoozle-flat-design-gap-analysis.md`](./razzoozle-flat-design-gap-analysis.md) | Audit + Marken-Säulen | Einordnung der Befunde §1.1 |
+| [ActionFooter](manager-actionfooter-pattern.md) | Aktionsleiste im Manager | §5, WP-7 |
 
 ### 0.2 Quellcode-Kanon (Single Source, nicht nachbauen)
 
@@ -42,7 +36,7 @@ widersprechen, gewinnt der Kanon.
 | `.../manager/components/console/listMotion.ts` | Ein-/Ausfahrt-Kurve aller Listen (W6 §7) |
 | `.../manager/components/console/ListRow.tsx` · `EmptyState.tsx` · `SectionCard.tsx` | Zeilen-, Zustands- und Container-Primitive (D11) |
 | `.../components/manager/DialogPanel.tsx` | Radix-Dialog-Chrome (D10) — Scrim, Titel, Close, Fokusfalle |
-| `.../components/manager/OverflowMenu.tsx` · `FilterPill.tsx` · `Badge.tsx` | ⋮-Menü (D21), Filter-Pills (D20), Chips (D19) |
+| `.../components/manager/OverflowMenu.tsx` · `FilterPill.tsx` · `Badge.tsx` | ⋮-Menü (D21), Filter (D20), Chips (D19) |
 | `.../components/ui/ActionFooter.tsx` | Primäraktions-Leiste (D14) |
 
 ### 0.3 Nachweis statt Behauptung
@@ -329,9 +323,9 @@ Komponiert **ausschließlich** aus dem bestehenden Inventar: `DialogPanel`,
 
 - Zeilen-Hover/-Selected kommen aus `console/rowStyles.ts` (W6 §2), **nie**
   handgeschrieben — das Mockup zeigt nur das Ergebnis.
-- Kategorie-Pills via `FilterPill` mit `token-ok: toolbar-density-36` (W6 §6).
+- Kategoriefilter via `FilterPill` mit `token-ok: toolbar-density-36` (W6 §6).
 - Tag-Chips via `Badge`/`chipBase` (D19), maximal 3 sichtbar, Rest `+n`.
-- Weiß auf Violett ist nur auf `--color-primary` erlaubt (D6).
+- Auf `--color-primary` gilt die zugehörige Textfarbe `--primary-contrast-text`.
 - Listen-Ein-/Ausblendung über `console/listMotion.ts` (W6 §7).
 
 ### 5.2 Zustände (D16, verpflichtend)
@@ -419,7 +413,7 @@ dateidisjunkt und laufen parallel.
 |---|---|---|---|---|
 | **WP-5** | `.../manager/components/templates/TemplatePickerDialog.tsx` (neu) | Dialog nach §5.1–§5.3: `DialogPanel`, Suche, `FilterPill`-Kategorien, `ListRow` (compact), `OverflowMenu` admin-gated, alle vier Zustände aus §5.2 | D1, D2, D7, D9, D10, D11, D16, D19–D21, D28 · W6 §2/§3/§7 · R1–R27 | Token-Gate grün · keine `bg-white`/`text-gray-*` · testids wie §4.3 |
 | **WP-6** | `.../manager/components/templates/TemplateMetaDialog.tsx` (neu) | Metadaten-Formular nach §5.4, D15-Validierung | D7, D10, D15, D18 · W6 §14 (Select-Breiten) | Token-Gate grün · `aria-invalid` bei leerem Namen |
-| **WP-7** | `.../configurations/quizzes/ConfigManageQuizz.tsx`; **löscht** `.../templates/TemplateLibraryCard.tsx` | `<TemplateLibraryCard />` (Zeile 194) entfernen; dritten `ActionFooter`-Button „Aus Vorlage“ (`variant="secondary"`, Icon `LayoutTemplate`) + Dialog-State ergänzen | **D14** (ActionFooter) · D8 · manager-uiux-sdd | Quiz-Liste ohne Vorlagen-Block · Datei `TemplateLibraryCard.tsx` gelöscht, keine Referenz mehr im Baum |
+| **WP-7** | `.../configurations/quizzes/ConfigManageQuizz.tsx`; **löscht** `.../templates/TemplateLibraryCard.tsx` | `<TemplateLibraryCard />` (Zeile 194) entfernen; dritten `ActionFooter`-Button „Aus Vorlage“ (`variant="secondary"`, Icon `LayoutTemplate`) + Dialog-State ergänzen | **D14** (ActionFooter) · D8 · [ActionFooter](manager-actionfooter-pattern.md) | Quiz-Liste ohne Vorlagen-Block · Datei `TemplateLibraryCard.tsx` gelöscht, keine Referenz mehr im Baum |
 | **WP-8** | `packages/web/src/pages/manager/template.$templateId.tsx` (neu) | Route nach §5.5 inkl. Lade-/Fehlerzustand und Nicht-Admin-Redirect; `route.gen.ts` **nicht** editieren | D16 (Lade-/Fehlerzustand) | `pnpm build` erzeugt Route-Eintrag automatisch · Direktaufruf als Nicht-Admin landet auf `/manager/config/quiz` |
 | **WP-9** | `.../quizz/components/QuizzEditorHeader.tsx` | Optionaler Prop `templateMode?: {templateId, meta}`: gesetzt → `PUT /api/templates/:id` statt `EVENTS.QUIZZ.UPDATE/SAVE`. **Spinner-Fix nach §5.5 zwingend**: `useEvent`-Aufrufe bleiben unbedingt, Callbacks returnen früh bei `templateMode`; `isSaving` wird im REST-Zweig selbst zurückgesetzt (then **und** catch), `markSaved` + `leaveAfterSaveRef` identisch bedient. Zusätzlich Admin-Button „Als Vorlage speichern“ (`editor-save-template-btn`) im Normalmodus → `POST` mit `fromQuizId` | D7, D14 · Bestandsmuster Toast | Bestehender Quiz-Save unverändert (kein Verhaltensdiff ohne den Prop) · Spinner endet sichtbar bei Erfolg **und** bei erzwungenem 403 · `pnpm verify` grün |
 

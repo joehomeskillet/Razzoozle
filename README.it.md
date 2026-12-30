@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" width="640" alt="Schermata di benvenuto di Razzoozle con inserimento PIN sopra un paesaggio di lago di montagna" />
+<img src="docs/screenshots/hero.webp" width="640" alt="Schermata di benvenuto di Razzoozle con inserimento del PIN" />
 
 # Razzoozle
 
-### Piattaforma di quiz live self-hosted e open source — un presentatore in stile Kahoot + gioco su telefono con un design tranquillo di lago di montagna.
+### Quiz dal vivo open source sul proprio server, per il grande schermo e il telefono.
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · 🌐 **Italiano** · [中文](README.zh.md)
 
@@ -68,8 +68,8 @@ Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socke
 | | Caratteristica |
 | --- | --- |
 | 🎨 | **Scheda Design** — logo, colore principale, suono e movimento con anteprima di proiettore e telefono. I colori troppo chiari per un testo leggibile vengono scuriti. |
-| 🏔️ | **Design lago di montagna** — un aspetto piatto e tranquillo: blu notte con un paesaggio di lago di montagna per l'accesso e la sala d'attesa, colori chiari diurni per domande e risultati, tessere di risposta con testo e contorno scuri. |
-| 🎯 | **Schermi di gioco fedeli a Kahoot** — tessere di risposta con le icone di forma classiche (triangolo / diamante / cerchio / quadrato), timer di conto alla rovescia circolare, contatore di risposte ricevute e podio animato. |
+| ▲ ◆ ● ■ | Il [manifesto del design](docs/design/MANIFEST.md) spiega come riconoscere le stesse risposte sul telefono e sul grande schermo. |
+| 🎯 | **Schermi di gioco fedeli a Kahoot** — tessere di risposta con le icone di forma classiche (triangolo / diamante / cerchio / quadrato), conto alla rovescia, contatore di risposte ricevute e podio animato. |
 | 🧑‍🎨 | **Avatar dei giocatori** — ogni giocatore ottiene un avatar DiceBear generato (scegli uno stile + rinnova o carica il tuo); gli avatar circondano il codice QR nella lobby e appaiono su classifiche, podio e premi. |
 | 🏆 | **Gamification** — 13 successi, medaglie, serie, coriandoli e campanelli sonori, più una galleria di trofei personale. |
 | 🥇 | **Riepilogo premi di fine partita** — una sequenza animata di superlativi (dito più veloce, scalatore più grande, serie più lunga, bambino che ritorna…) che mostra avatar e nome di ogni vincitore, auto-ritmo in autoplay. |

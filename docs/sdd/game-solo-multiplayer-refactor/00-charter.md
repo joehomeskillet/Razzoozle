@@ -8,7 +8,7 @@ Ein zusammenhängendes SDD-Programm über drei Stränge plus eine fehlende Kernf
 
 1. **UI/UX-Audit + Verbesserung** — Solo, Multiplayer, Host/Presenter, Player, Lobby, Join, Gameplay, Feedback, Resultate, Reconnect/Fehler.
 2. **Modularisierung** — Domain, State, Events, Components, Hooks, Services; gemeinsame Primitives/Patterns; Duplikations-Abbau Solo↔Multiplayer.
-3. **Visuelle Vereinheitlichung** — gleichartige Elemente tatsächlich identisch (Geometrie, nicht nur Klassennamen), Cream-Design als einzige Grundlage.
+3. **Visuelle Vereinheitlichung** — gleichartige Elemente folgen derselben Geometrie im [Designmanifest](../../design/MANIFEST.de.md).
 4. **Klassenmodus-Beitritt (neu):** Host-Switch vor Spielstart → Beitritt per Spielcode → Namensauswahl aus der Klasse → Emoji-PIN → **serverseitige** Verifikation; freie Namenseingabe darf den Modus nicht umgehen.
 
 Bei Überschneidung gilt die strengere Anforderung.
@@ -25,7 +25,7 @@ Reihenfolge: Phase-0-Inventar + Baseline → Grok/Codex-Primärreviews → Cross
 - **Emoji-PIN + Klassen/Schüler-Datenmodell existiert bereits** — `rust/server/src/http/emoji_pin.rs`, `db/pins.rs`, `http/assignments.rs`, `db/classes.rs`, `socket/manager/classes.rs`, Validator `packages/common/src/validators/assignment.ts`, Primitive `packages/web/src/components/PinInput.tsx`. **PIN-Speicherung wird wiederverwendet, nicht neu gebaut** (nur bei technisch zwingender, SDD-begründeter Notwendigkeit ändern).
 - Spielcode = Raum-**PIN** (Kahoot-Stil), zusätzlich `inviteCode` für Rejoin.
 - `design.md` §3·B trägt bereits eine Component Inventory + Validator-Gate (`~/.claude/skills/design-validator`).
-- Präzedenz-SDD `docs/sdd/manager-ui-ux-refactor/` liefert die 00–22-Struktur → gespiegelt.
+- Die Nummerierung 00–22 folgt dem früheren Manager-Refactoring.
 - Grounding-Docs wiederverwenden statt neu ableiten: `docs/rust-port-event-inventory.md` (Events), `docs/KAHOOT-GAP-ANALYSIS-v2.md`, `docs/design/p2b-reconnect-spec.md` (Reconnect), `docs/design/auth-redesign-spec.md`.
 
 ## Scope-Entscheidungen (User, 2026-07-18)

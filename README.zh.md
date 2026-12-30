@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle 欢迎界面，显示 PIN 输入和山间湖泊风景" />
+<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle 欢迎界面的 PIN 码输入框" />
 
 # Razzoozle
 
-### 自托管、开源的实时测验平台 —— Kahoot 式主持人 + 手机游戏，采用平静的山间湖泊设计。
+### 自托管的开源实时测验平台，支持大屏幕和手机。
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · 🌐 **中文**
 
@@ -68,8 +68,8 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | | 功能 |
 | --- | --- |
 | 🎨 | **设计标签** —— 设置 logo、主色、声音和动效，并预览投影仪和手机画面。过浅而影响文字阅读的颜色会自动加深。 |
-| 🏔️ | **山间湖泊设计** —— 平静的平面风格：加入页面和等候室采用夜蓝色与山间湖泊风景，题目和结果采用明亮的日间色彩，答题方块配深色文字和描边。 |
-| 🎯 | **Kahoot 风格游戏界面** —— 带有经典形状图标的答题方块（三角形 / 菱形 / 圆形 / 正方形）、圆形倒计时器、答题计数器和动画领奖台。 |
+| ▲ ◆ ● ■ | [设计宣言](docs/design/MANIFEST.md)说明玩家如何在手机和大屏幕上识别相同的答案。 |
+| 🎯 | **Kahoot 风格游戏界面** —— 带有经典形状图标的答题方块（三角形 / 菱形 / 圆形 / 正方形）、倒计时、答题计数器和动画领奖台。 |
 | 🧑‍🎨 | **玩家头像** —— 每个玩家都获得一个生成的 DiceBear 头像（选择风格 + 重新生成或上传自己的）；头像在大厅中围绕二维码排列，并出现在排行榜、领奖台和奖项上。 |
 | 🏆 | **游戏化** —— 13 项成就、勋章、连胜、彩带和音效，加上个人奖杯库。 |
 | 🥇 | **游戏结束奖项回顾** —— 动画超级形容词序列（最快的手指、最大的爬升者、最长连胜、王者归来…），展示每个获胜者的头像和名字，自动播放。 |

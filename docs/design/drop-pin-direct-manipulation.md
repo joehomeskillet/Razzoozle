@@ -163,7 +163,7 @@ Jede Zone hat folgende visuelle Zustände. Alle Farben sind Tokens aus `design.m
 
 ### D1. Idle (Standard, keine Interaktion)
 
-- **Grenze:** 2px solid `--color-primary` (violett).
+- **Grenze:** 2px solid `--color-primary`.
 - **Füllung:** `--color-primary` mit 15% Deckkraft (`bg-[var(--color-primary)]/15`).
 - **Schatten:** `shadow-[var(--shadow-flat)]` (aus design.md, flacher Standard-Schatten).
 - **Cursor:** `default`.

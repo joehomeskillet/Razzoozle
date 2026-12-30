@@ -8,6 +8,8 @@ Razzoozle is a Kahoot-style live quiz game (pnpm monorepo: `packages/common`, `p
 - Worker rules (worktree isolation, modularization, component generators)
 - All build commands (`pnpm verify`, `pnpm g:*`, `pnpm tokens:*`, `bash rust/gate.sh`, Docker)
 
+**First design rule.** Start every UI task with the [design manifesto](docs/design/MANIFEST.md). Use [design.md](design.md) for measurements and tokens.
+
 <!-- UNIFIED DESIGN SYSTEM GOVERNANCE RULES (AUTO-SYNCED) -->
 # MANDATORY UI & DESIGN SYSTEM GOVERNANCE RULES FOR ALL AI AGENTS
 

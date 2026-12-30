@@ -13,7 +13,7 @@ Binding rules for the shared manager/UI components. Follow the existing `Button.
 
 ## Variants / states
 - Every interactive primitive defines hover / active / focus-visible (D7) / disabled; inputs add error (`aria-invalid`) + read-only; async adds loading.
-- Bind every value to a `design.md` token (`bg-[var(--surface)]`, `rounded-[var(--radius-theme)]`). **No raw hex, no `text-white` on colored fills** (except the documented violet/podium carve-outs), no `backdrop-filter`, no glass.
+- Follow the [design manifesto](../../design/MANIFEST.md). Use mapped tokens such as `bg-surface` and `text-ink`, and pair each fill with its contrast token. Never use raw hex, `backdrop-filter` or glass.
 
 ## Composition
 - Primitives compose into composed components (FormField = Label+Input+error; ConfirmDialog = DialogPanel+Button). Composed components carry **no** domain logic, data-fetching, or permission checks — those live in feature components + hooks.

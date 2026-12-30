@@ -123,7 +123,7 @@ Localized submit button text across all 6 supported locales (`quizz:slider.submi
 
 ## 7. Forbidden Patterns
 
-- ❌ Hardcoded hex colors (`#7c3aed`, `#22c55e`, etc.).
+- ❌ Hardcoded hex colors.
 - ❌ Custom `<div>`-only non-accessible drag handles without a underlying `<input type="range">`.
 - ❌ Thumb targets smaller than 32px.
 - ❌ Touch targets smaller than 44px.

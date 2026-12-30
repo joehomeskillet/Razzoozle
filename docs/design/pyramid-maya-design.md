@@ -6,8 +6,8 @@ Flower Battle und dem Tiefsee-Fischrennen. Struktur-Vorbild:
 sinngemäß). Faktenbasis: `docs/design/tiefsee-phase0-audit.md` (Emit-Generik,
 Projektions-Quellen), `docs/sdd/experience-client-framework-reference.md` §5,
 `docs/sdd/flower-battle-engine-reference.md` §3. Alle Code-Anker am 2026-08-06
-auf main verifiziert. Zerlegung in WPs:
-`docs/design/pyramid-maya-modularization-map.md`.
+auf main verifiziert. [Client-Vertrag](pyramid-wps/contracts/client-contract.md)
+und [Wire-Vertrag](pyramid-wps/contracts/wire-contract.md) legen die Schnittstellen fest.
 
 ## 1. Spielmodell
 

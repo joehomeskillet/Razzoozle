@@ -62,13 +62,9 @@ Alle Reveals folgen diesem kanonischen Muster:
    - `variant="chips"`: Mehrere Chips (sentence-builder, sequencing, fill-blank, matching)
    - `variant="tokenPos"`: Token-Position-Paare (wortarten)
 
-4. **Visuell:** 
-   - Grösse: `text-4xl md:text-5xl` (Präsentator), `text-2xl md:text-3xl` (Client)
-   - Hintergrund: `ANSWER_TILE_SURFACE` (Stage-Surface, dunkel)
-   - Ring: 1px `--border-hairline` (§2 Guardrail #3)
-   - Text: `--game-fg` (Stage-Ink, weiss im Ink-Modus)
-   - Padding: `p-[var(--game-space-4)]`
-   - Border-Radius: `rounded-[var(--radius-theme)]`
+4. **Visuell**
+   - Das [Lösungsfeld](../../packages/web/src/features/game/components/stage/AnswerRevealPanel.tsx) nutzt `ANSWER_TILE_SURFACE` und `p-4`. Für den Inhalt gelten `text-4xl md:text-5xl lg:text-stage-title` am Beamer und `text-2xl md:text-3xl` am Handy.
+   - Bei [Antwortkacheln](../../packages/web/src/features/game/components/AnswerButton.tsx) am Beamer behält die richtige Antwort ihre Farbe und bekommt einen stärkeren Rand. Falsche Kacheln verlieren Füllung und Rand.
 
 ### 3.2 Client-Reveal (§8·D)
 
@@ -194,11 +190,9 @@ media: QuestionMedia // Bild URL
 
 ## 6. Flächengrenzen und Guiderails (§2 & §3)
 
-- **Keine Dark Surfaces auf Cream:** Auf Cream-Feldern `bg-white` + `--shadow-flat`; auf Ink (Stage) die `ANSWER_TILE_SURFACE`. Präsentator nutzt immer Ink.
-- **Hairline-Ring auf jedem Tile:** `border: 1px solid var(--border-hairline)` ist PFLICHT (Guardrail #3).
-- **Ink-Text auf farbigen Fills:** `--answer-text: #0B0B12` auf Grün/Rot (keine weissen Label).
+- **Auflösung:** Die Antwortkacheln behalten ihren Platz. Das persönliche Urteil steht auf dem Handy.
+- **Kanten und Kontrast:** Für Trennlinien, Ecken und die Schrift auf Antwortfarben gilt das [Designmanifest](MANIFEST.de.md).
 - **Keine Hardcoded-Hex:** Alle Farben via Token (`--state-correct`, `--state-wrong`, `--answer-text`).
-- **Radius:** `rounded-[var(--radius-theme)]` durchgehend.
 
 ---
 

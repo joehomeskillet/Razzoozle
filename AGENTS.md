@@ -97,10 +97,12 @@ Playwright: `browser_resize` auf jede Auflösung, dann Solo-Flow durchspielen
   hard-denies any brand-new single-`Write` code file above 600 lines — split
   into single-responsibility modules with a thin barrel instead (see
   Architecture Map above for the established pattern).
-- **Design Tokens & Component Generators**: NEVER hand-write brand new UI components from scratch. ALWAYS use the CLI domain generators (`pnpm g:console`, `pnpm g:menu`, `pnpm g:question`, `pnpm g:display`, `pnpm g:player`) to scaffold token-compliant components with auto-generated Vitest tests. NEVER hardcode arbitrary hex colors (`#7c3aed`, `#22c55e`, etc.) or unmapped `[var(--...)]` arbitrary classes in UI components. Always use mapped Tailwind v4 utility classes (`bg-answer-1`, `text-accent-contrast`, `bg-status-online-bg`, `bg-surface-2`, `text-ink`, etc., defined in `index.css`). For JS/Canvas/Confetti dynamic color references, use `getThemeTokenCssVar()` from `@razzoozle/common/theme-tokens` for type-safe CSS token access (`CssTokenName`).
+- **Design Tokens & Component Generators**: NEVER hand-write brand new UI components from scratch. ALWAYS use the CLI domain generators (`pnpm g:console`, `pnpm g:menu`, `pnpm g:question`, `pnpm g:display`, `pnpm g:player`) to scaffold token-compliant components with auto-generated Vitest tests. NEVER hardcode hex colour literals or unmapped `[var(--...)]` arbitrary classes in UI components. Always use mapped Tailwind v4 utility classes (`bg-answer-1`, `text-accent-contrast`, `bg-status-online-bg`, `bg-surface-2`, `text-ink`, etc., defined in `index.css`). For JS/Canvas/Confetti dynamic color references, use `getThemeTokenCssVar()` from `@razzoozle/common/theme-tokens` for type-safe CSS token access (`CssTokenName`).
 
 
 
+
+**First design rule.** Start every UI task with the [design manifesto](docs/design/MANIFEST.md). Use [design.md](design.md) for measurements and tokens.
 
 <!-- UNIFIED DESIGN SYSTEM GOVERNANCE RULES (AUTO-SYNCED) -->
 # MANDATORY UI & DESIGN SYSTEM GOVERNANCE RULES FOR ALL AI AGENTS

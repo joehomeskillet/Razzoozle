@@ -36,8 +36,8 @@ eigenständiges Razzoozle-Asset bleiben.
   versionsabhängige Ausrichtung der Strichmitte in PixiJS.
 
 **Abweichung von der Recherche, bewusst:** Die Vorlage verlangt reines Schwarz
-`#000000`. Das Projekt verbietet hartkodierte Hex-Werte, und Cream-Flat
-arbeitet mit `ink` statt Schwarz. Die Konturfarbe kommt deshalb als **Token
+`#000000`. Das Projekt verwendet für Konturen `ink` und verbietet hartkodierte
+Hex-Werte. Die Konturfarbe kommt deshalb als **Token
 über die Optionen herein** (`palette.ink`), nicht als Literal im Code. Wer den
 Ton später abstimmen will, tut das an einer Stelle.
 

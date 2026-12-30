@@ -72,5 +72,5 @@ Konkret:
 ## Referenzen
 
 - Commits: `e78087e44` (exclude .gitea/workflows), `219e70c29` (restore after merge), `033bd8c05` (first exclusion policy).
-- Dokumentation: `docs/sdd/manager-ui-ux-refactor/14-final-review.md` (erwähnt Mirror-Status).
+- [Repository-Einstellungen für das öffentliche Repository und den Spiegel](../operations/repository-settings.md).
 - Script: `_ghmirror` (host-seitig, nicht im Repo registriert; Konfiguration in `/etc/github-mirror.conf`).

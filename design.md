@@ -1,5 +1,7 @@
 # Razzoozle Design System
 
+Why: [MANIFEST.md](docs/design/MANIFEST.md), measures: this file.
+
 > **Canonical design-system reference.** Read this at the start of EVERY UI task and check every UI change against it. This document exists to stop "design drift" — the recurring class of bugs where text rendered white on cream, dark/glass surfaces leaked onto the flat design, wrong text colors appeared on filled chips, and hardcoded hex was used instead of tokens.
 
 ---

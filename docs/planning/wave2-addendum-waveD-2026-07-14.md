@@ -99,7 +99,7 @@ Consolidate container styling to the **surface card recipe** (design.md §3·B) 
 - Container: `bg-[var(--surface)]` + `rounded-[var(--radius-theme)]` + `border border-[var(--border-hairline)]` + `shadow-[var(--shadow-flat)]` + consistent margins (`m-2` mobile, `sm:m-3` tablet+)
 - Remove `2xl:mx-auto`, `2xl:w-full`, `2xl:max-width-[110rem]` constraints that diverge from manager console layout
 - Verify that both editor and manager console share the *same* responsive max-width constraint on 2xl viewports (coordinate with orchestrator on target value)
-- Test on ultra-wide displays (27″, 2xl viewport) to confirm no horizontal scroll and readability on both cream field (player views) and neutral background (manager views)
+- Test on ultra-wide displays (27″, 2xl viewport) to confirm no horizontal scroll and readability on both the player and Manager surfaces
 
 **Change**
 - [ ] QuizzEditorShell.tsx line ~27: Update className from `... 2xl:mx-auto 2xl:w-full 2xl:max-w-[110rem] ...` to remove breakpoint overrides and consolidate to: `"relative z-10 m-2 sm:m-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)]"`
@@ -117,7 +117,7 @@ None — pure layout/styling. No type changes, no handler changes.
 - **Scroll behavior:** No horizontal scroll introduced on any breakpoint when resizing editor toolbar, sidebar, or content pane
 - **Margin consistency:** Editor margins match manager console (8px mobile `m-2`, 12px tablet+ `sm:m-3`)
 - **Color/shadow/radius:** Container uses `bg-[var(--surface)]`, `shadow-[var(--shadow-flat)]`, `rounded-[var(--radius-theme)]` (no hardcoded gray-50/gray-200/rounded-2xl)
-- **Context verification:** Visually confirm editor shell on both player view (cream field background) and manager console (neutral background) for surface legibility and intentionality
+- **Context verification:** Visually confirm editor shell on both player view and manager console (neutral background) for surface legibility and intentionality
 - **No regressions:** ConfigSelectQuizz appearance unchanged; existing manager layout stable
 
 **Worker**
@@ -207,7 +207,7 @@ D
 
 - [ ] **WP-DEL:** DELETE /api/users/:id tested (self-delete → 403, last-admin → 409, cascade-purge verified), ConfigUsers row action + modal implemented, user delete confirmed via SELECT, no regressions in User/UserRole types
 - [ ] **WP-MODI:** All label/description text bound to `text-[var(--game-fg)]`, container uses surface card recipe, endScreenModes select uses token-bound styling, design-validator passes (no hardcoded Tailwind classes in output), a11y contrast verified (APCA 4.5:1+), scoringMode toggle + endScreenModes select behavior unchanged
-- [ ] **WP-EDW:** Editor + manager console widths match on sm/md/lg/xl/2xl, no horizontal scroll introduced, color/shadow/radius drift closed (surface card recipe applied), design-validator passes, visual check on both player (cream) and manager (neutral) contexts, no ConfigSelectQuizz regressions
+- [ ] **WP-EDW:** Editor + manager console widths match on sm/md/lg/xl/2xl, no horizontal scroll introduced, color/shadow/radius drift closed (surface card recipe applied), design-validator passes, visual check on both player and manager surfaces, no ConfigSelectQuizz regressions
 - [ ] **WP-KIGEN:** Frontend-design spec produced and approved by orchestrator; modal frame implemented (2-step flow, focus trap, portal to body), AIStep1 + AIStep2 components each <200 LOC, socket event wiring verified (ai:generateQuestion reused, rate limit UI working), error handling + rate-limit timer shown, design-validator passes, a11y contrast + reduced-motion verified, no new backend code
 - [ ] **All WPs:** Committed to worktree branch, PR created with spec link, CI passes (TS typecheck, Rust clippy if applicable), code review approved, merged to main by orchestrator, deployed to staging, smoke tested (WP-DEL: user delete flow; WP-MODI/WP-EDW: visual regression check; WP-KIGEN: modal open/generate/insert flow)
 - [ ] **Regular autosave:** Wave D branch pushed to GitHub (`origin/<branch>`) after each WP completion; git log shows individual commits per WP (not squashed)

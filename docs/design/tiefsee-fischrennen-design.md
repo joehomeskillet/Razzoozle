@@ -1,16 +1,8 @@
 # Tiefsee-Fischrennen — Design (BINDEND)
 
-**Stand: 2026-08-06.** Owner-Entscheid (AskUserQuestion, 2× bestätigt):
-**Modell B pur — Pro-Spieler-Fischrennen; die §1-Fakten des Start-Prompts
-(Team-Korallenriff aufs FLB-Rig, 1:1-Battle-Ökonomie) sind gekippt.**
-DECISIONS.md: `tiefsee-modell-b-pur-fischrennen-1-fakten-gekippt`.
-Grundlage: ChatGPT-Spec (`docs/attachments/2026-08-05/chatgpt-tiefseeschlucht-spec.md`)
-mit den Repo-Korrekturen aus `docs/design/tiefsee-start-prompt.md` §5; die
-Guardrails aus §4 gelten vollständig. Dieses Dokument ersetzt den Start-Prompt
-als Design-Wahrheit für Tiefsee. **Ebenfalls superseded:** die Alt-SDDs
-`deep-sea-escape-pixi-motion-sdd.md` + `deep-sea-escape-wp-briefs.md`
-(U-Boot-„Tiefsee-Flucht" 2026-07-30 — Ursprung des `ChaseState`-Stubs im
-Protocol; deren gültige Wire-/Pfad-Erkenntnisse sind hier eingearbeitet).
+**Stand 2026-08-06.** Das Fischrennen mit einem Fisch pro Person ersetzt das
+Team-Korallenriff und den [U-Boot-Entwurf](deep-sea-escape-pixi-motion-sdd.md).
+Die weiterhin gültigen Protokoll- und Pfadangaben sind hier eingearbeitet.
 
 ## 1. Spielmodell
 

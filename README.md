@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle welcome screen with PIN entry above a mountain lake landscape" />
+<img src="docs/screenshots/hero.webp" width="640" alt="Razzoozle welcome screen with PIN entry" />
 
 # Razzoozle
 
-### Self-hosted, open-source live quiz platform — a Kahoot-style presenter + phone game with a calm mountain lake design.
+### Self-hosted, open-source live quizzes on the big screen and on phones.
 
 🌐 **English** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [中文](README.zh.md)
 
@@ -68,8 +68,8 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | | Feature |
 | --- | --- |
 | 🎨 | **Design tab** — logo, main colour, sound and motion with a preview of projector and phone. Colours too light for readable text are darkened. |
-| 🏔️ | **Mountain lake design** — a calm, flat look: night blue with a mountain lake landscape for joining and the waiting room, light daytime colours for questions and results, and answer tiles with dark text and outlines. |
-| 🎯 | **Kahoot-faithful game screens** — answer tiles with the classic shape icons (triangle / diamond / circle / square), a circular countdown timer, an answers-received counter, and an animated podium. |
+| ▲ ◆ ● ■ | The [design manifesto](docs/design/MANIFEST.md) explains how players recognise the same answers on their phones and on the big screen. |
+| 🎯 | **Kahoot-faithful game screens** — answer tiles with the classic shape icons (triangle / diamond / circle / square), a countdown, an answers-received counter, and an animated podium. |
 | 🧑‍🎨 | **Player avatars** — each player gets a generated DiceBear avatar (pick a style + reroll, or upload your own); avatars surround the QR code in the lobby and appear on leaderboards, the podium and the awards. |
 | 🏆 | **Gamification** — 13 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery. |
 | 🥇 | **End-game awards recap** — an animated superlatives sequence (fastest finger, biggest climber, longest streak, comeback kid…) showing each winner's avatar + name, auto-paced in autoplay. |

@@ -19,9 +19,8 @@ Vereinheitlichung aller Karten/Listenzeilen unter `/manager/config/*` (9 Tabs: p
 | Dokument | Abdeckung |
 |---|---|
 | `design.md` §8·B | D1–D21, D28: Token-Kanon, Flat-Design-Prinzipien, Typografie-Basis |
-| `w6-card-anatomy.md` | D22: Leading-Icon, Meta-Grammatik, Zuweisungs-Affordanz (assignTriggerClass), Aktions-Reihenfolge, footer-Slot, ListRow-Semantik |
-| `w7-manager-perfection-sdd.md` | D23–D26 PROPOSED (D27 wird NICHT übernommen): Popover-Kanon, Dialog-Radix-Pflicht, Copy-DE, Gate-Scope |
-| `20-visual-consistency-spec.md` | Geometrie-Matrix, Radius-D9 (2 Stufen), Icon-Größen; FilterPill H44 wird durch R10 superseded |
+| [Designmanifest](../design/MANIFEST.de.md) | Listenfläche mit einer Linie zwischen den Zeilen, Auswahlbalken links und einer Hauptaktion unten rechts |
+| [Zeilenstile](../../packages/web/src/features/manager/components/console/rowStyles.ts) | Aktuelle Abstände, Farben, Auswahl und Fokus. Die folgenden Beispiele dokumentieren den Stand der ursprünglichen Spezifikation. |
 
 **Phantom-Spec-Mapping:** Ältere Kommentare „spec §4.x" / „SDD §4.5" verweisen auf ein verschollenes Dokument; diese SDD bekommt R-Nummern (keine D-Nummern).
 

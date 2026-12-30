@@ -46,7 +46,7 @@
 6. **Emoji set:** `GET /api/emoji-pin-set` → `[{emoji,label}]` from `EMOJI_PIN_SET` (single source `emoji_pin.rs`).
 7. **PIN storage:** UNCHANGED (plaintext `students.pin`, teacher-visible by design). No hashing migration.
 
-**Client (single modal, cream, `design.md` tokens):** 5-stage flow (doc 13 §A) mapped to the 2-step socket join — game-code(join) → PlayerNameSelect(roster from successRoom) → EmojiPinInput(picker) → submit(login) → lobby. Reuse `splitGraphemes` + emoji-tile style extracted from `PinDialog.tsx`. Non-specific error + keep both fields on retry (A7). Reconnect mid-form: persist entered name+PIN in component state across a transient socket drop; restore on `game:successRoom` re-arrival. a11y per doc 10 (slot aria-labels, ≥44px, focus, live-region on error). Wire into the **actual** klassen-gated player-join surface — confirm `join/Room.tsx` vs `join/Username.tsx` at implementation (grep the live component, per memory `payload-wp-grep-verify-emit-sites`).
+**Client (single modal, semantic tokens):** 5-stage flow (doc 13 §A) mapped to the 2-step socket join — game-code(join) → PlayerNameSelect(roster from successRoom) → EmojiPinInput(picker) → submit(login) → lobby. Reuse `splitGraphemes` + emoji-tile style extracted from `PinDialog.tsx`. Non-specific error + keep both fields on retry (A7). Reconnect mid-form: persist entered name+PIN in component state across a transient socket drop; restore on `game:successRoom` re-arrival. a11y per doc 10 (slot aria-labels, ≥44px, focus, live-region on error). Wire into the **actual** klassen-gated player-join surface — confirm `join/Room.tsx` vs `join/Username.tsx` at implementation (grep the live component, per memory `payload-wp-grep-verify-emit-sites`).
 
 ---
 

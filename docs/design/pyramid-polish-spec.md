@@ -1,8 +1,6 @@
 # Pyramiden-Szene — verbindliche Politur-Spec (Synthese)
 
-**Status:** bindend. Ersetzt die drei Direktoren-Entwürfe unter
-`docs/handoff/pyramid-polish-spec-{agy,grok,minimax}.md`, die ab hier nur noch
-als Quellenmaterial gelten.
+**Status:** bindend. Diese Fassung ersetzt die drei ursprünglichen Entwürfe.
 **Autor:** Fable (Orchestrator), aus Cross-Review von agy, grok, minimax
 (Reviewer: grok-build, minimax-cli, qw-reasoner) plus eigener Code- und
 Bildanalyse.
