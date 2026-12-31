@@ -1176,7 +1176,7 @@ test.describe("DP10 console lists", () => {
           if (event === "label:assign") fixture.recordMediaLabelAssignment(data)
         } })
       })
-      await dialog.getByRole("combobox", { name: "+ Subject" }).tap()
+      await dialog.getByRole("combobox", { name: "Subject", exact: true }).tap()
       await page.getByRole("option", { name: "Maths" }).tap()
       const assignment = { entityType: "media", entityId: "1", labelIds: [1] }
       await expect.poll(() => assignments).toEqual([assignment])

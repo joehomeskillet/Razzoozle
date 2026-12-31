@@ -1065,7 +1065,7 @@
     "editTitle": "Modifica etichetta",
     "update": "Salva",
     "assignLabel": "Assegna etichetta",
-    "addLabel": "+ Materia",
+    "addLabel": "Materia",
     "errors": {
       "generic": "Azione non riuscita",
       "name_exists": "Esiste già un’etichetta con questo nome",

@@ -1062,7 +1062,7 @@
     "editTitle": "编辑标签",
     "update": "保存",
     "assignLabel": "分配标签",
-    "addLabel": "+ 科目",
+    "addLabel": "科目",
     "errors": {
       "generic": "操作失败",
       "name_exists": "已存在同名标签",

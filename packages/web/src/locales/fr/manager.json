@@ -1065,7 +1065,7 @@
     "editTitle": "Modifier l’étiquette",
     "update": "Enregistrer",
     "assignLabel": "Attribuer une étiquette",
-    "addLabel": "+ Matière",
+    "addLabel": "Matière",
     "errors": {
       "generic": "Action échouée",
       "name_exists": "Une étiquette portant ce nom existe déjà",

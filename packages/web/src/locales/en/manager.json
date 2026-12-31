@@ -1062,7 +1062,7 @@
     "editTitle": "Edit label",
     "update": "Save",
     "assignLabel": "Assign label",
-    "addLabel": "+ Subject",
+    "addLabel": "Subject",
     "errors": {
       "generic": "Action failed",
       "name_exists": "A label with this name already exists",

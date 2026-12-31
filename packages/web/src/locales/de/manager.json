@@ -1062,7 +1062,7 @@
     "editTitle": "Fach bearbeiten",
     "update": "Speichern",
     "assignLabel": "Fach zuweisen",
-    "addLabel": "+ Fach",
+    "addLabel": "Fach",
     "errors": {
       "generic": "Aktion fehlgeschlagen",
       "name_exists": "Ein Fach mit diesem Namen existiert bereits",

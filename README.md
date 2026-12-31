@@ -88,7 +88,7 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | 📺 | **Beamer kiosk + restart recovery** — `/display` & `/satellite` projector views, low-latency mode, automatic game-state and result-outbox checkpoints, reconnect grace (`10 s`), and an MCP server for AI-tool control. |
 | 🎛️ | **Bulk actions in Manager** — select several entries and act on them together. |
 
-Release 10.5.1 recorded **8,982 passing tests** (6,885 web, 374 common, and 1,723 in the default Rust workspace run). Another 3,225 layout checks and 345 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
+Release 10.5.2 recorded **8,982 passing tests** (6,885 web, 374 common, and 1,723 in the default Rust workspace run). Another 3,230 layout checks and 345 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
 
 Server safeguards include path-traversal allowlisting, caps of 100 active games and 200 players per game, rate limits of 1,200 solo requests per minute per throttle key and 60 game creations per hour per account, login and PIN throttles, and server-issued host tokens. The Docker image includes a liveness check (`rust/Dockerfile`). Historically load-tested to **600 concurrent players**.
 

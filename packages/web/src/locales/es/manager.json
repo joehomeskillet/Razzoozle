@@ -1065,7 +1065,7 @@
     "editTitle": "Editar etiqueta",
     "update": "Guardar",
     "assignLabel": "Asignar etiqueta",
-    "addLabel": "+ Asignatura",
+    "addLabel": "Asignatura",
     "errors": {
       "generic": "Acción fallida",
       "name_exists": "Ya existe una etiqueta con este nombre",

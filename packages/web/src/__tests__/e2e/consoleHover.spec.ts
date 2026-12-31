@@ -749,21 +749,30 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       const card = page.getByRole("article", { name: "Beispiel" })
       const details = card.getByRole("button", { name: deManager.media.details })
       const remove = page.getByRole("button", { name: deManager.media.delete, exact: true })
+      const sheet = page.getByRole("dialog", { includeHidden: true })
       for (const button of [details, remove]) {
         await expect(button).toBeVisible()
         const box = await button.boundingBox()
         expect(box?.width).toBeGreaterThanOrEqual(44)
         expect(box?.height).toBeGreaterThanOrEqual(44)
-        if (button === details) await card.locator("img").tap()
+        if (button === details) {
+          await card.locator("img").tap()
+          // Measure the sheet's controls after its entrance animation.
+          await sheet.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+        }
       }
       await remove.tap()
       const confirm = page.getByRole("alertdialog")
-      await expect(confirm).toBeVisible()
+      await expect(confirm.getByRole("button", { name: "Abbrechen", exact: true })).toBeFocused()
+      // Autofocus can run before Radix has activated the top dismissal layer.
+      await expect(sheet).toHaveCSS("pointer-events", "none")
+      await confirm.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
       await page.keyboard.press("Escape")
       await expect(confirm).toBeHidden()
       await expect(remove).toBeFocused()
+      await expect(sheet).toHaveCSS("pointer-events", "auto")
       await page.keyboard.press("Escape")
-      await expect(page.getByRole("dialog")).toBeHidden()
+      await expect(sheet).toBeHidden()
       await expect(details).toBeFocused()
     })
   })

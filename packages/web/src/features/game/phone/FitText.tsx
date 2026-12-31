@@ -60,8 +60,11 @@ export function FitText({ text, max, min = 40, as: Tag = "span", className, mark
     let active = true
     const measure = () => {
       if (!active) return
+      const clientWidth = box.clientWidth
+      // Keep the last fit while a picker covers the question and removes it from layout.
+      if (clientWidth === 0) return
       const css = getComputedStyle(box)
-      const width = box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
+      const width = clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
       const root = parseFloat(getComputedStyle(document.documentElement).fontSize)
       // Measure the rendered answer without counting markup or duplicating links and formulas.
       if (markdown) {

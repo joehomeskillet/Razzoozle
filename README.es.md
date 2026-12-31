@@ -88,7 +88,7 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 | 📺 | **Kiosko de proyector + recuperación tras reinicio** — vistas `/display` y `/satellite`, modo de baja latencia, puntos de control automáticos del estado de juego y de la bandeja de salida de resultados, gracia de reconexión (`10 s`) y servidor MCP para el control con herramientas de IA. |
 | 🎛️ | **Acciones en grupo en la consola** — selecciona varias entradas y gestiónalas juntas. |
 
-La versión 10.5.1 registró **8982 pruebas superadas** (6885 de web, 374 de common y 1723 en la ejecución predeterminada del workspace de Rust). Además, 3225 comprobaciones de diseño y 345 pruebas de extremo a extremo se ejecutan en Chromium. Las pruebas de integración con PostgreSQL se ejecutan por separado con `rust/gate.sh`.
+La versión 10.5.2 registró **8982 pruebas superadas** (6885 de web, 374 de common y 1723 en la ejecución predeterminada del workspace de Rust). Además, 3230 comprobaciones de diseño y 345 pruebas de extremo a extremo se ejecutan en Chromium. Las pruebas de integración con PostgreSQL se ejecutan por separado con `rust/gate.sh`.
 
 Las protecciones del servidor incluyen una lista de permitidos contra path traversal, límites de 100 partidas activas y 200 jugadores por partida, límites de 1200 solicitudes individuales por minuto y clave y de 60 creaciones de partidas por hora y cuenta, limitación de intentos de inicio de sesión y de PIN, y tokens de anfitrión emitidos por el servidor. La imagen Docker incluye una comprobación de actividad (`rust/Dockerfile`). Probado históricamente con **600 jugadores concurrentes**.
 

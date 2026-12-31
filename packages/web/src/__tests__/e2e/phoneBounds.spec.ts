@@ -613,7 +613,19 @@ test.describe("jokers", () => {
           if (itemId === "push-down") {
             // The picker ignores a double tap.
             await page.waitForTimeout(350)
+            // Sample the first frame back from the picker, before a later text fit can move the tiles again.
+            const restored = await page.getByTestId("answer-btn-0").evaluateHandle(tile => ({
+              firstFrame: new Promise<number[]>(resolve => {
+                function measure() {
+                  const { left, top, width, height } = tile.getBoundingClientRect()
+                  if (width > 0) resolve([left, top, width, height])
+                  else requestAnimationFrame(measure)
+                }
+                requestAnimationFrame(measure)
+              }),
+            }))
             await page.getByTestId("flb-target-option-red").tap()
+            expect(await restored.evaluate(({ firstFrame }) => firstFrame), `${what}: first visible frame`).toEqual(before[0])
           }
           await expect(page.getByTestId(`pyramid-item-btn-${itemId}`), what).toBeDisabled()
           expect(await place(), `${what}: used`).toEqual(before)

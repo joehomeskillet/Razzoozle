@@ -606,6 +606,45 @@ test("M020: a second label waits for the answer to the first and keeps the focus
   await expect(remove).toBeFocused()
 })
 
+for (const destination of ["existing trigger", "new trigger", "trigger in the sheet", "preview", "another file"] as const) {
+  test(`M034: focus after confirming a media label removal (${destination})`, async ({ page }) => {
+    const file = { ...media[0], labelIds: destination === "existing trigger" ? [1] : [1, 2] }
+    const device = destination === "trigger in the sheet" ? phone : laptop
+    await openPage(page, "media", device, { data: { ...config, klassenEnabled: true }, files: [file, media[1]] })
+    if (device === phone) await page.getByRole("article", { name: NAMES[0] }).getByRole("button").click()
+    await receiveEvent(page, EVENTS.LABEL.DATA, { labels: [
+      { id: 1, name: "Algebra", color: "blue" },
+      { id: 2, name: "Geometrie", color: "blue" },
+    ] })
+    const detail = page.locator(".workspace-detail")
+    const group = detail.getByRole("group", { name: manager.labels.assignLabel })
+    const add = group.getByRole("combobox", { name: manager.labels.addLabel })
+    const remove = group.getByRole("button", { name: common.removeLabelNamed.replace("{{name}}", "Algebra") })
+    await expect(add).toHaveCount(destination === "existing trigger" ? 1 : 0)
+    await remove.press("Enter")
+    const labelIds = file.labelIds.filter(id => id !== 1)
+    const response = { entityType: "media", entityId: file.id, labelIds }
+    await expect.poll(() => sent(page, EVENTS.LABEL.ASSIGN)).toEqual([response])
+    await expect(remove).toBeFocused()
+
+    const other = destination === "preview"
+      ? detail.getByRole("button", { name: manager.media.preview })
+      : page.getByRole("article", { name: NAMES[1] }).getByRole("button")
+    if (destination === "preview") await other.focus()
+    if (destination === "another file") {
+      await other.click()
+      await expect(detail).toContainText(media[1].filename)
+    }
+    await page.evaluate(([event, files]) => {
+      Object.assign((window as unknown as { gameReplies: Record<string, unknown> }).gameReplies, { [event]: files })
+    }, [EVENTS.MEDIA.LIST, [{ ...file, labelIds }, media[1]]] as const)
+    await receiveEvent(page, EVENTS.LABEL.ASSIGNED, response)
+    await expect(group).toHaveAttribute("aria-busy", "false")
+    await expect(remove).toHaveCount(0)
+    await expect(destination === "preview" || destination === "another file" ? other : add).toBeFocused()
+  })
+}
+
 test("M020: the selection panel speaks of no files where none are listed", async ({ page }) => {
   for (const tab of ["results", "catalog"]) {
     await openPage(page, tab, laptop, { language: "zh" })
@@ -632,6 +671,7 @@ test("keeps media labels at their confirmed values and describes read-only files
   await receive(EVENTS.LABEL.DATA, { labels: [{ id: 7, name: "Geometrie", color: "blue" }] })
   await page.getByRole("article").first().getByRole("button").click()
   const labels = sheet.getByRole("combobox", { name: manager.labels.addLabel })
+  await expect(labels).toHaveText("Fach")
   await labels.click()
   await page.getByRole("option", { name: "Geometrie" }).click()
   await expect.poll(() => sent(page, EVENTS.LABEL.ASSIGN)).toEqual([

@@ -1,4 +1,5 @@
 // Browser checks without a server. Set STAGE_SHOTS_DIR to keep the CSS-pixel screenshots.
+import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test, type Locator, type Page } from "@playwright/test"
@@ -73,14 +74,14 @@ test.beforeAll(async () => {
             const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players: [] })
             useQuestionStore.setState({ questionStates: { current: 1, total: 6 } })
-            window.showReveal = async ({ status, data, beamer, lang, presenter }) => {
+            window.showReveal = async ({ status, data, beamer, lang, presenter, progress }) => {
               await i18n.changeLanguage(lang)
               await i18n.loadNamespaces(["errors", "game", "quizz", "manager", "display"])
               document.documentElement.lang = lang
               if (status === "preview") return root.render(h(QuestionPreview, { question: data }))
               const manager = status === "SHOW_RESPONSES" || presenter
               const view = { SHOW_RESPONSES: Responses, SHOW_ROUND_RECAP: RoundRecap, SELECT_ANSWER: Answers }[status]
-              const content = h(view, { data, controls: !beamer })
+              const content = h(view, { data, controls: !beamer, progress })
               const stage = h(GameWrapper, {
                 key: status + data.type, statusName: status,
                 manager, controls: !beamer, managerKioskFullBleed: beamer, onNext: () => {},
@@ -117,10 +118,10 @@ test.beforeEach(async ({ page }) => {
 /** index.html sets the letters of the app, the fixture has none. */
 const useAppFont = (page: Page) => page.evaluate(() => document.body.classList.add("font-display"))
 
-async function show(page: Page, status: string, data: object, beamer = false, lang = "de", presenter = false) {
+async function show(page: Page, status: string, data: object, beamer = false, lang = "de", presenter = false, progress?: RecapProgress) {
   await page.evaluate((options) =>
     (window as unknown as { showReveal: (_: unknown) => Promise<void> }).showReveal(options),
-  { status, data, beamer, lang, presenter })
+  { status, data, beamer, lang, presenter, progress })
 }
 
 async function shot(page: Page, name: string) {
@@ -619,9 +620,10 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [1024, 768], [960, 540
       })
 
       if (width >= 1366) test("Höhepunkte der Runde: Motiv mit stabilem Glyphenrückfall", async ({ page }) => {
+        // Keep the first award on screen while checking the image and its fallback.
         await show(page, "SHOW_ROUND_RECAP", { round: 1, roundRecap: [
           { key: "fastest_finger", winnerName: "Lena", value: 1500 }, { key: "rank_climber", winnerName: "Mia", value: 3 },
-        ] }, beamer, "de", true)
+        ] }, beamer, "de", true, { round: 1, step: 0, paused: true })
         const recap = page.getByTestId("recap-sequence")
         await expect(recap.getByText("Lena", { exact: true })).toBeInViewport({ ratio: 1 })
         const motif = recap.locator('img[alt=""]')

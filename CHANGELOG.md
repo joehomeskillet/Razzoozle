@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [Release 10.5.2] — 2026-12-31
+
+### Fixed
+
+- On the phone, the answers stay where they are when the choice of a target after a power-up closes. The question no longer shrinks for a moment.
+- The button that adds a subject to a media file shows one plus instead of two. After a subject is removed, the focus goes to this button instead of getting lost.
+
 ## [Release 10.5.1] — 2026-12-31
 
 ### Fixed
