@@ -178,20 +178,20 @@ Razzoozle 的后端是一个 **Rust 服务器**（`axum` + `socketioxide`，内�
 
 ## 由 AI 代理开发
 
-Razzoozle 几乎完全由 AI 编码代理开发，由人工监督进行编排。一个多样化的专业模型和工具团队合作构建功能、测试、审查和部署。
+Razzoozle 几乎完全由 AI 编码代理开发，由人来主导。来自多家厂商的模型共同构建、测试和审查。
 
 | 代理 | 角色 |
 | --- | --- |
-| Claude | 编排和审查 |
-| Codex (GPT-5.6) | 全栈实现 |
-| Cursor (GPT-5.6) | 代码改进和修复 |
-| Grok (xAI) | Rust 后端实现 |
-| Gemini (Google) | 长上下文审查和判断 |
-| 开源模型 | Qwen、DeepSeek、Nemotron |
+| Claude Opus 5.6（Anthropic） | 编排、集成和实现 |
+| Claude Sonnet 5.6（Anthropic） | 较小且边界清晰的工作包 |
+| Codex，使用 GPT-6.2 Sol 和 GPT-6.3 Astra（OpenAI） | 实现、设计和独立审查 |
+| Grok 4.7（xAI） | 实现和查找缺陷 |
+| Gemini 4 Carbon、Hydrogen 和 Neon（Google） | 第二意见、实现和初步筛查 |
+| 开源模型（Qwen、DeepSeek、Nemotron） | 小任务和快速检查 |
 | 本地推理 | Intel Arc 上的 OpenVINO |
-| 浏览器 QA（Playwright） | 端到端游戏测试 |
+| Playwright | 完整游戏的端到端测试 |
 
-人类审查并合并每个提交。AI 增强速度和质量，而不是替代判断力。
+由人确定方向，并对设计和版本发布做出决定。一个模型的较大改动会由另一家厂商的模型审查，发布版本之前测试必须通过。
 
 ---
 

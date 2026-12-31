@@ -178,20 +178,20 @@ El servidor reanuda las partidas en curso desde el último punto de control util
 
 ## Desarrollado agenticamente
 
-Razzoozle se desarrolla casi en su totalidad mediante agentes de codificación de IA, orquestados por supervisión humana. Un equipo diverso de modelos y herramientas especializadas trabaja juntos para construir características, probar, revisar e implementar.
+Razzoozle se desarrolla casi en su totalidad mediante agentes de codificación de IA, dirigidos por una persona. Modelos de varios proveedores lo construyen, lo prueban y lo revisan juntos.
 
 | Agente | Rol |
 | --- | --- |
-| Claude | Orquestación y revisión |
-| Codex (GPT-5.6) | Implementación full-stack |
-| Cursor (GPT-5.6) | Refinamiento y corrección de código |
-| Grok (xAI) | Implementación del backend Rust |
-| Gemini (Google) | Revisión de contexto largo y juicio |
-| Modelos abiertos | Qwen, DeepSeek, Nemotron |
+| Claude Opus 5.6 (Anthropic) | Orquestación, integración e implementación |
+| Claude Sonnet 5.6 (Anthropic) | Paquetes de trabajo más pequeños y bien definidos |
+| Codex con GPT-6.2 Sol y GPT-6.3 Astra (OpenAI) | Implementación, diseño y revisión independiente |
+| Grok 4.7 (xAI) | Implementación y búsqueda de errores |
+| Gemini 4 Carbon, Hydrogen y Neon (Google) | Segundas opiniones, implementación y clasificación |
+| Modelos abiertos (Qwen, DeepSeek, Nemotron) | Tareas pequeñas y comprobaciones rápidas |
 | Inferencia local | OpenVINO en Intel Arc |
-| QA del navegador (Playwright) | Pruebas de juego de extremo a extremo |
+| Playwright | Pruebas de extremo a extremo de partidas completas |
 
-Los humanos revisan y fusionan cada commit. La IA aumenta la velocidad y la calidad, no reemplaza el juicio.
+Una persona marca la dirección y decide sobre el diseño y las versiones. Los cambios grandes de un modelo los revisa un modelo de otro proveedor, y las pruebas deben pasar antes de publicar una versión.
 
 ---
 

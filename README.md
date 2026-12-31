@@ -176,20 +176,20 @@ The server resumes in-flight games from the last usable checkpoint under `CONFIG
 
 ## Agentically developed
 
-Razzoozle is developed almost entirely by AI coding agents, orchestrated by human oversight. A diverse team of specialized models and tools works together to build features, test, review and deploy.
+Razzoozle is developed almost entirely by AI coding agents, directed by a human. Models from several vendors build, test and review it together.
 
 | Agent | Role |
 | --- | --- |
-| Claude | Orchestration & review |
-| Codex (GPT-5.6) | Full-stack implementation |
-| Cursor (GPT-5.6) | Code refinement & fix |
-| Grok (xAI) | Rust backend implementation |
-| Gemini (Google) | Long-context review & judging |
-| Open models | Qwen, DeepSeek, Nemotron |
+| Claude Opus 5.6 (Anthropic) | Orchestration, integration and implementation |
+| Claude Sonnet 5.6 (Anthropic) | Smaller, well-defined work packages |
+| Codex with GPT-6.2 Sol and GPT-6.3 Astra (OpenAI) | Implementation, design work and independent review |
+| Grok 4.7 (xAI) | Implementation and bug hunting |
+| Gemini 4 Carbon, Hydrogen and Neon (Google) | Second opinions, implementation and triage |
+| Open models (Qwen, DeepSeek, Nemotron) | Small tasks and quick checks |
 | Local inference | OpenVINO on Intel Arc |
-| Browser QA (Playwright) | End-to-end game testing |
+| Playwright | End-to-end tests of whole games |
 
-Humans review and merge every commit. AI augments speed and quality, not replaces judgment.
+A human sets the direction and decides on design and releases. Larger changes by one model are reviewed by a model from another vendor, and the test suite has to pass before a release.
 
 ---
 

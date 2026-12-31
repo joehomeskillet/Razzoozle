@@ -178,20 +178,20 @@ Der Server setzt laufende Spiele vom letzten verwendbaren Checkpoint unter `CONF
 
 ## Agentisch entwickelt
 
-Razzoozle wird fast ausschliesslich von KI-Coding-Agenten entwickelt, orchestriert durch menschliche Aufsicht. Ein vielfältiges Team spezialisierter Modelle und Tools arbeitet zusammen, um Features zu bauen, zu testen, zu überprüfen und bereitzustellen.
+Razzoozle wird fast ausschliesslich von KI-Coding-Agenten entwickelt, geleitet von einem Menschen. Modelle mehrerer Hersteller bauen, testen und prüfen es gemeinsam.
 
 | Agent | Rolle |
 | --- | --- |
-| Claude | Orchestrierung & Review |
-| Codex (GPT-5.6) | Full-Stack-Implementierung |
-| Cursor (GPT-5.6) | Code-Verbesserung & Fix |
-| Grok (xAI) | Rust-Backend-Implementierung |
-| Gemini (Google) | Langkontext-Review & Urteilsfindung |
-| Open Models | Qwen, DeepSeek, Nemotron |
+| Claude Opus 5.6 (Anthropic) | Orchestrierung, Integration und Umsetzung |
+| Claude Sonnet 5.6 (Anthropic) | Kleinere, klar umrissene Arbeitspakete |
+| Codex mit GPT-6.2 Sol und GPT-6.3 Astra (OpenAI) | Umsetzung, Gestaltung und unabhängige Prüfung |
+| Grok 4.7 (xAI) | Umsetzung und Fehlersuche |
+| Gemini 4 Carbon, Hydrogen und Neon (Google) | Zweitmeinungen, Umsetzung und Sichtung |
+| Offene Modelle (Qwen, DeepSeek, Nemotron) | Kleine Aufgaben und schnelle Kontrollen |
 | Lokale Inferenz | OpenVINO auf Intel Arc |
-| Browser QA (Playwright) | End-to-End-Spieltests |
+| Playwright | End-to-End-Tests ganzer Spiele |
 
-Menschen überprüfen und mergen jeden Commit. KI verstärkt Geschwindigkeit und Qualität, ersetzt aber nicht das Urteil.
+Ein Mensch gibt die Richtung vor und entscheidet über Gestaltung und Releases. Grössere Änderungen eines Modells prüft ein Modell eines anderen Herstellers, und vor einem Release müssen die Tests bestehen.
 
 ---
 
