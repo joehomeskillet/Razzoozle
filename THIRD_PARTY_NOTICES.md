@@ -152,8 +152,10 @@ animals, crests, trophies, recap, power-up and game world pictures.
   generators and leaves the drawings unchanged (`99a3e6d7f88ff8a9f4c4ddef48316754`)
 - **Origin:** The drawings are generated from vector code in the archive
   (`src/*.mjs`). Six AI studies served as sketches and are not used.
-- **License:** The archive names no license for the drawings. Its license file
-  repeats the MIT license of this project for the code excerpts.
+- **License:** Not covered by the MIT license. The project owner decided on
+  2026-12-31 that the characters and the Razzoozle logo may be used only as part
+  of Razzoozle, not in other products. The MIT text in the archive applies to the
+  code excerpts.
 - **Used for:** `packages/web/src/assets/rz/`
 - **Changes:** `scripts/prepare-character-art.mjs` removes titles, roles, fixed
   sizes and four-pointed stars, adds outlines to the team animals and makes the
@@ -180,6 +182,6 @@ Place visible link in app:
 
 ## Updates
 
-This document will be updated as dependencies are upgraded or new licenses are added. Last updated: **2026-12-30** (origin of the Raz and Zoo drawings added).
+This document will be updated as dependencies are upgraded or new licenses are added. Last updated: **2026-12-31** (license of the Raz and Zoo drawings added).
 
 For questions, refer to the maintainer.

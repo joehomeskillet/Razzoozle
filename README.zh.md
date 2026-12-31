@@ -209,4 +209,4 @@ Razzoozle 几乎完全由 AI 编码代理开发，由人来主导。来自多家
 
 ## 致谢和许可证
 
-[**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) 的分支 —— 感谢上游作者。在 **[MIT 许可证](LICENSE)** 下发布（© 2024 Ralex，© 2026 Razzoozle 贡献者）。
+[**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) 的分支 —— 感谢上游作者。代码在 **[MIT 许可证](LICENSE)** 下发布（© 2024 Ralex，© 2026 Razzoozle 贡献者）。角色 Raz 和 Zoo 以及 Razzoozle 标志不在此许可范围内：只能作为 Razzoozle 的一部分使用，不得用于其他产品。

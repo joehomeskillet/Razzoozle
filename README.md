@@ -207,4 +207,4 @@ Issues and pull requests are welcome. Run `pnpm verify` (`tokens:gate`, typechec
 
 ## Credits & license
 
-A fork of [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) — thanks to the upstream authors. Released under the **[MIT License](LICENSE)** (© 2024 Ralex, © 2026 Razzoozle contributors).
+A fork of [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) — thanks to the upstream authors. The code is released under the **[MIT License](LICENSE)** (© 2024 Ralex, © 2026 Razzoozle contributors). The characters Raz and Zoo and the Razzoozle logo are not part of it: they may be used only as part of Razzoozle, not in other products.

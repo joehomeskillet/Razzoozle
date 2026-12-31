@@ -209,4 +209,4 @@ Los issues y pull requests son bienvenidos. Ejecuta `pnpm verify` (`tokens:gate`
 
 ## Créditos y licencia
 
-Un fork de [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) — gracias a los autores originales. Publicado bajo la **[Licencia MIT](LICENSE)** (© 2024 Ralex, © 2026 colaboradores de Razzoozle).
+Un fork de [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) — gracias a los autores originales. El código se publica bajo la **[Licencia MIT](LICENSE)** (© 2024 Ralex, © 2026 colaboradores de Razzoozle). Los personajes Raz y Zoo y el logotipo de Razzoozle no están incluidos: solo pueden usarse como parte de Razzoozle, no en otros productos.

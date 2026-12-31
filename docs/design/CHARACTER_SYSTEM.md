@@ -290,7 +290,8 @@ The project owner delivered `Razzoozle-Claude-Code-v3.zip` on 30 December 2026.
 Version 3.1.0 adds the vector generators with the same drawings and gestures.
 The app uses generated vectors. The generators, fonts and six AI sketches
 from the archive stay outside the app bundle. The archive supplies the project's
-MIT text for code excerpts. The artwork licence is still unspecified. See
+MIT text for code excerpts. The characters and the logo are not under MIT: they
+may be used only as part of Razzoozle, not in other products. See
 [Third-party notices](../../THIRD_PARTY_NOTICES.md#raz-and-zoo).
 
 ## Original 10.4 follow-up plan
