@@ -142,6 +142,15 @@ const askDelete = async (page: Page) => {
   await expect(page.getByRole("alertdialog")).toBeVisible()
 }
 
+test("quiz drafts share the tab bar divider", async ({ context }) => {
+  const page = await openTab(context)
+  await store(page, "one", draft("Eins", 2000))
+  await mount(page)
+  const panel = page.getByRole("tabpanel")
+  await expect(panel.getByRole("button", { name: "Eins", exact: true })).toBeVisible()
+  await expect(panel.locator(":scope > div").first()).toHaveCSS("border-top-width", "0px", { timeout: 1000 })
+})
+
 test("deleting by keyboard moves the focus to the menu button or the list", async ({ context }) => {
   const page = await openTab(context)
   await store(page, "one", draft("Eins", 2000))

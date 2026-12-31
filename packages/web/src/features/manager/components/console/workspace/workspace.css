@@ -7,6 +7,13 @@
 .workspace button.workspace-yellow:enabled { background-color: var(--sonne); }
 .workspace button.workspace-yellow:enabled:active { background-color: var(--color-accent); }
 .workspace button.workspace-yellow:disabled { background-color: var(--surface-3); }
+/* The tab bar or preceding rows already draw the divider above these lists. */
+.workspace [role="tabpanel"] > .workspace-list:first-child,
+.workspace [role="tabpanel"] > :first-child > .workspace-list:first-child,
+.workspace [role="tabpanel"] > .workspace-list + .workspace-list {
+  margin-top: 0;
+  border-top-width: 0;
+}
 .workspace .workspace-row { padding-inline: .5rem; }
 .workspace .workspace-row button:disabled { opacity: .6; }
 .workspace .workspace-row button:focus-visible { outline-offset: -2px; }

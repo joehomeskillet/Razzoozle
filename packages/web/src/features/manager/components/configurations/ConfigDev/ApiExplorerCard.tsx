@@ -2,6 +2,7 @@ import {
   EmptyState,
   ListRow,
   SectionCard,
+  rowDividersClass,
   rowListClass,
 } from "@razzoozle/web/features/manager/components/console"
 import Badge from "@razzoozle/web/components/manager/Badge"
@@ -49,7 +50,7 @@ export const ApiExplorerCard = ({
             </span>
           </div>
         )}
-        <div className={rowListClass}>
+        <div className={apiInfo === null ? rowDividersClass : rowListClass}>
           <ListRow
             title={t("dev.api.events")}
             onClick={openEndpoint(withToken("/api/v1/observability/events"))}

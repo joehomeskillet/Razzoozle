@@ -1,7 +1,7 @@
 import type { AssignmentReport, AssignmentVerdict } from "@razzoozle/common/validators/assignment"
 import Button from "@razzoozle/web/components/Button"
 import StatusBadge from "@razzoozle/web/components/StatusBadge"
-import { ListRow, SectionCard, rowListClass } from "@razzoozle/web/features/manager/components/console"
+import { ListRow, SectionCard, rowDividersClass } from "@razzoozle/web/features/manager/components/console"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { formatDeadline } from "@razzoozle/web/features/manager/utils/deadline"
@@ -51,7 +51,7 @@ export default function AssignmentDetail({ report, pending, onUnlock }: Assignme
         title={t("manager:assignments.students")}
         description={t("manager:assignments.submittedCount", { count: assignment.submittedCount, total: assignment.rosterCount })}
       >
-        <div className={rowListClass}>
+        <div className={rowDividersClass}>
           {students.map(({ student, best }) => {
             const { studentId, displayName, attempts, attemptsUsed, lockedUntil } = student
             const open = expanded === studentId
@@ -61,12 +61,9 @@ export default function AssignmentDetail({ report, pending, onUnlock }: Assignme
             return (
               <ListRow
                 key={studentId}
-                title={
-                  <>
-                    {canExpand && <Chevron aria-hidden className="mr-3 inline size-5 text-ink-muted" />}
-                    {displayName}
-                  </>
-                }
+                title={displayName}
+                bodyIcon={canExpand && <Chevron className="size-5 text-ink-muted" />}
+                flush
                 expanded={canExpand ? open : undefined}
                 onClick={canExpand ? () => setExpanded(open ? null : studentId) : undefined}
                 meta={
@@ -134,11 +131,12 @@ export default function AssignmentDetail({ report, pending, onUnlock }: Assignme
         </div>
       </SectionCard>
       <SectionCard icon={<ListChecks className="size-5" />} title={t("manager:assignments.questions")}>
-        <div className={rowListClass}>
+        <div className={rowDividersClass}>
           {questions.map(({ index, title, scored }) => (
             <ListRow
               key={index}
               title={`${index + 1}. ${title}`}
+              flush
               meta={
                 <span className="tabular-nums">
                   {scored

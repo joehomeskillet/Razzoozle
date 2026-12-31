@@ -332,8 +332,7 @@ fixtures.forEach(fixture => {
             fallbackChecked = new Promise<void>(resolve => { revealRubik = resolve })
           }
           holdRubik()
-          await serve(page, run, () =>
-            Promise.all([fallbackChecked, new Promise(resolve => setTimeout(resolve, 500))]))
+          await serve(page, run, () => fallbackChecked)
           await page.goto(`${url}?fixture=${fixture}`, { waitUntil: "domcontentloaded" })
           const boards = await page.evaluate(() => (window as unknown as FixturePage).boardNames)
           expect(boards.length).toBeGreaterThan(0)
@@ -1508,6 +1507,24 @@ test.describe("sideways", () => {
       close(image.y + image.height, above.y + above.height, "picture stands on the edge")
       expect(image.height).toBeGreaterThan(100)
     })
+  })
+
+  ;([
+    ["choice", "short"], ["choice", "several"], ["typing", "sliderSet"], ["typing", "textEmpty"],
+  ] as const).forEach(([fixture, name]) => {
+    for (const [width, height] of [[844, 390], [667, 375]] as const) {
+      test(`answers_stand_below_the_question ${name} ${width}×${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height })
+        await open(page, fixture, name)
+        const question = page.locator("[data-phone-board] h1")
+        await expect(question).toBeInViewport({ ratio: 1 })
+        const { y, height: tall } = await box(page, "h1")
+        const answers = await page.locator("[data-phone-board] :is(.phone-board-below button, input)").all()
+        expect(answers.length).toBeGreaterThan(0)
+        for (const answer of answers) expect((await answer.boundingBox())!.y).toBeGreaterThanOrEqual(y + tall)
+        await expect(answers[0]).toBeInViewport({ ratio: 1 })
+      })
+    }
   })
 
   test("picture_stands_beside_the_question_above_a_text_field", async ({ page }) => {

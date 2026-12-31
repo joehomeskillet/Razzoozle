@@ -5,7 +5,7 @@ import StatusBadge from "@razzoozle/web/components/StatusBadge"
 import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
 import { AssignmentApiError } from "@razzoozle/web/features/game/api/assignment"
 import { managerAssignmentsApi as api } from "@razzoozle/web/features/manager/api/assignments"
-import { EmptyState, ListRow, SectionCard, listMotion, rowListClass } from "@razzoozle/web/features/manager/components/console"
+import { EmptyState, ListRow, SectionCard, listMotion, rowDividersClass } from "@razzoozle/web/features/manager/components/console"
 import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { formatDeadline } from "@razzoozle/web/features/manager/utils/deadline"
 import { ChevronLeft, CircleStop, ClipboardList, Download, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react"
@@ -161,7 +161,7 @@ export default function AssignmentList() {
       {pending && <p role="status" className="text-sm text-ink-subtle">{t("common:loading")}</p>}
       {report && current ? (
         <>
-          <Button ref={back} variant="ghost" size="sm" className="self-start" disabled={pending} onClick={() => {
+          <Button ref={back} variant="ghost" size="sm" className="self-start pl-0 focus-visible:-outline-offset-2" disabled={pending} onClick={() => {
             setReport(null)
             setError(null)
           }}>
@@ -197,7 +197,7 @@ export default function AssignmentList() {
         </>
       ) : assignments.length ? (
         <SectionCard icon={<ClipboardList className="size-5" />} title={t("manager:assignments.listTitle")} actions={refresh}>
-          <div className={rowListClass} ref={listMotion("assignments", assignments.length)}>
+          <div className={rowDividersClass} ref={listMotion("assignments", assignments.length)}>
             {assignments.map((item) => (
               <ListRow
                 key={item.id}

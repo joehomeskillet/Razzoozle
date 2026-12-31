@@ -44,6 +44,10 @@ export interface ListRowProps {
   title: ReactNode
   /** Optional secondary meta line. */
   meta?: ReactNode
+  /** Decorative icon beside both text lines. */
+  bodyIcon?: ReactNode
+  /** Align the body with the section edge. */
+  flush?: boolean
   /**
    * Optional selection control (e.g. a checkbox), rendered as the very first
    * item of the row. Pixel-neutral when unset.
@@ -84,6 +88,8 @@ export interface ListRowProps {
 const ListRow = ({
   title,
   meta,
+  bodyIcon,
+  flush,
   selection,
   choice,
   actions,
@@ -99,8 +105,9 @@ const ListRow = ({
   disabled,
   className,
 }: ListRowProps) => {
+  const textHeight = meta ? "max-sm:min-h-14" : "max-sm:min-h-10"
   const body = (
-    <span className={clsx(rowTextClass, meta ? "max-sm:min-h-14" : "max-sm:min-h-10")}>
+    <span className={clsx(rowTextClass, !bodyIcon && textHeight)}>
       <span className={rowTitleClass}>{title}</span>
       {meta &&
         (typeof meta === "string" ? (
@@ -110,13 +117,21 @@ const ListRow = ({
         ))}
     </span>
   )
+  const content = bodyIcon ? (
+    <span className={clsx(rowTextClass, textHeight)}>
+      <span className="flex items-start gap-3">
+        <span aria-hidden="true" className="shrink-0">{bodyIcon}</span>
+        {body}
+      </span>
+    </span>
+  ) : body
 
   return (
     <div
       className={clsx(
         "flex flex-col",
         rowShellBase,
-        rowShellPadding,
+        flush ? "min-h-14 py-1.5" : rowShellPadding,
         disabled
           ? clsx(rowRestState, rowDisabledState)
           : selected
@@ -142,15 +157,16 @@ const ListRow = ({
             disabled={disabled}
             className={clsx(
               // Fills the height of the row. 1rem wider than the plain body: -mx-2/px-2 take it back.
-              "-mx-2 -my-1.5 flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-lg px-2 py-1.5 text-left transition-colors max-sm:min-w-40",
+              "-my-1.5 flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-lg py-1.5 text-left transition-colors max-sm:min-w-40",
+              !flush && "-mx-2 px-2",
               hoverable && !selected && rowHoverState,
               rowBodyFocusState,
             )}
           >
-            {body}
+            {content}
           </button>
         ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:min-w-36">{body}</div>
+          <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:min-w-36">{content}</div>
         )}
 
         {((actions && actions.length > 0) || overflow) && (

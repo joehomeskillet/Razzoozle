@@ -1,10 +1,11 @@
 import { mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import { assignmentPatchRequestValidator } from "../../../../common/src/validators/assignment"
+import manager from "../../locales/de/manager.json" with { type: "json" }
 
 const SHOTS = process.env.R9W3_SHOTS_DIR
 const origin = "https://quiz.example.test"
@@ -78,6 +79,9 @@ test.beforeAll(async () => {
           import manager from "/src/locales/de/manager.json"
           import errors from "/src/locales/de/errors.json"
           import ConfigResults from "/src/features/manager/components/configurations/ConfigResults"
+          import { ApiExplorerCard } from "/src/features/manager/components/configurations/ConfigDev/ApiExplorerCard"
+          import { LogsCard } from "/src/features/manager/components/configurations/ConfigDev/LogsCard"
+          import { ObservabilityCard } from "/src/features/manager/components/configurations/ConfigDev/ObservabilityCard"
           import { SelectConsoleTabProvider } from "/src/features/manager/contexts/select-console-tab"
           const i18n = createInstance()
           await i18n.init({ lng: "de", resources: { de: { common, game, manager, errors } }, ns: ["common", "game", "manager", "errors"] })
@@ -88,8 +92,13 @@ test.beforeAll(async () => {
             ]),
             history: createMemoryHistory({ initialEntries: ["/manager/config/results"] }),
           })
-          createRoot(document.getElementById("root")).render(createElement(I18nextProvider, { i18n },
-            createElement(SelectConsoleTabProvider, { onSelect: key => document.body.dataset.tab = key }, createElement(RouterProvider, { router }))))
+          const withToken = url => url
+          const view = location.pathname === "/developer"
+            ? [createElement(ObservabilityCard, { key: "observability", isConnected: true, games: [], displays: [], snapshot: null, now: 0, withToken }),
+               createElement(ApiExplorerCard, { key: "api", apiInfo: null, withToken }),
+               createElement(LogsCard, { key: "logs", withToken })]
+            : createElement(SelectConsoleTabProvider, { onSelect: key => document.body.dataset.tab = key }, createElement(RouterProvider, { router }))
+          createRoot(document.getElementById("root")).render(createElement(I18nextProvider, { i18n }, view))
         `
       },
     }],
@@ -111,6 +120,7 @@ test.beforeAll(async () => {
     contentType: "text/html",
     body: `<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width">${tags.join("")}</head><body><main id="root" class="console-shell flex min-h-dvh flex-col bg-surface-2 p-4 sm:p-6"></main></body></html>`,
   })
+  files.set("/developer", files.get("/")!)
   if (SHOTS) await mkdir(SHOTS, { recursive: true })
 })
 
@@ -136,6 +146,63 @@ const menuAction = async (page: Page, index: number, name: string) => {
   await button(page, "Weitere Optionen").nth(index).click()
   await page.getByRole("menuitem", { name, exact: true }).click()
 }
+
+const section = (page: Page, title: string) => page.locator("section").filter({ has: page.getByRole("heading", { name: title, exact: true }) })
+const singleDivider = async (container: Locator, list: Locator) => {
+  await expect(container.locator(":scope > div").first()).toHaveCSS("border-bottom-width", "1px")
+  await expect.soft(list).toHaveCSS("border-top-width", "0px", { timeout: 1000 })
+  await expect(list.locator(":scope > div").first()).toHaveCSS("border-bottom-width", "1px")
+}
+const textLeft = (text: Locator) => text.evaluate(node => {
+  const range = document.createRange()
+  range.selectNodeContents([...node.childNodes].find(child => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) ?? node)
+  return range.getBoundingClientRect().left
+})
+
+test("uses one divider and aligns assignment report rows and keyboard targets", async ({ page }) => {
+  await openList(page)
+  const list = section(page, manager.assignments.listTitle)
+  await singleDivider(list, list.locator(":scope > div").nth(1))
+  await page.getByRole("button", { name: /Bruchrechnen/ }).press("Enter")
+  const students = section(page, manager.assignments.students)
+  const questions = section(page, manager.assignments.questions)
+  for (const group of [students, questions]) await singleDivider(group, group.locator(":scope > div").nth(1))
+
+  const back = button(page, manager.assignments.listTitle).last()
+  const refresh = button(page, manager.assignments.refresh)
+  const learner = students.getByRole("button", { name: /Ben Kunz/ })
+  const question = questions.getByText(`1. ${report.questions[0].title}`, { exact: true })
+  const left = (await refresh.boundingBox())!.x
+  expect.soft((await back.locator("svg").boundingBox())!.x).toBe(left)
+  expect.soft((await learner.locator("svg").boundingBox())!.x).toBe(left)
+  expect.soft(await textLeft(question)).toBe(left)
+  expect.soft(await textLeft(students.getByText("Ben Kunz", { exact: true })))
+    .toBe(await textLeft(students.getByText(manager.assignments.started, { exact: true })))
+  expect(await textLeft(question)).toBe(await textLeft(questions.getByText("1 von 1 richtig", { exact: true })))
+  for (const control of [back, learner]) {
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await control.focus()
+    await expect(control).toBeFocused()
+    await expect(control).toHaveCSS("outline-style", "solid")
+    await expect(control).toHaveCSS("outline-width", "2px")
+    await expect(control).toHaveCSS("outline-offset", "-2px")
+  }
+})
+
+test("uses one divider per developer row boundary", async ({ page }) => {
+  await page.goto(`${origin}/developer`)
+  const { api, logs, observability } = manager.dev
+  const logSection = section(page, logs.title)
+  const apiSection = section(page, api.title)
+  const healthSection = section(page, observability.title)
+  await singleDivider(logSection, logSection.locator(":scope > div").nth(1))
+  await singleDivider(apiSection, apiSection.locator(":scope > div > div").filter({ has: page.getByRole("button", { name: api.schema }) }))
+  const healthLists = healthSection.locator(":scope > div:nth-child(2) > div")
+  await singleDivider(healthSection, healthLists.first())
+  for (const group of await healthLists.all()) {
+    await expect.soft(group).toHaveCSS("border-top-width", "0px", { timeout: 1000 })
+  }
+})
 
 test("shares the saved link and confirms close and delete with the attempt count", async ({ page }) => {
   await openList(page)

@@ -1,4 +1,5 @@
 export const TYPE_ANSWER_MAX_CHARS = 200
+export const SUBJECT_MAX_CHARS = 255
 
 export const EVENTS = {
   GAME: {

@@ -1,4 +1,4 @@
-import { MEDIA_TYPES, QUESTION_TYPES, TYPE_ANSWER_MAX_CHARS } from "@razzoozle/common/constants"
+import { MEDIA_TYPES, QUESTION_TYPES, SUBJECT_MAX_CHARS, TYPE_ANSWER_MAX_CHARS } from "@razzoozle/common/constants"
 import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import { SLIDER_PRECISIONS } from "@razzoozle/common/utils/slider"
 import { z } from "zod"
@@ -886,7 +886,7 @@ const buildQuizzValidator = (
           "errors:quizz.subjectEmpty",
         )
         .refine(
-          (value) => !strict || scalarLength(value) <= 255,
+          (value) => !strict || scalarLength(value) <= SUBJECT_MAX_CHARS,
           "errors:quizz.subjectTooLong",
         ),
       questions: z

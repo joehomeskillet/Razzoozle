@@ -519,6 +519,7 @@ it("reports a missing title and then a missing question once, at the field and w
     descendants(container).find((node) => node.getAttribute("aria-label") === label)!
 
   const title = field("quizz:subjectInputLabel")
+  act(() => editor.updateQuestion(0, { time: 30 }))
   act(pressSave)
   expectFieldError(title, "errors:quizz.subjectEmpty")
   expect(document.activeElement).toBe(title)
@@ -955,6 +956,7 @@ it("cancels a type change when Ctrl+S selects a different slide with a save erro
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [
     question, { ...question, question: "", answers: ["C", "D"] },
   ] }))
+  act(() => editor.setSubject("Edited"))
   const before = editor.questions
   switchType("vokabelliste")
   expect(hasText("quizz:typechange.confirmTitle")).toBe(true)
@@ -1073,6 +1075,7 @@ it.each([
     question: "2 + 2?", type: "mathematik", correct: 4, tolerance: 0, decimals: 0, time: 20, cooldown: 5,
     [field]: value,
   }] }))
+  act(() => editor.setSubject("Edited"))
   act(pressSave)
 
   const input = descendants(container).find((node) => node.getAttribute("data-testid") === `mathe-${field}`)!
@@ -1085,6 +1088,7 @@ it.each([
 it("keeps the save error of a slide while another slide is changed", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, question: "" }, question] }))
+  act(() => editor.setSubject("Edited"))
   act(pressSave)
   const message = "errors:quizz.questionEmpty"
   expect(hasText(message)).toBe(true)
@@ -1265,6 +1269,7 @@ it("asks for the missing match of a copied pair", async () => {
     ...question, type: "matching", answers: undefined, solutions: undefined,
     leftItems: [{ label: "Hund", options: ["wau", "miau"], correctIndex: 0 }, { label: "Katze", options: ["wau", "miau"], correctIndex: -1 }],
   }] }))
+  act(() => editor.setSubject("Edited"))
   act(pressSave)
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
   const field = descendants(container).find((node) => node.getAttribute("data-testid") === "matching-match-1")!
@@ -2058,6 +2063,24 @@ it("always says in the header what is saved", async () => {
   expect(shownState()).toBe("quizz:status.saved")
 })
 
+it.each(["ctrlKey", "metaKey"])("saves with %s+S only when the button could", async (modifier) => {
+  const press = () => {
+    const preventDefault = vi.fn()
+    act(() => keyboard?.({ [modifier]: true, key: "s", preventDefault }))
+    // The browser's own dialog never opens.
+    expect(preventDefault).toHaveBeenCalledOnce()
+  }
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  press()
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(shownState()).toBe("quizz:status.saved")
+
+  act(() => editor.setSubject("Changed"))
+  press()
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toMatchObject([{ subject: "Changed" }])
+})
+
 it("says when the browser stores no draft, also while typing goes on, until one is stored", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, quizz))
@@ -2229,6 +2252,17 @@ it("conflict_copy_keeps_both: saves my version as a copy and goes on with it", a
   expect(editor.subject).toBe("quizz:conflict.copyTitle Mine")
   expect(shownState()).toBe("quizz:status.saved")
   expect(storedDrafts()).toEqual([])
+})
+
+it("shortens a title of the greatest length until the copy can be saved", async () => {
+  const server = await runIntoConflict(`${"ä".repeat(254)}🦊`)
+  await act(async () => click("quizz:conflict.copy"))
+
+  const [{ subject }] = sent(EVENTS.QUIZZ.SAVE)
+  expect([...subject]).toHaveLength(255)
+  expect(subject).toMatch(/^quizz:conflict\.copyTitle ä+$/)
+  expect(server.quizzes.get("quiz-2")).toMatchObject({ subject })
+  expect(editor.subject).toBe(subject)
 })
 
 it("keeps the title and the conflict when the server refuses the copy", async () => {

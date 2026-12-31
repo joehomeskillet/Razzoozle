@@ -333,11 +333,11 @@ const PlayerNameSelect = ({
                 className={clsx(
                   "flex items-center gap-3 transition-colors",
                   assignment
-                    ? "min-h-11 shrink-0 border-b-2 border-b-ink border-s-4 ps-2 pe-3"
+                    ? "relative min-h-11 shrink-0 border-b-2 border-b-ink ps-3 pe-3"
                     : "rounded-lg border-2 border-hairline px-3.75 py-2.75",
-                  assignment && (isSelected || isActive) ? "border-s-ink bg-field-cream"
+                  // Keep the selection marker separate so it cannot bevel the divider.
+                  assignment && (isSelected || isActive) ? "bg-field-cream before:absolute before:inset-y-0 before:start-0 before:w-1 before:bg-ink"
                     : isActive && !isDisabledRow ? "bg-field-cream" : "bg-surface",
-                  assignment && !isSelected && !isActive && "border-s-transparent",
                   isActive && "outline-2 -outline-offset-2 outline-field-ink",
                   isDisabledRow ? "cursor-not-allowed" : "cursor-pointer hover:bg-field-cream",
                   isDisabledRow && !isActive && "opacity-50",

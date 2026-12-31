@@ -10,6 +10,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [Release 10.5.1] — 2026-12-31
+
+### Fixed
+
+- Ctrl+S and Cmd+S in the question editor follow the save button and leave an unchanged quiz alone.
+- The title of a copy is shortened by whole characters until its suffix fits, so a quiz with a very long title can be saved as a copy.
+- In the flower battle, the message about a power-up stays visible when the browser loses the WebGL graphics.
+- The report of an assignment shows one line above each list instead of two, and the state of a learner stands under the name. The dividers of the name list on the assignment page are straight.
+
 ## [Release 10.5] — 2026-12-31
 
 ### Added

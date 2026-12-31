@@ -114,7 +114,7 @@ export const GROWTH_STAGES: GrowthStageConfig[] = [
       "leaf-left-1": shown(),
       "leaf-right-1": shown(),
       "stem-upper": shown(),
-      bud: shown(0.45),
+      bud: shown(0.5),
     }),
   },
   {
@@ -125,7 +125,7 @@ export const GROWTH_STAGES: GrowthStageConfig[] = [
       "leaf-right-1": shown(),
       "stem-upper": shown(),
       "leaf-left-2": shown(),
-      bud: shown(0.6),
+      bud: shown(0.62),
     }),
   },
   {

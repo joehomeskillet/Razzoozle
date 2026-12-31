@@ -29,6 +29,19 @@ async function fits(page: Page) {
   expect(overflow).toEqual([])
 }
 
+test("workspace tabs and lists share one divider unless a selection bar is between them", async ({ page }) => {
+  await open(page, 390, "count=3")
+  const tabPanel = page.getByRole("tabpanel")
+  const tabBar = tabPanel.locator("xpath=preceding-sibling::*[1]")
+  const list = tabPanel.getByRole("group")
+  await expect(tabBar).toHaveCSS("border-bottom-width", "2px")
+  await expect(list).toHaveCSS("border-top-width", "0px", { timeout: 1000 })
+  await expect(list.locator(".workspace-row").first()).toHaveCSS("border-bottom-width", "1px")
+
+  await open(page, 390, "bulk&count=3")
+  await expect(list).toHaveCSS("border-top-width", "1px")
+})
+
 for (const lang of ["de", "fr", "zh"]) {
   test(`long titles and full detail fit at 320–1920 px (${lang})`, async ({ page }) => {
     await open(page, 320, `lang=${lang}&count=3`)

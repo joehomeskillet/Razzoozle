@@ -8,12 +8,12 @@
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · 🌐 **中文**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-8B5CF6.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-1A4460.svg)](LICENSE)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![7645 项测试通过](https://img.shields.io/badge/tests-7645%20passed-3DBFA0)
+![8982 项测试通过](https://img.shields.io/badge/tests-8982%20passed-26B6B0)
 
 **[▶ 在线演示](https://rust.razzoozle.xyz)** · **[🌐 展示](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 文档](docs/)** · **[报告问题](https://github.com/joehomeskillet/Razzoozle/issues)** · *衍生自 [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -88,7 +88,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 📺 | **投影仪展示 + 重启恢复** —— `/display` 和 `/satellite` 投影仪视图、低延迟模式、游戏状态与结果发送队列的自动检查点、重连宽限（`10 s`），以及用于 AI 工具控制的 MCP 服务器。 |
 | 🎛️ | **管理控制台的批量操作** —— 可同时选择并处理多个条目。 |
 
-第 10.0 版共有 **7645 项测试通过**（Web 5685 项、Common 341 项、Rust 工作区默认运行 1619 项）。另有 2504 项布局检查和 290 项端到端测试在 Chromium 中运行。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
+第 10.5.1 版共有 **8982 项测试通过**（Web 6885 项、Common 374 项、Rust 工作区默认运行 1723 项）。另有 3225 项布局检查和 345 项端到端测试在 Chromium 中运行。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
 
 服务器防护措施包括路径遍历白名单、最多 100 个进行中的游戏和每局 200 名玩家的上限、每个限流键每分钟 1200 次单人请求和每个账户每小时创建 60 场游戏的速率限制、登录与 PIN 限流，以及由服务器签发的主持人令牌。Docker 镜像包含存活检查（`rust/Dockerfile`）。历史负载测试达到 **600 名并发玩家**。
 

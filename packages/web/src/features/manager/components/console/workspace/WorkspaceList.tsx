@@ -54,7 +54,7 @@ export function WorkspaceList({ label, children }: WorkspaceListProps) {
   }
 
   return (
-    <div ref={list} role="group" aria-label={label} className={rowListClass} onKeyDown={navigate}
+    <div ref={list} role="group" aria-label={label} className={`workspace-list ${rowListClass}`} onKeyDown={navigate}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) updateTabStop(event.currentTarget, false)
       }}

@@ -138,7 +138,7 @@ const QuizzDrafts = () => {
   return (
     <>
       {drafts.length > 0 && (
-        <div className={clsx(rowListClass, "mb-3")}>
+        <div className={clsx(rowListClass, "workspace-list mb-3")}>
           {drafts.map((item, index) => {
             const title = item.draft.subject.trim() || t("quizz:draft.untitled")
             const date = formatDraftDate(item.draft.savedAt, locale)

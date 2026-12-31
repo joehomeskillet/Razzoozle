@@ -315,6 +315,49 @@ async function expectGardenPanels(page: Page) {
   return panels
 }
 
+/** Four plants in the colours of their teams, each over its own card. */
+async function expectStaticGarden(page: Page) {
+  const size = page.viewportSize()!
+  const panels = await expectGardenPanels(page)
+  const plants = await page.locator('[data-testid^="garden-team-slot-"]').evaluateAll(slots => slots.map(slot => {
+    const id = slot.getAttribute("data-team-id")!
+    const plant = slot.querySelector("svg[data-growth-stage]")!
+    const box = (element: Element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect()
+      return { left, right, top, bottom }
+    }
+    const blossom = ["#petals", "#bud"].map(part => plant.querySelector(part)!).find(part => getComputedStyle(part).opacity !== "0")
+    const shape = blossom?.querySelector("circle, ellipse, path")
+    const probe = plant.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "rect"))
+    probe.style.fill = `var(--flower-battle-petal-${id})`
+    const inTeamColour = shape && getComputedStyle(shape).fill === getComputedStyle(probe).fill
+    probe.remove()
+    const card = slot.querySelector('[data-testid="plant-team-card"]')!
+    /** Nothing else is painted on its middle. */
+    const uncovered = [plant, card].map(element => {
+      const { left, right, top, bottom } = (element === plant && blossom ? blossom : element).getBoundingClientRect()
+      return element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+    })
+    return {
+      id, inTeamColour, uncovered, card: box(card), blossom: blossom && box(blossom),
+      pot: box(plant.querySelector("#garden-pot")!), stem: box(plant.querySelector("#stem-lower")!),
+    }
+  }))
+  expect(plants.map(({ id, inTeamColour, uncovered }) => [id, inTeamColour, uncovered])).toEqual(
+    ["blue", "green", "red", "yellow"].map(id => [id, true, [true, true]]))
+  for (const { id, card, blossom, pot, stem } of plants) {
+    // From the blossom to the pot a grown plant takes a third of the screen, over its own card.
+    expect(pot.bottom - blossom!.top, id).toBeGreaterThan(size.height / 3)
+    // The team colour is large enough for the last row.
+    expect(blossom!.bottom - blossom!.top, id).toBeGreaterThan(readable(size))
+    expect(blossom!.bottom, id).toBeLessThan(pot.top)
+    expect(stem.bottom, id).toBeGreaterThan(pot.top)
+    expect(pot.bottom, id).toBeLessThanOrEqual(card.top)
+    expect(Math.abs((pot.left + pot.right - card.left - card.right) / 2), id).toBeLessThan(2)
+    expect(panels.filter(panel => crossing(panel, blossom!) || crossing(panel, pot)), id).toEqual([])
+  }
+}
+
 /** Paired screen and host alike: many teachers project the host. */
 async function expectReadable(page: Page, tightLanes = false) {
   const { texts, fish, hud, dom, canvas: { width, height } } = await readScene(page)
@@ -879,44 +922,43 @@ for (const [size, beamer] of [[sizes[1], true], [sizes[1], false], [sizes[2], tr
     await page.waitForTimeout(300)
     await shoot(page, `${beamer ? "" : "host-"}garden-static`)
 
+    await expectStaticGarden(page)
+  })
+}
+
+for (const [size, beamer] of [[sizes[1], true], [sizes[1], false], [sizes[2], true]] as const) {
+  test(`a WebGL context lost during the game leaves the garden and its standing on the ${beamer ? "display" : "host"} at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size)
+    const at = (stages: number[]) => garden({ teams: [...teamIds].sort().map((name, i) => ({
+      name, members: ["a", "b"], hp: 100, shield: 0, effects: [], growthStage: stages[i], sunPoints: 3 - i,
+    })) })
+    const standing = () => page.locator('[data-testid^="garden-team-slot-"]').evaluateAll(slots => slots.map(slot => [
+      slot.getAttribute("data-team-id"), Number(slot.querySelector("svg[data-growth-stage]")!.getAttribute("data-growth-stage")),
+      /\d+\/10/.exec(slot.querySelector('[data-testid="plant-team-card"]')!.textContent!)![0],
+    ]))
+    const expected = (stages: number[]) => [...teamIds].sort().map((id, i) => [id, stages[i], `${stages[i]}/10`])
+
+    await show(page, at([5, 5, 5, 5]), { beamer })
+    // The next answers arrive before the context is gone.
+    await render(page, { data: at([8, 6, 9, 5]), beamer, lang: "de" })
+    await page.locator('[data-ready="true"] canvas').evaluate((canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl")
+      context!.getExtension("WEBGL_lose_context")!.loseContext()
+    })
+    await page.getByTestId("garden-static-fallback").waitFor()
+    await expect(page.locator("canvas")).toHaveCount(0)
+    expect(await standing()).toEqual(expected([8, 6, 9, 5]))
+    await expectStaticGarden(page)
+
+    // The game goes on: the next standing and a power-up.
+    await render(page, { data: at([10, 7, 9, 6]), beamer, lang: "de" })
+    await expect.poll(standing).toEqual(expected([10, 7, 9, 6]))
+    await page.evaluate(() => (window as unknown as { receive: (event: string, payload: object) => void }).receive(
+      "game:flowerBattle:powerupApplied", { gameId: "game-1", sourceTeamId: "green", optionId: "acid_rain", targetTeamId: "blue", applied: {} }))
+    await page.waitForTimeout(400)
     const panels = await expectGardenPanels(page)
-    const plants = await page.locator('[data-testid^="garden-team-slot-"]').evaluateAll(slots => slots.map(slot => {
-      const id = slot.getAttribute("data-team-id")!
-      const plant = slot.querySelector("svg[data-growth-stage]")!
-      const box = (element: Element) => {
-        const { left, right, top, bottom } = element.getBoundingClientRect()
-        return { left, right, top, bottom }
-      }
-      const blossom = ["#petals", "#bud"].map(part => plant.querySelector(part)!).find(part => getComputedStyle(part).opacity !== "0")
-      const shape = blossom?.querySelector("circle, ellipse, path")
-      const probe = plant.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "rect"))
-      probe.style.fill = `var(--flower-battle-petal-${id})`
-      const inTeamColour = shape && getComputedStyle(shape).fill === getComputedStyle(probe).fill
-      probe.remove()
-      const card = slot.querySelector('[data-testid="plant-team-card"]')!
-      /** Nothing else is painted on its middle. */
-      const uncovered = [plant, card].map(element => {
-        const { left, right, top, bottom } = (element === plant && blossom ? blossom : element).getBoundingClientRect()
-        return element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
-      })
-      return {
-        id, inTeamColour, uncovered, card: box(card), blossom: blossom && box(blossom),
-        pot: box(plant.querySelector("#garden-pot")!), stem: box(plant.querySelector("#stem-lower")!),
-      }
-    }))
-    expect(plants.map(({ id, inTeamColour, uncovered }) => [id, inTeamColour, uncovered])).toEqual(
-      ["blue", "green", "red", "yellow"].map(id => [id, true, [true, true]]))
-    for (const { id, card, blossom, pot, stem } of plants) {
-      // From the blossom to the pot a grown plant takes a third of the screen, over its own card.
-      expect(pot.bottom - blossom!.top, id).toBeGreaterThan(size.height / 3)
-      // The team colour is large enough for the last row.
-      expect(blossom!.bottom - blossom!.top, id).toBeGreaterThan(readable(size))
-      expect(blossom!.bottom, id).toBeLessThan(pot.top)
-      expect(stem.bottom, id).toBeGreaterThan(pot.top)
-      expect(pot.bottom, id).toBeLessThanOrEqual(card.top)
-      expect(Math.abs((pot.left + pot.right - card.left - card.right) / 2), id).toBeLessThan(2)
-      expect(panels.filter(panel => crossing(panel, blossom!) || crossing(panel, pot)), id).toEqual([])
-    }
+    expect(panels.find(({ label }) => label === "flower-event-bubble-card")?.text).toBe("Team Wolf: Saurer Regen")
+    await shoot(page, `${beamer ? "" : "host-"}garden-lost`)
   })
 }
 

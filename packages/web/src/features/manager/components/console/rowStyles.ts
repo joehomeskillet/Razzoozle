@@ -14,9 +14,11 @@
  * Ref: SDD docs/specs/manager-row-system.md §3.1 (R13)
  */
 
+// Use the row borders alone when a section heading or the previous list already draws a line.
+export const rowDividersClass = "*:border-b *:border-line"
 // Lines above, between and below the rows. The last line belongs to the last row, because
 // the list itself may be taller. Margin and line put the first row 2px below the SelectionBar.
-export const rowListClass = "mt-px border-t border-line *:border-b *:border-line"
+export const rowListClass = `mt-px border-t border-line ${rowDividersClass}`
 export const rowShellBase = "transition-colors"
 export const rowShellPadding = "min-h-14 px-4 py-1.5"
 export const rowRestState = "bg-surface"

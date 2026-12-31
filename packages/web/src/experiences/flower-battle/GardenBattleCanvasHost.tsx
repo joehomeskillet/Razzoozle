@@ -89,6 +89,8 @@ interface StaticFallbackProps {
   recipeVersion?: number | string
   fallback?: ReactNode
   reason: "static" | "error"
+  /** The power-up message, which the scene itself does not know. */
+  bubble: ReactNode
 }
 
 function GardenStaticFallback({
@@ -97,6 +99,7 @@ function GardenStaticFallback({
   recipeVersion = CURRENT_GARDEN_RECIPE_VERSION,
   fallback,
   reason,
+  bubble,
 }: StaticFallbackProps) {
   const { t } = useTranslation()
   return (
@@ -115,6 +118,7 @@ function GardenStaticFallback({
           teams={teams}
         />
       )}
+      {bubble}
     </div>
   )
 }
@@ -309,11 +313,15 @@ export function GardenBattleCanvasHost({
     }
   }, [renderedTeams, phase, seed, season, winnerTeamIds])
 
+  // WP-D-2: transient comic speech bubble for power-up events (SDD §20.5). Sits
+  // in the sky under the presenter HUD row, clear of the cards and the clock.
+  const bubble = <FlowerEventBubble event={currentEvent} onDismiss={dismissBubble} />
   const resolveFallback = makeGardenFallback({
     teams: renderedTeams,
     seed,
     recipeVersion,
     fallback,
+    bubble,
   })
 
   return (
@@ -343,10 +351,7 @@ export function GardenBattleCanvasHost({
               canvas. Renders only when teams exist; static-fallback path
               already covers the cards via FlowerGardenScene. */}
           <GardenTeamOverlay teams={renderedTeams} viewport={overlayViewport} />
-          {/* WP-D-2: transient comic speech bubble for power-up events
-              (SDD §20.5). Sits in the sky under the presenter HUD row, so it
-              never covers a plant, a card or the clock. */}
-          <FlowerEventBubble event={currentEvent} onDismiss={dismissBubble} />
+          {bubble}
         </>
       }
       backgroundToken={GARDEN_CANVAS_BACKGROUND}

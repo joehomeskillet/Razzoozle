@@ -5,7 +5,7 @@ import {
   EmptyState,
   ListRow,
   SectionCard,
-  rowListClass,
+  rowDividersClass,
 } from "@razzoozle/web/features/manager/components/console"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import { Activity, Gamepad2 } from "lucide-react"
@@ -68,7 +68,7 @@ export const ObservabilityCard = ({
       }
     >
       <div className="space-y-4">
-        <div className={rowListClass}>
+        <div className={rowDividersClass}>
           <ListRow
             title={t("dev.observability.serverHealth")}
             onClick={openEndpoint("/api/v1/health")}
@@ -76,7 +76,7 @@ export const ObservabilityCard = ({
           />
         </div>
 
-        <div className={rowListClass}>
+        <div className={rowDividersClass}>
           {games.length === 0 ? (
             <EmptyState
               icon={Gamepad2}
@@ -93,7 +93,7 @@ export const ObservabilityCard = ({
           )}
         </div>
 
-        <div className={rowListClass}>
+        <div className={rowDividersClass}>
           {snapshot === null ? (
             <EmptyState
               icon={Activity}
@@ -136,7 +136,7 @@ export const ObservabilityCard = ({
           )}
         </div>
 
-        <div className={rowListClass}>
+        <div className={rowDividersClass}>
           {displays.length === 0 ? (
             <EmptyState
               icon={Activity}
@@ -159,7 +159,7 @@ export const ObservabilityCard = ({
           )}
         </div>
 
-        <div className={rowListClass}>
+        <div className={rowDividersClass}>
           <ListRow
             title={t("dev.observability.eventCatalog")}
             meta={t("dev.observability.sampledRedacted")}
@@ -171,7 +171,7 @@ export const ObservabilityCard = ({
         {(typeof grafanaUrl === "string" && grafanaUrl.length > 0) ||
         (typeof lokiUrl === "string" && lokiUrl.length > 0) ||
         (typeof prometheusUrl === "string" && prometheusUrl.length > 0) ? (
-          <div className={rowListClass}>
+          <div className={rowDividersClass}>
             {typeof grafanaUrl === "string" && grafanaUrl.length > 0 && (
               <ListRow
                 title={t("dev.observability.grafana")}

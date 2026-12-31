@@ -1,4 +1,4 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, SUBJECT_MAX_CHARS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
@@ -27,6 +27,7 @@ import {
   updateTemplate,
   type TemplateMeta,
 } from "@razzoozle/web/lib/templatesApi"
+import { splitGraphemes } from "@razzoozle/web/utils/splitGraphemes"
 import { useBlocker, useNavigate } from "@tanstack/react-router"
 import clsx from "clsx"
 import {
@@ -162,6 +163,15 @@ export const validateEditorQuiz = <T extends Question>(
     }
   }
   return { result, completed, errors }
+}
+
+/** Shortens the title by whole characters until the translated suffix fits. The limit counts code points. */
+export const copyTitle = (title: string, t: (key: string, options: { title: string }) => string) => {
+  const name = (short: string) => t("quizz:conflict.copyTitle", { title: short })
+  let room = SUBJECT_MAX_CHARS - (Array.from(name("x")).length - 1)
+  const characters = splitGraphemes(title)
+  const cut = characters.findIndex((character) => (room -= Array.from(character).length) < 0)
+  return name(cut < 0 ? title : characters.slice(0, cut).join("").trimEnd())
 }
 
 /** A sent create whose result is still open. It outlives a reload in the local draft. */
@@ -532,13 +542,16 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
     if (isConnected && socket.connected && request?.interrupted) transmit(request)
   })
 
+  const saveDisabled = !isConnected || saveStatus !== "idle" || draftOffered
+  const canSave = isDirty && !saveDisabled
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.ctrlKey && !event.metaKey) return
       const key = event.key.toLowerCase()
       if (key === "s") {
         event.preventDefault()
-        if (!dialog && !panel && blocker.status === "idle" && !document.querySelector(OPEN_LAYER)) handleSave()
+        if (canSave && !dialog && !panel && blocker.status === "idle" && !document.querySelector(OPEN_LAYER)) handleSave()
       } else if (key === "z" && !event.shiftKey && !event.altKey && !event.defaultPrevented) {
         const target = event.target as HTMLElement | null
         if (target?.isContentEditable || target?.tagName === "TEXTAREA") return
@@ -567,7 +580,6 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
     setPanel(checked ? "template" : null)
   }
 
-  const saveDisabled = !isConnected || saveStatus !== "idle" || draftOffered
   const isSaving = saveStatus === "saving"
   const leaveOpen = blocker.status === "blocked" && !pending.current?.proceed
   const state = saveState({ dirty: isDirty, connected: isConnected, status: saveStatus, conflict, draft: draftState })
@@ -590,7 +602,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
         blocker.proceed?.()
         break
       case "copy":
-        handleSave(undefined, "asNew", t("quizz:conflict.copyTitle", { title: subject }))
+        handleSave(undefined, "asNew", copyTitle(subject, t))
         break
       case "overwrite":
         handleSave(undefined, "overwrite")
@@ -615,7 +627,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
       variant={isDirty && !previewing ? "primary" : "secondary"}
       className="shrink-0"
       onClick={() => handleSave()}
-      disabled={saveDisabled || !isDirty}
+      disabled={!canSave}
       aria-busy={isSaving}
     >
       {isSaving && <Loader className="size-4" />}

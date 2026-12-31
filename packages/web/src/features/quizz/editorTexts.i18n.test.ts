@@ -1,6 +1,7 @@
 import { createInstance } from "i18next"
 import { beforeAll, describe, expect, it } from "vitest"
 
+import { copyTitle } from "./components/QuizzEditorHeader"
 import deManager from "../../locales/de/manager.json"
 import deQuizz from "../../locales/de/quizz.json"
 import enManager from "../../locales/en/manager.json"
@@ -132,6 +133,32 @@ describe.each(Object.keys(resources))("editor texts in %s", (lng) => {
     ]
 
     expect(broken).toEqual([])
+  })
+})
+
+describe.each(Object.keys(resources))("title of a copy in %s", (lng) => {
+  const family = "👨‍👩‍👧"
+  const t = (key: string, options: { title: string }) =>
+    i18n.t(key, { ...options, lng, interpolation: { escapeValue: false } })
+
+  it.each([
+    ["an emoji at the end", `${"ä".repeat(254)}🦊`, /^ä+$/u],
+    ["only composed emoji", family.repeat(51), new RegExp(`^(${family})+$`, "u")],
+    ["a word at the cut", "Quiz ".repeat(51), /^(Quiz )*(Q|Qu|Qui|Quiz)$/u],
+  ])("fits the limit and stays readable with %s", (_name, title, kept) => {
+    expect([...title]).toHaveLength(255)
+    const [before, after] = t("quizz:conflict.copyTitle", { title: "|" }).split("|")
+    const copy = copyTitle(title, t)
+
+    expect([...copy].length).toBeLessThanOrEqual(255)
+    // A composed emoji counts up to five characters here and is dropped whole.
+    expect([...copy].length).toBeGreaterThan(249)
+    expect(copy.endsWith(after)).toBe(true)
+    expect(copy.slice(before.length, -after.length)).toMatch(kept)
+  })
+
+  it("leaves a title that fits as it is", () => {
+    expect(copyTitle("Rund & rund", t)).toBe(t("quizz:conflict.copyTitle", { title: "Rund & rund" }))
   })
 })
 

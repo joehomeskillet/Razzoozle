@@ -1,7 +1,7 @@
 import {
   ListRow,
   SectionCard,
-  rowListClass,
+  rowDividersClass,
 } from "@razzoozle/web/features/manager/components/console"
 import { Download, ScrollText } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -21,7 +21,7 @@ export const LogsCard = ({ withToken }: LogsCardProps) => {
       title={t("dev.logs.title")}
       description={t("dev.logs.description")}
     >
-      <div className={rowListClass}>
+      <div className={rowDividersClass}>
         <ListRow
           title={t("dev.logs.server")}
           actions={[
