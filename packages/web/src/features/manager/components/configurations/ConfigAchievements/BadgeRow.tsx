@@ -1,5 +1,5 @@
 import { BONUS_MAX, type AchievementId } from "@razzoozle/common/achievements"
-import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
+import AchievementBadge from "@razzoozle/web/features/game/achievements/AchievementBadge"
 import { fieldLabel } from "../../console/formStyles"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
@@ -93,7 +93,7 @@ const BadgeRow = ({
       }`}
     >
       <div className="col-start-1 row-start-1">
-        <AchievementMedal id={id} tier={tier} size="sm" />
+        <AchievementBadge id={id} tier={tier} size="sm" threshold={state.threshold} locked={!state.enabled} />
       </div>
       <div className="col-start-2 row-start-1 min-w-0 lg:hidden">
         <p className="text-base font-semibold wrap-anywhere hyphens-auto text-ink">
@@ -211,12 +211,12 @@ const BadgeRow = ({
       >
         <span
           aria-hidden="true"
-          className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
+          className={`relative inline-flex h-7 w-12 items-center rounded-sm transition-colors ${
             state.enabled ? "bg-brand-primary" : "bg-surface-5"
           }`}
         >
           <span
-            className={`inline-block size-5 rounded-full bg-surface shadow transition-transform ${
+            className={`inline-block size-5 rounded-xs bg-surface transition-transform ${
               state.enabled ? "translate-x-6" : "translate-x-1"
             }`}
           />

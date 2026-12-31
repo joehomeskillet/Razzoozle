@@ -5,6 +5,7 @@ import {
 import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Loader from "@razzoozle/web/components/Loader"
 import { Brand } from "@razzoozle/web/components/Background"
+import Button from "@razzoozle/web/components/Button"
 import { setHideConnectionLoading } from "@razzoozle/web/components/Toaster"
 import {
   useEvent,
@@ -152,15 +153,17 @@ const DisplayRegisterPage = () => {
         <h1 id="display-pairing-title" className="mx-auto flex w-full max-w-md items-center justify-center text-[6vh] leading-tight font-extrabold tracking-tight max-sm:text-[min(6vh,9vw)] *:overflow-visible *:whitespace-normal *:wrap-anywhere [&>.brand-word]:h-20 [&>.brand-word]:max-h-[12vh] [&>img]:max-h-[12vh]">
           <Brand theme={theme} />
         </h1>
-        <button
+        <Button
+          variant="stage"
+          size="icon"
           type="button"
           onClick={toggleFullscreen}
           title={t("display:fullscreen", { defaultValue: "Vollbild" })}
           aria-label={t("display:fullscreen", { defaultValue: "Vollbild" })}
-          className="absolute top-0 right-0 flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-hairline bg-surface p-[1.4vh] text-field-ink transition-colors hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
+          className="absolute top-0 right-0 min-h-11 min-w-11 border-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink lg:size-14"
         >
-          <Maximize className="h-[3vh] w-[3vh]" />
-        </button>
+          <Maximize aria-hidden />
+        </Button>
       </header>
 
       <div
@@ -188,30 +191,26 @@ const DisplayRegisterPage = () => {
             )}
           </div>
           {showsCode && (
-            <div className="flex w-full flex-col items-center gap-[3vh]">
-              <p className={`${LINE} font-medium`}>
-                {kept
-                  ? t("display:kept")
-                  : t("display:enterCode", {
-                      defaultValue: "Enter this code in the Razzoozle admin on your phone",
-                    })}
-              </p>
-
-              <div className="rounded-theme border border-hairline bg-surface px-[6vw] py-[4vh] shadow-flat">
-                {/* Six of the widest letters must fit the width of the screen.
-                    The margin takes back the letter spacing after the last one. */}
-                <span className="-mr-[0.15em] font-display text-[min(14vh,10vw)] leading-none font-extrabold tracking-[0.15em] text-field-ink tabular-nums slashed-zero">
+            <div className="flex w-full max-w-6xl flex-col items-center gap-6 lg:flex-row lg:justify-between lg:gap-12 2xl:max-w-none">
+              <div className="flex w-full min-w-0 flex-col gap-4 text-left">
+                <p className={`${LINE} max-w-xl font-medium text-balance 2xl:max-w-none`}>
+                  {kept
+                    ? t("display:kept")
+                    : t("display:enterCode", {
+                        defaultValue: "Enter this code in the Razzoozle admin on your phone",
+                      })}
+                </p>
+                {/* Six of the widest letters must fit the width of the screen. */}
+                <span className="font-display text-4xl leading-none font-extrabold tracking-widest tabular-nums slashed-zero sm:text-stage-hero">
                   {registration.code}
                 </span>
-              </div>
-
-              <div className="mt-[1vh] flex flex-col items-center gap-[1.5vh]">
-                <div className="w-[24vh] max-w-full rounded-theme border border-hairline bg-surface p-[1.4vh] shadow-flat">
-                  <QRCode size={320} value={joinUrl} />
-                </div>
                 <p className={`${LINE} font-semibold wrap-anywhere`}>
                   {joinUrl}
                 </p>
+              </div>
+
+              <div className="w-48 max-w-full shrink-0 rounded-sm bg-surface p-3 md:w-72 md:p-5 lg:w-80 2xl:w-90">
+                <QRCode size={320} value={joinUrl} />
               </div>
             </div>
           )}
@@ -219,11 +218,7 @@ const DisplayRegisterPage = () => {
       </div>
 
       {!kept && (
-        <p className={`flex shrink-0 items-center gap-[1.2vh] ${LINE} font-semibold`}>
-          <span className="relative flex h-[1.6vh] w-[1.6vh]">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/40" />
-            <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/40" />
-          </span>
+        <p className={`stage-board-below w-full max-w-6xl shrink-0 pt-3 text-left ${LINE} font-semibold 2xl:max-w-none`}>
           {t("display:waitingForManager", {
             defaultValue: "Waiting for manager to pair…",
           })}

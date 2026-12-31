@@ -91,7 +91,7 @@ const NavItem = ({
       <span
         aria-live="polite"
         className={clsx(
-          "inline-flex min-w-5 items-center justify-center rounded-full bg-surface-3 px-1.5 py-0.5 text-xs font-semibold text-ink-muted tabular-nums",
+          "inline-flex min-w-5 items-center justify-center rounded-sm bg-surface-3 px-1.5 py-0.5 text-xs font-semibold text-ink-muted tabular-nums",
           !isVertical && hasBadge && "absolute -top-0.5 -right-0.5 sm:static",
           !hasBadge && "sr-only",
         )}

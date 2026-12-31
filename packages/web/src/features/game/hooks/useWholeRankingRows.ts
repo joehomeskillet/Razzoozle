@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type UIEvent } from "react"
 
 /** A host can scroll the list. The first scroll shows the rows that did not fit. */
-export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, teamCount = 0) {
+export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, teamCount = 0, fitText = false) {
   const viewport = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   // The hint below the frame: over its end by a negative margin, or in a row that costs
@@ -57,6 +57,13 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
         const beside = teamCount > 0 && frame.clientWidth >= 600 && stackedCount < rows.length
         return [beside ? count : stackedCount, beside]
       }
+      // Measure the entire bank without the hint before giving up any words.
+      if (fitText) {
+        for (const size of ["hero", "question", "row", "value"]) {
+          frame.style.fontSize = `var(--text-stage-${size})`
+          if (fit(height)[0] === rows.length) break
+        }
+      }
       let [visible, beside] = fit(height)
       // Only missing names need the hint, and only the hint costs a name its place.
       if (visible < rows.length && row) [visible, beside] = fit(height - row.offsetHeight)
@@ -72,8 +79,12 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
     observer.observe(frame)
     observer.observe(content)
     if (teams) observer.observe(teams)
-    return () => observer.disconnect()
-  }, [rows, enabled, teamCount])
+    if (fitText) document.fonts.addEventListener("loadingdone", measure)
+    return () => {
+      observer.disconnect()
+      if (fitText) document.fonts.removeEventListener("loadingdone", measure)
+    }
+  }, [rows, enabled, teamCount, fitText])
 
   return {
     viewport,

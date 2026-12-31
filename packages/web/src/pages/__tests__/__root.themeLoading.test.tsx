@@ -10,6 +10,7 @@ import {
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { useLandscapeFit, type LandscapeFit } from "@razzoozle/web/components/landscapeFit"
 import { registerScene } from "@razzoozle/web/features/theme/apply"
+import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useScene, type Scene, type Surface } from "@razzoozle/web/features/theme/scene"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { act, type ComponentType } from "react"
@@ -36,7 +37,7 @@ vi.mock("@razzoozle/web/lib/api", () => ({ fetchWithAuth: (...args: unknown[]) =
 
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: (opts: unknown) => opts,
-  Outlet: outlet,
+  Outlet: () => outlet(),
   useRouterState: ({ select }: { select: (state: unknown) => string }) =>
     select({ location: { pathname, search: {} } }),
 }))
@@ -68,7 +69,9 @@ describe("landscape behind the pages", () => {
   let answer: (response: object) => void
 
   const landscapes = () => classesIn(container).filter((name) => name.split(" ").includes("landscape")).length
-  const drawings = () => nodesIn(container).map((el) => el.getAttribute?.("viewBox")).filter(Boolean)
+  const drawings = () => nodesIn(container).map((el) => el.getAttribute?.("data-figures")).filter(Boolean)
+  const asks = () => nodesIn(container).some((el) => el.getAttribute?.("transform")?.startsWith("translate(-7 -247)"))
+  const rises = () => nodesIn(container).some((el) => el.getAttribute?.("data-rise") != null)
   const styles = () => nodesIn(container).filter((el) => el.tagName === "STYLE")
     .map((el) => (el as unknown as { textContent: string }).textContent)
   let reserved: string | undefined
@@ -93,6 +96,7 @@ describe("landscape behind the pages", () => {
     soloTheme.mockReset().mockResolvedValue({ ok: false })
     outlet.mockClear()
     useThemeStore.setState(useThemeStore.getInitialState(), true)
+    usePlayerStore.getState().reset()
     const doc = createDomDocument()
     vi.stubGlobal("document", Object.assign(doc, {
       documentElement: Object.assign(doc.createElement("html"), {
@@ -157,11 +161,11 @@ describe("landscape behind the pages", () => {
       expect(parseFloat(reserved!)).toBeCloseTo(214, 0)
 
       await act(async () => {
-        answer({ ok: true, json: async () => ({ appTitle: "Schule" }) })
+        answer({ ok: true, json: async () => ({ appTitle: "Schule", characterMode: "full" }) })
         await vi.waitFor(() => expect(useThemeStore.getState().loaded).toBe(true))
       })
       expect(useThemeStore.getState().theme.appTitle).toBe("Schule")
-      expect(drawings()).toEqual(["0 0 390 214"])
+      expect(drawings()).toEqual(["duo"])
       expect(parseFloat(reserved!)).toBeCloseTo(214, 0)
     },
   )
@@ -169,20 +173,45 @@ describe("landscape behind the pages", () => {
   const beamer = () => vi.stubGlobal("window", Object.assign(window, { innerWidth: 1366, innerHeight: 768 }))
 
   it.each(["/party/manager/game-a", "/display/play", "/satellite/game-a"])(
-    "draws exactly one landscape in the waiting room on %s at once",
+    "keeps the place free at once and draws one scene in the waiting room on %s with the design",
     async (path) => {
       beamer()
       await open(path, { scene: "lobby", surface: "stage" })
-      expect(drawings()).toEqual(["0 0 1366 176"])
+      expect(parseFloat(reserved!)).toBeCloseTo(123.3, 0)
+      expect(drawings()).toEqual([])
+      act(() => pushStored(DEFAULT_THEME))
+      expect(drawings()).toEqual(["pair"])
       expect(parseFloat(reserved!)).toBeCloseTo(123.3, 0)
     },
   )
+
+  // The design of a quiz can arrive before the global one, which may switch the figures off.
+  it.each([
+    ["/party/game-a", lobby],
+    ["/party/manager/game-a", { scene: "lobby", surface: "stage" }],
+  ] as const)("never shows figures on %s that the global design takes away again", async (path, page) => {
+    if (page.surface === "stage") beamer()
+    await open(path, page)
+    act(() => useThemeStore.getState().setPlayTheme(DEFAULT_THEME))
+    expect(drawings()).toEqual([])
+    act(() => pushStored({ ...DEFAULT_THEME, characterMode: "off" }))
+    expect(drawings()).toEqual([])
+    act(() => useThemeStore.getState().setPlayTheme({ ...DEFAULT_THEME, characterMode: "full" }))
+    expect(drawings()).toHaveLength(1)
+  })
+
+  it("draws at once what the design of the quiz has chosen itself", async () => {
+    await open("/party/game-a", lobby)
+    act(() => useThemeStore.getState().setPlayTheme({ ...DEFAULT_THEME, characterMode: "full" }))
+    expect(useThemeStore.getState().loaded).toBe(false)
+    expect(drawings()).toEqual(["duo"])
+  })
 
   it.each(["/", "/manager"])("shows the picture of the waiting room on %s in a wide window", async (path) => {
     beamer()
     useThemeStore.getState().setTheme(DEFAULT_THEME)
     await open(path)
-    expect(drawings()).toEqual(["0 0 1366 176"])
+    expect(drawings()).toEqual(["pair"])
     expect(parseFloat(reserved!)).toBeCloseTo(123.3, 0)
   })
 
@@ -220,8 +249,11 @@ describe("landscape behind the pages", () => {
     await open(path, { scene: "question", surface: "stage" })
     expect(landscapes()).toBe(0)
     expect(reserved).toBe("0px")
+    await open(path, { scene: "podium", surface: "stage" })
+    expect(landscapes()).toBe(1)
     await open(path, { scene: "ranking", surface: "stage" })
-    expect(parseFloat(reserved!)).toBeCloseTo(95.1, 0)
+    expect(landscapes()).toBe(0)
+    expect(reserved).toBe("0px")
     await open("/manager/config")
     expect(landscapes()).toBe(0)
     expect(reserved).toBe("0px")
@@ -236,8 +268,10 @@ describe("landscape behind the pages", () => {
     expect(landscapes()).toBe(0)
     expect(reserved).toBe("0px")
     await open("/display/play")
-    act(() => { registerScene(["lobby", "stage"]) })
+    let leave: ReturnType<typeof registerScene>
+    act(() => { leave = registerScene(["lobby", "stage"]) })
     expect(parseFloat(reserved!)).toBeCloseTo(123.3, 0)
+    act(() => leave?.())
   })
 
   it.each([
@@ -254,6 +288,141 @@ describe("landscape behind the pages", () => {
       expect(reserved === "0px").toBe(other === slot)
       setAnimated(other, "creamBackdrop")
     }
+  })
+
+  const school = { logo: "/theme/school.svg" }
+  const onStage = (scene: Scene) => ({ scene, surface: "stage" }) as const
+
+  // On a phone nothing moves with the setting: the place stays as high as ever. The beamer and
+  // the wide entry give it back.
+  it.each([
+    ["/", undefined, { characterMode: "off" }, 0, 214],
+    ["/", undefined, school, 0, 214],
+    ["/", undefined, { ...school, characterMode: "full" }, 1, 214],
+    ["/", undefined, { characterMode: "reduced" }, 1, 214],
+    ["/party/game-a", lobby, { characterMode: "off" }, 0, 214],
+    ["/party/game-a", lobby, { appTitle: "Schule" }, 0, 214],
+    ["/party/manager/game-a", onStage("lobby"), school, 0, 0],
+    ["/party/manager/game-a", onStage("lobby"), { characterMode: "reduced" }, 1, 123.3],
+    ["/party/manager/game-a", onStage("podium"), { characterMode: "reduced" }, 0, 0],
+    ["/party/manager/game-a", onStage("podium"), { characterMode: "full" }, 1, 119.7],
+  ] satisfies [string, typeof view, Partial<Theme>, number, number][])(
+    "figures and place follow the setting on %s %j with %j: %i, %d px", async (path, page, theme, count, place) => {
+      if (page?.surface === "stage") beamer()
+      await open(path, page)
+      expect(parseFloat(reserved!)).toBeGreaterThan(0)
+      act(() => pushStored({ ...DEFAULT_THEME, ...theme }))
+      expect(drawings()).toHaveLength(count)
+      expect(Math.abs(parseFloat(reserved!) - place)).toBeLessThan(0.5)
+    },
+  )
+
+  it("frees the place on the wide entry without figures", async () => {
+    beamer()
+    await open("/")
+    expect(parseFloat(reserved!)).toBeCloseTo(123.3, 0)
+    act(() => pushStored({ ...DEFAULT_THEME, characterMode: "off" }))
+    expect(drawings()).toEqual([])
+    expect(reserved).toBe("0px")
+  })
+
+  it("asks above the PIN only and not in the name step", async () => {
+    pushStored(DEFAULT_THEME)
+    await open("/")
+    expect(asks()).toBe(true)
+    act(() => usePlayerStore.getState().join("game-a"))
+    expect(drawings()).toEqual(["duo"])
+    expect(asks()).toBe(false)
+    act(() => usePlayerStore.getState().reset())
+    await open("/party/game-a", lobby)
+    expect(asks()).toBe(false)
+  })
+
+  it("shows the pair on an upright tablet", async () => {
+    vi.stubGlobal("window", Object.assign(window, { innerWidth: 768, innerHeight: 1024 }))
+    pushStored(DEFAULT_THEME)
+    // The form stays in the middle: the pair stands beside and below it and reserves nothing.
+    await open("/")
+    expect(drawings()).toEqual(["pair"])
+    expect(reserved).toBe("0px")
+    // A board has to leave its ground open there.
+    await open("/party/game-a", lobby)
+    expect(drawings()).toEqual(["pair"])
+    expect(parseFloat(reserved!)).toBeCloseTo(153.6, 0)
+    act(() => pushStored({ ...DEFAULT_THEME, characterMode: "off" }))
+    expect(drawings()).toEqual([])
+    expect(reserved).toBe("0px")
+  })
+
+  it("lets the figures come up once when a game is entered", async () => {
+    pushStored(DEFAULT_THEME)
+    await open("/")
+    expect(rises()).toBe(false)
+    await open("/party/game-a", lobby)
+    expect(rises()).toBe(true)
+    // A new state of the same waiting room, also after a lost connection.
+    isConnected = false
+    await open("/party/game-a", { ...lobby })
+    isConnected = true
+    await open("/party/game-a", { ...lobby })
+    expect(landscapes()).toBe(1)
+    // Away for a question, the choice of a face or a new connection, then back.
+    await open("/party/game-a", { scene: "question", surface: "phone" })
+    await open("/party/game-a", lobby)
+    expect(landscapes()).toBe(1)
+    expect(rises()).toBe(false)
+    await open("/party/game-b", lobby)
+    expect(rises()).toBe(true)
+  })
+
+  // A beamer stays on one address for every game it shows.
+  it("lets the figures come up for each game on a paired display", async () => {
+    beamer()
+    pushStored(DEFAULT_THEME)
+    const room = onStage("lobby")
+    await open("/display")
+    await open("/display/play", onStage("work"))
+    act(() => pairDisplay({ gameId: "game-a" }))
+    await open("/display/play", room)
+    expect(rises()).toBe(true)
+    await open("/display/play", onStage("question"))
+    // Paired with the same game again after a lost connection.
+    act(() => pairDisplay({ gameId: "game-a" }))
+    await open("/display/play", room)
+    expect(drawings()).toEqual(["pair"])
+    expect(rises()).toBe(false)
+    // The next game in the same tab, with and without a way over the pairing page.
+    act(() => pairDisplay({ gameId: "game-b" }))
+    expect(rises()).toBe(true)
+    await open("/display")
+    await open("/display/play", onStage("work"))
+    act(() => pairDisplay({ gameId: "game-c" }))
+    await open("/display/play", room)
+    expect(rises()).toBe(true)
+  })
+
+  it("keeps the figures still when a display paired by PIN is loaded again", async () => {
+    beamer()
+    vi.stubGlobal("sessionStorage", { getItem: (key: string) => key === "display.pinGameId" ? "game-a" : null })
+    pushStored(DEFAULT_THEME)
+    await open("/display/play", onStage("work"))
+    act(() => pairDisplay({ gameId: "game-a" }))
+    await open("/display/play", onStage("lobby"))
+    expect(drawings()).toEqual(["pair"])
+    expect(rises()).toBe(false)
+    act(() => pairDisplay({ gameId: "game-b" }))
+    expect(rises()).toBe(true)
+  })
+
+  it.each([
+    ["after a reload inside the game", "/party/game-a", {}],
+    ["with reduced characters", "/", { characterMode: "reduced" }],
+  ] as const)("keeps the figures still %s", async (_, from, theme) => {
+    pushStored({ ...DEFAULT_THEME, ...theme })
+    await open(from, from === "/" ? undefined : lobby)
+    await open("/party/game-a", lobby)
+    expect(drawings()).toEqual(["duo"])
+    expect(rises()).toBe(false)
   })
 
   it.each([
@@ -393,7 +562,7 @@ describe("landscape behind the pages", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(3999) })
     expect(drawings()).toEqual([])
     await act(async () => { await vi.advanceTimersByTimeAsync(1) })
-    expect(drawings()).toEqual(["0 0 390 214"])
+    expect(drawings()).toEqual(["duo"])
     expect(useThemeStore.getState().loaded).toBe(false)
 
     if (pushed) act(() => pushTheme({ ...DEFAULT_THEME, appTitle: "Vom Socket" }))

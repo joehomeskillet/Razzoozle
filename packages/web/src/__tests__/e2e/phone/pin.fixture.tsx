@@ -4,6 +4,7 @@ import { I18nextProvider } from "react-i18next"
 import type { PinPoint } from "../../../features/game/components/answers/HotspotImage"
 import { MicroLesson } from "../../../features/game/phone/answers/MicroLesson"
 import { PinMap } from "../../../features/game/phone/answers/PinMap"
+import { PhoneHead } from "../../../features/game/phone/PhoneHead"
 import { PhoneQuestionBoard } from "../../../features/game/phone/PhoneQuestionBoard"
 import type { PhoneQuestion } from "../../../features/game/phone/answers/types"
 import { useLandscapeHeight } from "../../../components/landscapeFit"
@@ -17,7 +18,6 @@ const french = lang === "fr"
 
 const words = french
   ? {
-      head: "Question 6 sur 12",
       pinQuestion: long ? "Où est la ville fédérale ?" : "Où se trouve Berne ?",
       lessonTitle: long ? "La ville fédérale suisse" : "La ville fédérale",
       slides: [
@@ -27,7 +27,6 @@ const words = french
       ],
     }
   : {
-      head: "Frage 6 von 12",
       pinQuestion: long ? "Wo liegt die Bundesstadt?" : "Wo liegt Bern?",
       lessonTitle: long ? "Die Bundesstadt Bern" : "Die Bundesstadt",
       slides: [
@@ -45,9 +44,9 @@ const cssToken = (name: string, fallback: string) =>
 
 function swissMapDataUrl(): string {
   const water = cssToken("--surface-3", "aliceblue")
-  const land = cssToken("--schnee", "ivory")
+  const land = cssToken("--figure-cream", "ivory")
   const ink = cssToken("--ink", "midnightblue")
-  const lake = cssToken("--see", "teal")
+  const lake = cssToken("--raz", "teal")
   const svg = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -8 384 288" width="768" height="576">
   <rect x="-6" y="-8" width="384" height="288" fill="${water}"/>
@@ -77,9 +76,9 @@ function Frame({ scene, question, clock = null, children }: {
   useLayoutEffect(() => document.documentElement.style.setProperty("--landscape-h", `${landscape}px`), [landscape])
   return (
     <I18nextProvider i18n={i18n}>
-      <PhoneQuestionBoard question={question} clock={clock}>
+      <PhoneQuestionBoard question={question} clock={null}>
         <div className="flex h-dvh flex-col pb-[env(safe-area-inset-bottom)]">
-          <header className="flex h-14 shrink-0 items-center bg-surface px-5 text-base text-ink">{words.head}</header>
+          <PhoneHead current={6} total={12} clock={clock} />
           {children}
         </div>
       </PhoneQuestionBoard>

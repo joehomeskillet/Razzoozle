@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" data-rz-character="raz">
+<ellipse cx="210" cy="381" rx="111" ry="13" fill="#0D3046"/><g transform="translate(210 224)"><g data-rz-part="legs"><path d="M-34 55 Q-31 98 -41 146" fill="none" stroke="#2AB6B1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(-50 146)"><ellipse cx="0" cy="0" rx="28" ry="14" fill="#2AB6B1"/></g>
+<path d="M34 55 Q31 98 41 146" fill="none" stroke="#2AB6B1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(50 146)"><ellipse cx="0" cy="0" rx="28" ry="14" fill="#2AB6B1"/></g>
+</g>
+<g data-rz-part="body"><g transform="translate(0 0) rotate(-15)"><rect x="-112" y="-106" width="224" height="212" rx="25" fill="#2AB6B1"/></g>
+</g>
+<g data-rz-part="eyes"><g transform="translate(0 -25) rotate(-15)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-3.62" data-rest-y="13.52"><g data-rz-iris=""><circle cx="-2.64" cy="9.87" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-3.62" cy="13.52" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-3.62" data-rest-y="13.52"><g data-rz-iris=""><circle cx="-2.64" cy="9.87" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-3.62" cy="13.52" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+<g data-rz-part="hourglass"><g transform="translate(0 82) scale(0.73)"><path d="M-50 -64H50Q52 -24 10 0Q52 24 50 64H-50Q-52 24 -10 0Q-52 -24 -50 -64Z" fill="#C7E4EC" stroke="#0D3046" stroke-width="4" stroke-linejoin="round"/><path d="M-38 -32H38Q29 -15 0 -3Q-29 -15 -38 -32ZM-43 60Q-35 42 0 28Q35 42 43 60Z" fill="#FFCA3D" /><path d="M0 -8V35" fill="none" stroke="#FFCA3D" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="-60" y="-76" width="120" height="18" rx="8" fill="#0D3046"/><rect x="-60" y="58" width="120" height="18" rx="8" fill="#0D3046"/></g>
+</g>
+<circle cx="-52" cy="82" r="28" fill="#0D3046"/><circle cx="-52" cy="82" r="24" fill="#2AB6B1"/><circle cx="52" cy="82" r="28" fill="#0D3046"/><circle cx="52" cy="82" r="24" fill="#2AB6B1"/><circle cx="-29" cy="-140" r="8" fill="#FFCA3D"/><circle cx="0" cy="-140" r="8" fill="#FFCA3D"/><circle cx="29" cy="-140" r="8" fill="#FFCA3D"/></g>
+
+</svg>

@@ -4,6 +4,8 @@ import Button from "@razzoozle/web/components/Button"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import Select from "@razzoozle/web/components/Select"
 import { LabelRow, ToggleField } from "@razzoozle/web/components/ui"
+import { CharacterArt } from "@razzoozle/web/features/characters/CharacterArt"
+import { worldArt, worldRatio } from "@razzoozle/web/features/characters/art/world"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -151,6 +153,16 @@ export function OptionsDialog({ open, options, config, classes, onApply, onClose
                 </option>
               ))}
             </Select>
+            {/* The teacher-only preview explains the world regardless of the character setting. */}
+            <div className="mt-2 h-24 sm:h-40 [@media(max-height:479px)]:hidden">
+              <CharacterArt
+                key={world.mode}
+                src={worldArt[world.mode]}
+                ratio={worldRatio}
+                loading="lazy"
+                className="h-full w-auto max-w-full rounded-theme object-contain"
+              />
+            </div>
           </LabelRow>
 
           <TeamsFields {...shared} />

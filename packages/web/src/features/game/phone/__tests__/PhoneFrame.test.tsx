@@ -3,8 +3,12 @@ import { STATUS, type Status } from "@razzoozle/common/types/game/status"
 import {
   cleanup, connection, find, findAll, fire, perform, render, setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { storyOfflineLight } from "@razzoozle/web/features/characters/art/story"
+import { createStatus } from "@razzoozle/web/features/game/utils/createStatus"
+import { act } from "react"
 import toast from "react-hot-toast"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { usePlayerStore } from "../../stores/player"
 import { useQuestionStore } from "../../stores/question"
 import { LostNotice } from "../ConnectionNotice"
 import { usePhoneGame } from "../phoneGame"
@@ -12,6 +16,11 @@ import { PhoneFrame } from "../PhoneFrame"
 import { PHONE_STATE_COMPONENTS, phoneScene } from "../phoneStates"
 
 const { wakeLock, preload } = vi.hoisted(() => ({ wakeLock: vi.fn(), preload: vi.fn() }))
+// A window without room for the landscape, where the drawing has its place.
+vi.mock("@razzoozle/web/components/landscapeFit", async (original) => ({
+  ...(await original<typeof import("@razzoozle/web/components/landscapeFit")>()),
+  useLandscapeHeight: () => 0,
+}))
 vi.mock("../../hooks/useWakeLock", () => ({ useWakeLock: wakeLock }))
 vi.mock("../../hooks/useAudioUnlock", () => ({ useAudioUnlock: () => {} }))
 vi.mock("../../utils/firstCorrectSound", () => ({ preloadFirstCorrectSound: preload }))
@@ -84,6 +93,41 @@ it("keeps_one_live_region_and_the_place_for_the_focus", () => {
   expect(find(p => p.role === "alert").children).toBe("errors:game.invalidAnswer")
   perform(() => vi.advanceTimersByTime(4000))
   expect(findAll(p => p.role === "alert")).toHaveLength(0)
+})
+
+it("leaves_the_word_about_a_joker_to_its_row_while_the_answers_are_open", () => {
+  const said = () => findAll((p) => p.children === "Zurückwerfen eingesetzt!").length
+  show(STATUS.SELECT_ANSWER)
+  perform(() => usePhoneGame.setState({ feedback: { text: "Zurückwerfen eingesetzt!", inItems: true } }))
+  expect(said()).toBe(0)
+  // The row is gone with the question, and there is no answer left to move.
+  show(STATUS.WAIT)
+  expect(said()).toBe(1)
+  perform(() => vi.advanceTimersByTime(3000))
+  expect(said()).toBe(0)
+  expect(usePhoneGame.getState().feedback).toBeNull()
+})
+
+it("draws_the_lost_connection_only_while_no_question_is_open", () => {
+  const drawn = (status: Status, text?: string) => {
+    act(() => usePlayerStore.setState({ status: createStatus(status, { text } as never) }))
+    show(status)
+    connection.isConnected = false
+    show(status)
+    perform(() => vi.advanceTimersByTime(1000))
+    const count = findAll((p) => p.alt === "" && p.src === storyOfflineLight).length
+    cleanup()
+    setupDom()
+    connection.isConnected = true
+    return count
+  }
+  expect(drawn(STATUS.WAIT, "game:waitingForPlayers")).toBe(1)
+  expect(drawn(STATUS.PAUSED)).toBe(1)
+  expect(drawn(STATUS.SHOW_START)).toBe(1)
+  // The answer is given, the question still runs in front.
+  expect(drawn(STATUS.WAIT, "game:waitingForAnswers")).toBe(0)
+  expect(drawn(STATUS.SELECT_ANSWER)).toBe(0)
+  expect(drawn(STATUS.SHOW_RESULT)).toBe(0)
 })
 
 it("tells_of_a_lost_connection_during_play_and_never_after_the_end", () => {

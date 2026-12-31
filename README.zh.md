@@ -25,6 +25,8 @@
 
 Razzoozle 是一个自托管、实时的**测验游戏平台**，适用于教室、活动和游戏之夜。主持人在大屏幕上打开游戏，玩家用 PIN 码从手机加入，越快答对得分越高。这是 [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) 的友好分支，配备主持人"设计"标签、游戏化、团队和单人模式以及本地 AI 图像 —— 保留经典的彩色方块出题器 + 手机游戏体验。
 
+在 10.4 版中，青绿色的题卡 Raz 和橙色的圆顶 Zoo 取代了高山湖泊。它们出现在首页、等候室和部分游戏界面的边缘。手机和投影画面采用统一的平面布局、分明的边角和清晰的分隔线。
+
 > 独立的开源项目。与 Kahoot!® 或任何其他商业测验平台无关。
 
 ---
@@ -56,7 +58,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 使用 [docker-compose.yaml](docker-compose.yaml) 启动 PostgreSQL（`postgres:16.4-alpine`）、运行一次的 `migrate` 服务和 `app` 服务（容器内端口 `3020` 绑定到 `127.0.0.1` 的临时回环端口；用 `docker compose port app 3020` 查询）。按 **[自托管指南](docs/Self-Hosting.md)** 配置初始管理员账户和反向代理。如果使用现有数据库，请在启动服务前备份数据库并[核对迁移记录](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases)。
 
 <div align="center">
-<img src="docs/screenshots/start.webp" width="680" alt="主持人启动界面，显示游戏 PIN 和玩家加入二维码" />
+<img src="docs/screenshots/start.webp" width="680" alt="主持人的等候室，显示游戏 PIN 和二维码" />
 </div>
 
 通过反向代理打开 `/manager`。代理必须将 `/_rust/socket.io/` 重写为 `/socket.io/`。直接访问服务器端口可能可以加载页面，但加入游戏和实时控制都需要此重写。
@@ -67,11 +69,11 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 
 | | 功能 |
 | --- | --- |
-| 🎨 | **设计标签** —— 设置 logo、主色、声音和动效，并预览投影仪和手机画面。过浅而影响文字阅读的颜色会自动加深。 |
+| 🎨 | **设计标签** —— 设置标识、主色、声音、动效和角色，并预览投影仪和手机画面。过浅而影响文字阅读的颜色会自动加深。 |
 | ▲ ◆ ● ■ | [设计宣言](docs/design/MANIFEST.md)说明玩家如何在手机和大屏幕上识别相同的答案。 |
-| 🎯 | **Kahoot 风格游戏界面** —— 带有经典形状图标的答题方块（三角形 / 菱形 / 圆形 / 正方形）、倒计时、答题计数器和动画领奖台。 |
-| 🧑‍🎨 | **玩家头像** —— 每个玩家都获得一个生成的 DiceBear 头像（选择风格 + 重新生成或上传自己的）；头像在大厅中围绕二维码排列，并出现在排行榜、领奖台和奖项上。 |
-| 🏆 | **游戏化** —— 13 项成就、勋章、连胜、彩带和音效，加上个人奖杯库。 |
+| 🎯 | **游戏界面** —— 投影画面沿用手机布局，题目在答案方块上方，并显示倒计时进度条。选择题在两种屏幕上用相同的形状标记答案。 |
+| 🧑‍🎨 | **玩家头像** —— 默认分配 Raz 或 Zoo 头像，带有不同颜色和配饰。头像显示在等候室、排行榜、领奖台和奖项中。 |
+| 🏆 | **奖杯** —— 13 项成就各用一块带有一个图案的方形奖杯表示。个人收藏区分已获得和待获得的奖杯。游戏还有连胜、彩带和提示音。 |
 | 🥇 | **游戏结束奖项回顾** —— 动画超级形容词序列（最快的手指、最大的爬升者、最长连胜、王者归来…），展示每个获胜者的头像和名字，自动播放。 |
 | 👥 | **游戏与团队模式** —— 经典演示测验加 3 种视觉体验模式（`pyramidClimb`、`deepSeaEscape`、`flowerBattle`），红 / 蓝 / 绿 / 黄团队模式（`self` 或 `auto` 分配与平衡）、计分模式（`speed` vs `accuracy`）、结束画面（`full`/`top3`/`private`）和低延迟模式（`lowLatencyMode`）。 |
 | 📱 | **单人、练习与学习** —— 可通过 `/quizz/:id/solo`（含得分历史）或 `/quizz/:id/practice` 独自作答。学习模式（`/quizz/:id/study`）直接显示答案，单人模式在答错后显示答案。测验所有者和管理员随时可以查看。知道测验 ID 的人无需登录即可查看 `public`、`link` 和 `org` 测验的答案，但计分作业尚未结束或现场游戏正在进行时（包括等候室阶段）暂时无法查看。公开列表只显示 `public` 测验。 |
@@ -103,7 +105,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 
 ### 主持人和出题屏幕
 
-主持人在大屏幕上使用经典 Kahoot 风格的答题方块控制游戏：
+投影画面的等候室中央显示加入网址、PIN 和二维码，两侧显示玩家姓名。公布答案时，画面沿用题目的布局。主持人暂停游戏时，投影画面、已配对的屏幕和手机都会显示暂停界面。
 
 <div align="center">
 <img src="docs/screenshots/presenter.webp" width="680" alt="出题屏幕，显示大型答题方块、倒计时器和答题计数器" />
@@ -123,10 +125,10 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 
 ### 头像选择
 
-每个玩家在加入前选择或生成头像：
+玩家可以在等候室更换头像、查看另一组头像或上传照片。关闭角色后，选择器会提供 DiceBear 头像。以往游戏中保存的头像仍可显示。
 
 <div align="center">
-<img src="docs/screenshots/avatar.webp" width="420" alt="头像选择屏幕，显示 DiceBear 风格选项和上传选项" />
+<img src="docs/screenshots/avatar.webp" width="420" alt="玩家在等候室中选择头像" />
 </div>
 
 ### 班级作业
@@ -145,7 +147,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 
 ## 设计标签
 
-设置 logo、主色、声音和动效，并预览投影仪和手机画面：
+设置标识、主色、声音和动效，并预览投影仪和手机画面。在**角色**设置中，可选择完整、精简或关闭。使用自定义标识或应用名称时，默认关闭角色，直到你选择其他模式。
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="主持人设计控制面板，显示主题设置和实时预览" />

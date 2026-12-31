@@ -25,9 +25,12 @@
         padding-bottom: 0.5rem;
       }
       .below { padding-block: 1.25rem max(1.125rem, env(safe-area-inset-bottom)); }
-      svg { width: min(100%, 9rem); }
+      .logo svg { width: min(100%, 9rem); }
+      .figures { position: relative; margin-top: auto; }
+      .figures [data-figures] > div { position: absolute; inset: auto 0 0; background: var(--primary-contrast-text); }
+      .figures svg { position: relative; display: block; height: min(24vh, 46vw, 14rem); margin: auto; }
       svg .wort { fill: var(--primary-contrast-text); }
-      h1 { margin: auto 0 0; font-size: 2rem; line-height: 1.08; font-weight: 600; overflow-wrap: anywhere; }
+      h1 { margin: 0; font-size: 2rem; line-height: 1.08; font-weight: 600; overflow-wrap: anywhere; }
       strong { display: block; font-size: clamp(2.75rem, 14.5vw, 4rem); line-height: 1.08; font-weight: 800; letter-spacing: -0.035em; }
       p { margin: 0; font-size: 1.1875rem; line-height: 1.3; font-weight: 500; }
       button {
@@ -35,7 +38,7 @@
         margin-top: auto;
         padding: 0.5rem 1.25rem;
         border: 0;
-        border-radius: 2rem;
+        border-radius: .25rem;
         background: var(--primary-contrast-text);
         color: var(--color-primary);
         font: inherit;
@@ -43,6 +46,8 @@
         font-weight: 600;
         cursor: pointer;
       }
+      button:focus { outline: 3px solid var(--primary-contrast-text); outline-offset: 3px; }
+      @media (max-height: 479px) { .figures { display: none; } }
       @media (min-height: 700px) {
         h1 { font-size: 2.5rem; }
         p { font-size: 1.375rem; }
@@ -53,7 +58,8 @@
   <body>
     <main role="status">
       <div class="above">
-        <!-- OFFLINE_LOGO -->
+        <div class="logo"><!-- OFFLINE_LOGO --></div>
+        <div class="figures" aria-hidden="true"><!-- OFFLINE_FIGURES --></div>
         <h1><span></span><strong></strong></h1>
       </div>
       <div class="below">

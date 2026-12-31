@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { stageQuestionSize } from "./answers"
+import { stageAnswerSize, stageBoardQuestionSize, stageQuestionSize } from "./answers"
 
 describe("stageQuestionSize", () => {
   const lines = (count: number, end: string) => Array.from({ length: count }, () => "Zeile").join(end)
@@ -19,5 +19,24 @@ describe("stageQuestionSize", () => {
 
   it("gives way beside a picture, however short the question is", () => {
     expect(stageQuestionSize("Was siehst du?", true)).toBe(stageQuestionSize("a".repeat(101)))
+  })
+})
+
+describe("stageBoardQuestionSize", () => {
+  it("uses the question token through 64 characters without resizing the answer tiles", () => {
+    const short = "a".repeat(64)
+    expect(stageBoardQuestionSize(short)).toBe("md:[&>h2]:text-stage-question")
+    expect(stageQuestionSize(short)).toBe("")
+    expect(stageAnswerSize(short)).toBe("")
+  })
+
+  it("keeps the existing stages for longer questions and questions with media", () => {
+    for (const length of [65, 100, 200, 450, 451]) {
+      const question = "a".repeat(length)
+      expect(stageBoardQuestionSize(question)).toBe(stageQuestionSize(question))
+    }
+    expect(stageBoardQuestionSize("Was siehst du?", true)).toBe(stageQuestionSize("Was siehst du?", true))
+    const hardBreak = `${"a".repeat(20)}  \n${"b".repeat(16)}`
+    expect(stageBoardQuestionSize(hardBreak)).toBe(stageQuestionSize(hardBreak))
   })
 })

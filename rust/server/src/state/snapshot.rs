@@ -306,6 +306,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         snapshot["studyAllowed"] = study.allowed.into();
         snapshot["studyQuizVisible"] = study.quiz_visible.into();
     }
+    if game.deep_sea_failed {
+        snapshot["deepSeaFailed"] = true.into();
+    }
     if game.selected_modes.experience_mode
         == Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
     {
@@ -1251,6 +1254,7 @@ fn game_from_snapshot_with_version(
         flower_battle_winner_team_ids: snap
             .get("flowerBattleWinnerTeamIds")
             .and_then(|v| serde_json::from_value(v.clone()).ok()),
+        deep_sea_failed: snap["deepSeaFailed"].as_bool().unwrap_or(false),
         finale_study: Arc::new(tokio::sync::OnceCell::new_with(
             snap["studyAllowed"].as_bool().map(|allowed| {
                 Some(crate::http::solo::FinaleStudy {

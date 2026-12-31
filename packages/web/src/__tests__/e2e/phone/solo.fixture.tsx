@@ -115,6 +115,9 @@ const towns = [french ? "Genève" : "Genf", city, french ? "Lucerne" : "Luzern",
 const route = ask("sequencing", french ? "Range les villes d’ouest en est." : "Ordne die Städte von West nach Ost.", {
   shuffledItems: towns.map((label, index) => ({ id: String(index), label })),
 })
+const words = french ? ["fort", "chien", "aboie", "Le"] : ["laut", long ? "Donaudampfschifffahrtskapitän" : "Hund", "bellt", "Der"]
+const sentence = ask("sentence-builder", french ? "Que fait le chien ?" : "Was macht der Hund?", { shuffledChunks: words })
+const said = (...order: number[]) => order.map(index => words[index]).join(" ")
 const map = ask("drop-pin", french ? "Où se trouve Lucerne ?" : "Wo liegt Luzern?", { media: { type: "image", url: picture }, hotspotSpace: "image" })
 const mood = ask("poll", french ? "Que préfères-tu faire en été ?" : "Was machst du im Sommer am liebsten?", {
   answers: french ? ["Randonnée", "Baignade", "Vélo", "Musée"] : ["Wandern", "Baden", "Velofahren", "Museum"],
@@ -162,6 +165,7 @@ export const boards = {
   "23-wrong-several": board(rivers, { answer: { answerIds: [0, 1], correctAnswer: "Reuss, Tessin" } }),
   "23-wrong-text": board(typed, { answer: { answerText: french ? "Lac de Zurich" : "Zürichsee", correctAnswer: lake } }),
   "23-wrong-order": board(route, { answer: { answerText: '["0","2","1","3"]', correctAnswer: towns.join(" → ") } }),
+  "23-wrong-sentence": board(sentence, { answer: { answerText: said(3, 1, 0, 2), correctAnswer: said(3, 1, 2, 0) } }),
   "23-wrong-pin": board(map, { answer: { answerText: '{"x":0.72,"y":0.59}', dropPin: { imageUrl: picture, hotspotSpace: "image", hotspots: [{ x: 0.38, y: 0.49, w: 0.13, h: 0.24 }] } } }),
   "23-partial": board(capitals, { answer: { points: 500, answerText: "[0,1,3,2]", correctAnswer: pairs.map(pair => pair.join(" → ")).join(" · ") } }),
   "23-missed": board(cities, { answer: { ...wrong, answerId: undefined, missed: true } }),

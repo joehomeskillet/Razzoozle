@@ -38,7 +38,7 @@ describe("StatusBanner (HUD primitive)", () => {
   it("maps every type to a stage-token accent border", () => {
     const expected: Record<StatusBannerType, string> = {
       info: "border-l-primary",
-      success: "border-l-state-correct",
+      success: "border-l-ink-subtle",
       warning: "border-l-accent",
       error: "border-l-state-wrong",
     }

@@ -146,7 +146,7 @@ export function DeepSeaDisplay({
             key={p.playerId}
             data-progress={p.progress}
             data-rank={p.rank}
-            className="flex items-center gap-3 rounded-theme border border-hairline bg-surface px-4 py-2"
+            className="flex items-center gap-3 rounded-theme border-2 border-hairline bg-surface px-3.75 py-1.75"
           >
             <span className="shrink-0 tabular-nums">{`${p.rank}.`}</span>
             <span className="min-w-0 flex-1 wrap-anywhere font-semibold">{p.name}</span>

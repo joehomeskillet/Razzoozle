@@ -430,7 +430,8 @@ export async function answerOneQuestion(
   await Promise.all([player1Answer(q, player1), player2Answer(q, player2)])
   // In the pyramid the team's vote covers the waiting board as soon as the answer is in.
   await Promise.all([player1, player2].map((player) =>
-    expect(player.getByTestId(/^(answer-submitted|answer-result|pyramid-confidence-selector)$/).filter({ visible: true }).first())
+    // The vote for a target takes the place of the note as soon as the offer runs out.
+    expect(player.getByTestId(/^(answer-submitted|answer-result|pyramid-confidence-selector|flb-target-vote)$/).filter({ visible: true }).first())
       .toBeVisible({ timeout: 15_000 }),
   ))
 }

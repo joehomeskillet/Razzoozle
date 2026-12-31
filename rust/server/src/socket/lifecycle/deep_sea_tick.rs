@@ -80,7 +80,7 @@ pub async fn after_reveal_tick(
         match outcome {
             ModeOutcome::Completed { .. } => {
                 // GameFailed: save, then emit experience phase + results
-                finish_with(io, game_ref, game_id, registry, || {
+                finish_with(io, game_ref, game_id, registry, true, || {
                     emit_deep_sea_game_failed(io, game_id);
                 })
                 .await;
@@ -167,5 +167,23 @@ mod tests {
             !DEEP_SEA_GAME_FAILED_ENABLED,
             "DEEP_SEA_GAME_FAILED_ENABLED must remain false per Owner decision 2026-08-13"
         );
+    }
+
+    #[tokio::test]
+    async fn failed_deep_sea_result_survives_a_restart_before_broadcast() {
+        use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+
+        let (_layer, io) = SocketIo::new_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        let mut game = deep_sea_game();
+        game.deep_sea_failed = true;
+        game.engine.phase = razzoozle_engine::state::GamePhase::Finished;
+        let snapshot = game_to_snapshot(&game);
+        let restored = Arc::new(Mutex::new(game_from_snapshot(&snapshot).unwrap()));
+        super::super::finish_and_broadcast(&io, &restored, &game.game_id, None).await;
+
+        let restored = restored.lock().unwrap();
+        let result = restored.final_results_projection.as_ref().unwrap();
+        assert!(matches!(result.winner_team_ids.as_deref(), Some([])));
     }
 }

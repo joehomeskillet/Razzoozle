@@ -92,6 +92,36 @@
     "uploadFailed": "Dieses Bild konnte nicht gelesen werden",
     "previewSelected": "Ausgewählter Avatar",
     "uploadHint": "Freiwillig. Alle in der Klasse sehen dein Bild.",
+    "figures": {
+      "raz": {
+        "beanie": "Raz mit Wintermütze",
+        "bunny": "Raz als Hase",
+        "cat": "Raz als Katze",
+        "chef": "Raz mit Kochmütze",
+        "dragon": "Raz als Drache",
+        "headphones": "Raz mit Kopfhörern",
+        "pirate": "Raz als Pirat",
+        "punk": "Raz als Punk",
+        "robot": "Raz als Roboter",
+        "snorkel": "Raz mit Schnorchel",
+        "space": "Raz im Raumanzug",
+        "sport": "Raz mit Stirnband"
+      },
+      "zoo": {
+        "bee": "Zoo als Biene",
+        "crown": "Zoo mit Krone",
+        "explorer": "Zoo mit Entdeckerhut",
+        "flowers": "Zoo mit Blumenkranz",
+        "hero": "Zoo als Superheld",
+        "magic": "Zoo mit Zauberhut",
+        "mushroom": "Zoo als Fliegenpilz",
+        "pilot": "Zoo mit Fliegerbrille",
+        "ramen": "Zoo mit Ramen",
+        "shark": "Zoo als Hai",
+        "sleepy": "Zoo mit Schlafmütze",
+        "viking": "Zoo mit Wikingerhelm"
+      }
+    },
     "style": {
       "bottts": "Roboter",
       "thumbs": "Daumen",
@@ -198,6 +228,8 @@
     "trophies": "Meine Trophäen"
   },
   "recap": {
+    "places_one": "{{count}} Platz",
+    "places_other": "{{count}} Plätze",
     "myCard": {
       "seconds": "{{value}} s"
     },
@@ -436,7 +468,6 @@
         "label": "Zurückwerfen",
         "description": "Wirf ein anderes Team eine Stufe zurück."
       },
-      "collected": "{{item}} gesammelt! ({{amount}})",
       "denied": "{{item}} hat nicht geklappt.",
       "applied": "{{item}} eingesetzt!"
     },
@@ -464,7 +495,7 @@
     }
   },
   "finalResults": {
-    "pyramidRanking": "Für den Rang zählen alle Punkte des Teams. Für die Stufe zählt der Durchschnitt pro Kind. Wetten und Gegenstände können die Stufe ändern.",
+    "pyramidRanking": "Rang: Gesamtpunkte des Teams. Stufe: Schnitt pro Person. Einsätze und Gegenstände können die Stufe ändern.",
     "flowerRanking": "Zum Schluss gewinnt die höchste Blüte. Bei gleicher Stufe zählen die Quizpunkte. Bei Gleichstand gewinnen die Teams zusammen.",
     "flowerNoWinner": "Die Wachstumsstufe entscheidet, danach die Quizpunkte. Bei Gleichstand teilen sich die Teams den Sieg.",
     "standings": "Rangliste",
@@ -491,7 +522,9 @@
   },
   "assignments": {
     "quizAndClass": "{{quiz}} · {{className}}",
-    "quizQuestionCount": "{{quiz}} · {{count}} Fragen",
+    "questionUnit_one": "Frage",
+    "questionUnit_other": "Fragen",
+    "scorePercent": "{{percent}} %",
     "dueBy": "Abgabe bis {{date}}",
     "dueAt": "Abgabe bis {{time}}",
     "noDeadline": "Keine Abgabefrist",
@@ -536,6 +569,11 @@
     "overview": "Zur Übersicht"
   },
   "stage": {
+    "allWordsOnPhone": "Alle Wörter stehen auf dem Handy",
+    "typeAnswer": "Tippe deine Antwort ins Handy.",
+    "typeNumber": "Tippe die Zahl ins Handy.",
+    "typeWord": "Tippe ein Wort ins Handy.",
+    "typeIdea": "Tippe deine Idee ins Handy.",
     "choices": "Zur Auswahl"
   },
   "phone": {
@@ -823,7 +861,7 @@
       "number": "{{value}}",
       "rank": "Platz {{rank}}",
       "rankUp": "Von Platz {{from}} auf {{to}}",
-      "jokers": "Neu · {{items}}",
+      "jokers": "Neu: {{items}}",
       "newTrophy": "{{name}} · Neue Trophäe",
       "total_one": "{{n}} Punkt",
       "total_other": "{{n}} Punkte",

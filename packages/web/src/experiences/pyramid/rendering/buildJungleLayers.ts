@@ -16,7 +16,7 @@
  *
  * Contract: docs/design/pyramid-wps/contracts/client-contract.md §3.
  * Layer labels (`layer-jungle-far` / `-mid` / `-foreground`) and exported
- * signatures are frozen — see docs/design/visual-polish-wps.md (PY-V2).
+ * signatures are frozen.
  */
 
 import { Container, Graphics } from "pixi.js"

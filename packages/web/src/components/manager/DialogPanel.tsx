@@ -130,7 +130,7 @@ const DialogPanel = ({
           }
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
-            "console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog overflow-y-auto wrap-anywhere rounded-theme border border-hairline bg-surface shadow-flat",
+            "console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog overflow-y-auto wrap-anywhere rounded-theme border-2 border-hairline bg-surface",
             size
               ? `dialog-sized dialog-${size}`
               : ["console-scroll max-h-dvh p-6", maxWidth === "md" ? "max-w-md" : "max-w-lg"],
@@ -183,7 +183,7 @@ const DialogPanel = ({
             <div
               className={clsx(
                 size
-                  ? "shrink-0 border-t border-hairline px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+                  ? "shrink-0 border-t-2 border-hairline px-6 pt-3.75 pb-[max(1rem,env(safe-area-inset-bottom))]"
                   : "mt-6",
                 "flex flex-wrap items-center justify-end gap-2",
                 // On a phone no label breaks: without room for all of them the

@@ -992,7 +992,7 @@ describe("garden canvas background token", () => {
   it("explicit numeric options.background bypasses token lookup", async () => {
     const browser = createBrowserFake()
     const createApplication = vi.fn(async () => createAppFake().app)
-    const getPropertyValue = vi.fn(() => "#f4f1ea")
+    const getPropertyValue = vi.fn()
 
     vi.stubGlobal(
       "getComputedStyle",

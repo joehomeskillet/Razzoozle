@@ -1,4 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+import { avatarArt } from "@razzoozle/web/features/characters/art/avatar"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { button, cleanup, findAll, perform, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { createInstance } from "i18next"
@@ -60,24 +63,70 @@ afterEach(async () => {
   await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
   cleanup()
   usePlayerStore.getState().reset()
+  useThemeStore.setState({ theme: DEFAULT_THEME })
 })
 
-it("board_offers_eight_faces_of_the_allowed_styles", () => {
+it("deals four Raz and four Zoo without changing the choice", () => {
   const done = vi.fn()
+  usePlayerStore.getState().setAvatar("dicebear:raz:cat.b3.l2.c1.m")
   show(<AvatarPicker board onDone={done} />)
   for (const label of ["Dein Avatar", "Andere", "Eigenes Bild", "Fertig"]) expect(screen()).toContain(label)
   const first = faces().map(p => p["data-face"] as string)
   expect(new Set(first).size).toBe(8)
-  expect(first.map(face => face.split(":")[1])).toEqual([...AVATAR_STYLES, ...AVATAR_STYLES])
   perform(() => faces()[5]!.onClick())
+  expect(faces().map(p => p["data-face"])).toEqual(first)
   expect(socket.emit).toHaveBeenCalledWith(EVENTS.PLAYER.SET_AVATAR, { avatar: first[5] })
   expect(faces()[5]!["aria-pressed"]).toBe(true)
   socket.emit.mockClear()
-  perform(() => button("Andere").onClick())
-  expect(faces().map(p => p["data-face"])).not.toContain(first[0])
+  const ids: string[] = []
+  const labels = new Set<string>()
+  for (let page = 0; page < 3; page++) {
+    const deal = faces().map(p => p["data-face"] as string)
+    expect(deal.map(face => face.split(":")[1])).toEqual(["raz", "raz", "raz", "raz", "zoo", "zoo", "zoo", "zoo"])
+    for (const face of faces()) {
+      const id: string = face["data-face"]
+      // Game::projector_avatar (rust/server/src/state/game.rs): two non-empty
+      // parts after dicebear:, <= 256 characters. SET_AVATAR also caps it at 200 bytes.
+      expect(id).toMatch(/^dicebear:(raz|zoo):[a-z]+\.b\d+\.l\d\.c\d(\.m)?$/u)
+      expect(new TextEncoder().encode(id).length).toBeLessThanOrEqual(60)
+      ids.push(id.split(".")[0]!)
+      expect(face["aria-label"]).toMatch(/^(Raz|Zoo) /u)
+      labels.add(face["aria-label"])
+    }
+    perform(() => button("Andere").onClick())
+    expect(faces().some(p => deal.includes(p["data-face"]))).toBe(false)
+    expect(screen()).toContain("Ausgewählter Avatar " + de.avatar.figures.zoo.crown)
+    expect(usePlayerStore.getState().player?.avatar).toBe(first[5])
+  }
+  for (const name of ["raz", "zoo"]) {
+    expect(ids.filter(id => id.startsWith(`dicebear:${name}:`))).toEqual(
+      avatarArt.filter(a => a.figure === name).map(a => `dicebear:${name}:${a.costume}`),
+    )
+  }
+  expect(labels.size).toBe(24)
+  expect(faces()[5]!["aria-pressed"]).toBe(true)
   expect(socket.emit).not.toHaveBeenCalled()
+  const bee = faces()[4]!["data-face"]
+  perform(() => faces()[4]!.onClick())
+  expect(socket.emit).toHaveBeenCalledExactlyOnceWith(EVENTS.PLAYER.SET_AVATAR, { avatar: bee })
+  expect(faces()[4]!["aria-pressed"]).toBe(true)
+  perform(() => button("Andere").onClick())
+  expect(screen()).toContain("Ausgewählter Avatar Zoo als Biene")
+  expect(socket.emit).toHaveBeenCalledOnce()
   perform(() => button("Fertig").onClick())
   expect(done).toHaveBeenCalledOnce()
+})
+
+it("offers figures in reduced mode, and only DiceBear when off without clearing the selection", () => {
+  usePlayerStore.getState().setAvatar("dicebear:raz:cat")
+  useThemeStore.setState({ theme: { ...DEFAULT_THEME, characterMode: "reduced" } })
+  show(<AvatarPicker board />)
+  expect(faces().find(p => p["aria-pressed"])?.["aria-label"]).toBe("Raz als Katze")
+  perform(() => useThemeStore.setState({ theme: { ...DEFAULT_THEME, characterMode: "off" } }))
+  expect(faces().map(p => p["data-face"].split(":")[1])).toEqual([...AVATAR_STYLES, ...AVATAR_STYLES])
+  expect(screen()).toContain("Ausgewählter Avatar Raz als Katze")
+  expect(usePlayerStore.getState().player?.avatar).toBe("dicebear:raz:cat")
+  expect(socket.emit).not.toHaveBeenCalled()
 })
 
 it("done_waits_for_the_photo", async () => {

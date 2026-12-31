@@ -1,6 +1,5 @@
 /**
- * Ordered trench layers (Deep-Sea scene wave 3, Task 4; visual polish
- * wave DS-V1, docs/design/visual-polish-wps.md).
+ * Ordered trench layers.
  *
  * - Child order is the z-order contract tested by TrenchScene tests.
  * - Procedural Graphics only — no sprites/assets/textures/filters.

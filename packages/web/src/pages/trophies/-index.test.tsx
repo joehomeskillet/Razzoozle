@@ -6,6 +6,7 @@ import { Route } from "./index"
 vi.mock("@razzoozle/web/features/game/components/TrophyGallery", () => ({
   default: ({ back }: { back: React.ReactNode }) => back,
 }))
+vi.mock("@razzoozle/web/features/characters/useCharacters", () => ({ useCharacters: () => "full" }))
 vi.mock("react-i18next", async () =>
   (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock,
 )

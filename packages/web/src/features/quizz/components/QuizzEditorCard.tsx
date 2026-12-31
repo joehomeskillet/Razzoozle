@@ -75,7 +75,7 @@ const QuizzEditorCard = ({
           <input
             type="checkbox"
             tabIndex={-1}
-            className="size-5 rounded border border-hairline text-brand-primary accent-brand-primary focus:ring-0 focus:ring-offset-0"
+            className="size-5 rounded border-2 border-hairline text-brand-primary accent-brand-primary focus:ring-0 focus:ring-offset-0"
             aria-label={t("quizz:selectSlideLabel", { index: index + 1 })}
             checked={selected}
             onChange={onToggleSelect}
@@ -124,7 +124,7 @@ const QuizzEditorCard = ({
             align="end"
             sideOffset={4}
             collisionPadding={8}
-            className="console-shell console-scroll z-60 max-h-(--radix-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-theme border border-hairline bg-surface p-1 shadow-flat"
+            className="console-shell console-scroll z-60 max-h-(--radix-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-theme border-2 border-hairline bg-surface p-0.75"
           >
             <DropdownMenu.Item className={menuItemClass} disabled={!canDelete} onSelect={onMove}>
               {t("quizz:list.move")}

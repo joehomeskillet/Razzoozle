@@ -10,7 +10,7 @@ export function PhoneTime({ clock }: { clock: TimeBarClock }) {
   const target = useContext(PhoneTimeTarget)
   return target
     ? createPortal(<TimeBar {...clock} placement="phone-head" />, target)
-    : <TimeBar {...clock} className="shrink-0 px-5" />
+    : null
 }
 
 /** Stands above the board: which question it is, if there is one, and the sound. */

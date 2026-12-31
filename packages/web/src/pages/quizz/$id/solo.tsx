@@ -206,16 +206,16 @@ const SoloPlayPage = () => {
 
   const studyOpen = studyAllowed && quizzId === id && !correctName
   const goTo = (to: "/quizz/$id/study" | "/quizz/$id/practice") => () => void navigate({ to, params: { id } })
-  const studyLink = "min-h-11 min-w-11 text-left font-semibold underline underline-offset-4"
+  const studyLink = "min-w-11 px-0 text-scene-fg hover:bg-transparent active:bg-transparent"
   const studyAction = studyOpen && (
     <div className="text-base">
       <div className="flex flex-wrap gap-x-6">
-        <button type="button" className={studyLink} aria-describedby="solo-study-practice-hint" onClick={goTo("/quizz/$id/study")}>
+        <Button type="button" variant="ghost" className={studyLink} aria-describedby="solo-study-practice-hint" onClick={goTo("/quizz/$id/study")}>
           {t("game:study.badge")}
-        </button>
-        <button type="button" className={studyLink} aria-describedby="solo-study-practice-hint" onClick={goTo("/quizz/$id/practice")}>
+        </Button>
+        <Button type="button" variant="ghost" className={studyLink} aria-describedby="solo-study-practice-hint" onClick={goTo("/quizz/$id/practice")}>
           {t("game:practice.action")}
-        </button>
+        </Button>
       </div>
       <p id="solo-study-practice-hint">{t("game:practice.studyHint")}</p>
     </div>

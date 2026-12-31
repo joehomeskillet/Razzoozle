@@ -159,7 +159,7 @@ const CreateStudentDialog = ({
                   {t("manager:schueler.noClasses")}
                 </p>
               ) : (
-                <div className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-theme border border-hairline p-2">
+                <div className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-theme border-2 border-hairline p-1.75">
                   {classes.map((c) => (
                     <label
                       key={c.id}

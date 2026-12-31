@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { FLOWER_BATTLE_TOKEN_MAP } from "../../../_core/svg-bake/configs"
 
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 
@@ -484,43 +485,14 @@ describe("browser probe normalisation (DI document)", () => {
   })
 })
 
-describe("resolveGardenPalette with productive token values", () => {
-  /**
-   * Productive defaults from packages/web/src/index.css (:root / @theme).
-   * Ring tokens use the Chromium-resolved color(srgb) form of color-mix.
-   */
+describe("resolveGardenPalette with the game world tokens", () => {
   const PRODUCTIVE: Record<string, string> = {
-    "--surface-2": "#f9fafb",
-    "--team-green": "#22c55e",
-    "--state-correct": "#22c55e",
-    "--surface": "#FFFFFF",
-    "--team-green-ring": CHROMIUM_TEAM_GREEN_RING_SRGB,
-    "--color-field-cream": "#F4F1EA",
-    "--surface-muted": "#374151",
-    "--surface-3": "#f3f4f6",
-    "--status-online-text": "#166534",
-    "--status-online-bg": "#dcfce7",
-    "--color-accent": "#f59e0b",
-    "--color-field-ink": "#1f2937",
-    // Flower-battle scene tokens (packages/web/src/index.css)
-    "--flower-battle-sky": "#c9eaef",
+    ...FLOWER_BATTLE_TOKEN_MAP,
     "--flower-battle-sky-night": "#1a2744",
-    "--flower-battle-sun": "#f9b20b",
     "--flower-battle-moon": "#e8eef8",
-    "--flower-battle-cloud": "#fefbf2",
-    "--flower-battle-hill-back": "#d5d962",
-    "--flower-battle-hill-mid": "#80a72d",
-    "--flower-battle-bush": "#59832c",
-    "--flower-battle-fence": "#fefbf2",
-    "--flower-battle-grass": "#d5d962",
-    "--flower-battle-soil": "#7e4f2c",
-    "--flower-battle-foreground": "#59832c",
-    "--flower-battle-cream": "#fefbf2",
-    "--flower-battle-ink": "#242236",
-    "--flower-battle-primary": "#803eb4",
   }
 
-  it("resolves full garden palette including color-mix ring tokens", () => {
+  it("resolves the full garden palette", () => {
     const palette = resolveGardenPalette((token) =>
       resolveThemeTokenColor(token, {
         element: {} as Element,

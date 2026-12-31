@@ -26,7 +26,7 @@ export interface AnswerCounterProps {
 /** Decorative status dot (aria-hidden) — the text always carries the info. */
 const DOT_BY_VARIANT: Record<AnswerCounterVariant, string> = {
   default: "bg-primary",
-  success: "bg-state-correct",
+  success: "bg-ink-subtle",
   warning: "bg-accent",
 }
 
@@ -51,16 +51,16 @@ export const AnswerCounter = ({
   return (
     <div
       data-testid="hud-answer-counter"
-      className="inline-flex items-center gap-2 rounded-theme border border-hairline bg-surface px-4 py-2 text-field-ink shadow-flat"
+      className="inline-flex items-center gap-2 rounded-sm border-2 border-ink bg-surface px-4 py-2 text-field-ink"
     >
       <span
         aria-hidden="true"
-        className={`h-2.5 w-2.5 rounded-full ${DOT_BY_VARIANT[variant]}`}
+        className={`size-2.5 ${DOT_BY_VARIANT[variant]}`}
       />
-      <span className="text-lg font-bold tabular-nums lg:text-stage-value lg:leading-tight">
+      <span className="text-lg font-bold tabular-nums md:text-stage-rank-value md:leading-tight">
         {`${safeAnswered}/${safeTotal}`}
       </span>
-      <span className="text-sm lg:text-stage-label lg:leading-tight">{t("answerCounter.suffix")}</span>
+      <span className="text-sm md:text-stage-ranking md:leading-tight">{t("answerCounter.suffix")}</span>
     </div>
   )
 }

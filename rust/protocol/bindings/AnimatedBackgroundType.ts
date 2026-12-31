@@ -2,6 +2,6 @@
 
 /**
  * Animated background type for a theme slot (auth, managerGame, playerGame).
- * "none" disables animation; "creamBackdrop" enables the cream-colored floating-icon effect.
+ * Retains the animation choices stored by earlier clients.
  */
 export type AnimatedBackgroundType = "none" | "creamBackdrop";

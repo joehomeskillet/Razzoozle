@@ -26,6 +26,7 @@ import {
   readConfigFromEnv,
   readWebpDimensions,
   validateSwissQuizAndKids,
+  waitForAvatarPickerReady,
 } from "../readme-screenshots.mjs"
 import {
   USERNAME_MAX_LENGTH,
@@ -183,6 +184,31 @@ test("encodePngToWebp transcodes PNG to valid WebP with preserved dimensions", a
   assert.equal(webp.toString("ascii", 0, 4), "RIFF")
   assert.equal(webp.toString("ascii", 8, 12), "WEBP")
   assert.deepEqual(readWebpDimensions(webp), { width: 32, height: 18 })
+})
+
+test("the screenshot waits for every avatar choice, including lazily rendered art", async (t) => {
+  const browser = await chromium.launch({ headless: true })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  const portrait = `data:image/png;base64,${makeTestPng(32, 32).toString("base64")}`
+  const image = `<img src="${portrait}" alt="">`
+  await page.setContent(`
+    <div class="phone-board-above"><h1>Dein Avatar</h1>${image}</div>
+    <div role="group" aria-label="Avatar wählen">
+      ${Array.from({ length: 7 }, () => `<button>${image}</button>`).join("")}
+      <button id="last-face">Initialen</button>
+    </div>
+    <script>
+      document.querySelector("button").addEventListener("click", () => {
+        setTimeout(() => document.getElementById("last-face").innerHTML = ${JSON.stringify(image)}, 1000)
+      })
+    </script>
+  `)
+
+  await waitForAvatarPickerReady(page)
+
+  assert.equal(await page.locator("#last-face img").evaluateAll(images =>
+    images.filter(img => img.complete && img.naturalWidth > 0).length), 1)
 })
 
 test("Swiss quiz and fictional kids pass repo name and question rules", () => {

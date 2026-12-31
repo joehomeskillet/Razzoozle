@@ -96,6 +96,8 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   }),
 }))
 
+vi.mock("@razzoozle/web/features/theme/store", () => ({ useThemeStore: () => true }))
+
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
   usePlayerStore: () => ({
     player: mockPlayer,

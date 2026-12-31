@@ -43,7 +43,7 @@ export const SCREENSHOT_TARGETS = [
   {
     name: "hero",
     filename: "hero.webp",
-    // 1200x630 as an image. At that window size the landscape has no room below the form.
+    // Preserve the 1200 × 630 output with the wider entry layout.
     width: 1440,
     height: 756,
     deviceScaleFactor: 5 / 6,
@@ -59,17 +59,17 @@ export const SCREENSHOT_TARGETS = [
     deviceScaleFactor: 1,
     isMobile: false,
     route: "/party/manager/$gameId",
-    description: "Host-Warteraum mit Spiel-PIN, QR-Code und beigetretenen Kindern",
+    description: "Beamer-Warteraum mit Beitrittsfeld in der Mitte und Spielern auf beiden Seiten",
   },
   {
     name: "presenter",
     filename: "presenter.webp",
     width: 1280,
-    height: 1200,
+    height: 800,
     deviceScaleFactor: 1,
     isMobile: false,
     route: "/party/manager/$gameId",
-    description: "Präsentator-Ansicht während laufender Frage",
+    description: "Beamerbühne mit Frage, Antwortkacheln und Zeitbalken",
   },
   {
     name: "phone",
@@ -85,7 +85,7 @@ export const SCREENSHOT_TARGETS = [
     name: "desktop",
     filename: "desktop.webp",
     width: 1280,
-    height: 1200,
+    height: 800,
     deviceScaleFactor: 1,
     isMobile: false,
     route: "/party/$gameId",
@@ -99,7 +99,7 @@ export const SCREENSHOT_TARGETS = [
     deviceScaleFactor: 2,
     isMobile: true,
     route: "/party/$gameId",
-    description: "Avatar-Auswahl eines Kindes im Warteraum",
+    description: "Avatar-Auswahl im Warteraum mit acht Gesichtern und Vorschau",
   },
   {
     name: "admin",
@@ -109,7 +109,7 @@ export const SCREENSHOT_TARGETS = [
     deviceScaleFactor: 1,
     isMobile: false,
     route: "/manager/config/design",
-    description: "Manager-Design-Cockpit mit Live-Vorschau",
+    description: "Design-Einstellungen mit Figurenwahl und Vorschau für Beamer und Handy",
   },
   ...DEEP_SEA_RACE_TARGETS,
 ]
@@ -503,6 +503,17 @@ async function waitForAvatarImageLoaded(locator) {
     .toBe(true)
 }
 
+export async function waitForAvatarPickerReady(page) {
+  await expect(page.getByRole("heading", { name: "Dein Avatar" })).toBeVisible()
+  const choices = page.getByRole("group", { name: "Avatar wählen" }).getByRole("button")
+  await expect(choices).toHaveCount(8)
+  await choices.first().click()
+  await Promise.all([
+    waitForAvatarImageLoaded(page.locator(".phone-board-above img")),
+    ...(await choices.all()).map(choice => waitForAvatarImageLoaded(choice.locator("img"))),
+  ])
+}
+
 function readPngDimensions(buffer) {
   if (buffer.length < 33 || buffer.readBigUInt64BE(0) !== 0x89504e470d0a1a0an ||
       buffer.toString("ascii", 12, 16) !== "IHDR") {
@@ -735,9 +746,7 @@ async function runLiveCapture(config, stagingDir) {
       const waitingRoom = avatarPage.getByTestId("waiting-room")
       await expect(waitingRoom).toBeVisible({ timeout: 20_000 })
       await editor.button(avatarPage, "Avatar ändern").click()
-      await expect(avatarPage.getByText("Dein Avatar", { exact: true })).toBeVisible()
-      await avatarPage.getByRole("group", { name: "Avatar wählen" }).getByRole("button").first().click()
-      await waitForAvatarImageLoaded(avatarPage.locator(`img[alt="${FICTIONAL_KIDS[0]}"]`).first())
+      await waitForAvatarPickerReady(avatarPage)
       await captureScreenshot(avatarPage, avatarTarget, stagingDir, browser, () =>
         expect(editor.button(avatarPage, "Fertig")).toBeVisible(),
       )
@@ -777,17 +786,20 @@ async function runLiveCapture(config, stagingDir) {
         deviceScaleFactor: 1,
       })
 
-      // 4. Host-Startbildschirm mit allen 4 Kindern aufnehmen
-      const joinedPlayers = game.host.getByText(`Verbundene Spieler: ${FICTIONAL_KIDS.length}`)
-      await expect(joinedPlayers).toBeVisible({ timeout: 15_000 })
+      // 4. Beamer-Warteraum mit Beitrittsfeld und vier Kindern aufnehmen
+      const joinField = game.host.getByTestId("join-field")
+      await expect(joinField.getByTestId("join-qr")).toBeVisible({ timeout: 15_000 })
+      const joinedPlayers = joinField.getByTestId("player-count")
+      const playerCount = `Verbundene Spieler: ${FICTIONAL_KIDS.length}`
+      await expect(joinedPlayers).toHaveText(playerCount, { timeout: 15_000 })
       for (const kid of FICTIONAL_KIDS) {
-        await waitForAvatarImageLoaded(game.host.locator(`img[alt="${kid}"]`))
+        await waitForAvatarImageLoaded(game.host.locator(`[data-testid^="roster-card-"][data-username="${kid}"] img`))
       }
       await captureScreenshot(game.host, startTarget, stagingDir, browser, () =>
-        expect(joinedPlayers).toBeVisible(),
+        expect(joinedPlayers).toHaveText(playerCount),
       )
 
-      // 5. Spiel starten -> Frage 1 aktiv -> Präsentator, Handy & Desktop aufnehmen
+      // 5. Die erste aktive Frage auf Beamer, Handy und Desktop aufnehmen
       const presenterTarget = byName.get("presenter")
       await game.host.setViewportSize({
         width: presenterTarget.width,

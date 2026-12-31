@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" data-rz-character="raz">
+<ellipse cx="210" cy="381" rx="111" ry="13" fill="#0D3046"/><g transform="translate(210 224)"><g data-rz-part="legs"><path d="M-34 55 Q-31 98 -41 146" fill="none" stroke="#2AB6B1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(-50 146)"><ellipse cx="0" cy="0" rx="28" ry="14" fill="#2AB6B1"/></g>
+<path d="M34 55 Q31 98 41 146" fill="none" stroke="#2AB6B1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(50 146)"><ellipse cx="0" cy="0" rx="28" ry="14" fill="#2AB6B1"/></g>
+</g>
+<g data-rz-part="body"><g transform="translate(0 0) rotate(-10)"><rect x="-112" y="-106" width="224" height="212" rx="25" fill="#2AB6B1"/></g>
+</g>
+<g data-rz-part="eyes"><g transform="translate(0 -25) rotate(-10)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-2.43" data-rest-y="13.79"><g data-rz-iris=""><circle cx="-1.77" cy="10.07" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-2.43" cy="13.79" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-2.43" data-rest-y="13.79"><g data-rz-iris=""><circle cx="-1.77" cy="10.07" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-2.43" cy="13.79" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+<g data-rz-part="book"><g transform="translate(0 80) scale(0.97)"><path d="M-87 -41L-80 -57Q-35 -56 0 -36Q35 -56 80 -57L87 -41V36L0 57L-87 36Z" fill="#FFF3D5" stroke="#0D3046" stroke-width="4" stroke-linejoin="round"/><path d="M-93 -46L0 -22L93 -46V38L0 66L-93 38Z" fill="#79C9E7" stroke="#0D3046" stroke-width="4" stroke-linejoin="round"/><path d="M-88 -40L-10 -19V58L-88 34Z" fill="#91DAF0" /><path d="M-6 -18V53M6 -18V53" fill="none" stroke="#46A0C2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+<circle cx="-96" cy="78" r="28" fill="#0D3046"/><circle cx="-96" cy="78" r="24" fill="#2AB6B1"/><circle cx="96" cy="78" r="28" fill="#0D3046"/><circle cx="96" cy="78" r="24" fill="#2AB6B1"/><g transform="translate(0 -141) rotate(4) scale(0.77)"><path d="M-5 -6L-9 -42H9L5 -6ZM-25 0L-48 -25L-35 -34L-17 -4ZM25 0L48 -25L35 -34L17 -4Z" fill="#FFCA3D" /></g>
+</g>
+
+</svg>

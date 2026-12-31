@@ -13,6 +13,8 @@ export interface PhoneAnswerProps {
   locked: boolean
   /** Locked only until the connection is back. A text can go on, its button waits. */
   offline?: boolean
+  /** Locked because the answer is on its way. */
+  sending?: boolean
   verdict?: { correct: boolean; right: number[] | null }
   prefix: "" | "solo-"
 }

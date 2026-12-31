@@ -28,7 +28,7 @@ const MediaAiPanel = ({
 
       {/* Show the suggested rewrite alongside the author's input. */}
       {enhancedPrompt !== null && (
-        <div className="w-full rounded-lg border border-hairline bg-surface-2 p-3">
+        <div className="w-full rounded-lg border-2 border-hairline bg-surface-2 p-2.75">
           <p className="text-sm font-medium text-ink-muted">{t("quizz:question.media.rawLabel")}</p>
           <p className="mb-2 text-sm text-ink-muted">{aiPrompt}</p>
           <p className="text-sm font-medium text-ink-muted">{t("quizz:question.media.enhancedLabel")}</p>

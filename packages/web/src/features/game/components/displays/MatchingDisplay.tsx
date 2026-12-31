@@ -8,6 +8,7 @@ interface Props {
   correctMatchPairs?: [left: string, right: string][]
   /** Legacy server pairs: "left → right", joined with " · ". */
   correctAnswer?: string
+  stage?: boolean
 }
 
 /**
@@ -43,7 +44,7 @@ export function matchingRevealChips(
  * Displays correct matching pairs as green chips.
  * Renders nothing if there is nothing to show.
  */
-export function MatchingDisplay({ correctMatches, correctMatchPairs, correctAnswer }: Props) {
+export function MatchingDisplay({ correctMatches, correctMatchPairs, correctAnswer, stage }: Props) {
   const { t } = useTranslation()
   const reveal = useReveal()
   const chips = matchingRevealChips(correctAnswer, correctMatches, correctMatchPairs)
@@ -58,7 +59,7 @@ export function MatchingDisplay({ correctMatches, correctMatchPairs, correctAnsw
       variants={reveal.item()}
       transition={reveal.spring}
     >
-      <AnswerRevealPanel variant="chips" title={t("game:matching.correctMatches")} chips={chips} />
+      <AnswerRevealPanel stage={stage} variant="chips" title={t("game:matching.correctMatches")} chips={chips} />
     </motion.div>
   )
 }

@@ -9,6 +9,7 @@
 - **[Self-Hosting](Self-Hosting.md)** — Docker, reverse proxy, beamer kiosk, environment variables
 - **[Configuration](Configuration.md)** — game settings in the manager UI and PostgreSQL `games_config`, quizzes, question types
 - **[Theming](Theming.md)** — the Design tab (logo, main colour, sound, motion), local AI imagery
+- **[Raz and Zoo](design/CHARACTER_SYSTEM.md)** — character artwork, placement, theme modes and pose workflow
 
 ## At a glance
 - Host on a big screen, players join from phones with a PIN, fastest correct answers score most.

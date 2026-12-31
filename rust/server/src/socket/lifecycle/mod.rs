@@ -1046,7 +1046,7 @@ pub(crate) async fn finish_and_broadcast(
     game_id: &str,
     registry: Option<&RwLock<GameRegistry>>,
 ) {
-    finish_with(io, game_ref, game_id, registry, || {}).await;
+    finish_with(io, game_ref, game_id, registry, false, || {}).await;
 }
 
 async fn finish_with(
@@ -1054,6 +1054,7 @@ async fn finish_with(
     game_ref: &Arc<Mutex<Game>>,
     game_id: &str,
     registry: Option<&RwLock<GameRegistry>>,
+    deep_sea_failed: bool,
     before_broadcast: impl FnOnce(),
 ) {
     let (study, quiz_id) = {
@@ -1061,6 +1062,7 @@ async fn finish_with(
         if game.finish_broadcast_done {
             return;
         }
+        game.deep_sea_failed |= deep_sea_failed;
         if flower_battle_emit::is_flower_battle(&game)
             && game.flower_battle_winner_team_ids.is_none()
         {

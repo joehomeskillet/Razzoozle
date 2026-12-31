@@ -15,7 +15,6 @@ export interface ResponsesDisplayProps {
  * Displays type information from TYPE_META_BY_ID with optional response counter.
  * Scaffolded via `pnpm g:display DefaultQuestionTypeDisplay`.
  *
- * Design System: Flat cream/ink theme, tokens from design.md §3.
  */
 export function DefaultQuestionTypeDisplay({
   type,
@@ -35,7 +34,7 @@ export function DefaultQuestionTypeDisplay({
   return (
     <div
       className={clsx(
-        "flex flex-col items-center justify-center gap-6 rounded-theme border border-hairline bg-surface p-8 text-center shadow-flat",
+        "flex flex-col items-center justify-center gap-6 rounded-theme border-2 border-hairline bg-surface p-7.75 text-center",
         className,
       )}
       data-testid={`${testIdPrefix}question-type-display-${type}`}
@@ -65,7 +64,7 @@ export function DefaultQuestionTypeDisplay({
 
       {responseCount !== undefined && (
         <div
-          className="mt-4 inline-block rounded-theme border border-hairline bg-surface px-6 py-3"
+          className="mt-4 inline-block rounded-theme border-2 border-hairline bg-surface px-5.75 py-2.75"
           data-testid={`${testIdPrefix}response-counter`}
         >
           <p className="text-stage-label font-semibold text-ink-subtle">

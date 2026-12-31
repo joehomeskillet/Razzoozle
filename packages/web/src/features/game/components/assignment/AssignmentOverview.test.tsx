@@ -32,7 +32,7 @@ const overview = (session: Partial<AssignmentStudentSession>, props = {}) =>
 // The rows of the overview table: state, shown, not shown, buttons.
 it.each<[string, Partial<AssignmentStudentSession>, string[], string[], string[]]>([
   ["the first attempt", fresh,
-    ["Hallo Mia Keller", "Bruchrechnen 1 · 12 Fragen", "Abgabe bis", "Versuch 1 von 2"],
+    ["Hallo Mia Keller", "12 Fragen Bruchrechnen 1", "Abgabe bis", "Versuch 1 von 2"],
     [text.pastDeadline, "Ergebnis"], [text.start]],
   ["no deadline", { deadline: null }, [text.noDeadline], ["Abgabe bis"], [text.start]],
   ["an attempt without an answer", { canStart: false, open: { ...resumable.open!, answers: [] } },
@@ -88,7 +88,7 @@ it("shows positive partial counts in the overview and after submission", () => {
   expect(overview({ outcomes: [wrong] }).text).not.toContain(game.partlyCorrect)
   expect(render(<AssignmentResult {...actions} session={session} />).text).not.toContain(game.partlyCorrect)
   expect(render(<AssignmentResult {...actions} session={{ ...session, outcomes: [partial] }} />).text)
-    .toContain("1 von 2 richtig · 75 % 1 · Teilweise richtig")
+    .toContain("1 von 2 richtig 75 % 1 · Teilweise richtig")
 })
 
 it.each([
@@ -114,7 +114,8 @@ it.each<[string, Partial<AssignmentStudentSession>, string, string[]]>([
   ["the deadline", { ...closed }, text.pastDeadline, [text.showReview, text.done]],
 ])("shows the result with %s", (_name, session, line, buttons) => {
   const page = render(<AssignmentResult {...actions} session={{ ...fresh, outcomes: [first], ...session }} />)
-  expect(page.text).toContain("Abgegeben 1 von 1 richtig · 100 %")
+  expect(page.text).toContain(text.submitted)
+  expect(page.text).toContain("1 von 1 richtig 100 %")
   expect(page.text).toContain(line)
   expect(page.buttons).toEqual(buttons)
   expect(page.primary).toBe(1)

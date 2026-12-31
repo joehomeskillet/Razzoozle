@@ -5,7 +5,9 @@ import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
+import { FigureScene } from "@razzoozle/web/components/FigureScene"
 import { useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
+import { useCharactersOn } from "@razzoozle/web/features/characters/useCharacters"
 import { resolveThemeTokenColor } from "@razzoozle/web/experiences/_core/color/resolveThemeColor"
 import { pixiContrastRatio } from "@razzoozle/web/experiences/_core/color/contrast"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
@@ -19,12 +21,14 @@ import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { useExperienceTimeline } from "@razzoozle/web/features/experience/timeline/useExperienceTimeline"
 import { EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
+import { useStageBoard } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import { FinalStandings, standingsLandscape } from "@razzoozle/web/features/game/components/display/FinalStandings"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
 import TeamLeaderboard from "@razzoozle/web/features/game/components/TeamLeaderboard"
 import TrophySticker from "@razzoozle/web/features/game/components/TrophySticker"
 import { useWholeRankingRows } from "@razzoozle/web/features/game/hooks/useWholeRankingRows"
+import { useMedia } from "@razzoozle/web/features/game/hooks/useMedia"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
@@ -34,7 +38,7 @@ import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExpor
 import { isMotionReduced } from "@razzoozle/web/features/theme/preferences"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
-import { Sparkles } from "lucide-react"
+import { Sticker } from "lucide-react"
 import { motion } from "motion/react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
@@ -170,49 +174,18 @@ const usePodiumAnimation = (
   return apparition
 }
 
-const medalColor = [
-  {
-    background: "bg-tier-gold",
-    border: "border-tier-gold",
-    // gold tier → ink label (ink reads on the light-gold fill)
-    text: "text-field-ink",
-  },
-  {
-    background: "bg-tier-silver",
-    border: "border-tier-silver",
-    // silver tier → ink label
-    text: "text-field-ink",
-  },
-  {
-    background: "bg-tier-bronze",
-    border: "border-tier-bronze",
-    // bronze tier → white label
-    text: "text-surface",
-  },
-]
-
-const Medal = ({ rank }: { rank: number }) => {
-  const color = medalColor[rank - 1]
-  const shine = rank === 3 ? "opacity-5" : "opacity-60"
-
-  return (
-    <div
-      data-testid="podium-medal"
-      className={clsx(
-        "relative flex aspect-square size-20 items-center justify-center overflow-hidden rounded-full border-8 text-5xl font-extrabold md:size-26 md:border-10 md:text-6xl lg:size-[clamp(4.5rem,11vh,12rem)] lg:text-[clamp(2.5rem,6.5vh,7rem)]",
-        color.background,
-        color.border,
-        color.text,
-      )}
-    >
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
-        <div className={`absolute top-[30%] left-1/2 h-[28%] w-[160%] -translate-x-1/2 -rotate-40 bg-surface ${shine}`} />
-        <div className={`absolute top-[70%] left-1/2 h-[14%] w-[160%] -translate-x-1/2 -rotate-40 bg-surface ${shine}`} />
-      </div>
-      <p className="relative z-10">{rank}</p>
-    </div>
-  )
-}
+const Medal = ({ rank, stage, compact }: { rank: number; stage: boolean; compact: boolean }) => (
+  <p
+    data-testid="podium-medal"
+    data-rank={rank}
+    data-compact={compact || undefined}
+    className={clsx("font-extrabold tabular-nums", stage
+      ? "stage-podium-rank leading-none"
+      : "flex size-20 items-center justify-center text-5xl md:size-26 md:text-6xl lg:size-[clamp(4.5rem,11vh,12rem)] lg:text-[clamp(2.5rem,6.5vh,7rem)]")}
+  >
+    {rank}
+  </p>
+)
 
 // ─── Achievement medal row (per podium block) ─────────────────────────────────
 // Carousel of player's achievements. When autoMode is on and player has >3 badges,
@@ -224,10 +197,12 @@ const PodiumMedals = ({
   achievements,
   autoMode = false,
   isRevealed = false,
+  stage = false,
 }: {
   achievements?: string[]
   autoMode?: boolean
   isRevealed?: boolean
+  stage?: boolean
 }) => {
   const [carouselIndex, setCarouselIndex] = useState(0)
   const { reduced } = useReveal()
@@ -287,9 +262,9 @@ const PodiumMedals = ({
       : shown.slice(0, 3)
 
   return (
-    <div className="flex items-center justify-center gap-2">
+    <div className={clsx("flex items-center justify-center gap-2", stage && "stage-podium-trophies")}>
       {displayed.map(({ id, meta }) => (
-        <AchievementMedal key={id} id={id} tier={meta.tier} size="sm" />
+        <AchievementMedal key={id} id={id} tier={meta.tier} size="sm" className={stage ? "stage-trophy-tile" : undefined} />
       ))}
     </div>
   )
@@ -391,7 +366,7 @@ const PodiumStickerButton = ({
       </div>
 
       <Button type="button" variant="stage" size="sm" onClick={handleClick} disabled={isExporting}>
-        <Sparkles aria-hidden />
+        <Sticker aria-hidden strokeLinecap="square" strokeLinejoin="miter" strokeWidth={3} />
         <span className="sr-only sm:not-sr-only">{label}</span>
       </Button>
     </>
@@ -400,11 +375,46 @@ const PodiumStickerButton = ({
 
 // The three steps share one look; only their height and medal differ.
 const PEDESTAL =
-  "flex w-full flex-1 flex-col items-center gap-1 rounded-t-theme bg-brand-accent py-2 text-center shadow-flat"
+  "flex w-full flex-1 flex-col items-center gap-1 rounded-t-theme bg-brand-accent py-2 text-center"
 // On a phone every name keeps the room of two lines, so that a long one does not move its step.
+// It may come 2px closer to its neighbours than the steps do.
 const PEDESTAL_NAME =
-  "flex min-h-12 max-w-full items-end justify-center text-center text-base font-bold text-balance wrap-anywhere sm:min-h-0 sm:text-2xl lg:text-stage-value lg:leading-tight"
-const NAME_FIELD = "line-clamp-2 rounded-[0.25em] bg-surface px-[0.4em] text-field-ink"
+  "flex min-h-12 max-w-[calc(100%+0.25rem)] items-end justify-center text-center text-base font-bold text-balance sm:min-h-0 sm:text-2xl lg:text-stage-value lg:leading-tight"
+const NAME_FIELD = "line-clamp-2 rounded-sm bg-surface px-[0.3em] wrap-normal text-field-ink"
+
+// A name on a small screen never breaks inside a word: it gets smaller, then it breaks between
+// two words, at last it ends in an ellipsis.
+const fitName = (field: HTMLElement | null) => {
+  if (!field || typeof ResizeObserver === "undefined") return
+  const { style } = field
+  let active = true
+  const fits = () => field.scrollWidth <= field.clientWidth && field.scrollHeight <= field.clientHeight + 1
+  const fit = () => {
+    if (!active) return
+    field.removeAttribute("style")
+    const full = parseFloat(getComputedStyle(field).fontSize)
+    for (const [whiteSpace, least] of [["nowrap", 0.875], ["normal", 0.75]] as const) {
+      style.whiteSpace = whiteSpace
+      for (let share = 1; share >= least; share -= 1 / 32) {
+        style.fontSize = `${full * share}px`
+        if (fits()) return
+      }
+    }
+    // Only now: the widths are rounded, and an ellipsis comes for a fraction of a pixel.
+    // The box of line-clamp has none at the side.
+    Object.assign(style, { whiteSpace: "nowrap", display: "block", textOverflow: "ellipsis" })
+  }
+  fit()
+  const observer = new ResizeObserver(fit)
+  observer.observe(field.closest("section")!)
+  void document.fonts.ready.then(fit)
+  return () => {
+    active = false
+    observer.disconnect()
+    field.removeAttribute("style")
+  }
+}
+
 const PEDESTAL_LABEL = "text-sm font-semibold lg:text-stage-label lg:leading-tight"
 const PEDESTAL_POINTS =
   "text-xl font-bold tabular-nums sm:text-3xl md:text-4xl lg:text-[clamp(2rem,5vh,6rem)] lg:leading-tight"
@@ -442,6 +452,7 @@ interface SingleWinnerProps {
   apparition: number
   accentText: string
   showSticker: boolean
+  stage: boolean
   reveal: ReturnType<typeof useReveal>
 }
 
@@ -452,6 +463,7 @@ const SingleWinner = ({
   apparition,
   accentText,
   showSticker,
+  stage,
   reveal,
 }: SingleWinnerProps) => {
   const { t } = useTranslation()
@@ -462,26 +474,28 @@ const SingleWinner = ({
       initial="hidden"
       animate={apparition >= 3 ? "visible" : "hidden"}
       transition={reveal.spring}
-      className="flex flex-1 flex-col items-center justify-center gap-6 lg:gap-[1.6vh]"
+      className={clsx("flex max-w-full flex-1 flex-col items-center justify-center lg:gap-[1.6vh]", stage ? "gap-2" : "gap-6")}
     >
-      <Avatar src={p.avatar} name={p.username} size={128} className="mx-auto lg:size-[16vh]!" />
+      <Avatar src={p.avatar} name={p.username} size={128} className={stage ? "mx-auto size-[16vh]!" : "mx-auto lg:size-[16vh]!"} />
 
-      <div className="text-center">
-        <p className="mb-2 text-lg font-semibold text-game-fg lg:text-stage-value lg:leading-tight">
+      <div className="max-w-full text-center">
+        <p className={clsx("mb-2 font-semibold", stage ? "text-stage-ranking text-surface" : "text-lg text-game-fg lg:text-stage-value lg:leading-tight")}>
           {t("game:podium.firstPlace")}
         </p>
         <p className="flex justify-center text-3xl font-bold wrap-anywhere md:text-4xl lg:text-stage-title">
-          <span className={NAME_FIELD}>{p.username}</span>
+          <span key={p.username} ref={stage ? undefined : fitName} className={stage ? "line-clamp-2 text-surface" : NAME_FIELD}>{p.username}</span>
         </p>
       </div>
 
       <div
         className={clsx(
-          "flex flex-col items-center gap-2 rounded-theme bg-brand-accent px-6 py-4 text-center shadow-flat lg:gap-0 lg:py-2",
+          "flex flex-col items-center gap-2 bg-brand-accent px-6 py-4 text-center lg:gap-0 lg:py-2",
+          !stage && "rounded-theme",
           accentText,
         )}
       >
-        <p className={PEDESTAL_LABEL}>
+        {stage && <Medal rank={1} stage compact />}
+        <p className={stage ? "text-stage-ranking leading-tight font-semibold" : PEDESTAL_LABEL}>
           {t("game:podium.points")}
         </p>
         <p className="text-5xl font-bold tabular-nums lg:text-stage-title">
@@ -493,6 +507,7 @@ const SingleWinner = ({
         achievements={p.achievements}
         autoMode={autoMode}
         isRevealed={apparition >= 3}
+        stage={stage}
       />
 
       {showSticker && (
@@ -550,10 +565,6 @@ const Podium = ({
     if (showStandings) setRevisited(true)
   }, [showStandings])
 
-  // Lifecycle rise distance — the podium blocks lift up from below as each
-  // tier reveals. Opacity-only when reduced (reveal.item handles the guard).
-  const RISE = 96
-
   const ranks = competitionRanks(top)
   // From lg the steps stay apart even where the landscape leaves them little height.
   const podiumHeights = {
@@ -572,21 +583,78 @@ const Podium = ({
     () => endScreen === "full" ? allPlayers.slice(3) : [],
     [allPlayers, endScreen],
   )
-  const isDisplay = useGameAudience() === "display"
-  const teams = !!teamStandings?.length && <TeamLeaderboard standings={teamStandings} />
+  const audience = useGameAudience()
+  const isDisplay = audience === "display"
+  const stage = useStageBoard() && !recapPending
+  // The full-bleed steps leave only their own bottom padding for the rise.
+  const rise = stage ? 16 : 96
+  const compactRanks = useMedia("(max-height: 44rem)") || stickers
+  const figuresFit = useMedia("(min-width: 80rem) and (min-aspect-ratio: 8/5)")
+  const figures = useCharactersOn("moment", "stage") === "full" && figuresFit && topThree.length === 3
+  const teams = !!teamStandings?.length && <TeamLeaderboard standings={teamStandings} stage={stage} winnerCrest={stage} />
   const { viewport, list, hint, onScroll, visibleRows, remaining } = useWholeRankingRows(rankingList, true)
   const showRankingList = rankingList.length > 0
+  const split = stage && (!!teams || showRankingList)
   // The teams leave no room for both the landscape and the people below them.
   const crowded = !!teams && (showRankingList || top.length === 1)
-  useLandscapeFit(showStandings ? standingsLandscape(top.length) : crowded ? "none" : "full")
+  useLandscapeFit(showStandings ? standingsLandscape(top.length) : stage || crowded ? "none" : "full")
+  const nameField = stage ? "stage-podium-name relative line-clamp-2 text-surface" : NAME_FIELD
+  const name = stage
+    ? "stage-podium-name-slot flex w-full items-end justify-center px-2 text-center text-stage-ranking font-bold wrap-anywhere"
+    : PEDESTAL_NAME
+  const pedestal = stage
+    ? "stage-podium-pedestal w-full flex-1 bg-brand-accent text-center"
+    : PEDESTAL
+  const step = clsx("flex min-h-min w-full min-w-0 flex-col items-center", stage ? "stage-podium-step" : "gap-2 px-1 sm:gap-3 lg:gap-2")
+  const label = stage ? "text-stage-ranking leading-tight font-semibold" : PEDESTAL_LABEL
+  const score = clsx("flex flex-col items-center", stage && "stage-podium-score")
+  const peekingFigures = stage && figures && apparition >= 4 && (
+    <div data-testid="podium-figures" className="stage-podium-figures pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden">
+      <FigureScene figures="podium" />
+    </div>
+  )
   const showSpotlight =
     !showStandings && apparition === 3 && top.length >= 3 && !reveal.reduced && !revisited
   const spotlight = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
+    const podium = grid.current
+    if (!stage || showStandings || !podium) return
+    const names = podium.querySelectorAll<HTMLElement>(".stage-podium-name")
+    let active = true
+    const fitNames = () => {
+      if (!active) return
+      for (const field of names) {
+        field.style.removeProperty("font-size")
+        const fits = () => field.scrollHeight <= field.clientHeight + 1
+        if (fits()) continue
+        let min = parseFloat(getComputedStyle(field.parentElement!).fontSize)
+        let max = parseFloat(getComputedStyle(field).fontSize)
+        // Fit within the reserved two lines at label size before falling back to ellipsis.
+        while (max - min >= 0.5) {
+          const size = (min + max) / 2
+          field.style.fontSize = `${size}px`
+          if (fits()) min = size
+          else max = size
+        }
+        field.style.fontSize = `${min}px`
+      }
+    }
+    fitNames()
+    const observer = new ResizeObserver(fitNames)
+    observer.observe(podium)
+    void document.fonts.ready.then(fitNames)
+    return () => {
+      active = false
+      observer.disconnect()
+      // A phone that is turned upright writes the same names smaller.
+      for (const field of names) field.style.removeProperty("font-size")
+    }
+  }, [stage, showStandings, allPlayers, endScreen, figures])
+  useLayoutEffect(() => {
     const frame = spotlight.current
     const podium = grid.current
-    if (!frame || !podium) return
+    if (stage || !frame || !podium) return
     const align = () => {
       const stage = frame.getBoundingClientRect()
       const columns = podium.getBoundingClientRect()
@@ -596,26 +664,25 @@ const Podium = ({
     align()
     window.addEventListener("resize", align)
     return () => window.removeEventListener("resize", align)
-  }, [showSpotlight, showRankingList])
+  }, [showSpotlight, stage, showRankingList])
 
   return (
     <>
-      {showSpotlight && (
-        <div ref={spotlight} className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="spotlight"></div>
-        </div>
-      )}
-
       {/* Positioned box: keeps the recap's inset-0 click layer inside the content
           area, so it never covers the host toolbar (Gesamtrangliste, Beenden). */}
       <div
         hidden={showStandings}
-        className={
-          showStandings
-            ? "hidden"
-            : "relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto"
-        }
+        className={showStandings ? "hidden" : clsx("relative flex min-h-0 flex-1 flex-col overflow-y-auto",
+          stage ? "-mx-4 -mt-2 -mb-4 bg-stage-night text-surface" : "w-full")}
       >
+        {showSpotlight && (
+          <div
+            ref={spotlight}
+            className={clsx("pointer-events-none absolute inset-0 overflow-hidden", split && "stage-podium-spotlight")}
+          >
+            <div className="spotlight"></div>
+          </div>
+        )}
         {/* Superlative recap reveal — overlays the podium until it completes. */}
         {/* #76: terminal recap always auto-plays to the podium, independent of the */}
         {/* in-game manual/auto pacing toggle (same as RoundRecap). */}
@@ -629,6 +696,7 @@ const Podium = ({
             )}
             autoMode={!showStandings}
             controls={!showStandings && !isDisplay}
+            hidden={showStandings}
             progress={recapProgress}
             onProgress={onRecapProgress}
             onComplete={finishRecap}
@@ -638,16 +706,19 @@ const Podium = ({
         <section
           data-testid="podium"
           className={clsx(
-            "relative mx-auto w-full max-w-7xl xl:max-w-[94vw] flex-1 flex-col items-center justify-between",
-            isDisplay ? "min-h-0" : "lg:min-h-0",
-            recapPending ? "hidden" : "flex",
+            "relative mx-auto w-full flex-1",
+            stage ? "min-h-0" : clsx("max-w-7xl xl:max-w-[94vw]", isDisplay ? "min-h-0" : "lg:min-h-0"),
+            recapPending ? "hidden" : split ? "stage-podium-layout" : "flex flex-col items-center justify-between",
           )}
         >
           {/* Unhiding restarts CSS animations: drop the entrance after a visit.
               Behind the recap it would run unseen. */}
           <h2
             className={clsx(
-              "max-w-full text-center text-xl font-bold wrap-anywhere hyphens-auto text-balance text-game-fg max-lg:leading-tight sm:text-3xl md:text-4xl lg:text-stage-title",
+              "max-w-full shrink-0 font-bold wrap-anywhere hyphens-auto text-balance",
+              stage ? clsx("w-full px-(--stage-pad) py-2 leading-tight text-surface",
+                split && subject.length > 48 ? "text-stage-rank-value" : "text-stage-title",
+              ) : "text-center text-xl text-game-fg max-lg:leading-tight sm:text-3xl md:text-4xl lg:text-stage-title",
               !isDisplay && "max-sm:mb-2",
               !revisited && !recapPending && "anim-show",
             )}
@@ -655,7 +726,9 @@ const Podium = ({
             {subject}
           </h2>
 
-          {top.length === 1 && teams}
+          {top.length === 1 && teams && (split
+            ? <div className="stage-podium-side stage-ranking-divider flex min-h-0 flex-col bg-surface">{teams}</div>
+            : teams)}
 
           {top.length === 1 ? (
             // Single winner layout
@@ -666,6 +739,7 @@ const Podium = ({
               apparition={apparition}
               accentText={accentText}
               showSticker={showSticker}
+              stage={stage}
               reveal={reveal}
             />
           ) : (
@@ -673,7 +747,7 @@ const Podium = ({
             // ranking sits beside the podium: stacked below, it squeezed the
             // blocks until medals and points were clipped. Nobody scrolls a
             // projector, so there it stands beside the podium on small ones too.
-            <div className={clsx("flex w-full flex-1", isDisplay
+            <div className={split ? "contents" : clsx("flex w-full flex-1", stage ? "min-h-0 items-stretch" : isDisplay
               ? "min-h-0 flex-col items-stretch justify-center sm:flex-row lg:gap-8"
               : "flex-col items-center lg:min-h-0 lg:flex-row lg:items-stretch lg:justify-center lg:gap-8")}>
               <div
@@ -681,43 +755,47 @@ const Podium = ({
                 style={{
                   gridTemplateColumns: `repeat(${topThree.length}, minmax(0, 1fr))`,
                 }}
-                className={clsx("grid w-full max-w-200 xl:max-w-5xl flex-1 items-end justify-center justify-self-end",
-                  isDisplay ? "min-h-80" : "min-h-100 sm:min-h-112")}
+                className={clsx("relative grid w-full flex-1 items-end justify-center justify-self-end",
+                  stage ? clsx("min-w-0 px-4", figures && "px-podium-figures!") : clsx("max-w-200 xl:max-w-5xl", isDisplay ? "min-h-80" : "min-h-100 sm:min-h-112"))}
               >
+                {peekingFigures}
                 {topThree[1] && (
                   <motion.div
-                    variants={reveal.item(RISE)}
+                    variants={reveal.item(rise)}
                     initial="hidden"
                     animate={apparition >= 2 ? "visible" : "hidden"}
                     transition={reveal.spring}
-                    className={clsx("z-20 flex min-h-min w-full min-w-0 flex-col items-center gap-2 px-1 sm:gap-3 lg:gap-2", podiumHeights[secondRank])}
+                    data-place={stage ? secondRank : undefined}
+                    className={clsx("z-20", step, podiumHeights[secondRank])}
                   >
                     <Avatar
                       src={topThree[1].avatar}
                       name={topThree[1].username}
                       size={56}
-                      className="mx-auto lg:size-[7.3vh]!"
+                      className={stage ? "stage-podium-avatar mx-auto" : "mx-auto lg:size-[7.3vh]!"}
                     />
-                    <p className={PEDESTAL_NAME}>
+                    <p className={name}>
                       <span
-                        className={clsx(NAME_FIELD, {
+                        key={topThree[1].username}
+                        ref={stage ? undefined : fitName}
+                        className={clsx(nameField, {
                           "anim-balanced": apparition >= 4 && !revisited,
                         })}
                       >
                         {topThree[1].username}
                       </span>
                     </p>
-                    <div className={PEDESTAL}>
+                    <div className={clsx(pedestal, accentText)}>
                       <motion.div
                         variants={reveal.pop()}
                         initial="hidden"
                         animate={apparition >= 2 ? "visible" : "hidden"}
                         transition={reveal.snap}
                       >
-                        <Medal rank={secondRank} />
+                        <Medal rank={secondRank} stage={stage} compact={compactRanks} />
                       </motion.div>
-                      <div className="flex flex-col items-center">
-                        <p className={clsx(PEDESTAL_LABEL, accentText)}>
+                      <div className={score}>
+                        <p className={clsx(label, accentText)}>
                           {t("game:podium.points")}
                         </p>
                         <p
@@ -733,6 +811,7 @@ const Podium = ({
                         achievements={topThree[1].achievements}
                         autoMode={autoMode}
                         isRevealed={apparition >= 2}
+                        stage={stage}
                       />
                       {showSticker && (
                         <PodiumStickerButton
@@ -748,12 +827,13 @@ const Podium = ({
                 )}
 
                 <motion.div
-                  variants={reveal.item(RISE)}
+                  variants={reveal.item(rise)}
                   initial="hidden"
                   animate={apparition >= 3 ? "visible" : "hidden"}
                   transition={reveal.spring}
+                  data-place={stage ? 1 : undefined}
                   className={clsx(
-                    "z-30 flex min-h-min w-full min-w-0 flex-col items-center gap-2 px-1 sm:gap-3 lg:gap-2",
+                    "z-30", step,
                     podiumHeights[1],
                     {
                       "md:min-w-64": topThree.length < 2,
@@ -764,12 +844,12 @@ const Podium = ({
                     src={topThree[0].avatar}
                     name={topThree[0].username}
                     size={72}
-                    className="mx-auto lg:size-[9.4vh]!"
+                    className={stage ? "stage-podium-avatar mx-auto" : "mx-auto lg:size-[9.4vh]!"}
                   />
                   {/* The climax: same step as fanfare, haptics and confetti. */}
                   <motion.p
                     data-testid="podium-winner-name"
-                    className={PEDESTAL_NAME}
+                    className={name}
                     initial={{ opacity: 0 }}
                     animate={
                       apparition < 4
@@ -795,24 +875,26 @@ const Podium = ({
                   >
                     {/* Own box: a CSS animation would replace the scale above. */}
                     <span
-                      className={clsx(NAME_FIELD, {
+                      key={topThree[0].username}
+                      ref={stage ? undefined : fitName}
+                      className={clsx(nameField, {
                         "anim-balanced": apparition >= 4 && !revisited,
                       })}
                     >
                       {topThree[0].username}
                     </span>
                   </motion.p>
-                  <div className={PEDESTAL}>
+                  <div className={clsx(pedestal, accentText)}>
                     <motion.div
                       variants={reveal.pop()}
                       initial="hidden"
                       animate={apparition >= 3 ? "visible" : "hidden"}
                       transition={reveal.snap}
                     >
-                      <Medal rank={1} />
+                      <Medal rank={1} stage={stage} compact={compactRanks} />
                     </motion.div>
-                    <div className="flex flex-col items-center">
-                      <p className={clsx(PEDESTAL_LABEL, accentText)}>
+                    <div className={score}>
+                      <p className={clsx(label, accentText)}>
                         {t("game:podium.points")}
                       </p>
                       <p
@@ -828,6 +910,7 @@ const Podium = ({
                       achievements={topThree[0].achievements}
                       autoMode={autoMode}
                       isRevealed={apparition >= 3}
+                      stage={stage}
                     />
                     {showSticker && (
                       <PodiumStickerButton
@@ -843,39 +926,42 @@ const Podium = ({
 
                 {topThree[2] && (
                   <motion.div
-                    variants={reveal.item(RISE)}
+                    variants={reveal.item(rise)}
                     initial="hidden"
                     animate={apparition >= 1 ? "visible" : "hidden"}
                     transition={reveal.spring}
-                    className={clsx("z-10 flex min-h-min w-full min-w-0 flex-col items-center gap-2 px-1 sm:gap-3 lg:gap-2", podiumHeights[thirdRank])}
+                    data-place={stage ? thirdRank : undefined}
+                    className={clsx("z-10", step, podiumHeights[thirdRank])}
                   >
                     <Avatar
                       src={topThree[2].avatar}
                       name={topThree[2].username}
                       size={56}
-                      className="mx-auto lg:size-[7.3vh]!"
+                      className={stage ? "stage-podium-avatar mx-auto" : "mx-auto lg:size-[7.3vh]!"}
                     />
-                    <p className={PEDESTAL_NAME}>
+                    <p className={name}>
                       <span
-                        className={clsx(NAME_FIELD, {
+                        key={topThree[2].username}
+                        ref={stage ? undefined : fitName}
+                        className={clsx(nameField, {
                           "anim-balanced": apparition >= 4 && !revisited,
                         })}
                       >
                         {topThree[2].username}
                       </span>
                     </p>
-                    <div className={PEDESTAL}>
+                    <div className={clsx(pedestal, accentText)}>
                       <motion.div
                         variants={reveal.pop()}
                         initial="hidden"
                         animate={apparition >= 1 ? "visible" : "hidden"}
                         transition={reveal.snap}
                       >
-                        <Medal rank={thirdRank} />
+                        <Medal rank={thirdRank} stage={stage} compact={compactRanks} />
                       </motion.div>
 
-                      <div className="flex flex-col items-center">
-                        <p className={clsx(PEDESTAL_LABEL, accentText)}>
+                      <div className={score}>
+                        <p className={clsx(label, accentText)}>
                           {t("game:podium.points")}
                         </p>
                         <p
@@ -891,6 +977,7 @@ const Podium = ({
                         achievements={topThree[2].achievements}
                         autoMode={autoMode}
                         isRevealed={apparition >= 1}
+                        stage={stage}
                       />
                       {showSticker && (
                         <PodiumStickerButton
@@ -910,11 +997,11 @@ const Podium = ({
                   podium: above the podium they pushed its points off the
                   projector. Phones keep them on top. */}
               {(teams || showRankingList) && (
-                <div className={clsx("lg:w-full lg:max-w-[33vw]", isDisplay
+                <div className={stage ? "stage-podium-side stage-ranking-divider flex min-h-0 flex-col bg-surface text-field-ink" : clsx("lg:w-full lg:max-w-[33vw]", isDisplay
                   ? "flex min-h-0 w-full flex-col sm:max-w-xs"
                   : "contents lg:flex lg:min-h-0 lg:flex-col")}>
                   {teams && (
-                    <div className={clsx("flex w-full justify-center max-lg:order-first lg:*:mb-2",
+                    <div className={stage ? "flex w-full shrink-0" : clsx("flex w-full justify-center max-lg:order-first lg:*:mb-2",
                       isDisplay && "*:mb-2 [&_h3]:mb-1")}>{teams}</div>
                   )}
                   {showRankingList && (
@@ -924,10 +1011,13 @@ const Podium = ({
                       transition={
                         reveal.reduced ? reveal.spring : { delay: 1, duration: 0.5 }
                       }
-                      className={clsx("relative flex w-full flex-col px-4 lg:px-0",
-                        isDisplay ? "min-h-0 flex-1" : "mt-6 lg:mt-0 lg:min-h-0 lg:flex-1")}
+                      className={clsx("relative flex w-full flex-col",
+                        stage ? clsx("min-h-0 flex-1", visibleRows === 0 && "invisible") : clsx("px-4 lg:px-0",
+                          isDisplay ? "min-h-0 flex-1" : "mt-6 lg:mt-0 lg:min-h-0 lg:flex-1"))}
                     >
-                      <h3 className={clsx("shrink-0 text-center text-lg font-semibold text-game-fg lg:mb-2 lg:text-stage-value lg:leading-tight", isDisplay ? "mb-2" : "mb-4")}>
+                      <h3 className={clsx("shrink-0 font-semibold leading-tight", stage
+                        ? "border-b-2 border-hairline px-3 py-2 text-stage-standings"
+                        : clsx("text-center text-lg text-game-fg lg:mb-2 lg:text-stage-value", isDisplay ? "mb-2" : "mb-4"))}>
                         {t("game:podium.ranking")}
                       </h3>
                       {/* The hint lies over the end of this frame and needs its height at least. */}
@@ -936,20 +1026,24 @@ const Podium = ({
                         onScroll={onScroll}
                         className={clsx(
                           "mx-auto w-full",
-                          isDisplay
+                          stage ? clsx("min-h-0 flex-1", isDisplay ? "overflow-hidden" : "nav-scroll overflow-y-auto") : isDisplay
                             ? "min-h-12 flex-1 overflow-hidden"
                             : "nav-scroll max-w-md lg:min-h-12 lg:max-w-none lg:flex-1 lg:overflow-y-auto",
                         )}
                       >
                         {/* From lg the rows share the free height, up to twice their type. */}
-                        <div ref={list} className="relative grid auto-rows-(--row) content-start gap-2 text-base [--row:min-content] lg:h-full lg:gap-1 lg:text-stage-label lg:[--row:minmax(min-content,2em)]">
+                        <div ref={list} className={clsx("relative grid auto-rows-(--row) content-start",
+                          stage ? "h-full grid-cols-1 text-stage-ranking [--row:minmax(min-content,2em)]"
+                            : "gap-2 text-base [--row:min-content] lg:h-full lg:gap-1 lg:text-stage-label lg:[--row:minmax(min-content,2em)]")}>
                           {rankingList.map((player, idx) => (
                             <div
                               key={player.username}
                               data-ranking-row
                               className={clsx(
-                                "leaderboard-row flex items-center gap-3 px-4 py-2.5 lg:gap-2 lg:px-3 lg:py-0 lg:leading-tight",
-                                idx >= visibleRows && (isDisplay ? "invisible" : "lg:invisible"),
+                                "flex items-center",
+                                stage ? "min-h-podium-row min-w-0 gap-2 border-b-2 border-b-hairline bg-surface px-3 leading-tight"
+                                  : "leaderboard-row gap-3 px-3.75 py-2.25 lg:gap-2 lg:px-2.75 lg:py-0 lg:leading-tight",
+                                idx >= visibleRows && (stage || isDisplay ? "invisible" : "lg:invisible"),
                               )}
                             >
                               <span className="min-w-7 shrink-0 font-bold tabular-nums text-field-ink lg:min-w-[1.25em]">
@@ -961,7 +1055,8 @@ const Podium = ({
                                 size={32}
                                 className="lg:size-[3em]! lg:text-[0.4em]!"
                               />
-                              <span className="min-w-0 flex-1 font-bold text-field-ink max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate" title={player.username}>
+                              <span className={clsx("min-w-0 flex-1 font-bold text-field-ink",
+                                stage ? "line-clamp-2 wrap-anywhere" : "max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate")} title={player.username}>
                                 {player.username}
                               </span>
                               <span className="shrink-0 font-bold tabular-nums text-field-ink">
@@ -975,9 +1070,11 @@ const Podium = ({
                         ref={hint}
                         data-testid="ranking-more"
                         className={clsx(
-                          "relative -mt-12 h-12 shrink-0 pt-2 text-center text-xl leading-none font-medium whitespace-nowrap text-game-fg lg:text-stage-label",
+                          "relative shrink-0 pt-2 leading-none font-medium whitespace-nowrap",
+                          stage ? "-mt-(--stage-ranking-hint) h-(--stage-ranking-hint) bg-surface px-3 text-stage-ranking text-field-ink"
+                            : "-mt-12 h-12 text-center text-xl text-game-fg lg:text-stage-label",
                           // A small window of the host shows every row and scrolls.
-                          !isDisplay && "pointer-events-none max-lg:hidden",
+                          !isDisplay && (stage ? "pointer-events-none" : "pointer-events-none max-lg:hidden"),
                           remaining === 0 && "invisible",
                         )}
                       >

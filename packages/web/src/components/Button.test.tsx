@@ -21,6 +21,15 @@ it("lets theme sizes override the default size without changing the colour", () 
 })
 
 describe("Button surface", () => {
+  it("compensates for the thicker border only when the stage button has one", () => {
+    const framed = renderToStaticMarkup(<Button variant="stage" size="lg">Go</Button>)
+    const vote = renderToStaticMarkup(<Button variant="stage" size="lg" className="border-0 px-3">Vote</Button>)
+    expect(framed).toContain("border-2")
+    expect(framed).toContain("py-1.75")
+    expect(vote).toContain("py-2")
+    expect(vote).not.toContain("py-1.75")
+  })
+
   it.each<ButtonVariant>(["primary", "secondary", "danger", "ghost", "stage"])(
     "keeps %s flat and inherits the shared outline",
     (variant) => {

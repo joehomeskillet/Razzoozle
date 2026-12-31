@@ -32,7 +32,7 @@ export interface ExperienceTransition {
     playerRank?: number
     displayResults: Array<{ username: string; points: number; rank: number }>
     teamStandings?: TeamStanding[]
-    /** Flower Battle winners; growth decides, so they can have fewer points. */
+    /** Flower Battle winners by growth. Deep Sea sends an empty list on failure. */
     winnerTeamIds?: string[]
   }
   payload?: ExperiencePayload

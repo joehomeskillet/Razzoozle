@@ -185,9 +185,9 @@ const ResultModalAnswers = () => {
                 className="flex items-center gap-3 rounded-lg border border-line px-3 py-2"
               >
                 {hasSolution && (isMatch ? (
-                  <Check className="size-5 shrink-0 rounded-full bg-status-online-bg p-0.5 text-status-online-text" />
+                  <Check className="size-5 shrink-0 text-status-online-text" />
                 ) : (
-                  <X className="size-5 shrink-0 rounded-full bg-status-offline-bg p-0.5 text-status-offline-text" />
+                  <X className="size-5 shrink-0 text-status-offline-text" />
                 ))}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
                   {isTypeAnswer && questionResult.acceptedAnswers?.includes(display)
@@ -294,9 +294,9 @@ const ResultModalAnswers = () => {
                   {hasSolution && row.answerLabel && (
                     <div className="shrink-0">
                       {row.isCorrect ? (
-                        <Check className="size-5 rounded-full bg-status-online-bg p-0.5 text-status-online-text" />
+                        <Check className="size-5 text-status-online-text" />
                       ) : (
-                        <X className="size-5 rounded-full bg-status-offline-bg p-0.5 text-status-offline-text" />
+                        <X className="size-5 text-status-offline-text" />
                       )}
                     </div>
                   )}
@@ -308,9 +308,9 @@ const ResultModalAnswers = () => {
                   </div>
                 </div>
 
-                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-4">
+                <div className="h-2 w-full overflow-hidden bg-surface-4">
                   <div
-                    className={clsx("h-full w-full animate-result-bar rounded-full", barColor)}
+                    className={clsx("h-full w-full animate-result-bar", barColor)}
                     style={{ transform: `translateX(${barFillPercent - 100}%)` }}
                   />
                 </div>

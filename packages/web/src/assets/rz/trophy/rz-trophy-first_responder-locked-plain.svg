@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="trophy">
+
+<path d="M112 206C112 152 148 128 184 128C220 128 256 152 256 206Z" fill="#6E828E"/><rect x="94" y="216" width="162" height="40" fill="#6E828E"/><g transform="translate(188 150) rotate(-32)"><rect x="-8" y="-122" width="16" height="34" fill="#6E828E"/></g>
+<g transform="translate(188 150)"><rect x="-8" y="-122" width="16" height="34" fill="#6E828E"/></g>
+<g transform="translate(188 150) rotate(32)"><rect x="-8" y="-122" width="16" height="34" fill="#6E828E"/></g>
+<g data-rz-part="marks"><rect x="14" y="14" width="22" height="22" fill="#6E828E"/><rect x="45" y="14" width="22" height="22" fill="#6E828E"/><rect x="76" y="14" width="22" height="22" fill="#6E828E"/></g>
+
+</svg>

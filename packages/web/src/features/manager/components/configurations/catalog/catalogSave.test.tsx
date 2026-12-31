@@ -993,13 +993,12 @@ describe("tags of an entry that can only be viewed", () => {
 
     const labelButton = byLabel("Bio")
     expect(labelButton).toBeDefined()
-    expect(
-      findAll((props) =>
-        typeof props.className === "string" &&
-        props.className.includes("shadow-flat") &&
-        props.className.includes("border-hairline"),
-      ),
-    ).toHaveLength(0)
+    const groups = findAll(({ children }) =>
+      children?.[0]?.props?.id === "catalog-tags-label" ||
+      children?.[0]?.props?.children === "manager:labels.assignLabel",
+    )
+    expect(groups).toHaveLength(2)
+    for (const group of groups) expect(group.className).not.toContain("border-hairline")
   })
 })
 

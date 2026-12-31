@@ -245,6 +245,8 @@ interface ManagerExtraStatus {
     // Drop-pin: primary correct hotspot index (additive).
     correctHotspotIndex?: number
     dropPin?: Omit<DropPinRevealData, "playerPin">
+    // Optional authored text before, between and after the fill-blank solutions.
+    segments?: string[]
     // Per-round recap awards (same as players see on SHOW_RESULT) so the
     // manager can display the round highlights during answer statistics.
     // OPTIONAL + additive.

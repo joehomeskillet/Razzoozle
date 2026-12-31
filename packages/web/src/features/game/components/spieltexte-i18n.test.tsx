@@ -2,7 +2,7 @@ import { createInstance } from "i18next"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import deGame from "../../../locales/de/game.json"
 import enGame from "../../../locales/en/game.json"
@@ -13,6 +13,8 @@ import zhGame from "../../../locales/zh/game.json"
 import TeamLeaderboard from "./TeamLeaderboard"
 import { ConfidenceSelector } from "./answers/ConfidenceSelector"
 import { WordCloudDisplay } from "./answers/WordCloudDisplay"
+
+vi.mock("@razzoozle/web/features/characters/useCharacters", () => ({ useCharacters: () => "off" }))
 
 const catalogs = {
   de: deGame,

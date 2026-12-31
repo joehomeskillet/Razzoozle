@@ -432,6 +432,10 @@ pub struct ShowResponsesData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub correct_chunks: Option<Vec<String>>,
+    // Authored text around the fill-blank slots in the stage reveal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub segments: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub correct_options: Option<Vec<String>>,

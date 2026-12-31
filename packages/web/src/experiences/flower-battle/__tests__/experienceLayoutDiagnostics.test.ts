@@ -172,7 +172,7 @@ function createFakeWindow(): FakeWindow {
   }
 }
 
-function buildImmersiveDom(options: { withCreamField: boolean }) {
+function buildImmersiveDom(options: { withUnderlay: boolean }) {
   const doc = createFakeDocument()
   const win = createFakeWindow()
   doc.defaultView = win
@@ -194,12 +194,12 @@ function buildImmersiveDom(options: { withCreamField: boolean }) {
   display.appendChild(answerCounter)
   doc.registerTree(display)
 
-  if (options.withCreamField) {
-    const cream = createFakeElement({
+  if (options.withUnderlay) {
+    const underlay = createFakeElement({
       classes: ["cream-field"],
       rect: rect(0, 0, 1600, 900),
     })
-    doc.register(cream)
+    doc.register(underlay)
   }
 
   return { doc, win, canvas }
@@ -209,8 +209,8 @@ const asCanvas = (el: FakeElement): HTMLCanvasElement =>
   el as unknown as HTMLCanvasElement
 
 describe("collectGardenExperienceLayoutDiagnostics", () => {
-  it("reports the immersive happy path (no cream field, no overflow)", () => {
-    const { canvas } = buildImmersiveDom({ withCreamField: false })
+  it("reports the immersive happy path (no underlay, no overflow)", () => {
+    const { canvas } = buildImmersiveDom({ withUnderlay: false })
     const diag: GardenExperienceLayoutDiagnostics =
       collectGardenExperienceLayoutDiagnostics(asCanvas(canvas))
 
@@ -243,21 +243,21 @@ describe("collectGardenExperienceLayoutDiagnostics", () => {
     expect(diag.verticalOverflow).toBe(0)
   })
 
-  it("flags a visible generic cream background (normal mode regression)", () => {
-    const { canvas } = buildImmersiveDom({ withCreamField: true })
+  it("flags a visible page underlay (normal mode regression)", () => {
+    const { canvas } = buildImmersiveDom({ withUnderlay: true })
     const diag = collectGardenExperienceLayoutDiagnostics(asCanvas(canvas))
     expect(diag.genericBackgroundVisible).toBe(true)
   })
 
   it("flags vertical overflow when the document scrolls", () => {
-    const { doc, canvas } = buildImmersiveDom({ withCreamField: false })
+    const { doc, canvas } = buildImmersiveDom({ withUnderlay: false })
     doc.documentElement.scrollHeight = 1200
     const diag = collectGardenExperienceLayoutDiagnostics(asCanvas(canvas))
     expect(diag.verticalOverflow).toBe(300)
   })
 
   it("reports canvas not covering the root when it is smaller", () => {
-    const { canvas } = buildImmersiveDom({ withCreamField: false })
+    const { canvas } = buildImmersiveDom({ withUnderlay: false })
     // Shrink the fake canvas rect — the collector must flag the gap.
     canvas.rectValue = rect(0, 0, 800, 450)
     const diag = collectGardenExperienceLayoutDiagnostics(asCanvas(canvas))

@@ -41,6 +41,7 @@ const assignmentApi = `/api/assignment/${assignmentId}`
 const assignmentPath = `/quizz/long/assignment/${assignmentId}`
 const child = examples.login.success[0].body
 const emojis = ["🐱", "🐶", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐮"]
+const emojiSet = [...new Set([...emojis, ...Object.keys(joinCopy.emojiPin.names)])]
 const study = [
   { ...choice, solutions: [0] },
   { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] },
@@ -217,7 +218,7 @@ test.beforeAll(async () => {
                 h("div", { className: "flex h-full flex-col px-4 pt-20 pb-4", style: { "--game-fg": "var(--color-field-ink)" } },
                   h(GameAudienceContext.Provider, { value: audience }, h(component, { data, ...props }))))
               const screens = {
-                "/brand": h(Background, { field: "cream", scrollable: true }),
+                "/brand": h(Background, { field: "light", scrollable: true }),
                 "/404": h(AnimatedErrorPage, { variant: "notFound" }),
                 "/start": stage(Start, { subject, time: 5 }),
                 "/podium": stage(Podium, { subject, top: players }, { stickers: Boolean(colorPrimary) }),
@@ -254,7 +255,7 @@ test.beforeAll(async () => {
               const root = createRootRoute()
               const route = (value, path) => value.update({ id: path, path, getParentRoute: () => root })
               const routeTree = root.addChildren([
-                createRoute({ getParentRoute: () => root, path: "/", component: () => screens[path] ?? h(Background, { field: "cream" }) }),
+                createRoute({ getParentRoute: () => root, path: "/", component: () => screens[path] ?? h(Background, { field: "light" }) }),
                 createRoute({ getParentRoute: () => root, path: "/party/manager/$gameId", component: () => screens[path] }),
                 route(Study, "/quizz/$id/study"), route(Practice, "/quizz/$id/practice"),
                 route(Solo, "/quizz/$id/solo"), route(Shared, "/r/$id"), route(Trophies, "/trophies"),
@@ -309,6 +310,34 @@ test("practice links from an unlocked solo start and result, without showing poi
   await open(page, "/quizz/locked/solo")
   await expect(page.getByRole("textbox")).toBeVisible()
   await expect(practice).toHaveCount(0)
+})
+
+test("solo start has a white action with a readable label and boundary on night", async ({ page }) => {
+  await open(page, "/quizz/learn/solo")
+  const start = page.getByRole("button", { name: game.startGame })
+  for (const [width, height] of [[360, 640], [375, 667], [390, 844], [440, 956], [1366, 768]]) {
+    await page.setViewportSize({ width, height })
+    await expect(start).toBeInViewport({ ratio: 1 })
+    if (width === 1366) expect((await start.boundingBox())!.width).toBeLessThanOrEqual(768)
+    await shoot(page, "solo-start")
+    const [fill, surround, ink] = await start.evaluate(button => {
+      const rgb = (color: string) => {
+        const [r, g, b] = color.match(/\d+/g)!.map(Number)
+        return { r: r!, g: g!, b: b! }
+      }
+      return [
+        rgb(getComputedStyle(button).backgroundColor),
+        rgb(getComputedStyle(button.closest("[data-phone-bar]")!).backgroundColor),
+        rgb(getComputedStyle(button.firstElementChild ?? button).color),
+      ] as const
+    })
+    const boundary = contrastRatio(fill, surround)
+    const text = contrastRatio(ink, fill)
+    expect.soft(fill).toEqual({ r: 255, g: 255, b: 255 })
+    expect.soft(boundary, `button boundary at ${width}×${height}`).toBeGreaterThanOrEqual(3)
+    expect.soft(text, `button label at ${width}×${height}`).toBeGreaterThanOrEqual(4.5)
+    if (process.env.SOLO_SHOTS_DIR) console.log(`${width}×${height}: label ${text.toFixed(2)}:1, boundary ${boundary.toFixed(2)}:1`)
+  }
 })
 
 async function checkAssignmentNotice(page: Page, name: string) {
@@ -396,7 +425,7 @@ const reviewAnswers = [
   { answer: {}, correct: false, points: 0 },
 ].map((answer, questionIndex) => ({ questionIndex, ...answer }))
 
-for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [768, 1024], [1366, 768]]) {
+for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 844], [440, 956], [768, 1024], [1366, 768]]) {
   test(`a child works through an assignment at ${width}x${height}`, async ({ page }) => {
     test.setTimeout(90_000)
     const text = game.assignments
@@ -416,6 +445,41 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [
         expect(await control.evaluate((el: HTMLElement) => el.offsetHeight), await control.textContent() ?? "").toBeGreaterThanOrEqual(44)
       }
       await shoot(page, `auftrag-${name}`)
+    }
+    const checkBoard = async (action: Locator, illustrated = false) => {
+      const board = page.locator("[data-phone-board]")
+      const bar = board.locator("[data-phone-bar]").filter({ has: action })
+      expect.soft(await bar.count()).toBe(1)
+      if (await bar.count()) {
+        const below = board.locator(".phone-board-below")
+        await expect(bar).toHaveCSS("background-color", await below.evaluate(field => getComputedStyle(field).backgroundColor))
+        await expect(bar).toHaveCSS("border-top-width", "0px")
+        await expect(board.locator(".phone-board-above")).toHaveCSS("border-bottom-width", "2px")
+      }
+      if (!illustrated || height < 640) return
+      const picture = board.getByTestId("phone-figure")
+      await expect(picture).toBeInViewport({ ratio: 1 })
+      await expect(picture).toHaveAttribute("data-place", "edge")
+      const art = (await picture.boundingBox())!
+      const upper = (await board.locator(".phone-board-above").boundingBox())!
+      // The scaled SVG's top and height round separately to 1/64 CSS px.
+      expect(upper.y + upper.height - (art.y + art.height)).toBeCloseTo(2, 1)
+      const labelRight = await board.locator(".phone-board-above p .phone-text").evaluate(el => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return range.getBoundingClientRect().right
+      })
+      // Both drawings have empty space at the left of their SVG viewBox.
+      const inkLeft = await picture.evaluate((svg: SVGSVGElement) => {
+        const { a, e } = svg.getScreenCTM()!
+        return svg.getBBox().x * a + e
+      })
+      expect(labelRight).toBeLessThan(inkLeft)
+      const heading = page.getByRole("heading", { level: 1 })
+      const before = [await heading.boundingBox(), await action.boundingBox()]
+      await picture.evaluate(image => { image.style.display = "none" })
+      expect([await heading.boundingBox(), await action.boundingBox()]).toEqual(before)
+      await picture.evaluate(image => { image.style.display = "" })
     }
     const replies: Record<string, (object | null)[]> = {}
     const requests: { route: string; body: unknown }[] = []
@@ -438,28 +502,62 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [
     await expect(page.getByRole("option").first()).toContainText("Änna Berger")
     await expect(button(text.login)).toBeDisabled()
     await step("1-anmelden")
+    const pinLabel = page.getByText(joinCopy.emojiPin.label, { exact: true })
+    const pinSlots = page.getByRole("group", { name: joinCopy.emojiPin.wrapperAria })
+    const roster = page.getByRole("listbox", { name: joinCopy.nameSelect.rosterLabel })
+    await expect.soft(pinLabel).toBeInViewport({ ratio: 1, timeout: 1000 })
+    // WebKit can place the clipped field boundary a fraction of a CSS pixel inside the row.
+    await expect(pinSlots).toBeInViewport({ ratio: 0.99 })
+    await checkVisible(pinSlots)
+    await expect(button(text.login)).toBeInViewport({ ratio: 1 })
+    const name = roster.getByRole("option").first()
+    await expect.soft(name).toHaveCSS("border-top-width", "0px", { timeout: 1000 })
+    await expect.soft(name).toHaveCSS("border-bottom-width", "2px", { timeout: 1000 })
+    await checkBoard(button(text.login))
     await page.getByText(text.nameMissing).click()
     await expect(page.getByText(text.nameMissingHint)).toBeVisible()
     await page.getByText(text.nameMissing).click()
     await chooseName(page, "Mia Keller")
     await expect(page.locator("#emoji-pin-1")).toBeFocused()
-    await enterPin(page)
+    await page.getByRole("button", { name: /^Mia Keller · / }).click()
+    await expect(page.getByRole("textbox", { name: joinCopy.nameSelect.searchLabel })).toBeFocused()
+    await page.getByRole("textbox", { name: joinCopy.nameSelect.searchLabel }).click()
+    const selected = roster.getByRole("option", { name: "Mia Keller", selected: true })
+    await expect(selected).toHaveCSS("border-left-width", "4px")
+    await expect(selected).not.toHaveCSS("border-left-color", "rgba(0, 0, 0, 0)")
+    await selected.click()
+    await page.locator("#emoji-pin-1").click()
+    const symbols = page.getByRole("listbox", { name: joinCopy.emojiPin.pickerLabel }).getByRole("option")
+    await expect(symbols.first()).toBeInViewport({ ratio: 1 })
+    await step("1-symbolauswahl")
+    await expect.soft(pinSlots).toBeInViewport({ ratio: 1, timeout: 1000 })
+    for (let i = 0; i < 4; i += 1) await symbols.nth(i).click()
     replies.login = [refusal("login", "invalid"), refusal("login", "locked"), { json: session }]
     await button(text.login).click()
     await expect(page.getByRole("alert")).toHaveText(failures.invalid)
     await step("2-falsche-pin")
+    await expect.soft(pinSlots).toBeInViewport({ ratio: 1, timeout: 1000 })
     await button(text.login).click()
     await expect(page.getByRole("alert")).toContainText("Warte 58 Sekunden")
     await step("3-gesperrt")
+    await expect.soft(pinSlots).toBeInViewport({ ratio: 1, timeout: 1000 })
     await button(text.login).click()
 
     // Overview with one way on.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hallo Mia Keller")
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
+    const questionLabel = page.getByText("Fragen", { exact: true })
+    await expect.soft(questionLabel).toBeInViewport({ ratio: 1, timeout: 1000 })
+    if (await questionLabel.count()) {
+      const count = questionLabel.locator("..").getByText("2", { exact: true })
+      await expect(count).toBeInViewport({ ratio: 1 })
+    }
     await expect(page.getByText("Versuch 1 von 2")).toBeVisible()
     await expect(page.getByText(text.reviewAfterDeadline)).toBeInViewport({ ratio: 1 })
+    await expect(button(text.showReview)).toHaveCount(0)
     await expect(button(text.start)).toBeInViewport({ ratio: 1 })
     await step("4-uebersicht")
+    await checkBoard(button(text.start), true)
     replies.attempt = [{ json: { ...examples.attempt.success[0].body, questions: [choice, { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [
       { label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 0 }, { label: "Italien", options: ["Rom", "Paris"], correctIndex: 0 },
     ], time: 60, cooldown: 1 }] } }]
@@ -513,12 +611,22 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [
     const outcome = { ...examples.submit.success[0].body.outcome, score: 1500, maxScore: 2000, scoredCount: 2, partialCount: 1 }
     replies.submit = [{ json: { ...examples.submit.success[0].body, outcome } }]
     await button(text.retrySending).click()
-    await expect(page.getByText("1 von 2 richtig · 75 %")).toBeVisible()
+    const resultLabel = page.getByText("von 2 richtig", { exact: true })
+    await expect.soft(resultLabel).toBeInViewport({ ratio: 1, timeout: 1000 })
+    if (await resultLabel.count()) {
+      const [line, number] = await Promise.all([resultLabel.boundingBox(), resultLabel.locator("..").getByText("1", { exact: true }).boundingBox()])
+      expect(line!.y - (number!.y + number!.height)).toBeLessThanOrEqual(4)
+      expect(line!.y).toBeGreaterThanOrEqual(number!.y + number!.height)
+    }
+    await expect.soft(page.getByText("1 von 2 richtig · 75 %")).toHaveCount(0, { timeout: 1000 })
+    await expect.soft(page.getByText(/^75\s%$/)).toBeInViewport({ ratio: 1, timeout: 1000 })
     await expect(page.getByText("1 · Teilweise richtig", { exact: true })).toBeInViewport({ ratio: 1 })
     await expect(page.getByText("Noch 1 Versuch")).toBeVisible()
     await expect(page.getByText(text.reviewAfterDeadline)).toBeInViewport({ ratio: 1 })
+    await expect(button(text.showReview)).toHaveCount(0)
     await expect(button(text.done)).toBeInViewport({ ratio: 1 })
     await step("11-ergebnis")
+    await checkBoard(button(text.tryAgain), true)
     expect(requests.filter(({ route }) => route === "answer").map(({ body }) => body)).toEqual([
       { attemptId: 19, questionIndex: 0, answerId: 0 }, { attemptId: 19, questionIndex: 0, answerId: 0 },
       { attemptId: 19, questionIndex: 1, answerText: "[1,1]" },
@@ -547,6 +655,7 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [
     await expect(page.getByText("1 · Teilweise richtig", { exact: true })).toBeInViewport({ ratio: 1 })
     await expect(page.getByText("Mia")).toHaveCount(0)
     await step("13-geschlossen")
+    await expect.soft(page.getByText(subject, { exact: true })).toHaveCSS("hyphens", "auto", { timeout: 1000 })
 
     await button(text.showReview).click()
     const cards = page.getByTestId("assignment-review").getByRole("listitem")
@@ -566,6 +675,85 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [
     for (const trace of ["razzoozle_solo", "assignment", child.token, "Mia", "Ben", "Paris"]) expect(stored).not.toContain(trace)
   })
 }
+
+for (const [width, height] of [[667, 331], [844, 340]]) {
+  test(`assignment sign-in scrolls as a board at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await open(page, assignmentPath)
+    const login = page.getByRole("button", { name: game.assignments.login, exact: true })
+    const slots = page.getByRole("group", { name: joinCopy.emojiPin.wrapperAria })
+    await chooseName(page, "Mia Keller")
+    await enterPin(page)
+    const { status, body } = examples.login.errors.find(error => error.code === "locked")!
+    await page.route("**/login", route => route.fulfill({ status, json: body }))
+    await login.click()
+    await expect(page.getByRole("alert")).toContainText("Warte 58 Sekunden")
+    await shoot(page, "auftrag-querformat-gesperrt")
+    await expect.soft(page.locator(".phone-board-below")).toHaveCSS("overflow-y", "visible", { timeout: 1000 })
+    await expect.soft(slots).toBeInViewport({ ratio: 1, timeout: 1000 })
+    await expect(login).toBeInViewport({ ratio: 1 })
+    expect((await slots.boundingBox())!.y + (await slots.boundingBox())!.height)
+      .toBeLessThanOrEqual((await page.getByRole("alert").boundingBox())!.y)
+  })
+}
+
+for (const viewport of ["visual", "layout"]) {
+  test(`assignment name search shows three full results with a smaller ${viewport} viewport`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, assignmentPath)
+    const search = page.getByRole("textbox", { name: joinCopy.nameSelect.searchLabel })
+    await search.fill("Kind")
+    if (viewport === "layout") await page.setViewportSize({ width: 390, height: 360 })
+    else await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, "height", { configurable: true, value: 360 })
+      window.visualViewport!.dispatchEvent(new Event("resize"))
+    })
+    await expect(page.locator("[data-phone-board]")).toHaveAttribute("data-keyboard", "true")
+    const options = page.getByRole("listbox", { name: joinCopy.nameSelect.rosterLabel }).getByRole("option")
+    await expect(options).toHaveCount(18)
+    if (viewport === "visual") await shoot(page, "auftrag-namenssuche-tastatur")
+    for (const index of [0, 1, 2]) {
+      await expect(options.nth(index)).toBeInViewport({ ratio: 1 })
+      await checkVisible(options.nth(index))
+      const box = (await options.nth(index).boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual(360)
+    }
+    await expect(page.getByRole("group", { name: joinCopy.emojiPin.wrapperAria })).toBeHidden()
+    await expect(page.getByText(game.assignments.nameMissing, { exact: true })).toBeHidden()
+    await options.nth(2).click()
+    await expect(page.locator("#emoji-pin-1")).toBeFocused()
+  })
+}
+
+test("assignment PIN search moves above the keyboard when the visual viewport shrinks", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, assignmentPath)
+  await chooseName(page, "Mia Keller")
+  await page.locator("#emoji-pin-1").press("Enter")
+  const search = page.getByRole("combobox", { name: joinCopy.emojiPin.pickerLabel })
+  await expect(search).toBeFocused()
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport, "height", { configurable: true, value: 360 })
+    window.visualViewport!.dispatchEvent(new Event("resize"))
+  })
+  await expect(page.locator("[data-phone-board]")).toHaveAttribute("data-keyboard", "true")
+  const bar = page.locator("[data-phone-bar]")
+  const bottom = (target: Locator) => target.evaluate(el => el.getBoundingClientRect().bottom)
+  await expect.poll(async () => (await bottom(search)) - (await bar.boundingBox())!.y).toBeLessThanOrEqual(0)
+  await expect(page.getByRole("group", { name: joinCopy.emojiPin.wrapperAria })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole("listbox", { name: joinCopy.emojiPin.pickerLabel }).getByRole("option").first())
+    .toBeInViewport({ ratio: 1 })
+  const button = page.getByRole("button", { name: game.assignments.login, exact: true })
+  await expect.poll(() => bottom(button)).toBeLessThanOrEqual(360)
+  await expect(search).toBeInViewport({ ratio: 1 })
+  await shoot(page, "auftrag-pin-tastatur")
+  await page.evaluate(() => {
+    delete (window.visualViewport as { height?: number }).height
+    window.visualViewport!.dispatchEvent(new Event("resize"))
+  })
+  await page.getByRole("button", { name: /^Mia Keller · / }).click()
+  await expect(page.getByRole("textbox", { name: joinCopy.nameSelect.searchLabel })).toBeFocused()
+})
 
 test("an assignment closes in the middle and shows what counts", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -964,7 +1152,7 @@ async function open(page: Page, path: string, colorPrimary?: string, language = 
     if (url.pathname.startsWith("/api/quizz/assigned/")) return route.fulfill(assigned)
     if (url.pathname === "/api/quizz/live/study") return route.fulfill({ status: 403, body: "game_live" })
     if (url.pathname === "/api/quizz/live/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
-    if (url.pathname === "/api/emoji-pin-set") return route.fulfill({ json: emojis.map(emoji => ({ emoji, label: emoji })) })
+    if (url.pathname === "/api/emoji-pin-set") return route.fulfill({ json: emojiSet.map(emoji => ({ emoji, label: emoji })) })
     if (url.pathname === assignmentApi) return route.fulfill({ json: {
       ...examples.get.success[0].body, quizzId: "long", quizSubject: subject, className: "Klasse 4b",
       roster: ["Zoe Ammann", "Mia Keller", "Ben Kunz", "Änna Berger", ...Array.from({ length: 18 }, (_, i) => `Kind ${i + 10}`)]
@@ -1258,7 +1446,8 @@ for (const [path, podiumPlaces] of [["/leaderboard", 0], ["/podium-ranking", 3]]
         })
         expect(visible).toBeGreaterThan(0)
         expect(lastBottom).toBeLessThanOrEqual(listBottom)
-        expect(lastBottom).toBeLessThan(viewport.height)
+        // The rows of the stage reach the lower edge: the last one may end on it, not below.
+        expect(lastBottom).toBeLessThanOrEqual(viewport.height)
         const remaining = 16 - podiumPlaces - visible
         if (remaining > 0) {
           const hint = page.getByText(remaining === 1 ? "und 1 weitere Person" : `und ${remaining} weitere`, { exact: true })
@@ -1293,9 +1482,8 @@ async function checkControlContrast(control: Locator, state: string) {
       for (let parent: Element | null = part; parent; parent = parent.parentElement) {
         stack.unshift(getComputedStyle(parent).backgroundColor)
       }
-      // Dark end of the shipped cream gradient. Composite translucent fills
-      // over it so quiet links also pass at the bottom of the page.
-      paint("rgb(229 227 220)")
+      // Composite translucent fills over the active scene.
+      paint(getComputedStyle(document.body).getPropertyValue("--scene-bg").trim())
       stack.forEach(paint)
       const background = pixel()
       paint(style.color)
@@ -1322,7 +1510,7 @@ test.describe("school theme contrast", () => {
     test.describe(`${width}x${height}`, () => {
       test.use({ viewport: { width, height }, deviceScaleFactor })
       for (const [name, color] of Object.entries({
-        yellow: "#ffe860", green: "#b6f38b", white: "#ffffff", violet: DEFAULT_THEME.colorPrimary,
+        yellow: "#ffe860", green: "#b6f38b", white: "#ffffff", primary: DEFAULT_THEME.colorPrimary,
       })) {
         test(`${name} at ${width}px`, async ({ page }) => {
           test.setTimeout(90_000)
@@ -1330,6 +1518,10 @@ test.describe("school theme contrast", () => {
             await test.step(screen, async () => {
               await open(page, path, color)
               const controls = page.locator("button:visible, a[href]:visible, [role=button]:visible")
+              if (screen === "player-wait") {
+                await expect(page.getByRole("button", { name: game.phone.sound.title })).toBeVisible()
+                await expect(page.getByRole("button", { name: game.avatar.change })).toBeVisible()
+              }
               await expect.poll(() => controls.count()).toBeGreaterThanOrEqual(minimum)
               if (screen === "podium") {
                 const winner = page.getByTestId("podium-winner-name")

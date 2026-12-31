@@ -7,6 +7,7 @@ import type { TFunction } from "i18next"
 import { Check, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import AchievementBadge from "../../achievements/AchievementBadge"
 import { dropPinAnswer } from "../../components/stage/DropPinReveal"
 import { posLabel } from "../../components/stage/AnswerRevealPanel"
 import { usePlayerStore } from "../../stores/player"
@@ -16,6 +17,7 @@ import { normalizeText } from "../../utils/text-match"
 import { trophyName } from "../../utils/trophyName"
 import { Board } from "../Board"
 import { FitText } from "../FitText"
+import { PhoneFigure } from "../PhoneFigure"
 import { usePhoneGame } from "../phoneGame"
 import { solutionIndices, wrongParts, type Extra, type ResultModel, type Verdict } from "../resultModel"
 import { useResultEffects } from "../useResultEffects"
@@ -238,7 +240,7 @@ function ResultPoints({ points, reduced, format }: { points: number; reduced: bo
     })
     return () => cancelAnimationFrame(frame)
   }, [points, reduced])
-  return <div aria-hidden data-testid="phone-result-points"><FitText text={`+${format(reduced ? points : count)}`} max={60} min={32} className="font-bold leading-none tabular-nums" /></div>
+  return <div aria-hidden data-testid="phone-result-points" data-counting={(!reduced && count !== points) || undefined}><FitText text={`+${format(reduced ? points : count)}`} max={60} min={32} className="font-bold leading-none tabular-nums" /></div>
 }
 
 export function PhoneResult({ data, questionNumber, band, world }: PhoneResultProps) {
@@ -252,12 +254,8 @@ export function PhoneResult({ data, questionNumber, band, world }: PhoneResultPr
   })
   const latest = usePhoneGame(s => s.own)
   const grants = usePhoneGame(s => s.grants?.question === questionNumber ? s.grants.counts : null)
-  const items = Object.entries(grants ?? {}).map(([id, amount]) => ({
-    item: translate(`game:pyramid.item.${id}.label`), amount: number(amount),
-  }))
-  const collected = items.length > 1
-    ? t("jokers", { items: items.map(({ item, amount }) => `${item} ${amount}`).join(" · ") })
-    : items.length ? translate("game:pyramid.item.collected", items[0]) : undefined
+  const items = Object.entries(grants ?? {}).map(([id, amount]) => `${translate(`game:pyramid.item.${id}.label`)} ${number(amount)}`)
+  const collected = items.length ? t("jokers", { items: items.join(t("separator")) }) : undefined
   const own = latest?.question === questionNumber ? latest : null
   const late = usePhoneGame(s => s.late === questionNumber)
   const ranOut = usePhoneGame(s => s.ranOut === questionNumber)
@@ -273,7 +271,29 @@ export function PhoneResult({ data, questionNumber, band, world }: PhoneResultPr
     })
     return () => { active = false }
   }, [trophy])
-  const trophyLabel = trophy ? trophyName(trophy, catalog.find(item => item.id === trophy), translate, lang) : undefined
+  const trophyMeta = catalog.find(item => item.id === trophy)
+  const trophyLabel = trophy ? trophyName(trophy, trophyMeta, translate, lang) : undefined
+  const [showMedal, setShowMedal] = useState(false)
+  const resultContent = useRef<HTMLDivElement>(null)
+  const medalSpace = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const content = resultContent.current
+    const space = medalSpace.current
+    const field = content?.closest<HTMLElement>(".phone-board-below")
+    if (!field || !content || !space) return
+    const measure = () => {
+      const { paddingTop, paddingBottom } = getComputedStyle(field)
+      const available = field.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)
+      const required = content.offsetHeight + space.offsetHeight + parseFloat(getComputedStyle(space).marginTop)
+      setShowMedal(window.innerHeight >= 480 && Math.floor(available) >= required)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(field)
+    observer.observe(content)
+    observer.observe(space)
+    return () => observer.disconnect()
+  }, [trophy, model.verdict])
   const reduced = useMotionReduced()
   const wait = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -301,6 +321,7 @@ export function PhoneResult({ data, questionNumber, band, world }: PhoneResultPr
 
   const { verdict, points, lead } = model
   const solution = scoredSolution(data, verdict === "missed" && own ? { ...own, value: null } : own, verdict, t, translate, lang)
+  const standing = resultStanding(model, t, trophyLabel, verdict !== "right" && Boolean(solution.spoken), collected)
   const headline = t(verdict)
   const leads = [lead && t(lead), solution.lead].filter(Boolean).join(" ")
   const announcement = [
@@ -315,11 +336,13 @@ export function PhoneResult({ data, questionNumber, band, world }: PhoneResultPr
         tone={tones[verdict]}
         band={band}
         testId="answer-result"
+        // The tile of a new trophy is the picture of this board.
+        figure={!trophy && <PhoneFigure name={verdict === "missed" ? "wrong" : verdict} />}
         above={
           <div className="space-y-3 pb-5">
             <div className="flex items-center gap-2" data-testid={verdict === "right" ? "correct-answer-highlight" : undefined}>
-              {verdict === "right" && <Check aria-hidden className="size-7 shrink-0 stroke-4" />}
-              {verdict === "wrong" && <X aria-hidden className="size-6 shrink-0 stroke-3" />}
+              {verdict === "right" && <Check aria-hidden className="size-7 shrink-0" />}
+              {verdict === "wrong" && <X aria-hidden className="size-6 shrink-0" />}
               <FitText as="h1" text={headline} max={40} min={26} className="font-semibold leading-tight" />
             </div>
             {data.practice && <p className="phone-text">{translate("game:scoring.practice")}</p>}
@@ -329,9 +352,14 @@ export function PhoneResult({ data, questionNumber, band, world }: PhoneResultPr
           </div>
         }
         below={
-          <div className="flex flex-col gap-3">
+          <div ref={resultContent} className="relative flex flex-col gap-3">
             {solution.content}
-            {resultStanding(model, t, trophyLabel, model.verdict !== "right" && Boolean(solution.spoken), collected)}
+            {standing}
+            {trophy && (
+              <div ref={medalSpace} aria-hidden className={`left-0 mt-2 size-20 ${showMedal ? "absolute top-full" : "invisible fixed top-0"}`}>
+                {showMedal && <AchievementBadge id={trophy} size="xl" threshold={trophyMeta?.threshold} />}
+              </div>
+            )}
           </div>
         }
       />

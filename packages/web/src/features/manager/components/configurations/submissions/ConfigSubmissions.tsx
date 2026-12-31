@@ -43,7 +43,7 @@ const ConfigSubmissions = () => {
   const [activeId, setActiveId] = useState<string>()
   const [mobileDetail, setMobileDetail] = useState(false)
   const [desktop, setDesktop] = useState(() => globalThis.matchMedia?.(desktopQuery).matches ?? true)
-  const [full, setFull] = useState<Submission[]>([])
+  const [full, setFull] = useState<Submission[]>()
   const [receipts, setReceipts] = useState<Record<string, Receipt>>({})
   const [target, setTarget] = useState("")
   const [createdQuiz, setCreatedQuiz] = useState<{ id: string; subject: string }>()
@@ -78,12 +78,12 @@ const ConfigSubmissions = () => {
   }, [isConnected, requestFull])
 
   useEvent(EVENTS.MANAGER.SUBMISSIONS_DATA, useCallback((incoming: Submission[]) => {
-    setFull((current) => mergeSubmissions(current, incoming))
+    setFull((current) => mergeSubmissions(current ?? [], incoming))
   }, []))
 
   // Decisions publish the short config to the writing socket. Fetch the complete
   // record when a newer short record arrives, without resetting the open editor.
-  const fullById = new Map(full.map((record) => [record.id, record]))
+  const fullById = new Map(full?.map((record) => [record.id, record]))
   const loadedVersion = (id: string) => {
     const record = fullById.get(id)
     return record ? versionOf(record) : -1
@@ -367,7 +367,7 @@ const ConfigSubmissions = () => {
           </FilterPill>
         ))}
       </FilterGroup>
-      {visible.length === 0 ? (
+      {visible.length === 0 ? full && (
         <EmptyState icon={Inbox} headline={t(rows.length ? "manager:submissions.statusEmpty.headline" : "manager:submissions.emptyHeadline")} />
       ) : (
         <div className="relative min-h-0 min-w-0 flex-1">

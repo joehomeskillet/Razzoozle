@@ -8,7 +8,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
-describe("LabelRow — optional icon (star-brand.md Dialog-Muster)", () => {
+describe("LabelRow — optional icon", () => {
   it("renders the icon before the label text when given", () => {
     const html = renderToStaticMarkup(
       <LabelRow label="Wertung" icon={Gauge}>

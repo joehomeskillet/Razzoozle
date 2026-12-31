@@ -27,13 +27,16 @@ vi.mock("@tanstack/react-router", () => ({
   useRouterState: () => mockPathname,
 }))
 
-vi.mock("@razzoozle/web/features/theme/store", () => ({
-  useThemeStore: (select = (state: unknown) => state) => select({
-    theme: { motionMode, backgrounds: {} },
-    loaded: true,
-    setTheme: vi.fn(),
-  }),
-}))
+vi.mock("@razzoozle/web/features/theme/store", async () => {
+  const { DEFAULT_THEME } = await import("@razzoozle/common/types/theme")
+  return {
+    useThemeStore: (select = (state: unknown) => state) => select({
+      theme: { ...DEFAULT_THEME, motionMode },
+      loaded: true,
+      setTheme: vi.fn(),
+    }),
+  }
+})
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   SocketProvider: ({ children }: { children: React.ReactNode }) => {

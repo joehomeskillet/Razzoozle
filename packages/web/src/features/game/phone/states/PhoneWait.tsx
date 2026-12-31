@@ -7,15 +7,19 @@ import AvatarPicker from "@razzoozle/web/features/game/components/join/AvatarPic
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+import { TeamHead } from "@razzoozle/web/features/game/utils/teams"
 import { Check } from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Board } from "../Board"
 import { FitText } from "../FitText"
+import { PhoneFigure } from "../PhoneFigure"
 import { PhoneHead } from "../PhoneHead"
 import { PhoneNotice } from "../PhoneNotice"
+import { TeamEmblem } from "../TeamEmblem"
 import { usePhoneGame } from "../phoneGame"
 import { useKeyboard } from "../useKeyboard"
+import { useTeamArt } from "../useTeamArt"
 
 const LOBBY = "game:waitingForPlayers"
 
@@ -70,6 +74,7 @@ export function PhoneWait({ data, waitAnswer, late }: Props): JSX.Element {
   // A low window has no room for a large word below the head and the team band.
   const { height } = useKeyboard()
   const low = height < 480
+  const { heads, moves } = useTeamArt("lobby")
   // Closing the faces gives the focus back to the button that opened them.
   const leftPicker = useRef(false)
   // A team already known at join (reconnect, automatic) skips the choice.
@@ -127,6 +132,8 @@ export function PhoneWait({ data, waitAnswer, late }: Props): JSX.Element {
         <Board
           tone="scene"
           landscape
+          // The same for everyone, whatever was answered: both look ahead.
+          figure={<PhoneFigure name="ahead" />}
           above={
             <>
               {saved && (
@@ -200,7 +207,15 @@ export function PhoneWait({ data, waitAnswer, late }: Props): JSX.Element {
                   }}
                   className={`relative flex min-h-12 w-full flex-col justify-center gap-1 py-1.5 pl-6 pr-16 text-left ${TEAM_FACE[team]}`}
                 >
-                  <FitText text={t(`game:teams.${team}`)} max={height < 700 ? 44 : 58} min={28} className="font-extrabold leading-none" />
+                  <span className="relative">
+                    <FitText text={t(`game:teams.${team}`)} max={height < 700 ? 44 : 58} min={28} className="font-extrabold leading-none" />
+                    {/* Beside the place of the check mark. */}
+                    {heads && (
+                      <TeamEmblem className="inset-y-0 right-0 my-auto size-14">
+                        <TeamHead team={team} className="size-full" />
+                      </TeamEmblem>
+                    )}
+                  </span>
                   {line && <span className="phone-text min-w-0 wrap-anywhere">{line}</span>}
                   {selected && (
                     <span data-testid="team-check" className="absolute top-1/2 right-4 -translate-y-1/2">
@@ -229,6 +244,8 @@ export function PhoneWait({ data, waitAnswer, late }: Props): JSX.Element {
           testId="waiting-room"
           tone="scene"
           band={ownTeam}
+          // Only a team the player has just chosen is greeted, none that was known or evened out.
+          bandHead={heads ? accepted && moves ? "grows" : "still" : undefined}
           landscape
           above={
             <>

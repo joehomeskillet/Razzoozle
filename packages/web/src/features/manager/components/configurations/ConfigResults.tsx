@@ -531,7 +531,7 @@ const ConfigResults = () => {
                   value={typeConfirmValue}
                   onChange={(e) => setTypeConfirmValue(e.target.value)}
                   placeholder={confirmPhrase}
-                  className="mt-2 w-full rounded border border-hairline bg-surface px-3 py-2 text-sm"
+                  className="mt-2 w-full rounded border-2 border-hairline bg-surface px-2.75 py-1.75 text-sm"
                 />
               </>
             )}

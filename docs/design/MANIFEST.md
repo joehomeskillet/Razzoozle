@@ -106,8 +106,8 @@ Play a gesture once, after the event is confirmed. Use a still for reduced motio
 
 ## Release status
 
-**10.3 is live.** It includes the colour system, the phone client and Manager with the question editor.
+**10.3** introduced the colour system, the phone client and Manager with the question editor.
 
-**10.4 is planned.** It introduces Raz and Zoo and more angular shapes. The projector will follow the phone’s layout rules. The sketches show the intended direction.
+**10.4** introduces Raz and Zoo, new avatars and trophy tiles, and more angular shapes. The projector follows the phone’s layout rules. The sketches illustrate these design rules.
 
 **10.5 is planned.** The rebuilt Manager brings play and quiz management together on the “Quiz” page.

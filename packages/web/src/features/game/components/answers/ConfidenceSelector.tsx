@@ -1,11 +1,12 @@
 import { ShapeIcon } from "@razzoozle/web/features/game/components/AnswerButton"
+import ChoiceGrid from "./ChoiceGrid"
 import { answerColor } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 
 export type ConfidenceLevel = "high" | "medium" | "low"
 
-export function ConfidenceSelector() {
+export function ConfidenceSelector({ stage, large }: { stage?: boolean; large?: boolean }) {
   const { t } = useTranslation()
   const levels: Array<{ id: ConfidenceLevel; label: string }> = [
     {
@@ -21,6 +22,8 @@ export function ConfidenceSelector() {
       label: t("game:confidence.low", { defaultValue: "Geraten" }),
     },
   ]
+
+  if (stage) return <ChoiceGrid answers={levels.map(({ label }) => label)} optionIds={levels.map(({ id }) => id)} stage passive large={large} />
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-2 lg:max-w-[85vw]" data-testid="confidence-container">

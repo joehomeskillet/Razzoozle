@@ -363,6 +363,7 @@ pub struct Game {
     pub flower_battle_player_status_revision: u64,
     /// Early-finish winners (WP #933). Set once when ModeOutcome::Completed fires.
     pub flower_battle_winner_team_ids: Option<Vec<String>>,
+    pub(crate) deep_sea_failed: bool,
     /// Idempotency: `finish_and_broadcast` must run at most once per game.
     pub finish_broadcast_done: bool,
     /// Shared by concurrent finish attempts. A failed lookup leaves both hints absent.
@@ -547,6 +548,7 @@ impl Game {
             flower_battle_sun_points: HashMap::new(),
             flower_battle_player_status_revision: 0,
             flower_battle_winner_team_ids: None,
+            deep_sea_failed: false,
             finish_broadcast_done: false,
             finale_study: Arc::default(),
             flower_battle_seed,

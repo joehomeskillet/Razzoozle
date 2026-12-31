@@ -54,12 +54,12 @@ const picture = (width: number, height: number) => `data:image/svg+xml,${encodeU
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="teal"/><circle cx="50%" cy="50%" r="20%" fill="gold"/></svg>`,
 )}`
 
-function Frame({ children }: { children: ReactNode }) {
+function Frame({ children, timer }: { children: ReactNode; timer: Part["clock"] }) {
   useScene("question", "phone")
   return (
     <I18nextProvider i18n={i18n}>
       <div className="flex h-dvh flex-col pb-[env(safe-area-inset-bottom)]">
-        <PhoneHead current={6} total={12} />
+        <PhoneHead current={6} total={12} clock={timer} />
         {children}
       </div>
     </I18nextProvider>
@@ -72,13 +72,13 @@ const ask = (question: string, answers: string[], extra: Partial<PhoneQuestion> 
 type Part = Partial<Parameters<typeof PhoneQuestionBoard>[0]>
 const board = (
   Field: (props: PhoneAnswerProps) => JSX.Element, question: PhoneQuestion,
-  { value: first = null, verdict, locked = false, prefix = "", ...part }: Part & Partial<PhoneAnswerProps> = {},
+  { value: first = null, verdict, locked = false, prefix = "", clock: timer = clock, ...part }: Part & Partial<PhoneAnswerProps> = {},
 ) => function QuestionFixture() {
   const [value, setValue] = useState<DraftValue>(first)
   const [sent, setSent] = useState(locked)
   return (
-    <Frame>
-      <PhoneQuestionBoard clock={clock} progress={progress} {...part} question={question}>
+    <Frame timer={timer}>
+      <PhoneQuestionBoard clock={null} progress={timer ? undefined : progress} {...part} question={question}>
         <Field question={question} value={value} onChange={setValue} onSubmit={() => setSent(true)} locked={sent} verdict={sent ? verdict : undefined} prefix={prefix} />
       </PhoneQuestionBoard>
     </Frame>

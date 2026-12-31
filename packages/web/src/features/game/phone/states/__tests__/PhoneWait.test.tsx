@@ -1,4 +1,7 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, TEAMS } from "@razzoozle/common/constants"
+import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
+import { teamArt } from "@razzoozle/web/features/characters/art/team"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { button, cleanup, find, findAll, perform, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { createInstance } from "i18next"
@@ -28,6 +31,9 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
   }
 })
 vi.mock("../../SoundSheet", () => ({ SoundSheet: () => null }))
+vi.mock("@tanstack/react-router", () => ({
+  useRouterState: ({ select }: { select: (_state: object) => unknown }) => select({ location: { pathname: "/party/game" } }),
+}))
 
 const i18n = createInstance()
 void i18n.init({ lng: "de", initAsync: false, interpolation: { escapeValue: false }, resources: { de: { game: de } } })
@@ -41,9 +47,10 @@ const show = (element: ReactNode) => render(
   </div>,
 )
 const screen = () => text(container!).replace(/\s+/g, " ")
-const stubDom = () => {
+const stubDom = (height = 844, reduced = true) => {
   setupDom()
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  Object.assign(window, { innerWidth: 390, innerHeight: height })
+  vi.stubGlobal("matchMedia", () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} })
   vi.stubGlobal("getComputedStyle", () => ({ width: "300", fontSize: "16", paddingLeft: "0", paddingRight: "0" }))
   Object.assign(document, { fonts: { ready: Promise.resolve() }, visibilityState: "visible" })
@@ -68,6 +75,10 @@ const serverState = (teamRoster?: { username: string; teamId: string }[], teamId
   usePlayerStore.getState().setPlayer({ teamId })
 }
 const markedTeams = () => findAll(p => p["data-team"] !== undefined && p["aria-pressed"] === true).map(p => p["data-team"])
+/** The animals on the screen and those that grow. */
+const animals = () => findAll(p => p.src !== undefined).flatMap(p => TEAMS.filter(team => teamArt[team] === p.src))
+const growing = () => findAll(p => p["data-emblem"] !== undefined && !!p.className?.includes("phone-emblem"))
+const setTheme = (theme: Partial<Theme>) => useThemeStore.setState({ theme: { ...DEFAULT_THEME, ...theme } })
 const teamFields = () => findAll(p => p["data-team"] !== undefined).map(p => p["data-team"])
 const click = (match: (_props: Record<string, unknown>) => boolean) => perform(() => find(p => match(p) && !!p.onClick).onClick())
 
@@ -77,12 +88,21 @@ beforeEach(() => {
   socket.emit.mockClear()
   join()
 })
-afterEach(async () => {
+const close = async () => {
   // FitText refits once the fonts are ready: let React finish before the DOM goes.
   await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
   cleanup()
+}
+/** Another window: its height and whether the system wants little motion. */
+const reopen = async (height?: number, reduced?: boolean) => {
+  await close()
+  stubDom(height, reduced)
+}
+afterEach(async () => {
+  await close()
   usePlayerStore.getState().reset()
   useQuestionStore.setState({ questionStates: null })
+  setTheme({})
 })
 
 it("joined_first_avatar_later", () => {
@@ -274,4 +294,86 @@ it("answer_pending_skipped_and_late", () => {
   expect(screen().trim()).toBe("Schau nach vorn.")
   show(<PhoneWait data={waiting} late />)
   expect(screen()).toContain(de.phone.notices.late.word)
+})
+
+it.each([[2, ["red", "blue"]], [4, TEAMS]] as const)("team_animals_stand_beside_%i_names", (teamCount, teams) => {
+  show(<PhoneWait data={{ ...lobby, teamMode: true, teamCount }} />)
+  expect(animals()).toEqual(teams)
+  expect(findAll(p => p.src !== undefined).map(p => p.alt)).toEqual(teams.map(() => ""))
+  expect(findAll(p => p["data-testid"] === "team-check")).toEqual([])
+  click(p => p["data-team"] === "blue")
+  expect(animals()).toEqual(teams)
+  expect(findAll(p => p["data-testid"] === "team-check")).toHaveLength(1)
+  expect(markedTeams()).toEqual(["blue"])
+})
+
+it("the_animal_of_the_chosen_team_grows_once_the_server_agrees", async () => {
+  await reopen(844, false)
+  serverState()
+  show(<Page />)
+  click(p => p["data-team"] === "red")
+  expect(growing()).toEqual([])
+  perform(() => send({ leaderboard: [player("me", "Lena")], refusedTeam: "red" }))
+  expect(growing()).toEqual([])
+  click(p => p["data-team"] === "blue")
+  roster(player("me", "Lena", "blue"))
+  expect(animals()).toEqual(["blue"])
+  expect(growing()).toHaveLength(1)
+  // The teacher evens out the teams: another animal, no second greeting.
+  roster(player("me", "Lena", "red"))
+  expect(animals()).toEqual(["red"])
+  expect(growing()).toEqual([])
+  // Back after a break: the same animal stands still.
+  perform(() => serverState([{ username: "Noah", teamId: "blue" }], "blue"))
+  expect(animals()).toEqual(["blue"])
+  expect(growing()).toEqual([])
+})
+
+it("the_animal_does_not_grow_with_little_motion", async () => {
+  const choose = async (theme: Partial<Theme>, reduced: boolean) => {
+    await reopen(844, reduced)
+    join()
+    setTheme(theme)
+    show(<PhoneWait data={{ ...lobby, teamMode: true }} />)
+    click(p => p["data-team"] === "yellow")
+    roster(player("me", "Lena", "yellow"))
+    expect(animals()).toEqual(["yellow"])
+    return growing().length
+  }
+  expect(await choose({}, false)).toBe(1)
+  expect(await choose({}, true)).toBe(0)
+  expect(await choose({ motionMode: "calm" }, false)).toBe(0)
+  expect(await choose({ characterMode: "reduced" }, false)).toBe(0)
+})
+
+it("a_given_team_shows_its_animal_at_once", async () => {
+  await reopen(844, false)
+  show(<PhoneWait data={{ ...lobby, teamMode: true, teamAssignment: "auto", teamId: "green" }} />)
+  expect(animals()).toEqual(["green"])
+  expect(growing()).toEqual([])
+})
+
+it("no_animals_without_teams", () => {
+  join("blue")
+  show(<PhoneWait data={{ ...lobby, teamMode: false }} />)
+  expect(animals()).toEqual([])
+  show(<PhoneWait data={waiting} waitAnswer="game:hud.answerSaved" />)
+  expect(animals()).toEqual([])
+})
+
+it.each<[string, Partial<Theme>, number]>([
+  ["switched off", { characterMode: "off" }, 844],
+  ["a logo of the school", { logo: "/media/school.svg" }, 844],
+  ["a low window", {}, 479],
+])("the_choice_is_as_before_without_animals: %s", async (_, theme, height) => {
+  await reopen(height)
+  setTheme(theme)
+  show(<PhoneWait data={{ ...lobby, teamMode: true }} />)
+  click(p => p["data-team"] === "yellow")
+  expect(animals()).toEqual([])
+  expect(markedTeams()).toEqual(["yellow"])
+  expect(findAll(p => p["data-testid"] === "team-check")).toHaveLength(1)
+  roster(player("me", "Lena", "yellow"))
+  expect(animals()).toEqual([])
+  expect(screen()).toContain("Team Biber")
 })

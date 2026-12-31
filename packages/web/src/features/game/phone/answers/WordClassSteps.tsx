@@ -31,7 +31,7 @@ export function WordClassSteps({ question, value, locked, verdict, prefix, ...an
         <>
           <span className="phone-text mb-1 block">
             <RichText text={tokens.slice(0, asked[step]).join(" ")} />{" "}
-            <span className="border-b-3 border-current font-extrabold"><RichText text={tokens[asked[step]]} /></span>{" "}
+            <span className="border-b-2 border-current pb-px font-extrabold"><RichText text={tokens[asked[step]]} /></span>{" "}
             <RichText text={tokens.slice(asked[step] + 1).join(" ")} />
           </span>
           <BigTerm text={tokens[asked[step]]} />

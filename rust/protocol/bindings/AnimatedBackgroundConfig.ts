@@ -3,8 +3,7 @@ import type { AnimatedBackgroundType } from "./AnimatedBackgroundType";
 
 /**
  * Per-slot animated background configuration (applied to auth, managerGame, playerGame).
- * Defaults reproduce the current look (CreamBackdrop, full speed/intensity, 12 icons).
- * This is a visual no-op until the manager UI changes it.
+ * Defaults preserve the saved settings for clients that use them.
  *
  * Sent/received in: Theme.backgrounds.animated.*
  */

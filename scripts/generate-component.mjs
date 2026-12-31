@@ -55,7 +55,7 @@ export function ${PascalName}({
   children,
 }: ${PascalName}Props) {
   return (
-    <section className="rounded-xl border border-line bg-surface-2 p-5 shadow-sm">
+    <section className="rounded-xl border border-line bg-surface-2 p-5">
       <header className="flex items-center justify-between gap-4 border-b border-line pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
@@ -129,7 +129,7 @@ export function ${PascalName}({ items, triggerLabel = "Menu" }: ${PascalName}Pro
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 z-50 mt-2 w-56 origin-top-right rounded-lg border border-line bg-surface-2 p-1.5 shadow-lg ring-1 ring-black/5 focus:outline-none">
+        <div className="absolute right-0 z-50 mt-2 w-56 origin-top-right rounded-lg border border-line bg-surface-2 p-1.5 focus:outline-none">
           {items.map((item) => (
             <button
               key={item.id}

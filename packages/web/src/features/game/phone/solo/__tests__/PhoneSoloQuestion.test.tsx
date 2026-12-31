@@ -2,13 +2,14 @@ import { QUESTION_TYPES, type QuestionType } from "@razzoozle/common/constants"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import { cleanup, findAll, perform } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import game from "../../../../../locales/de/game.json"
 import SoloFooterControls from "../../../components/solo/SoloFooterControls"
 import { useSoloStore, type SoloQuestionResult } from "../../../stores/solo"
 import { answerOrder } from "../../../utils/answers"
 import { hapticError, hapticSuccess, hapticTap } from "../../../utils/haptics"
 import { loadAnswerField } from "../../answers/PhoneAnswers"
 import { PhoneSoloQuestion, PhoneSoloReading } from "../PhoneSoloQuestion"
-import { allById, ask, byId, cities, open, replies, setupSolo, settle, show, tap, text } from "./soloHarness"
+import { allById, ask, byId, cities, labelled, open, replies, setupSolo, settle, showQuestion as show, tap, text } from "./soloHarness"
 
 vi.mock("../../FitText", () => ({ FitText: ({ text }: { text: string }) => <span>{text}</span> }))
 vi.mock("../../../utils/haptics", async original => ({
@@ -176,6 +177,17 @@ it.each([
     { answerText: '["c","b","a"]', correctAnswer: "Genf → Bern → Chur" }, /^solo-sequencing-bank-/, ["wrong", "wrong", "right"]],
   ["sequencing", { shuffledItems: [{ id: "a", label: "Bern" }, { id: "b", label: "Chur" }] },
     { answerText: '["a","b"]', correct: true, points: 1000 }, /^solo-sequencing-bank-/, ["right", "right"]],
+  // «Der Hund laut bellt»: the last two words changed places.
+  ["sentence-builder", { shuffledChunks: ["laut", "Hund", "bellt", "Der"] },
+    { answerText: "Der Hund laut bellt", correctAnswer: "Der Hund bellt laut" }, /^solo-sentence-builder-bank-/, ["wrong", "right", "wrong", "right"]],
+  // A word that comes twice is right in both places, whichever of the two tiles was taken.
+  ["sentence-builder", { shuffledChunks: ["der", "sieht", "Hund", "der", "Katze"] },
+    { answerText: "der Katze sieht der Hund", correctAnswer: "der Hund sieht der Katze" }, /^solo-sentence-builder-bank-/, ["right", "right", "wrong", "right", "wrong"]],
+  // The time ran out: only what stands in the sentence has a mark.
+  ["sentence-builder", { shuffledChunks: ["laut", "Hund", "bellt", "Der"] },
+    { answerText: "Der bellt", correctAnswer: "Der Hund bellt laut" }, /^solo-sentence-builder-bank-/, [undefined, undefined, "wrong", "right"]],
+  ["sentence-builder", { shuffledChunks: ["Hund", "Der"] },
+    { answerText: "Der Hund", correct: true, points: 1000 }, /^solo-sentence-builder-bank-/, ["right", "right"]],
 ] as const)("marks the steps of a %s question", async (type, extra, answer, id, expected) => {
   await result(ask(type, extra as unknown as Partial<SoloQuestion>), answer)
   expect(marks(id)).toEqual(expected)
@@ -215,6 +227,9 @@ it("assignment_still_hides_the_solution", async () => {
   const pairs = ask("matching", { leftItems: ["Uri", "Jura"].map(label => ({ label, options: ["Altdorf", "Delsberg"], correctIndex: 0 })) })
   await result(pairs, { points: 500, answerText: "[0,0]", correctAnswer: "Uri → Altdorf · Jura → Delsberg" }, "assignment")
   expect(marks(/^solo-slot-row-/)).toEqual([undefined, undefined])
+  const words = ask("sentence-builder", { shuffledChunks: ["Hund", "Der"] })
+  await result(words, { answerText: "Hund Der", correctAnswer: "Der Hund" }, "assignment")
+  expect(marks(/^solo-sentence-builder-bank-/)).toEqual([undefined, undefined])
   await result(ask("drop-pin", { media: { type: "image", url: "/map.png" } }), {
     answerText: '{"x":0.9,"y":0.9}', dropPin: { imageUrl: "/map.png", hotspots: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }] },
   }, "assignment")
@@ -241,6 +256,24 @@ it.each(["ranked", "assignment"] as const)("offers to send again (%s)", async mo
     expect(allById(tile).map(p => p.disabled)).toEqual(Array(4).fill(mode === "assignment"))
     await tap("solo-check-retry")
     expect(submitAnswer.mock.calls.map(call => (call as unknown[])[1])).toEqual([{ answerId: 1 }, { answerId: 1 }])
+  } finally {
+    useSoloStore.setState({ submitAnswer: original })
+  }
+})
+
+it("the button says that a number is on its way until the reply comes", async () => {
+  let reply = (_: "retryable") => {}
+  const submitAnswer = vi.fn(() => new Promise<"retryable">(resolve => { reply = resolve }))
+  const original = useSoloStore.getState().submitAnswer
+  try {
+    await mount(ask("mathematik"), { submitAnswer })
+    perform(() => byId("mathematik-input").onChange({ target: { value: "290" } }))
+    expect(labelled("Abgeben")).toHaveLength(1)
+    await tap("mathematik-submit")
+    expect(labelled("Abgeben")).toHaveLength(0)
+    expect(labelled(game.sending).map(p => p.disabled)).toEqual([true])
+    await settle(() => reply("retryable"))
+    expect(labelled("Abgeben")).toHaveLength(1)
   } finally {
     useSoloStore.setState({ submitAnswer: original })
   }

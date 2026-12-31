@@ -472,6 +472,8 @@ export const DISPLAY_PAIRING_TTL_MINUTES = 5
 
 // sessionStorage: brings a display paired by code back to its game.
 export const DISPLAY_TOKEN_STORAGE_KEY = "display.token"
+// The same for one that joined by the PIN of the game.
+export const DISPLAY_PIN_GAME_STORAGE_KEY = "display.pinGameId"
 
 // WP-15 — display heartbeat. Client ping cadence (reuses the WS ping cadence) and
 // the staleness window past which the manager card marks a display offline.

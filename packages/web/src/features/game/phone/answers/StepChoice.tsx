@@ -62,18 +62,18 @@ export const stepMark = (verdict: PhoneAnswerProps["verdict"], step: number) =>
     : (verdict.right?.includes(step) ?? verdict.correct) ? "right"
     : verdict.right && !verdict.correct ? "wrong" : undefined
 
-export function StepMark({ mark }: { mark: ReturnType<typeof stepMark> }) {
+export function StepMark({ mark, size = "size-6" }: { mark: ReturnType<typeof stepMark>; size?: string }) {
   const { t } = useTranslation()
   if (!mark) return null
   const Icon = mark === "right" ? Check : X
   return (
     <span role="img" aria-label={t(mark === "right" ? "game:reveal.partCorrect" : "game:reveal.partWrong")} className="shrink-0">
-      <Icon aria-hidden className={clsx("size-6 stroke-4", mark === "wrong" && "text-state-wrong")} />
+      <Icon aria-hidden className={clsx(size, mark === "wrong" && "text-state-wrong")} />
     </span>
   )
 }
 
-type Tile = { text: string; state?: "chosen" | "used" } & ButtonHTMLAttributes<HTMLButtonElement> & { "data-testid": string }
+type Tile = { text: string; state?: "chosen" | "used"; mark?: ReturnType<typeof stepMark> } & ButtonHTMLAttributes<HTMLButtonElement> & { "data-testid": string }
 
 const longestText = (texts: string[]) => Math.max(0, ...texts.map(text => mathToPlain(text).length))
 
@@ -106,18 +106,23 @@ export function TileGrid({ tiles }: { tiles: Tile[] }) {
       className={clsx("phone-bleed grid auto-rows-fr gap-0.5 bg-ink pt-0.5", longest > 24 ? "phone-text" : "phone-row")}
       style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(50% - 2px, ${longest * 0.85}ch + 2.5rem)), 1fr))` }}
     >
-      {(tiles.length ? tiles : EMPTY_TILES).map(({ text, state, ...button }, place) => (
+      {(tiles.length ? tiles : EMPTY_TILES).map(({ text, state, mark, ...button }, place) => (
         <button
           key={button["data-testid"]}
           type="button"
           className={clsx(
             "min-h-12 min-w-0 px-5 py-1.5 text-left last:odd:col-[1/-1] focus-visible:-outline-offset-8 enabled:active:brightness-95 disabled:cursor-not-allowed",
-            state === "used" ? "bg-surface-3 font-medium text-ink-muted" : tiles.length ? answerColor(place) : "bg-surface",
+            state === "used" ? "bg-surface-3 font-medium text-ink-muted"
+              : mark === "wrong" ? "bg-surface text-ink" : tiles.length ? answerColor(place) : "bg-surface",
             state === "chosen" && "inset-ring-4 inset-ring-ink",
+            // The word was grey and medium until now, and stays where it was.
+            mark && "relative pr-7.5 font-medium",
           )}
+          data-mark={mark}
           {...button}
         >
           <RichText text={text} />
+          {mark && <span className="absolute inset-y-0 right-2 grid place-items-center"><StepMark mark={mark} size="size-5" /></span>}
         </button>
       ))}
     </div>
@@ -214,7 +219,7 @@ export function StepChoice({
                       </span>
                       {verdict
                         ? <StepMark mark={mark} />
-                        : <Pencil role="img" aria-label={t("game:phone.steps.change")} className="size-5 shrink-0 stroke-3" />}
+                        : <Pencil role="img" aria-label={t("game:phone.steps.change")} className="size-5 shrink-0" />}
                     </span>
                   </button>
                 </li>
@@ -246,7 +251,7 @@ export function StepChoice({
               {edge ? edge(active) : <BigTerm text={step.title} />}
             </h2>
             {place && (
-              <AnswerPlace className="phone-row px-3 py-1">{chosen !== undefined && <RichText text={chosen} />}</AnswerPlace>
+              <AnswerPlace className="phone-row px-3.25 py-1.25">{chosen !== undefined && <RichText text={chosen} />}</AnswerPlace>
             )}
           </div>
           <AnswerHint id={hintId}>{hint(active)}</AnswerHint>

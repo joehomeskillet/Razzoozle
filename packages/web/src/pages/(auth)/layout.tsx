@@ -1,8 +1,9 @@
 import { Brand } from "@razzoozle/web/components/Background"
 import Button from "@razzoozle/web/components/Button"
-import { landscapeHeight, useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
+import { figuresFor, landscapeHeight, useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
 import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
 import Loader from "@razzoozle/web/components/Loader"
+import { useCharacters } from "@razzoozle/web/features/characters/useCharacters"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -22,6 +23,11 @@ const AuthLayout = () => {
   const { theme } = useThemeStore()
   const player = usePlayerStore((state) => state.player)
   const showPin = !manager && !player
+  const characters = useCharacters("entry")
+  // Raz and Zoo look to the middle again on the name step and keep nothing for the next page.
+  useEffect(() => {
+    if (showPin) return () => { document.documentElement.style.removeProperty("--gaze") }
+  }, [showPin])
   const hasJoinCopy = i18n.exists("join:join.prompt")
   const needsJoinCopy = !manager && !hasJoinCopy
   // oxlint-disable-next-line no-undef
@@ -55,12 +61,15 @@ const AuthLayout = () => {
       node.style.height = `${height}px`
       const compact = height < 525 && window.innerWidth < 960 && !!node.querySelector("input:focus")
       node.toggleAttribute("data-compact", compact)
-      // The landscape gives way to the keyboard and to a form that needs its place, on a
-      // phone also to every error and to the sign-in.
-      const wide = window.innerWidth >= window.innerHeight
-      const content = [...node.children].reduce((sum, child) => sum + (child as HTMLElement).offsetHeight, 0)
-      setHasRoom(!compact && (wide || !(manager || node.querySelector('[role="alert"]'))) &&
-        content + landscapeHeight("start", "phone", "full", window.innerWidth, window.innerHeight) <= height)
+      // The figures give way to the keyboard, which stands in front of them, and to a form that
+      // needs their place, on an upright phone also to every error and to the sign-in.
+      const phone = figuresFor("phone", window.innerWidth, window.innerHeight) === "duo"
+      const tablet = !phone && window.innerWidth < window.innerHeight
+      const keyboard = compact || (tablet && window.innerHeight - height >= 120)
+      const free = height - [...node.children].reduce((sum, child) => sum + (child as HTMLElement).offsetHeight, 0)
+      setHasRoom(!keyboard && !(phone && (manager || node.querySelector('[role="alert"]'))) &&
+        // On a tablet the form keeps the middle, so only the room below it counts.
+        landscapeHeight("start", "phone", "full", window.innerWidth, window.innerHeight) <= (tablet ? free / 2 : free))
     }
     resize()
     const form = new ResizeObserver(resize)
@@ -100,7 +109,13 @@ const AuthLayout = () => {
         }}
         onFocus={({ target, currentTarget }) => {
           const digit = target.dataset.pinDigit
-          if (digit !== undefined) currentTarget.style.setProperty("--gaze", `${Number(digit) * 3 - 7.5}px`)
+          if (digit === undefined) return
+          currentTarget.style.setProperty("--gaze", `${Number(digit) * 3 - 7.5}px`)
+          // The figures stand outside of this element (__root.tsx). They know left, middle and
+          // right and turn their eyes less than half as far as they could.
+          if (characters === "full") {
+            document.documentElement.style.setProperty("--gaze", `${(Math.floor(Number(digit) / 2) - 1) * 25}deg`)
+          }
         }}
       >
         <div className="entry-brand">
@@ -140,7 +155,7 @@ const AuthLayout = () => {
             >
               <Info aria-hidden />
             </a>
-            <dialog ref={about} aria-label={t("common:entry.about")} className="m-auto rounded-2xl bg-surface p-6 text-center">
+            <dialog ref={about} aria-label={t("common:entry.about")} className="m-auto rounded-sm border-2 border-ink bg-surface p-6 text-left">
               {/* oxlint-disable-next-line no-undef */}
               <p className="text-lg font-bold">Razzoozle · v{__APP_VERSION__}</p>
               <a href={sourceUrl} target="_blank" rel="noopener noreferrer">

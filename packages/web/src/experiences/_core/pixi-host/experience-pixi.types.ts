@@ -80,9 +80,11 @@ export type ExperienceAttachFn<TScene, TAttachOptions, TEnvironment> = (
   opts: ExperienceAttachOptions<TScene, TAttachOptions, TEnvironment>,
 ) => Promise<ExperienceAttachResult<TScene>>
 
+export type ExperienceSceneRenderer = "webgl" | "static"
+
 export interface ExperienceFinaleCallbacks {
-  /** True while the scene or its static fallback is on screen, false while it loads. */
-  onSceneReady?: (ready: boolean) => void
+  /** The view on screen, or null while it loads. */
+  onSceneReady?: (renderer: ExperienceSceneRenderer | null) => void
   /** Called after the first finale frame, or when the static fallback is shown. */
   onFinaleShown?: () => void
 }

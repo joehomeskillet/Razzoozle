@@ -142,7 +142,7 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
     expect(shellHtml).not.toContain(">Manager<")
     expect(footerHtml).toContain("border-t")
     expect(footerHtml).toContain("border-line")
-    expect(footerHtml).toContain("shadow-flat")
+    expect(footerHtml).not.toContain("shadow-")
     expect(footerHtml).toContain("env(safe-area-inset-bottom)")
     // Empty slot is display:none, so it takes no space. min-h still sizes a
     // populated row.

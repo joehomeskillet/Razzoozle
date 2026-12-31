@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="trophy">
+
+<path d="M-40 256L-45 145.98Q-46 124 -24.28 120.5L106.28 99.5Q128 96 131 117.79L150 256Z" fill="#2AB6B1"/><g transform="translate(40 184) scale(0.88)"><g data-rz-part="eyes"><g transform="translate(0 0) rotate(-9)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><circle cx="10.61" cy="-2.69" r="21.5" fill="#FFCA3D"/><circle cx="14.54" cy="-3.68" r="15.5" fill="#0D3046"/></g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><circle cx="10.61" cy="-2.69" r="21.5" fill="#FFCA3D"/><circle cx="14.54" cy="-3.68" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+<path d="M164 10L252 10L212 92L256 92L118 248L154 138L104 138Z" fill="#0D3046"/><g transform="translate(162 176) rotate(12) scale(0.92)"><path d="M-30 4C-30 -30 30 -30 30 4C30 26 16 30 0 30C-16 30 -30 26 -30 4Z" fill="#2AB6B1"/></g>
+<g data-rz-part="marks"><rect x="14" y="14" width="22" height="22" fill="#0D3046"/><rect x="45" y="14" width="22" height="22" fill="#0D3046"/><rect x="76" y="14" width="22" height="22" fill="#0D3046"/><rect x="107" y="14" width="22" height="22" fill="#0D3046"/></g>
+
+</svg>

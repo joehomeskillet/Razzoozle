@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 200" data-rz-character="phone">
+<path d="M176 200C164 106.03999999999999 204 38 276 38C348 38 388 106.03999999999999 376 200Z" fill="#FF9A49"/><g transform="translate(272 112) scale(0.98)"><g data-rz-part="eyes"><g transform="translate(0 0) rotate(5)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><circle cx="-0.96" cy="-10.91" r="21.5" fill="#FFCA3D"/><circle cx="-1.31" cy="-14.94" r="15.5" fill="#0D3046"/></g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><circle cx="-0.96" cy="-10.91" r="21.5" fill="#FFCA3D"/><circle cx="-1.31" cy="-14.94" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+<path d="M55.22 200L37.07 52.09Q34.63 32.24 54.48 29.8L181.52 14.2Q201.37 11.76 203.81 31.61L224.49 200Z" fill="#2AB6B1"/><g transform="translate(120 94) scale(0.98)"><g data-rz-part="eyes"><g transform="translate(0 0) rotate(-7)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><circle cx="1.34" cy="-10.87" r="21.5" fill="#FFCA3D"/><circle cx="1.83" cy="-14.89" r="15.5" fill="#0D3046"/></g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><circle cx="1.34" cy="-10.87" r="21.5" fill="#FFCA3D"/><circle cx="1.83" cy="-14.89" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+
+</svg>

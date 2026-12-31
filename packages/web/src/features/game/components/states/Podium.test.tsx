@@ -50,6 +50,8 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
+vi.mock("@tanstack/react-router", () => ({ useRouterState: () => "stage" }))
+
 const motionPref = vi.hoisted(() => ({ reduced: false }))
 
 vi.mock("@razzoozle/web/features/game/animation/presets", async (original) => ({
@@ -411,11 +413,15 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     expect(html).not.toContain("#4")
   })
 
-  it("dims the bronze medal shine so the white 3 stays legible", () => {
+  it("shows the ranks on a small screen as plain digits in the text colour of their steps", () => {
     const html = render()
-    const bronzeBlock = html.split(">3<")[0]!.slice(-500)
-    expect(bronzeBlock).toContain("bg-surface opacity-5")
-    expect(bronzeBlock).not.toContain("bg-surface opacity-60")
+    for (const rank of [1, 2, 3]) {
+      const [, step, digit] = new RegExp(
+        `<div class="([^"]*)"><div[^>]*><p data-testid="podium-medal" data-rank="${rank}"[^>]* class="([^"]*)">${rank}</p></div>`,
+      ).exec(html)!
+      expect(step).toContain("text-accent-contrast-text")
+      expect(digit!.split(" ").filter((name) => /^(?:bg|border|rounded|shadow)/.test(name))).toEqual([])
+    }
   })
 
   it("never mounts a react-confetti/canvas element during SSR (the reveal effect never runs server-side)", () => {

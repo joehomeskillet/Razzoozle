@@ -38,7 +38,7 @@
   --color-secondary: #00696c;
   --color-accent: rgb(255 204 94);
   --accent-contrast-text: #0f2639;
-  --radius-theme: 7px;
+  --radius-theme: .25rem;
   --ink: #0f2639;
   --ink-muted: #314a5a;
   --ink-medium: #3d5565;
@@ -53,7 +53,7 @@
   --surface-4: #d0dbdf;
   --surface-5: #bdccd1;
   --color-field-cream: #e3edf1;
-  --border-hairline: rgb(84 107 123);
+  --border-hairline: var(--ink-subtle);
   --line: #d0dbdf;
   /* :root derives this from the themed --state-wrong. */
   --danger-bg: rgb(156 38 50);

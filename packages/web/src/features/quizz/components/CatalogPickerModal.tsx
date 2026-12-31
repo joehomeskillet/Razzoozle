@@ -213,7 +213,7 @@ const CatalogPickerModal = ({
     return (
       <label
         key={key}
-        className="flex min-w-0 cursor-pointer items-start gap-3 rounded-theme border border-hairline bg-surface p-4"
+        className="flex min-w-0 cursor-pointer items-start gap-3 rounded-theme border-2 border-hairline bg-surface p-3.75"
       >
         <Checkbox
           className="mt-0.5 shrink-0"
@@ -230,19 +230,19 @@ const CatalogPickerModal = ({
             </span>
           )}
           <span className="mt-2 flex flex-wrap gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-surface-3 px-2.5 py-0.5 text-xs font-semibold text-ink-medium">
+            <span className="inline-flex items-center gap-1 rounded-sm bg-surface-3 px-2.5 py-0.5 text-xs font-semibold text-ink-medium">
               <TypeIcon className="size-3.5" aria-hidden />
               {t(labelKey)}
             </span>
             {existing.some((other) => sameQuestion(other, question)) && (
-              <span data-testid="picker-already" className="inline-flex items-center rounded-full border border-hairline px-2.5 py-0.5 text-sm font-semibold text-ink-medium">
+              <span data-testid="picker-already" className="inline-flex items-center rounded-sm border-2 border-hairline px-2.25 py-0.25 text-sm font-semibold text-ink-medium">
                 {t("quizz:source.already")}
               </span>
             )}
             {tags.map((tag, tagIndex) => (
               <span
                 key={`${tag}-${tagIndex}`}
-                className="inline-flex items-center rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-muted"
+                className="inline-flex items-center rounded-sm bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-muted"
               >
                 {tag}
               </span>

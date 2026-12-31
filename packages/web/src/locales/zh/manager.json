@@ -485,6 +485,7 @@
   },
   "lowLatency": {
     "title": "低延迟健康状况",
+    "degradedTitle": "低延迟健康状况：连接质量差",
     "p50p95": "p50 / p95",
     "rtt": "延迟 (RTT)",
     "clockOffset": "时钟偏移",
@@ -1402,7 +1403,7 @@
     "tooManyPixels": "图片尺寸过大。请选择每边不超过 4096 像素的图片。",
     "unreadable": "该文件不是可读取的 PNG、JPG 或 WebP。请选择其他图片。",
     "color": "主色",
-    "colorHint": "用于主按钮和计时条，并标记所选项和键盘焦点。风景和答案保持原有颜色。",
+    "colorHint": "用于主按钮和计时条，并标记所选项和键盘焦点。角色和答案保持原有颜色。",
     "tones": {
       "night": "夜蓝",
       "lake": "深水蓝",
@@ -1417,18 +1418,23 @@
     "soundHint": "将投影仪和手机上的游戏音效关闭、调低或设为正常音量。",
     "motion": "动效",
     "motionHint": "关闭投影仪和手机上的动效、柔和淡入，或照常显示效果。",
+    "characters": "角色",
+    "charactersHint": "Raz 和 Zoo 会在开场、暂停和结束时出现，答题时不会出现。",
+    "charactersWithLogo": "使用自定义标志或名称时，Raz 和 Zoo 默认关闭。你可以重新开启。",
     "modes": {
       "off": "关闭",
       "quiet": "轻声",
       "calm": "柔和",
-      "normal": "正常"
+      "normal": "正常",
+      "reduced": "精简",
+      "full": "完整"
     },
     "test": "测试声音和动效",
     "status": "声音 {{sound}} · 动效 {{motion}}",
     "deviceReduced": "设备已减弱动效",
     "reset": "恢复原版",
     "resetTitle": "恢复原版？",
-    "resetText": "草稿中的标志、主色以及声音和动效设置将丢失。点击“保存”后才会保存。",
+    "resetText": "草稿中的标志、主色以及声音、动效和角色设置将丢失。点击“保存”后才会保存。",
     "resetConfirm": "使用原版",
     "scope": "适用于所有新游戏",
     "save": "保存",

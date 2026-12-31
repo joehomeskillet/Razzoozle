@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#FFE3A1"/></g>
+<g transform="translate(128 128) rotate(-12)"><g data-rz-figure="raz"><g data-rz-part="body"><path d="M-77 97.1957V-27q0 -19 19 -19H58q19 0 19 19L77 97.1957 A124 124 0 0 1 -77 97.1957Z" fill="#2AB6B1" /></g>
+<g transform="translate(0 26) scale(0.79)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-10" data-rest-y="-6"><g data-rz-iris=""><circle cx="-7.3" cy="-4.38" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-10" cy="-6" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><path d="M-21 6C-13 -12 13 -12 21 6" fill="none" stroke="#0D3046" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+</g>
+</g>
+<g data-rz-part="beanie"><circle cx="7" cy="-98" r="20" fill="#EA5263"/><path d="M-76 -20C-77 -111 77 -111 76 -20Z" fill="#FF795E" /><path d="M-40 -44Q-37 -63 -21 -75M40 -44Q37 -63 21 -75M0 -43V-78" fill="none" stroke="#EA5263" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="-84" y="-42" width="168" height="31" rx="11" fill="#EA5263"/><rect x="-84" y="-30" width="168" height="7" rx="0" fill="#FFFEF7"/><rect x="22" y="-39" width="32" height="26" rx="4" fill="#AB334A"/><g transform="translate(38 -26) scale(0.4166666666666667)"><path d="M0 -24L7 -8L24 -7L11 5L15 23L0 13L-15 23L-11 5L-24 -7L-7 -8Z" fill="#FFE577" /></g>
+</g>
+</g>
+</g>
+<g transform="translate(128 128)"><g data-rz-part="decoration"><circle cx="97" cy="37" r="4" fill="#FFFEF7"/></g>
+</g>
+
+</svg>

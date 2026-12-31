@@ -36,6 +36,7 @@ import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLaten
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
+import { forgetPause, observePause } from "@razzoozle/web/features/game/utils/pauseWitness"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
 import {
   isChunkFailure,
@@ -395,6 +396,9 @@ const PlayerGamePage = () => {
         resultQuestionNumber.current = currentQuestion.current
       }
       syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
+      // A replayed state: a pause in it did not begin in front of this screen.
+      forgetPause()
+      observePause(reconnectStatus.name === STATUS.PAUSED)
       setStatus(reconnectStatus.name, reconnectStatus.data)
       // While waiting the server names no count: rather none than an old one.
       if (reconnectStatus.name === STATUS.SELECT_ANSWER) openAnswers(reconnectStatus.data as PhoneSelection)
@@ -535,6 +539,7 @@ const PlayerGamePage = () => {
       }
 
       syncAnswerClock(name, data)
+      observePause(name === STATUS.PAUSED)
       setStatus(name, data)
     }
   })
@@ -579,6 +584,7 @@ const PlayerGamePage = () => {
 
   useEffect(() => {
     if (!isConnected) {
+      forgetPause()
       clearReconnectTimeout()
       // The host may open another question meanwhile. A live socket alone opens nothing.
       usePhoneGame.setState({ synced: false })

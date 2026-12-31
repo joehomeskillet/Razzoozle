@@ -87,21 +87,18 @@ export function FinalePresenter({ data }: FinalePresenterProps) {
   }
 
   if (terminalView === "final_results") {
-    const heading = t("finalResults.standings")
+    if (mode !== "flowerBattle" && mode !== "pyramidClimb" && mode !== "deepSeaEscape") return null
     // R23: identische Wire-Literale wie die Szenen-Weiche in ExperienceDisplay.tsx
-    const Results = mode === "flowerBattle"
-      ? FlowerBattleFinalResults
-      : mode === "pyramidClimb"
-        ? PyramidFinalResults
-        : mode === "deepSeaEscape"
-          ? DeepSeaFinalResults
-          : null
-    return Results && (
-      // Only the deep sea lists the people while there are teams.
-      <WorldResults rows={(mode !== "deepSeaEscape" && resultsProjection.teamStandings?.length) || resultsProjection.displayResults.length}>
-        <Results projection={resultsProjection} heading={heading} />
-      </WorldResults>
-    )
+    const props = { projection: resultsProjection, heading: t("finalResults.standings") }
+    const { payload } = data
+    if (mode === "flowerBattle") {
+      return <FlowerBattleFinalResults {...props} state={payload?.mode === "flowerBattle" ? payload.data?.state : undefined} />
+    }
+    if (mode === "pyramidClimb") {
+      return <PyramidFinalResults {...props} state={payload?.mode === "pyramid" ? payload.data : undefined} />
+    }
+    // Only the deep sea lists the people while there are teams.
+    return <DeepSeaFinalResults {...props} />
   }
 
   if (terminalView === "recap_leaderboard") {

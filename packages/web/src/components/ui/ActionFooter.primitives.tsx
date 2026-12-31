@@ -243,7 +243,7 @@ export function ActionFooterOptionsDisclosure({
           {changedCount != null && changedCount > 0 && (
             <span
               data-testid="action-footer-options-changed"
-              className="bg-accent-tint text-accent-contrast rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums"
+              className="bg-accent-tint text-accent-contrast rounded-sm px-2 py-0.5 text-xs font-semibold tabular-nums"
             >
               {changedCount}
             </span>
@@ -289,7 +289,7 @@ const ICON_BAR_INTENT_CLASSES: Record<CompactActionIntent, string> = {
   primary:
     "bg-brand-primary text-primary-contrast-text hover:bg-primary-hover active:bg-primary-pressed",
   secondary:
-    "border border-hairline bg-surface text-ink-muted hover:bg-surface-2 active:bg-surface-3",
+    "border-2 border-hairline bg-surface text-ink-muted hover:bg-surface-2 active:bg-surface-3",
   danger:
     "bg-status-offline-bg text-status-offline-text hover:bg-danger-hover active:bg-danger-pressed",
   ghost: "hover:bg-accent-tint focus-visible:bg-accent-tint text-ink",

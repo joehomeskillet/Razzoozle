@@ -72,9 +72,8 @@ impl GameState {
             |_, stat| stat.fastest_ms,
         ));
 
-        let count_awards: [(SuperlativeKey, fn(&RecapStat) -> i64); 6] = [
+        let count_awards: [(SuperlativeKey, fn(&RecapStat) -> i64); 5] = [
             (SuperlativeKey::MostCorrect, |stat| i64::from(stat.correct)),
-            (SuperlativeKey::MostWrong, |stat| i64::from(stat.wrong)),
             (SuperlativeKey::LongestStreak, |stat| {
                 i64::from(stat.peak_streak)
             }),

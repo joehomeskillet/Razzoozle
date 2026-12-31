@@ -22,6 +22,8 @@ interface Props {
   describedBy?: string
   /** Id of the line with the chosen name, so the join button can point at it. */
   selectedNameId?: string
+  /** Flat rows that can shrink inside the assignment sign-in board. */
+  assignment?: boolean
 }
 
 /**
@@ -51,6 +53,7 @@ const PlayerNameSelect = ({
   disabled = false,
   describedBy,
   selectedNameId,
+  assignment = false,
 }: Props) => {
   const { t } = useTranslation()
   const listId = useId()
@@ -247,16 +250,16 @@ const PlayerNameSelect = ({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={clsx("flex flex-col", assignment ? "flex-auto gap-2" : "gap-3")}>
       {/* The chosen name in full; a placeholder would cut it off. */}
       {selectedName !== undefined && (
-        <p id={selectedNameId} className="text-sm font-semibold text-field-ink wrap-anywhere">
+        <p id={selectedNameId} className="shrink-0 text-sm font-semibold text-field-ink wrap-anywhere">
           {selectedName}
         </p>
       )}
 
       {/* Search input */}
-      <div>
+      <div className={assignment ? "shrink-0" : undefined}>
         <label htmlFor="student-search" className="sr-only">
           {t("join:nameSelect.searchLabel", {
             defaultValue: "Find your name",
@@ -278,7 +281,8 @@ const PlayerNameSelect = ({
           aria-invalid={describedBy ? true : undefined}
           aria-describedby={describedBy}
           className={clsx(
-            "w-full rounded-lg border border-hairline bg-surface px-4 py-3 text-field-ink placeholder:text-field-ink/70",
+            "w-full bg-surface px-4 text-field-ink placeholder:text-field-ink/70",
+            assignment ? "min-h-11 rounded-sm border-2 border-ink-subtle py-2" : "rounded-lg border-2 border-hairline py-2.75",
             disabled && "cursor-not-allowed opacity-50",
           )}
           aria-label={t("join:nameSelect.searchLabel", {
@@ -294,7 +298,8 @@ const PlayerNameSelect = ({
           id={listId}
           role="listbox"
           className={clsx(
-            "flex max-h-[300px] flex-col gap-2 overflow-y-auto rounded-lg border border-hairline bg-surface p-2",
+            "flex max-h-[300px] flex-col overflow-y-auto bg-surface",
+            assignment ? "min-h-11 flex-auto contain-size" : "gap-2 rounded-lg border-2 border-hairline p-1.75",
           )}
           onKeyDown={handleListKeyDown}
           onFocus={handleListFocus}
@@ -326,17 +331,22 @@ const PlayerNameSelect = ({
                 onFocus={(event) => handleOptionFocus(event, entry.studentId)}
                 onClick={() => handleRowClick(entry.studentId, entry.alreadyJoined)}
                 className={clsx(
-                  "flex items-center gap-3 rounded-lg border border-hairline px-4 py-3 transition-colors",
-                  isActive && !isDisabledRow ? "bg-field-cream" : "bg-surface",
+                  "flex items-center gap-3 transition-colors",
+                  assignment
+                    ? "min-h-11 shrink-0 border-b-2 border-b-ink border-s-4 ps-2 pe-3"
+                    : "rounded-lg border-2 border-hairline px-3.75 py-2.75",
+                  assignment && (isSelected || isActive) ? "border-s-ink bg-field-cream"
+                    : isActive && !isDisabledRow ? "bg-field-cream" : "bg-surface",
+                  assignment && !isSelected && !isActive && "border-s-transparent",
                   isActive && "outline-2 -outline-offset-2 outline-field-ink",
                   isDisabledRow ? "cursor-not-allowed" : "cursor-pointer hover:bg-field-cream",
                   isDisabledRow && !isActive && "opacity-50",
-                  isSelected && !isDisabledRow && "ring-2 ring-primary",
+                  !assignment && isSelected && !isDisabledRow && "ring-2 ring-primary",
                 )}
                 tabIndex={-1}
               >
                 {/* Avatar */}
-                <Avatar src={undefined} name={entry.displayName} size={40} />
+                <Avatar src={undefined} name={entry.displayName} size={assignment ? 32 : 40} />
 
                 {/* Name */}
                 <div className="flex-1 min-w-0">
@@ -357,13 +367,13 @@ const PlayerNameSelect = ({
                   </StatusBadge>
                 )}
 
-                <span
+                {!assignment && <span
                   aria-hidden="true"
                   className={clsx(
                     "size-5 shrink-0 rounded-full border-2 border-hairline bg-surface",
                     isSelected && !isDisabledRow && "border-primary bg-primary",
                   )}
-                />
+                />}
               </div>
             )
           })}
@@ -373,7 +383,8 @@ const PlayerNameSelect = ({
         <div
           role="status"
           aria-live="polite"
-          className="rounded-lg border border-hairline bg-surface px-4 py-8 text-center text-sm text-field-ink/70"
+          className={clsx("bg-surface px-4 text-center text-sm text-field-ink/70",
+            assignment ? "py-1" : "rounded-lg border-2 border-hairline py-7.75")}
         >
           {t("join:nameSelect.noMatch", {
             defaultValue: "No name matches. Check the spelling or clear the search.",

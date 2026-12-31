@@ -107,7 +107,7 @@ const ConfigLabels = () => {
                     <>
                       <span
                         aria-hidden
-                        className="mr-3 inline-block size-6 rounded-full border border-hairline align-middle"
+                        className="mr-3 inline-block size-6 rounded-sm border-2 border-hairline align-middle"
                         style={{
                           backgroundColor: `var(--label-${label.color}, var(--label-gray))`,
                         }}

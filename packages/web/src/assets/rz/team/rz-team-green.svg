@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="team">
+<g fill="#FFF3D5" stroke="#FFF3D5" stroke-width="22" stroke-linejoin="round"><g><g transform="translate(128 128) scale(1.07)"><path d="M-94 -87Q-93 -104 -82 -98L-31 -69Q0 -75 31 -69L82 -98Q93 -104 94 -87L82 -16L105 11L91 14L103 38L79 38L56 75L39 68L0 102L-39 68L-56 75L-79 38L-103 38L-91 14L-105 11L-82 -16Z"/><path d="M-81 -79L-49 -57L-73 -34Z" /><path d="M-5 8L-75 -31L-48 -4L-72 25L-88 26L-55 62L-40 54L1 92L0 25Z" /><g transform="scale(-1 1)"><path d="M-81 -79L-49 -57L-73 -34Z" /><path d="M-5 8L-75 -31L-48 -4L-72 25L-88 26L-55 62L-40 54L1 92L0 25Z" /></g>
+<path d="M-30 -66L0 -35L30 -66Q0 -73 -30 -66Z" /><path d="M0 13L-28 54L0 78L28 54Z" /><g transform="translate(0 48) scale(1.14)"><path d="M-19 -4 Q-20 -11 -12 -11H12Q20 -11 19 -4Q14 9 0 12Q-14 9 -19 -4Z" /></g>
+</g>
+</g></g>
+<g data-rz-part="animal"><g transform="translate(128 128) scale(1.07)"><path d="M-94 -87Q-93 -104 -82 -98L-31 -69Q0 -75 31 -69L82 -98Q93 -104 94 -87L82 -16L105 11L91 14L103 38L79 38L56 75L39 68L0 102L-39 68L-56 75L-79 38L-103 38L-91 14L-105 11L-82 -16Z" fill="#5A9EA4" stroke="#0D3046" stroke-width="6" stroke-linejoin="round"/><path d="M-81 -79L-49 -57L-73 -34Z" fill="#0D3046" /><path d="M-5 8L-75 -31L-48 -4L-72 25L-88 26L-55 62L-40 54L1 92L0 25Z" fill="#D9F2E9" /><g transform="scale(-1 1)"><path d="M-81 -79L-49 -57L-73 -34Z" fill="#0D3046" /><path d="M-5 8L-75 -31L-48 -4L-72 25L-88 26L-55 62L-40 54L1 92L0 25Z" fill="#D9F2E9" /></g>
+<path d="M-30 -66L0 -35L30 -66Q0 -73 -30 -66Z" fill="#2F6C80" /><g transform="translate(0 -6) scale(0.9)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-7" data-rest-y="-3"><g data-rz-iris=""><circle cx="-5.11" cy="-2.19" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-7" cy="-3" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-7" data-rest-y="-3"><g data-rz-iris=""><circle cx="-5.11" cy="-2.19" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-7" cy="-3" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<path d="M0 13L-28 54L0 78L28 54Z" fill="#FFF3D5" /><g transform="translate(0 48) scale(1.14)"><path d="M-19 -4 Q-20 -11 -12 -11H12Q20 -11 19 -4Q14 9 0 12Q-14 9 -19 -4Z" fill="#0D3046" /></g>
+</g>
+</g>
+
+</svg>

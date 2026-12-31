@@ -26,7 +26,7 @@ export interface RoundProgressProps {
 /** Stage tokens only (design.md §3 / §8·D) — no console tokens, no hex. */
 const FILL_BY_VARIANT: Record<RoundProgressVariant, string> = {
   default: "bg-primary",
-  success: "bg-state-correct",
+  success: "bg-ink-subtle",
   warning: "bg-accent",
 }
 
@@ -50,10 +50,10 @@ export const RoundProgress = ({
   const labelText = label ?? t("roundProgress.label")
 
   return (
-    <div data-testid="hud-round-progress" className="w-full">
-      <div className="mb-1 flex items-center justify-between gap-2 text-sm font-medium text-game-fg">
+    <div data-testid="hud-round-progress" className="w-full rounded-sm border-2 border-ink bg-surface px-4 py-2 text-field-ink">
+      <div className="mb-1 flex items-center justify-between gap-2 text-sm font-medium md:text-stage-ranking md:leading-tight">
         <span>{labelText}</span>
-        <span className="[font-variant-numeric:tabular-nums_slashed-zero]">
+        <span className="whitespace-nowrap tabular-nums">
           {`${safeValue} ${t("roundProgress.unit")}`}
         </span>
       </div>
@@ -63,10 +63,10 @@ export const RoundProgress = ({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={labelText}
-        className="h-3 w-full overflow-hidden rounded-full border border-hairline bg-surface"
+        className="h-3 w-full overflow-hidden border-2 border-ink bg-surface"
       >
         <div
-          className={`h-full rounded-full ${FILL_BY_VARIANT[variant]}`}
+          className={`h-full ${FILL_BY_VARIANT[variant]}`}
           style={{ width: `${safeValue}%` }}
         />
       </div>

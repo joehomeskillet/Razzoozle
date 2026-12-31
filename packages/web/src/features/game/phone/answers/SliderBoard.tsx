@@ -28,7 +28,7 @@ export function SliderBoard(props: PhoneAnswerProps) {
   const withUnit = (n: number) => `${format(n)}${unit ? ` ${unit}` : ""}`
   const percent = max > min ? 100 * (position - min) / (max - min) : 0
   const track = draft === null ? undefined : {
-    "--quiz-range-track": `linear-gradient(to right, var(--color-secondary) ${percent}%, var(--border-hairline) ${percent}%)`,
+    "--quiz-range-track": `linear-gradient(to right, var(--color-secondary) ${percent}%, var(--surface-5) ${percent}%)`,
   }
 
   const changePosition = (input: HTMLInputElement) => {

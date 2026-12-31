@@ -5,10 +5,13 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "url"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { defineConfig, type Manifest } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
-import { brandAssets } from "../../design.tokens.json"
+import { brandAssets, figure } from "../../design.tokens.json"
 import { version } from "../../package.json"
+import { FigureScene } from "./src/components/FigureScene"
 import { contrastingText, hexToRgb } from "./src/features/manager/components/console/contrast"
 import de from "./src/locales/de/common.json"
 import en from "./src/locales/en/common.json"
@@ -52,8 +55,13 @@ const htmlText = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<
 const brandTheme = brandAssets.theme.$value
 const offlineHtml = readFileSync(new URL("./public/offline.html", import.meta.url), "utf8")
   .replace("<!-- OFFLINE_LOGO -->", readFileSync(new URL("./src/assets/logo.svg", import.meta.url), "utf8"))
+  .replace("<!-- OFFLINE_FIGURES -->", () => renderToStaticMarkup(createElement(FigureScene, { figures: "duo" })))
   .replace("/* OFFLINE_TOKENS */", `
-    --offline-field: ${brandAssets.offline.$value};
+    --raz: ${figure.raz.$value};
+    --zoo: ${figure.zoo.$value};
+    --figure-cream: ${figure.cream.$value};
+    --figure-gold: ${figure.gold.$value};
+    --figure-line: ${figure.line.$value};
     --color-field-ink: ${brandAssets.ink.$value};
     --color-primary: ${brandTheme};
     --primary-contrast-text: ${contrastingText(hexToRgb(brandTheme)!)};`)
@@ -253,6 +261,18 @@ export default defineConfig({
             options: { cacheName: "sounds", expiration: { maxEntries: 20 } },
           },
           {
+            // Raz and Zoo, their gestures included. Before web-assets, where they
+            // would push out the scripts of the app.
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && url.pathname.startsWith("/assets/rz-"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "characters",
+              expiration: { maxEntries: 200, maxAgeSeconds: 7 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             urlPattern: ({ sameOrigin, url }) =>
               sameOrigin && (url.pathname.startsWith("/assets/") ||
                 /^\/(?:icon\.svg|favicon-64\.png|apple-touch-icon\.png|pwa-(?:192|512|maskable-512)\.png)$/u.test(url.pathname)),
@@ -395,6 +415,8 @@ export default defineConfig({
     manifest: true,
     assetsInlineLimit(file) {
       if (/\/KaTeX_[^/]+\.woff2$/u.test(file)) return false
+      // Many small drawings of which a view shows one or two.
+      if (/\/assets\/rz\/(?:avatar|crest|power|recap|team|trophy|world|zeichen)\//u.test(file)) return false
     },
     chunkSizeWarningLimit: 700,
     rollupOptions: {

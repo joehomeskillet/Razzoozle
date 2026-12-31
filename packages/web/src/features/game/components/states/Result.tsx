@@ -229,7 +229,7 @@ const Result = ({
         // Points payoff: emphasised pop, delayed a touch behind the verdict so
         // the score reads as the reward beat. Opacity-only when reduced.
         <motion.span
-          className="text-field-ink mt-2 rounded-theme border border-hairline bg-surface px-4 py-2 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
+          className="text-field-ink mt-2 rounded-theme border-2 border-hairline bg-surface px-3.75 py-1.75 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
           variants={reveal.pop(0.7, 0.18)}
           initial="hidden"
           animate="visible"

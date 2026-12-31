@@ -27,6 +27,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-a" }),
   useSearch: () => ({ gameId: "game-a" }),
+  useRouterState: ({ select }: { select: (_state: object) => unknown }) => select({ location: { pathname: "/satellite/game-a" } }),
 }))
 vi.mock("react-i18next", () => {
   const t = (key: string) => key

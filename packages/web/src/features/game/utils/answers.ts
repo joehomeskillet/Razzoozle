@@ -41,7 +41,7 @@ export function answerOrder(count: number, displayOrder?: number[]): number[] {
 // Shared "tile surface" className for answer containers (input / chip-zone / etc.)
 // so every answer surface matches AnswerButton's ring+radius+shadow (design.md §3).
 export const ANSWER_TILE_SURFACE =
-  "rounded-theme border border-hairline bg-surface shadow-flat"
+  "rounded-theme border-2 border-hairline bg-surface shadow-flat"
 
 /** Tap feedback of tiles and chips. CSS only: ~200 phones share the hot path. */
 export const PRESS_FEEDBACK =
@@ -49,7 +49,7 @@ export const PRESS_FEEDBACK =
 
 /** Word and item chips of the sorting boards. */
 export const ANSWER_CHIP =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-theme border border-hairline px-3 py-2 text-base font-medium sm:px-4 sm:py-3 md:text-lg lg:text-stage-label"
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-theme border-2 border-hairline px-2.75 py-1.75 text-base font-medium sm:px-3.75 sm:py-2.75 md:text-lg lg:text-stage-label"
 
 /** Title of a host or projector screen (design.md §4). */
 export const STAGE_TITLE =
@@ -59,7 +59,8 @@ export const STAGE_TITLE =
  * The check at a right answer. Ink on every ground, so it does not depend on
  * green, and as large as the text beside it.
  */
-export const RIGHT_MARK = "size-[1.5em] shrink-0 rounded-full bg-ink stroke-3 p-[0.2em] text-surface"
+export const RIGHT_MARK = "size-mark shrink-0"
+export const STAGE_RIGHT_MARK = "size-[1em] shrink-0"
 
 // About one line of a stage title.
 const STAGE_LINE_CHARS = 50
@@ -83,6 +84,12 @@ export const stageQuestionSize = (question: string, hasMedia = false) => {
 
   return hasMedia || length > 100 ? "md:[&>h2]:text-[clamp(2rem,4.8vh,5rem)]" : ""
 }
+
+/** Short questions on the StageBoard get their own size. Media keeps its room. */
+export const stageBoardQuestionSize = (question: string, hasMedia = false) =>
+  !hasMedia && stageQuestionLength(question) <= 64
+    ? "md:[&>h2]:text-stage-question"
+    : stageQuestionSize(question, hasMedia)
 
 /** A question this long takes most of the stage, so the clock and the tiles keep only what they need. */
 export const questionFillsStage = (question: string) => stageQuestionLength(question) > 400

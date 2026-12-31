@@ -108,10 +108,6 @@ vi.mock("@razzoozle/web/components/Button", () => ({
   ),
 }))
 
-vi.mock("@razzoozle/web/components/Loader", () => ({
-  default: () => <div data-testid="loader" />,
-}))
-
 vi.mock("@razzoozle/web/features/manager/components/DisplayControl", () => ({
   default: () => null,
 }))
@@ -171,6 +167,7 @@ it("leaves the connection message alone while there is nothing to cover", () => 
   try {
     socketState.isConnected = false
     render(<GameWrapper statusName={undefined} manager />)
+    expect(find((props) => props["aria-label"] === "common:loading")?.className).toContain("text-game-fg")
     expect(removeToast).not.toHaveBeenCalled()
   } finally {
     cleanup()
@@ -468,11 +465,6 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
   })
 
   it("keeps overlay presenter toolbar shell transparent and gives the flow toolbar an opaque surface", () => {
-    // WP-F: the overlay toolbar floats above the canvas so the wrapper
-    // stays transparent (canvas reads through the gaps). The flow toolbar
-    // in classic mode owns an opaque `bg-surface` instead of a cream chip
-    // so the body cream field never bleeds through the gaps between
-    // buttons.
     const flowHtml = renderToStaticMarkup(
       <GameWrapper statusName={STATUS.SHOW_QUESTION} manager controls>
         <div>classic presenter</div>
@@ -493,16 +485,9 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
 
     const flowClass = toolbarClassOf(flowHtml, "flow")
     expect(flowClass).toContain("bg-surface")
-    // No cream chip wrapper survived in the classic flow toolbar.
-    expect(flowClass).not.toContain("hud-chip-cream")
   })
 
-  it("drops cream chip wrappers and the cream Progress chip in BOTH classic and full-bleed flow toolbars", () => {
-    // WP-F: previously the cream chip wrapper and the cream Progress chip
-    // were only dropped when `fullBleedCanvas=true`, so classic mode still
-    // showed a cream block around the buttons. Both modes now render the
-    // toolbar without `hud-chip-cream` and the Progress chip without
-    // `bg-surface-cream` so the toolbar is cream-free.
+  it("keeps the flow controls unboxed in classic and full-bleed layouts", () => {
     const classicHtml = renderToStaticMarkup(
       <GameWrapper statusName={STATUS.SHOW_QUESTION} manager controls>
         <div>classic</div>
@@ -520,17 +505,12 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     )
 
     for (const html of [classicHtml, fullBleedHtml]) {
-      expect(html).not.toContain("hud-chip-cream")
+      expect(html).not.toContain("hud-chip")
       expect(html).not.toContain("bg-surface-cream")
     }
   })
 
-  it("drops the cream-field underlay in classic mode and the immersive branch", () => {
-    // WP-F: the legacy `.cream-field` DOM placeholder (CSS: `background:
-    // transparent`) is no longer rendered by the manager GameWrapper. The
-    // class itself stays defined for the display kiosk + submission pages
-    // that still use it intentionally. Verify the manager view never emits
-    // it, so the toolbar owns its own surface.
+  it("renders the game layer directly inside the presenter section in every layout", () => {
     const classicHtml = renderToStaticMarkup(
       <GameWrapper statusName={STATUS.SHOW_QUESTION} manager controls>
         <div>classic</div>
@@ -558,7 +538,7 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     )
 
     for (const html of [classicHtml, immersiveHtml, fullBleedHtml]) {
-      expect(html).not.toContain("cream-field")
+      expect(html).toMatch(/<section[^>]*><div class="z-10 flex w-full flex-1 flex-col/)
     }
   })
 
@@ -569,7 +549,7 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     // (the wrapper around the toolbar + content area + footer) MUST NOT pad
     // down by `--toolbar-h` any more — previously this left a 4rem strip
     // behind the transparent toolbar where neither the canvas nor any
-    // opaque layer painted, so the body cream radial-gradient bled
+    // opaque layer painted, so the page background bled
     // through. Now the Pixi host extends full-bleed (FlowerBattleDisplay's
     // root is `absolute inset-0`) and the floating buttons reveal the
     // scene through the gaps.
@@ -647,8 +627,6 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     expect(html).toContain('data-testid="presenter-toolbar"')
     expect(html).toContain('data-toolbar-variant="overlay"')
     expect(html).toContain('data-testid="immersive-garden"')
-    // Cream underlay skipped so body field cannot peek around the canvas.
-    expect(html).not.toContain("cream-field")
 
     const contentShellClass = contentShellClassOf(html)
     expect(contentShellClass).toContain("overflow-hidden")
@@ -657,10 +635,6 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
   })
 
   it("normal presenterLayout keeps opaque toolbar and flow toolbar", () => {
-    // WP-F: the manager view no longer renders the `.cream-field` underlay
-    // (it was a transparent DOM placeholder for the body cream bleed) and
-    // the toolbar now owns an opaque `bg-surface` so the body cream field
-    // never shows between buttons in classic mode.
     const html = renderToStaticMarkup(
       <GameWrapper statusName={STATUS.SHOW_QUESTION} manager controls>
         <div>classic content</div>
@@ -668,14 +642,12 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     )
 
     expect(html).toContain('data-presenter-layout="normal"')
-    expect(html).not.toContain("cream-field")
     expect(html).toContain('data-toolbar-variant="flow"')
     const flowMatch = /data-toolbar-variant="flow"[^>]*class="([^"]*)"/.exec(
       html,
     )
     expect(flowMatch).not.toBeNull()
     expect(flowMatch![1]).toContain("bg-surface")
-    expect(flowMatch![1]).not.toContain("hud-chip-cream")
   })
 
   it("keeps flow toolbar controls in normal presenter layout", () => {
@@ -698,15 +670,14 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     expect(html).toContain('data-testid="presenter-toolbar"')
     expect(html).toContain('data-testid="av-toggles-button"')
     expect(html).toContain('data-toolbar-variant="flow"')
-    expect(html).toContain("game:controls.autoMode")
-    expect(html).toContain("game:controls.autoOff")
+    expect(html).toContain("game:controls.autoTitle")
     expect(html).toContain("game:controls.fullscreen")
     expect(html).toContain("common:next")
     expect(html).toContain('data-testid="next-btn"')
   })
 
   it.each(["normal", "experience-immersive"] as const)(
-    "keeps the auto state off the label below 2xl so the %s toolbar fits one row",
+    "announces the switch and its off state in the %s toolbar",
     (presenterLayout) => {
       const html = renderToStaticMarkup(
         <GameWrapper
@@ -718,13 +689,7 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
         </GameWrapper>,
       )
 
-      const autoButton = /<button[^>]*title="game:controls\.autoTitle".*?<\/button>/.exec(
-        html,
-      )?.[0]
-      expect(autoButton).toContain('aria-pressed="false"')
-      expect(autoButton).toContain(
-        'game:controls.autoMode<span class="hidden 2xl:inline"> game:controls.autoOff</span>',
-      )
+      expect(html).toContain('role="switch" aria-checked="false"')
     },
   )
 

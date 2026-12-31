@@ -92,6 +92,36 @@
     "uploadFailed": "Could not read that image",
     "previewSelected": "Selected avatar",
     "uploadHint": "Optional. Everyone in the class can see your image.",
+    "figures": {
+      "raz": {
+        "beanie": "Raz in a beanie",
+        "bunny": "Raz as a bunny",
+        "cat": "Raz as a cat",
+        "chef": "Raz in a chef’s hat",
+        "dragon": "Raz as a dragon",
+        "headphones": "Raz with headphones",
+        "pirate": "Raz as a pirate",
+        "punk": "Raz as a punk",
+        "robot": "Raz as a robot",
+        "snorkel": "Raz with a snorkel",
+        "space": "Raz in a spacesuit",
+        "sport": "Raz with a headband"
+      },
+      "zoo": {
+        "bee": "Zoo as a bee",
+        "crown": "Zoo with a crown",
+        "explorer": "Zoo in an explorer’s hat",
+        "flowers": "Zoo with a flower crown",
+        "hero": "Zoo as a superhero",
+        "magic": "Zoo in a wizard’s hat",
+        "mushroom": "Zoo as a mushroom",
+        "pilot": "Zoo with pilot goggles",
+        "ramen": "Zoo with ramen",
+        "shark": "Zoo as a shark",
+        "sleepy": "Zoo in a nightcap",
+        "viking": "Zoo in a Viking helmet"
+      }
+    },
     "style": {
       "bottts": "Robots",
       "thumbs": "Thumbs",
@@ -198,6 +228,8 @@
     "trophies": "My trophies"
   },
   "recap": {
+    "places_one": "{{count}} place",
+    "places_other": "{{count}} places",
     "myCard": {
       "seconds": "{{value}} s"
     },
@@ -437,7 +469,6 @@
         "label": "Push down",
         "description": "Push another team down one step."
       },
-      "collected": "Collected {{item}}! ({{amount}})",
       "denied": "{{item}} did not work.",
       "applied": "{{item}} used!"
     },
@@ -465,7 +496,7 @@
     }
   },
   "finalResults": {
-    "pyramidRanking": "Rank uses the team’s total points. The step depends on the average per child. Bets and items can change the step.",
+    "pyramidRanking": "Rank: team total. Step: average per person. Stakes and items can change the step.",
     "flowerRanking": "The tallest flower wins at the end. At the same stage, quiz points decide. Teams with the same score share the win.",
     "flowerNoWinner": "Growth stage decides, then quiz points. Tied teams share the win.",
     "standings": "Leaderboard",
@@ -492,7 +523,9 @@
   },
   "assignments": {
     "quizAndClass": "{{quiz}} · {{className}}",
-    "quizQuestionCount": "{{quiz}} · {{count}} questions",
+    "questionUnit_one": "question",
+    "questionUnit_other": "questions",
+    "scorePercent": "{{percent}}%",
     "dueBy": "Due by {{date}}",
     "dueAt": "Due by {{time}}",
     "noDeadline": "No due date",
@@ -537,6 +570,11 @@
     "overview": "Back to overview"
   },
   "stage": {
+    "allWordsOnPhone": "All words are on your phone",
+    "typeAnswer": "Type your answer on your phone.",
+    "typeNumber": "Type the number on your phone.",
+    "typeWord": "Type a word on your phone.",
+    "typeIdea": "Type your idea on your phone.",
     "choices": "To choose from"
   },
   "phone": {
@@ -824,7 +862,7 @@
       "number": "{{value}}",
       "rank": "Place {{rank}}",
       "rankUp": "Up from place {{from}} to {{to}}",
-      "jokers": "New · {{items}}",
+      "jokers": "New: {{items}}",
       "newTrophy": "{{name}} · New trophy",
       "total_one": "{{n}} point",
       "total_other": "{{n}} points",

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#BB9BE6"/></g>
+<g transform="translate(128 128) rotate(-13)"><g data-rz-figure="raz"><g data-rz-part="ears"><path d="M-47 -39C-83 -91 -57 -125 -35 -109Q-20 -98 -18 -41Z" fill="#FFFDF8" /><path d="M-39 -42Q-62 -102 -44 -100Q-31 -98 -28 -44Z" fill="#FF91BE" /><path d="M8 -45C17 -102 71 -111 81 -58C84 -34 62 -37 52 -55L43 -68L34 -42Z" fill="#FFFDF8" /><path d="M17 -43Q24 -77 48 -78Q36 -75 28 -42Z" fill="#FF91BE" /></g>
+<g data-rz-part="body"><path d="M-77 97.1957V-26q0 -19 19 -19H58q19 0 19 19L77 97.1957A124 124 0 0 1 -77 97.1957Z" fill="#2AB6B1" /></g>
+<g transform="translate(0 21) scale(0.79)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><path d="M-21 6C-13 -12 13 -12 21 6" fill="none" stroke="#0D3046" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><path d="M-21 6C-13 -12 13 -12 21 6" fill="none" stroke="#0D3046" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+</g>
+</g>
+<g data-rz-part="headband"><rect x="-80" y="-46" width="160" height="25" rx="12" fill="#FFFDF8"/></g>
+<g data-rz-part="bow"><path d="M-6 89Q-59 57 -51 94Q-55 125 -5 102ZM6 89Q59 57 51 94Q55 125 5 102Z" fill="#7651BC" /><rect x="-14" y="83" width="28" height="26" rx="8" fill="#FF91BE"/></g>
+</g>
+</g>
+
+</svg>

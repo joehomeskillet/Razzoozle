@@ -75,6 +75,36 @@
     "uploadFailed": "Impossible de lire cette image",
     "previewSelected": "Avatar sélectionné",
     "uploadHint": "Facultatif. Toute la classe verra ton image.",
+    "figures": {
+      "raz": {
+        "beanie": "Raz avec un bonnet",
+        "bunny": "Raz en lapin",
+        "cat": "Raz en chat",
+        "chef": "Raz avec une toque",
+        "dragon": "Raz en dragon",
+        "headphones": "Raz avec un casque audio",
+        "pirate": "Raz en pirate",
+        "punk": "Raz en punk",
+        "robot": "Raz en robot",
+        "snorkel": "Raz avec un tuba",
+        "space": "Raz en astronaute",
+        "sport": "Raz avec un bandeau"
+      },
+      "zoo": {
+        "bee": "Zoo en abeille",
+        "crown": "Zoo avec une couronne",
+        "explorer": "Zoo avec un chapeau d’explorateur",
+        "flowers": "Zoo avec une couronne de fleurs",
+        "hero": "Zoo en superhéros",
+        "magic": "Zoo avec un chapeau de sorcier",
+        "mushroom": "Zoo en champignon",
+        "pilot": "Zoo avec des lunettes d’aviateur",
+        "ramen": "Zoo avec des ramens",
+        "shark": "Zoo en requin",
+        "sleepy": "Zoo avec un bonnet de nuit",
+        "viking": "Zoo avec un casque viking"
+      }
+    },
     "style": {
       "bottts": "Robots",
       "thumbs": "Pouces",
@@ -193,6 +223,8 @@
     "trophies": "Mes trophées"
   },
   "recap": {
+    "places_one": "{{count}} place",
+    "places_other": "{{count}} places",
     "myCard": {
       "seconds": "{{value}} s"
     },
@@ -437,7 +469,6 @@
         "label": "Faire descendre",
         "description": "Fais descendre une autre équipe d’une marche."
       },
-      "collected": "Objet récupéré : {{item}} ({{amount}})",
       "denied": "{{item}} : ça n’a pas marché.",
       "applied": "{{item}} : utilisé !"
     },
@@ -465,7 +496,7 @@
     }
   },
   "finalResults": {
-    "pyramidRanking": "Le rang dépend du total des points de l’équipe. La marche dépend de la moyenne par enfant. Les paris et les objets peuvent la changer.",
+    "pyramidRanking": "Le rang suit le total de l’équipe. La marche suit la moyenne par personne. Mises et objets peuvent la changer.",
     "flowerRanking": "À la fin, la fleur la plus haute gagne. À niveau égal, les points du quiz départagent les équipes. Si elles restent à égalité, elles gagnent ensemble.",
     "flowerNoWinner": "Le niveau de croissance prime, puis les points du quiz. En cas d’égalité, les équipes gagnent ensemble.",
     "standings": "Classement",
@@ -492,7 +523,9 @@
   },
   "assignments": {
     "quizAndClass": "{{quiz}} · {{className}}",
-    "quizQuestionCount": "{{quiz}} · {{count}} questions",
+    "questionUnit_one": "question",
+    "questionUnit_other": "questions",
+    "scorePercent": "{{percent}} %",
     "dueBy": "À rendre avant le {{date}}",
     "dueAt": "À rendre avant {{time}}",
     "noDeadline": "Pas de date limite",
@@ -537,6 +570,11 @@
     "overview": "Retour à l’aperçu"
   },
   "stage": {
+    "allWordsOnPhone": "Tous les mots sont sur ton téléphone",
+    "typeAnswer": "Écris ta réponse sur ton téléphone.",
+    "typeNumber": "Saisis le nombre sur ton téléphone.",
+    "typeWord": "Écris un mot sur ton téléphone.",
+    "typeIdea": "Écris ton idée sur ton téléphone.",
     "choices": "Au choix"
   },
   "phone": {
@@ -829,7 +867,7 @@
       "number": "{{value}}",
       "rank": "Place {{rank}}",
       "rankUp": "De la place {{from}} à la place {{to}}",
-      "jokers": "Nouveaux · {{items}}",
+      "jokers": "Nouveau : {{items}}",
       "newTrophy": "{{name}} · Nouveau trophée",
       "total_one": "{{n}} point",
       "total_other": "{{n}} points",

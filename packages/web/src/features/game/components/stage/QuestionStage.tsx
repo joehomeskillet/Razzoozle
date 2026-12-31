@@ -1,16 +1,24 @@
 import { MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { QuestionMedia } from "@razzoozle/common/types/game"
 import clsx from "clsx"
-import { createContext, isValidElement, useContext, useEffect, useState, type ReactNode } from "react"
+import { createContext, isValidElement, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { motion } from "motion/react"
 import Markdown from "@razzoozle/web/components/Markdown"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import { STAGE_TITLE, questionFillsStage, stageAnswerSize, stageQuestionSize } from "@razzoozle/web/features/game/utils/answers"
+import { useMedia } from "@razzoozle/web/features/game/hooks/useMedia"
+import { STAGE_TITLE, questionFillsStage, stageAnswerSize, stageBoardQuestionSize, stageQuestionSize } from "@razzoozle/web/features/game/utils/answers"
 import { HudBesideContext } from "./GameHud"
+import StageBoard from "./StageBoard"
 
 const ActionRowContext = createContext<HTMLElement | null>(null)
+
+export function useStageBoard(): boolean {
+  const audience = useGameAudience()
+  const wide = useMedia("(min-width: 48rem)")
+  return audience !== "player" && wide
+}
 
 export function useHasActionRowPortal(): boolean {
   return Boolean(useContext(ActionRowContext))
@@ -56,9 +64,93 @@ export interface QuestionStageProps {
    * short one between the clock and the count, a wide one below them.
    */
   board?: "beside" | "below"
+  beamertafel?: boolean
+  tiles?: boolean
+  panel?: "light" | "solution" | "options" | "map"
+  confidence?: boolean
+  resolving?: boolean
+  ranked?: boolean
+  byline?: ReactNode
+  instruction?: ReactNode
+  distribution?: ReactNode
 }
 
 const PHONE_LINE_CHARS = 25
+
+// Measure the actual lines, including translated words, after the font and toolbar settle.
+function fitStageField(field: HTMLDivElement | null) {
+  const board = field?.closest<HTMLElement>(".stage-board")
+  const question = board?.querySelector("h2")
+  const options = field?.querySelector("fieldset")
+  const hint = options?.nextElementSibling
+  const solution = field?.querySelector<HTMLElement>("ol[data-stage-bank]")
+  if (!field || !board || !question || (!options && !solution) || typeof ResizeObserver === "undefined") return
+  const reset = () => {
+    board.style.removeProperty("grid-template-rows")
+    question.style.removeProperty("font-size")
+  }
+  const fit = () => {
+    const banks = field.querySelectorAll<HTMLElement>("[data-stage-bank]")
+    const slots = field.querySelectorAll<HTMLElement>("ul:not([data-stage-bank])")
+    const text = solution ?? field
+    reset()
+    options?.style.removeProperty("display")
+    if (hint instanceof HTMLElement) hint.hidden = true
+    const setColumns = (n: number) => banks.forEach(bank => {
+      bank.style.gridTemplateColumns = n ? `repeat(${n}, minmax(0, 1fr))` : ""
+      // The last tile fills the row, including an uneven three- or four-column bank.
+      const last = bank.lastElementChild
+      if (options && last instanceof HTMLElement) {
+        last.style.gridColumn = n ? `span ${n - (bank.childElementCount - 1) % n}` : ""
+      }
+    })
+    setColumns(0)
+    text.style.removeProperty("font-size")
+    // Keep the half (or the quarter below a picture) until the smallest readable type.
+    // Browser zoom can round the board up by 1px. The field gets no such allowance: words would leave the screen.
+    const fits = () => field.scrollHeight <= field.clientHeight && board.scrollHeight <= board.clientHeight + 1
+    for (const size of solution ? ["label"] : ["answer", "value", "label"]) {
+      if (fits() && [...slots].every(slot =>
+        slot.firstElementChild?.getBoundingClientRect().top === slot.lastElementChild?.getBoundingClientRect().top,
+      )) return
+      text.style.fontSize = `var(--text-stage-${size})`
+    }
+    if (fits()) return
+    // More columns can cost lines too. Keep the shortest arrangement if none fits yet.
+    if (banks[0]) {
+      let shortest = field.scrollHeight
+      let columns = 0
+      for (let n = Number(banks[0].dataset.stageBank) + 1; n * banks.length <= 4; n++) {
+        setColumns(n)
+        if (fits()) return
+        if (field.scrollHeight < shortest) {
+          shortest = field.scrollHeight
+          columns = n
+        }
+      }
+      setColumns(columns)
+    }
+    // Give up question height before taking space from a centred picture.
+    board.style.setProperty("grid-template-rows", `minmax(min-content, 1fr) calc(${field.scrollHeight}px + var(--stage-line))`, "important")
+    if (!fits() || board.querySelector("img, video")) question.style.fontSize = "var(--text-stage-label)"
+    if (fits() || !options || !(hint instanceof HTMLElement)) return
+    reset()
+    options.style.display = "none"
+    hint.hidden = false
+  }
+  fit()
+  const observer = new ResizeObserver(fit)
+  observer.observe(board)
+  const updates = new MutationObserver(fit)
+  updates.observe(field, { childList: true, characterData: true, subtree: true })
+  document.fonts?.addEventListener("loadingdone", fit)
+  return () => {
+    observer.disconnect()
+    updates.disconnect()
+    reset()
+    document.fonts?.removeEventListener("loadingdone", fit)
+  }
+}
 
 function estimatePhoneQuestionLines(question: string): number {
   const lines = question.trimEnd().split(/\r?\n/)
@@ -81,6 +173,15 @@ export function QuestionStage({
   animateQuestion = false,
   answers,
   board,
+  beamertafel,
+  tiles,
+  panel,
+  confidence,
+  resolving,
+  ranked,
+  byline,
+  instruction,
+  distribution,
 }: QuestionStageProps): ReactNode {
   const audience = useGameAudience()
   const reveal = useReveal()
@@ -170,6 +271,71 @@ export function QuestionStage({
   // Three lines stay visible for a question that wraps or breaks past two on a phone.
   const reservedLines =
     estimatePhoneQuestionLines(question) > 2 ? "min-h-24 md:min-h-30" : "min-h-16 md:min-h-24"
+
+  if (beamertafel) {
+    const withMedia = Boolean(resolvedMediaType)
+    const dense = questionFillsStage(question)
+    const beside = distribution && !withMedia && question.length <= 64 && !question.includes("\n")
+    const longAnswers = stageAnswerSize(question, withMedia, answers) !== ""
+    return (
+      <div data-testid={distribution || resolving ? "responses-view" : undefined} style={{ "--text-stage-label": "max(1rem, 1.91vw)" } as CSSProperties} className={clsx(
+        "-mx-4 -mt-2 -mb-4 flex min-h-0 flex-1 flex-col [&>.stage-board]:before:hidden [&>.stage-board>.stage-board-field]:p-0",
+        panel === "options" && !visual && "[&>.stage-board]:grid-rows-[minmax(min-content,1fr)_minmax(0,1fr)]!",
+        visual && panel !== "map" && (panel === "options"
+          ? "[&>.stage-board]:grid-rows-[minmax(min-content,3fr)_minmax(0,1fr)]!"
+          : "[&>.stage-board]:grid-rows-[minmax(min-content,3fr)_minmax(min-content,1fr)]!"),
+        panel === "map" && (resolving
+          ? "[&>.stage-board]:grid-rows-[auto_minmax(0,1fr)]!"
+          : "[&>.stage-board]:grid-rows-[1fr_var(--stage-line)]!"),
+        confidence && "[&_[data-tile]]:gap-2 [&_[data-tile]]:px-[2vw] [&_[data-tile-text]]:hyphens-none",
+        resolving && panel && panel !== "map" && (ranked
+          ? "[&>.stage-board]:grid-rows-[minmax(min-content,1fr)_minmax(0,3fr)]!"
+          : "[&>.stage-board]:grid-rows-[minmax(min-content,3fr)_minmax(0,7fr)]!"),
+        longAnswers && "[&_[data-tile]]:text-[length:max(var(--text-stage-label),var(--text-stage-answer-long))] [@media(height<40rem)]:[&_[data-tile]]:py-1.5",
+        dense && `[@media(height<42rem)]:[&_[data-tile]]:gap-2 [@media(height<42rem)]:[&_[data-tile]]:py-0!
+          [@media(height<42rem)]:[&_[data-tile]]:pl-4 [@media(height<42rem)]:[&_[data-tile]]:text-stage-label!
+          [@media(height<42rem)]:[&_[data-tile-text]]:leading-[1.12]!`,
+      )}>
+        <StageBoard
+          bleed={false}
+          tone={panel === "solution" ? "solution" : panel || tiles ? "light" : "split"}
+          above={<div className="flex min-h-0 flex-1 flex-col bg-scene-bg text-scene-fg">
+            {timeBar}
+            <div className={clsx(
+              "min-h-0 flex-1 px-(--stage-pad)",
+              beside ? "grid grid-cols-2 gap-(--stage-pad)" : "flex flex-col",
+              withMedia || dense ? "gap-1" : "gap-2",
+              (withMedia ? !distribution : dense) ? "pt-1" : "pt-[3vh]",
+              dense ? "[&>h2]:text-stage-label" : distribution || resolving
+                ? stageQuestionSize(question, withMedia)
+                : stageBoardQuestionSize(question, withMedia) || "[&>h2]:text-[6.4vh]",
+              dense && "[@media(height<42rem)]:[&>h2]:leading-[1.15]",
+              !dense && question.length > 180 && question.length <= 300 && "[@media(height<40rem)]:[&>h2]:text-[length:max(var(--text-stage-label),4.2vh)]!",
+            )}>
+              <h2 data-testid="question-text" className="min-w-0 shrink-0 text-stage-title leading-[1.2] font-bold wrap-anywhere hyphens-manual">
+                <Markdown>{question}</Markdown>
+              </h2>
+              {media && <div className={visual
+                ? "relative min-h-12 flex-1 [&>:is(img,video)]:absolute [&>:is(img,video)]:inset-0 [&>:is(img,video)]:m-auto [&>:is(img,video)]:size-full [&>:is(img,video)]:max-h-none [&>:is(img,video)]:max-w-full [&>:is(img,video)]:object-contain [&>video]:p-0"
+                : "shrink-0 [&>audio]:mx-auto [&>audio]:my-0"}>{media}</div>}
+              {byline && <p className="shrink-0 py-1 text-stage-label font-medium text-scene-fg-muted">{byline}</p>}
+              {instruction && <p className="mt-auto shrink-0 pb-1 text-stage-label font-medium">{instruction}</p>}
+              {distribution}
+            </div>
+          </div>}
+          below={panel === "map" && !resolving ? null : panel ? (
+            <div key={question} ref={panel === "options" || panel === "solution" ? fitStageField : undefined} className={clsx(
+              "flex min-h-0 flex-1 flex-col",
+              ranked ? "overflow-hidden" : panel === "options" ? ["overflow-hidden", visual ? "text-stage-answer" : "text-stage-row"]
+                : "overflow-y-auto px-(--stage-pad) py-[2vh]",
+            )}>
+              {children}
+            </div>
+          ) : children}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className={clsx(

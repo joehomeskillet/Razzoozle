@@ -50,8 +50,8 @@ const AutoAdvanceCountdown = ({ wait, offset }: { wait: HostWait; offset: number
   }
 
   return (
-    <TimeBar {...clock} testId="presenter-auto-countdown" className="pointer-events-none mb-2 shrink-0 rounded-theme bg-surface px-4 py-2"
-      label={<span className="text-sm lg:text-stage-label">{t("manager:auto.countdownLabel")}</span>} />
+    <TimeBar {...clock} testId="presenter-auto-countdown" className="pointer-events-none w-10! shrink-0 sm:w-20! [&_[role=timer]]:text-sm"
+      aria-label={t("manager:auto.countdownLabel")} />
   )
 }
 
@@ -389,6 +389,7 @@ const ManagerGamePage = () => {
     <div className="flex h-dvh w-full">
       <GameWrapper
         statusName={status.name}
+        hideQuestionProgress={experienceTransition?.phase === "intro" && experienceTransition.answered === 0}
         // WP-958F-W: keep the experience scene (Flower/Pixi) mounted across
         // Question → Result → next Question. Classic / no envelope keeps the
         // default statusName key so classic remount/re-animation is unchanged.
@@ -409,10 +410,6 @@ const ManagerGamePage = () => {
           experienceTransition?.mode === "flowerBattle" && !terminalView
         }
         onNext={handleSkip}
-        countdown={
-          advance?.gameId === gameIdParam && advance.screen === status.name &&
-          <AutoAdvance wait={advance} />
-        }
         exitButtonRef={exitButtonRef}
         onBack={(event) => {
           if (exitPendingRef.current) return
@@ -424,7 +421,9 @@ const ManagerGamePage = () => {
           setConfirmExit(true)
         }}
         toolbarAction={
-          isGameComplete && (
+          !isGameComplete && advance?.gameId === gameIdParam && advance.screen === status.name ? (
+            <AutoAdvance wait={advance} />
+          ) : isGameComplete && (
             <>
               {quizId && (
                 <Button
@@ -477,7 +476,7 @@ const ManagerGamePage = () => {
         {status?.name === STATUS.SHOW_ROUND_RECAP ? (
           CurrentComponent && <CurrentComponent data={status.data as never} />
         ) : experienceTransition ? (
-          <ExperienceDisplay data={experienceTransition} />
+          <ExperienceDisplay data={experienceTransition} paused={status.name === STATUS.PAUSED} />
         ) : (
           // The paused screen of the children has no button to resume.
           status.name !== STATUS.PAUSED && CurrentComponent && (
@@ -491,6 +490,7 @@ const ManagerGamePage = () => {
         )}
         {status.name === STATUS.PAUSED && (
           <ExperiencePauseNotice
+            overScene={Boolean(experienceTransition)}
             onResume={() => sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameIdParam })}
           />
         )}
@@ -526,7 +526,7 @@ const ManagerGamePage = () => {
               restoreManagerFocus(exitOpenerRef.current)
               exitOpenerRef.current = null
             }}
-            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,37rem)] rounded-theme border border-hairline bg-surface p-6 text-field-ink shadow-flat"
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,37rem)] rounded-theme border-2 border-hairline bg-surface p-5.75 text-field-ink shadow-flat"
           >
             <AlertDialog.Title className="text-lg font-semibold">
               {t("manager:after.exitTitle")}

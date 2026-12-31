@@ -51,7 +51,7 @@ test("an arbitrary class reading an undeclared property is reported", async () =
 test("a token that refers to itself leaves its class without effect", async () => {
   const cyclic = indexCss.replace(
     '@import "./tokens.generated.css";',
-    ":root { --color-field-cream: var(--color-field-cream); --color-field-ink: #0E1120; }",
+    ":root { --color-field-cream: var(--color-field-cream); --color-field-ink: currentColor; }",
   );
   assert.notEqual(cyclic, indexCss);
   // apply.ts names the property too, but only sets it for themes that define it.

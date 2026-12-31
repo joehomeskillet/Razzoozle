@@ -1,28 +1,12 @@
-import type { IconName } from "./iconRegistry"
-import { ACHIEVEMENT_META } from "../utils/achievements"
-import type { AchievementTier } from "../utils/achievements"
+import { ACHIEVEMENTS_REGISTRY } from "@razzoozle/common/achievements"
+import { trophyAssets } from "@razzoozle/web/features/characters/art/trophy"
 
-export const ACHIEVEMENT_GLYPH: Record<string, IconName> = {
-  first_correct: "check_circle",
-  participation: "confirmation_number",
-  lucky_guess: "casino",
-  speed_demon: "bolt",
-  streak_3: "local_fire_department",
-  sharpshooter: "gps_fixed",
-  climber: "trending_up",
-  first_responder: "military_tech",
-  streak_5: "local_fire_department",
-  underdog: "rocket_launch",
-  streak_10: "local_fire_department",
-  speedy_gonzales: "speed",
-  perfect_game: "emoji_events",
-}
+export function getAchievementVisual(id: string, threshold: number | null | undefined, locked: boolean, figures: boolean) {
+  const entry = ACHIEVEMENTS_REGISTRY.find((item) => item.id === id)
+  if (!entry) return undefined
 
-export const FALLBACK_GLYPH: IconName = "emoji_events"
-
-export function getAchievementVisual(id: string): { glyph: IconName; tier: AchievementTier } {
-  return {
-    glyph: ACHIEVEMENT_GLYPH[id] ?? FALLBACK_GLYPH,
-    tier: ACHIEVEMENT_META[id]?.tier ?? "bronze",
-  }
+  const flame = "threshold" in entry && entry.threshold.key === "streak" &&
+    threshold != null && threshold !== entry.threshold.default
+  const key = `${id}${flame ? "-flamme" : ""}${locked ? "-locked" : ""}${figures ? "" : "-plain"}`
+  return { src: trophyAssets[key], tier: entry.tier }
 }

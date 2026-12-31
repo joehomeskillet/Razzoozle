@@ -1,10 +1,17 @@
 import type { Player, Superlative } from "@razzoozle/common/types/game"
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import {
   createDomDocument,
+  type DomDocument,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { gestureArt } from "@razzoozle/web/features/characters/art/gesture"
+import { recapArt } from "@razzoozle/web/features/characters/art/recap"
+import { storyVictory } from "@razzoozle/web/features/characters/art/story"
+import { trophyArt } from "@razzoozle/web/features/characters/art/trophy"
 import { ICON_PATHS } from "@razzoozle/web/features/game/achievements/iconRegistry"
 import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import enGame from "@razzoozle/web/locales/en/game.json"
 import { createInstance } from "i18next"
 import { act, type ReactNode } from "react"
@@ -16,6 +23,8 @@ import Leaderboard from "./states/Leaderboard"
 import Prepared from "./states/Prepared"
 
 const motionPref = vi.hoisted(() => ({ reduced: true }))
+
+vi.mock("@tanstack/react-router", () => ({ useRouterState: () => "stage" }))
 
 vi.mock("motion/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("motion/react")>()
@@ -80,6 +89,8 @@ beforeEach(() => {
 afterEach(() => {
   motionPref.reduced = true
   act(() => root.unmount())
+  useThemeStore.setState({ theme: DEFAULT_THEME })
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -258,7 +269,7 @@ it.each([[4, "and 1 more trophy"], [24, "and 21 more trophies"]])("names three o
   expect(textOf(slot())).toBe(rest)
 })
 
-it("passes the achievement id (not its translated name) to the banner medal", async () => {
+it("shows the awarded trophy drawing with its translated name in the banner", async () => {
   const player = (username: string, points: number, achievements?: string[]): Player => ({
     id: username, clientId: username, username, connected: true, points, streak: 0,
     achievements,
@@ -270,15 +281,8 @@ it("passes the achievement id (not its translated name) to the banner medal", as
   act(() => vi.advanceTimersByTime(1400))
 
   const banner = find(find(container, "data-testid", "leaderboard-banner-slot")!, "role", "status")!
-  const paths = banner.children
-    .flatMap(function collect(node): DomElement[] {
-      const el = node as DomElement
-      return el.nodeType === 1 ? [el, ...el.children.flatMap(collect)] : []
-    })
-    .filter((el) => el.tagName === "PATH")
-    .map((el) => el.getAttribute("d"))
-
-  expect(paths).toContain(ICON_PATHS.gps_fixed)
+  expect(find(banner, "src", trophyArt.sharpshooter)).toBeDefined()
+  expect(textOf(banner)).toContain(enGame.achievements.sharpshooter.name)
 })
 
 it.each(["choice", "sentence-builder", "sequencing"] as const)(
@@ -290,7 +294,7 @@ it.each(["choice", "sentence-builder", "sequencing"] as const)(
 
     expect(textOf(heading)).toBe("Question 3")
     expect(preview.getAttribute("class")?.split(" ")).toEqual(expect.arrayContaining([
-      "bg-surface", "border-hairline", "shadow-flat",
+      "bg-surface", "border-hairline", "rounded-theme",
     ]))
   },
 )
@@ -332,4 +336,85 @@ it("updates the visible and announced award counter until the final cue", async 
   act(() => vi.advanceTimersByTime(1000))
   expect(textOf(container)).not.toContain("2 / 2")
   expect(textOf(container)).toContain(enGame.recap.podiumCue)
+})
+
+it.each(["off", "reduced"] as const)("keeps the award glyph when characters are %s", async (characterMode) => {
+  useThemeStore.setState({ theme: { ...DEFAULT_THEME, characterMode } })
+  await render(<RecapSequence superlatives={[{ key: "fastest_finger", winnerName: "Ada", value: 2500 }]} />)
+  expect(find(container, "src", recapArt.fastest_finger)).toBeUndefined()
+  expect(find(container, "d", ICON_PATHS.bolt)).toBeDefined()
+})
+
+it("preloads the next motif and victory gesture without delaying the recap", async () => {
+  const load = vi.spyOn(gestureArt.victory, "load").mockReturnValue(new Promise(() => {}))
+  const preload = vi.fn()
+  const doc = document as unknown as DomDocument
+  const createElement = doc.createElement
+  vi.spyOn(doc, "createElement").mockImplementation((tag) => {
+    const element = createElement(tag)
+    return tag === "img" ? Object.defineProperty(element, "src", { set: preload }) : element
+  })
+  const onComplete = vi.fn()
+  const content = (
+    <GameAudienceContext.Provider value="presenter">
+      <RecapSequence
+        superlatives={[
+          { key: "most_correct", winnerName: "Ada", value: 8 },
+          { key: "fastest_finger", winnerName: "Bo", value: 2500 },
+        ]}
+        autoAdvanceMs={1000}
+        onComplete={onComplete}
+      />
+    </GameAudienceContext.Provider>
+  )
+  await render(content)
+  expect(textOf(container)).toContain("Ada")
+  expect(textOf(container)).not.toContain("Bo")
+  expect(preload).toHaveBeenCalledWith(recapArt.fastest_finger)
+  expect(load).toHaveBeenCalledOnce()
+
+  act(() => vi.advanceTimersByTime(1000))
+  expect(textOf(container)).toContain("Bo")
+  act(() => vi.advanceTimersByTime(1000))
+  expect(textOf(container)).toContain(enGame.recap.podiumCue)
+  act(() => vi.advanceTimersByTime(1999))
+  expect(onComplete).not.toHaveBeenCalled()
+  act(() => vi.advanceTimersByTime(1))
+  expect(onComplete).toHaveBeenCalledOnce()
+})
+
+it.each([false, true])("shows the podium glyph when the art fails (resumed: %s)", async (resumed) => {
+  const load = vi.spyOn(gestureArt.victory, "load").mockRejectedValue(new Error("offline"))
+  await render(
+    <GameAudienceContext.Provider value="display">
+      <RecapSequence superlatives={[]} progress={resumed ? { step: 0, paused: true } : null} />
+    </GameAudienceContext.Provider>,
+  )
+  const still = find(container, "src", resumed ? storyVictory : gestureArt.victory.still)!
+  expect(still).toBeDefined()
+  expect(load.mock.calls.length).toBe(resumed ? 0 : 1)
+  const slot = still.parentNode!
+  const [, props] = Object.entries(still).find(([key]) => key.startsWith("__reactProps$"))!
+  act(() => (props as unknown as { onError: () => void }).onError())
+  expect(find(slot, "d", ICON_PATHS.emoji_events)).toBeDefined()
+})
+
+it("keeps the round cue glyph and uses a still when the final cue resumes", async () => {
+  const load = vi.spyOn(gestureArt.victory, "load")
+  const round = <RecapSequence roundAwards={[]} />
+  await render(<GameAudienceContext.Provider value="display">{round}</GameAudienceContext.Provider>)
+  expect(find(container, "d", ICON_PATHS.emoji_events)).toBeDefined()
+  expect(load).not.toHaveBeenCalled()
+
+  await render(
+    <GameAudienceContext.Provider value="display">
+      <RecapSequence
+        key="resumed"
+        superlatives={[{ key: "most_correct", winnerName: "Ada", value: 8 }]}
+        progress={{ step: 1, paused: false }}
+      />
+    </GameAudienceContext.Provider>,
+  )
+  expect(find(container, "src", storyVictory)).toBeDefined()
+  expect(load).not.toHaveBeenCalled()
 })

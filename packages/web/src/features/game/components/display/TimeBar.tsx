@@ -1,4 +1,5 @@
 import { useMotionReduced } from "@razzoozle/web/features/theme/preferences"
+import { twMerge } from "@razzoozle/web/utils/twMerge"
 import clsx from "clsx"
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
@@ -13,15 +14,17 @@ export interface TimeBarClock {
 
 interface TimeBarProps extends TimeBarClock {
   label?: ReactNode
-  placement?: "stage" | "phone-head"
+  status?: ReactNode
+  placement?: "stage" | "stage-header" | "phone-head"
   className?: string
   testId?: string
+  "aria-label"?: string
 }
 
 type Sweep = { id: number; total: number; end: number; elapsed: number; paused: boolean }
 
 /** One linear, left-to-right sweep per time anchor. Rounded ticks update the text independently. */
-export function TimeBar({ seconds, total, endsAt, paused = false, label, placement, className, testId }: TimeBarProps) {
+export function TimeBar({ seconds, total, endsAt, paused = false, label, status, placement, className, testId, "aria-label": accessibleName }: TimeBarProps) {
   const { t } = useTranslation()
   const reduced = useMotionReduced()
   const left = Number.isFinite(seconds) ? Math.max(0, Math.ceil(seconds)) : 0
@@ -56,34 +59,39 @@ export function TimeBar({ seconds, total, endsAt, paused = false, label, placeme
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [duration, deadline, left, paused, reduced])
 
-  if (duration === 0) return label ? <div className={clsx(placement === "stage" && "text-stage-label font-semibold", className)}>{label}</div> : null
+  const header = placement === "stage-header"
+  const stage = placement === "stage" || header
+  if (duration === 0 && !header) return label ? <div className={clsx(stage && "text-stage-label font-semibold", className)}>{label}</div> : null
 
   const urgent = duration > 5000 && left > 0 && left <= 5
   const animated = !reduced && left > 0 ? sweep : undefined
   return (
-    <div className={clsx("min-w-0", placement !== "phone-head" && "w-full", className)} data-testid={testId}>
-      <div className={clsx("flex items-center justify-between gap-2", placement === "stage" && "text-stage-label font-semibold")}>
-        {label}
-        <span
+    <div className={twMerge("min-w-0 text-game-fg", placement !== "phone-head" && "w-full", header && "h-[10.4vh] shrink-0", className)} data-testid={testId}
+      role={accessibleName ? "group" : undefined} aria-label={accessibleName}>
+      <div className={clsx("flex items-center justify-between gap-2", stage && "text-stage-label font-semibold",
+        header && "h-[9vh] gap-4 px-(--stage-pad)")}>
+        {header ? <div className="mr-auto">{label}</div> : label}
+        {status}
+        {duration > 0 && <span
           role="timer"
           aria-live="off"
           aria-label={t("game:timer.remaining", { count: left })}
           data-testid="time-bar-seconds"
           data-urgent={urgent || undefined}
-          className={clsx("ml-auto shrink-0 whitespace-nowrap leading-none tabular-nums", placement === "stage" ? "text-stage-time" : "text-lg", urgent ? "font-extrabold text-timer-urgent" : "font-semibold text-game-fg")}
+          className={clsx("shrink-0 whitespace-nowrap leading-none tabular-nums", header ? "min-w-[4.5ch] text-end" : "ml-auto", stage ? "text-stage-time" : "text-lg", urgent ? "font-extrabold text-timer-urgent" : "font-semibold")}
         >
           {`${left} s`}
-        </span>
+        </span>}
       </div>
-      <div
+      {duration > 0 && <div
         aria-hidden="true"
         data-testid="time-bar-track"
-        className={clsx("w-full overflow-hidden rounded-full bg-timer-track", placement === "stage" ? "h-stage-time-track" : "h-1.5", placement === "phone-head" && "absolute inset-x-0 bottom-0")}
+        className={clsx("w-full overflow-hidden", header ? "bg-surface" : "bg-timer-track", stage ? "h-stage-time-track" : "h-1.5", placement === "phone-head" && "absolute inset-x-0 bottom-0")}
       >
         <div
           key={animated?.id ?? 0}
           data-testid="time-bar-fill"
-          className={clsx("h-full origin-left rounded-full", urgent ? "bg-timer-urgent" : "bg-brand-primary", animated && "animate-countdown-bar motion-reduce:animate-none")}
+          className={clsx("h-full origin-left", urgent ? "bg-timer-urgent" : header ? "bg-primary-readable" : "bg-brand-primary", animated && "animate-countdown-bar motion-reduce:animate-none")}
           style={{
             transform: `scaleX(${Math.max(0, 1 - left * 1000 / duration)})`,
             animationDuration: animated === undefined ? undefined : `${animated.total}ms`,
@@ -91,7 +99,7 @@ export function TimeBar({ seconds, total, endsAt, paused = false, label, placeme
             animationPlayState: animated?.paused ? "paused" : undefined,
           }}
         />
-      </div>
+      </div>}
     </div>
   )
 }

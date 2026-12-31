@@ -14,6 +14,9 @@ interface Props {
   onChange: (next: string[]) => void
   error?: string
   disabled?: boolean
+  /** The assignment board scrolls the symbols within its PIN block. */
+  assignment?: boolean
+  onActivate?: () => void
   /** Counts up when the caller hands over the focus, e.g. after a name was chosen. */
   focusRequest?: number
 }
@@ -37,7 +40,7 @@ function normalizeEmojiSearch(value: string): string {
     .replace(/ß/g, "ss")
 }
 
-const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest = 0 }: Props) => {
+const EmojiPinInput = ({ value, onChange, error, disabled = false, assignment = false, onActivate, focusRequest = 0 }: Props) => {
   const { t } = useTranslation()
   const [emojiSet, setEmojiSet] = useState<EmojiPinSetEntry[]>([])
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
@@ -63,19 +66,19 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
     if (activeSlot === null) return
     if (focusSearch.current) searchInputRef.current?.focus({ preventScroll: true })
     // The picker opens in the flow, so on a short phone it starts below the fold.
-    pickerRef.current?.scrollIntoView?.({ block: "nearest" })
-  }, [activeSlot])
+    if (!assignment) pickerRef.current?.scrollIntoView?.({ block: "nearest" })
+  }, [activeSlot, assignment])
 
   useEffect(() => {
     const focused = document.activeElement
     // On a touch screen the focus stays on the slot.
     if (
-      loadState === "ready" &&
+      !assignment && loadState === "ready" &&
       (pickerRef.current?.contains(focused) || slotRefs.current.some((slot) => slot?.contains(focused)))
     ) {
       pickerRef.current?.scrollIntoView?.({ block: "nearest" })
     }
-  }, [loadState])
+  }, [assignment, loadState])
 
   // Fetch emoji set from server
   useEffect(() => {
@@ -118,6 +121,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
 
   const openSlot = (index: number, query = "", withSearch = true) => {
     if (disabled) return
+    onActivate?.()
     focusSearch.current = withSearch
     setActiveSlot(index)
     setSearchQuery(query)
@@ -298,18 +302,18 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
   }, [activeSlot])
 
   return (
-    <div>
+    <div className={assignment ? "flex min-h-0 flex-col" : undefined}>
       {/* Label */}
       <label
         htmlFor="emoji-pin-1"
-        className="mb-3 block text-sm font-semibold text-field-ink"
+        className="mb-3 block shrink-0 text-sm font-semibold text-field-ink"
       >
         {t("join:emojiPin.label")}
       </label>
 
       {/* Slots wrapper */}
       <div
-        className="flex gap-3"
+        className="flex shrink-0 gap-3"
         aria-label={t("join:emojiPin.wrapperAria")}
         onPaste={handlePaste}
         role="group"
@@ -362,10 +366,10 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
       {activeSlot !== null && (
         <div
           ref={pickerRef}
-          className={`mt-2 w-full ${ANSWER_TILE_SURFACE}`}
+          className={clsx("mt-2 w-full", ANSWER_TILE_SURFACE, assignment && "flex min-h-0 flex-col")}
         >
           {/* Search input */}
-          <div className="border-b border-hairline p-3">
+          <div className={clsx("shrink-0 border-b-2 border-hairline px-3", assignment ? "pt-1 pb-0.75" : "pt-3 pb-2.75")}>
             <input
               ref={searchInputRef}
               type="text"
@@ -383,7 +387,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest 
                 setActiveOption(null)
               }}
               onKeyDown={handleSearchKeyDown}
-              className="min-h-11 w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-base text-field-ink placeholder:text-field-ink/70"
+              className="min-h-11 w-full rounded-lg border-2 border-hairline bg-surface px-2.75 py-1.75 text-base text-field-ink placeholder:text-field-ink/70"
               autoComplete="off"
             />
           </div>

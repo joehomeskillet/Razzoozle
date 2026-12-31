@@ -17,6 +17,8 @@ interface VoteOption<Id extends string> {
   disabledReason?: string
   testId?: string
   team?: string
+  /** A drawing beside the name, from a window height of 480 px on. Decoration: name and note say what it is. */
+  art?: ReactNode
 }
 
 export interface VoteBoardProps<Id extends string> {
@@ -109,7 +111,7 @@ export function VoteBoard<Id extends string>({
                   disabled={Boolean(option.disabledReason)}
                   aria-disabled={status?.locked || undefined}
                   className={clsx(
-                    "w-full min-w-0 rounded-theme border-0 px-3 disabled:opacity-100",
+                    "relative w-full min-w-0 rounded-theme border-0 px-3 disabled:opacity-100",
                     option.disabledReason ? "bg-surface-3 text-ink-muted" :
                       color ? [color.bar, color.badgeText] : "bg-field-cream text-field-ink",
                     status?.selected === option.id && "ring-2 ring-inset ring-ink",
@@ -120,9 +122,26 @@ export function VoteBoard<Id extends string>({
                     onPick(option.id)
                   }}
                 >
-                  <FitText text={option.name} min={17} max={27} className="font-bold leading-tight" />
+                  <FitText
+                    text={option.name}
+                    min={17}
+                    max={27}
+                    className={clsx("font-bold leading-tight", option.art && "[@media(min-height:480px)]:pr-14")}
+                  />
                   {option.note && <span className="text-base leading-tight">{option.note}</span>}
                   {option.disabledReason && <span className="text-base leading-tight">{option.disabledReason}</span>}
+                  {/* Out of the flow, above the note: no word and no tile moves. */}
+                  {option.art && (
+                    <span
+                      aria-hidden="true"
+                      className={clsx(
+                        "absolute top-px right-2 size-12 [@media(max-height:479px)]:hidden",
+                        option.disabledReason && "grayscale",
+                      )}
+                    >
+                      {option.art}
+                    </span>
+                  )}
                 </Button>
               )
             })}

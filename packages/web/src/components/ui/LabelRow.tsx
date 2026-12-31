@@ -36,7 +36,7 @@ export interface LabelRowProps {
   className?: string
   /** Disable the control row. */
   disabled?: boolean
-  /** Optional 16px icon rendered before the label text (star-brand.md Dialog-Muster). */
+  /** Optional 16px icon rendered before the label text. */
   icon?: LucideIcon
   /** Place the label beside the field (default) or above it at every width. */
   layout?: SettingRowLayout

@@ -299,7 +299,7 @@ export interface EndGamePayload {
 
 // ─── Per-round recap awards (additive, optional) ──────────────────────────────
 // Distinct from the end-game Superlative/ManagerRecap: these are short, per-round
-// highlights shown on the Kahoot-style Result screen after EACH round. Computed
+// highlights shown on the result screen after EACH round. Computed
 // server-side (up to 3 per round) and attached to SHOW_RESULT.roundRecap. Old
 // clients ignore the field. Labels resolve via i18n `game:roundRecap.<key>`.
 export type RoundRecapKey =

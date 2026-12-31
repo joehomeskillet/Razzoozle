@@ -5,10 +5,14 @@ import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage
 
 interface Props {
   correctOptions?: string[]
+  segments?: string[]
+  stage?: boolean
 }
 
 export const FillBlankDisplay = ({
   correctOptions,
+  segments,
+  stage,
 }: Props) => {
   const { t } = useTranslation()
   const reveal = useReveal()
@@ -17,13 +21,22 @@ export const FillBlankDisplay = ({
     return null
   }
 
+  const sentence = segments?.length === correctOptions.length + 1
+    ? segments.map((segment, index) => segment + (correctOptions[index] ?? "")).join("")
+    : undefined
+
   return (
     <motion.div
-      className="w-full"
+      className={stage && sentence ? "flex w-full flex-1 flex-col" : "w-full"}
       variants={reveal.item()}
       transition={reveal.spring}
     >
-      <AnswerRevealPanel variant="chips" title={t("game:fillBlank.correctAnswers")} chips={correctOptions} />
+      {sentence ? (
+        <AnswerRevealPanel stage={stage} variant="text" sentence title={t("game:sentenceBuilder.correctSentence")} text={sentence}
+          className={stage ? "flex-1" : undefined} />
+      ) : (
+        <AnswerRevealPanel stage={stage} variant="chips" title={t("game:fillBlank.correctAnswers")} chips={correctOptions} />
+      )}
     </motion.div>
   )
 }

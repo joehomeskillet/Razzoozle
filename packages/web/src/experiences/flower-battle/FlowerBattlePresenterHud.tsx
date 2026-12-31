@@ -180,7 +180,7 @@ const FlowerBattleSeasonRow = ({
       data-season-kind={season.current}
       data-weather-kind={weather.kind}
       role="status"
-      className="inline-flex shrink-0 items-center gap-[0.3em] rounded-full bg-surface px-[0.6em] py-[0.15em] text-stage-label leading-tight font-semibold text-field-ink"
+      className="inline-flex shrink-0 items-center gap-[0.3em] rounded-sm bg-surface px-[0.6em] py-[0.15em] text-stage-label leading-tight font-semibold text-field-ink"
     >
       <span className="sr-only">
         {t("flowerBattlePresenter.season.ariaLabel", {

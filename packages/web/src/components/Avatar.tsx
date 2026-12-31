@@ -1,6 +1,7 @@
+import { CharacterArt } from "@razzoozle/web/features/characters/CharacterArt"
 import type { AvatarStyle } from "@razzoozle/web/features/game/utils/avatarStyles"
 import clsx from "clsx"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { twMerge } from "@razzoozle/web/utils/twMerge"
 
 interface Props {
@@ -59,20 +60,14 @@ const getInitials = (value: string): string => {
 // image fails to load. Pure presentation — no socket/store coupling.
 const Avatar = ({ src, name, size = 40, className }: Props) => {
   const [errored, setErrored] = useState(false)
-  const [resolvedSrc, setResolvedSrc] = useState<string | undefined>(undefined)
-  const isIdentity = useMemo(
-    () => typeof src === "string" && src.startsWith(DICEBEAR_PREFIX),
-    [src],
-  )
+  const [resolved, setResolved] = useState<{ id: string; url: string; figure: boolean }>()
+  const isIdentity = typeof src === "string" && src.startsWith(DICEBEAR_PREFIX)
 
   useEffect(() => {
     setErrored(false)
-  }, [src])
+    setResolved(undefined)
 
-  useEffect(() => {
-    setResolvedSrc(undefined)
-
-    if (!isIdentity || typeof src !== "string") {
+    if (!isIdentity) {
       return
     }
 
@@ -80,11 +75,18 @@ const Avatar = ({ src, name, size = 40, className }: Props) => {
     const [, style, ...seedParts] = src.split(":")
     const seed = seedParts.join(":")
 
-    import("@razzoozle/web/features/game/utils/dicebear")
-      .then(({ generateAvatar }) => generateAvatar(style as AvatarStyle, seed))
-      .then((uri) => {
-        if (active) {
-          setResolvedSrc(uri)
+    // The class list also uses Avatar on the PIN route. Only a figure needs the registry.
+    const figure = style === "raz" || style === "zoo"
+    const image = figure
+      ? import("@razzoozle/web/features/characters/figureAvatar")
+          .then(({ figureAvatarUrl }) => figureAvatarUrl(src))
+      : import("@razzoozle/web/features/game/utils/dicebear")
+          .then(({ generateAvatar }) => generateAvatar(style as AvatarStyle, seed))
+
+    image
+      .then((url) => {
+        if (active && url) {
+          setResolved({ id: src, url, figure })
         }
       })
       .catch(() => {
@@ -98,23 +100,27 @@ const Avatar = ({ src, name, size = 40, className }: Props) => {
     }
   }, [src, isIdentity])
 
-  const imageSrc = isIdentity ? resolvedSrc : src
-  const showImage = Boolean(imageSrc) && !errored
+  const current = resolved?.id === src ? resolved : undefined
+  const imageSrc = isIdentity ? current?.url : src
+  const showImage = imageSrc && !errored
 
   return (
     <div
+      data-avatar=""
       // In rem, so that it grows with the type on a 4K beamer. `size` is in px at
       // the usual root size.
       style={{ width: `${size / 16}rem`, height: `${size / 16}rem`, fontSize: `${size / 40}rem` }}
       className={twMerge(
         clsx(
           "flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold text-answer-text select-none",
-          showImage ? "bg-surface-3" : PALETTE[hashName(name) % PALETTE.length],
+          showImage && !current?.figure ? "bg-surface-3" : PALETTE[hashName(name) % PALETTE.length],
           className,
         ),
       )}
     >
-      {showImage ? (
+      {current?.figure ? (
+        <CharacterArt src={current.url} className="size-full bg-surface" fallback={getInitials(name)} />
+      ) : showImage ? (
         <img
           src={imageSrc}
           alt={name}

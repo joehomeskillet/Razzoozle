@@ -27,7 +27,7 @@ export interface StatusBannerProps {
  */
 const ACCENT_BY_TYPE: Record<StatusBannerType, string> = {
   info: "border-l-primary",
-  success: "border-l-state-correct",
+  success: "border-l-ink-subtle",
   warning: "border-l-accent",
   error: "border-l-state-wrong",
 }
@@ -60,10 +60,10 @@ export const StatusBanner = ({ message, type }: StatusBannerProps) => {
       data-testid="hud-status-banner"
       role="status"
       aria-live="polite"
-      className={`inline-flex items-center gap-2 rounded-theme border border-l-4 border-hairline ${ACCENT_BY_TYPE[type]} bg-surface text-field-ink px-5 py-3 shadow-xl`}
+      className={`inline-flex items-center gap-2 rounded-sm border-2 border-l-4 border-ink ${ACCENT_BY_TYPE[type]} bg-surface text-field-ink px-5 py-3`}
     >
-      <span className="text-sm font-semibold lg:text-stage-label lg:leading-tight">{t(TYPE_LABEL_KEY[type])}</span>
-      <span className="text-sm lg:text-stage-label lg:leading-tight">{message}</span>
+      <span className="text-sm font-semibold md:text-stage-ranking md:leading-tight">{t(TYPE_LABEL_KEY[type])}</span>
+      <span className="text-sm md:text-stage-ranking md:leading-tight">{message}</span>
     </div>
   )
 }

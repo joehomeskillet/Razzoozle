@@ -1,4 +1,4 @@
-// Scene, surface and landscape of the real routes in the built app. Only the server is a
+// Scene, surface and figures of the real routes in the built app. Only the server is a
 // stand-in: a file server and a WebSocket that answers like it.
 // Run after a build: E2E_BASE_URL=http://unused.invalid pnpm e2e scene-routes
 import { readFile } from "node:fs/promises"
@@ -48,8 +48,8 @@ const players = ["Ada", "Bo", "Cy"].map((username, index) => ({
 }))
 const lobby = { name: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123456" } }
 
-/** Answers one browser; `emit` sends what the server would send next. */
-async function serveSocket(page: Page) {
+/** Answers one browser, except to `silent` events; `emit` sends what the server would send next. */
+async function serveSocket(page: Page, silent: string[] = []) {
   let current: WebSocketRoute | undefined
   const emit = (event: string, data: unknown) => current!.send(`42${JSON.stringify([event, data])}`)
   const replies: Record<string, [string, unknown]> = {
@@ -79,17 +79,18 @@ async function serveSocket(page: Page) {
       const [event, data] = JSON.parse(call[2]!) as [string, { clientSendMonoMs?: number }]
       if (event === "clock:ping") emit("clock:pong", { clientSendMonoMs: data.clientSendMonoMs, serverNowMs: Date.now() })
       const reply = replies[event]
-      if (reply) emit(...reply)
+      if (reply && !silent.includes(event)) emit(...reply)
       if (call[1]) socket.send(`43${call[1]}[true]`)
     })
   })
   return emit
 }
 
-const landscape = (page: Page) => page.locator(".landscape svg")
-async function expectScene(page: Page, scene: string, surface: string, landscapes?: number) {
+/** One picture on an upright phone, one in each corner everywhere else. */
+const figures = (page: Page) => page.locator(".landscape svg")
+async function expectScene(page: Page, scene: string, surface: string, pictures?: number) {
   await expect(page.locator(`html[data-scene="${scene}"][data-surface="${surface}"]`)).toBeAttached()
-  if (landscapes !== undefined) await expect(landscape(page)).toHaveCount(landscapes)
+  if (pictures !== undefined) await expect(figures(page)).toHaveCount(pictures)
 }
 async function expectConsole(page: Page) {
   await expect(page.locator(".console-shell").first()).toBeVisible()
@@ -119,7 +120,7 @@ test("Szene folgt der Ansicht: Handy", async ({ page }) => {
   await expectScene(page, "lobby", "phone", 1)
 
   const answer = { question: "Welcher Planet hat Ringe?", answers: ["Mars", "Saturn"], type: "choice", time: 60, totalPlayer: 1 }
-  for (const [status, data, scene, landscapes] of [
+  for (const [status, data, scene, pictures] of [
     ["SHOW_QUESTION", { question: answer.question, cooldown: 60 }, "question", 0],
     ["SELECT_ANSWER", answer, "question", 0],
     ["WAIT", { text: "game:waitingForAnswers" }, "lobby", 1],
@@ -127,7 +128,7 @@ test("Szene folgt der Ansicht: Handy", async ({ page }) => {
     ["SHOW_RESULT", { correct: true, message: "Correct", points: 500, myPoints: 500, rank: 1, aheadOfMe: null, playerCount: 1 }, "reveal", 0],
   ] as const) {
     emit("game:status", { name: status, data })
-    await expectScene(page, scene, "phone", landscapes)
+    await expectScene(page, scene, "phone", pictures)
   }
 })
 
@@ -136,7 +137,7 @@ test("Szene folgt der Ansicht: Lehrperson, Beenden, Zurück-Taste und Neuladen",
   const emit = await serveSocket(page)
   await page.goto(url("/manager"))
   await expect(page.getByTestId("login-submit")).toBeVisible()
-  await expectScene(page, "start", "phone", 1)
+  await expectScene(page, "start", "phone", 2)
   await page.getByTestId("login-username").fill("fixture")
   await page.getByTestId("login-password").fill("fixture")
   await page.getByTestId("login-submit").click()
@@ -146,25 +147,27 @@ test("Szene folgt der Ansicht: Lehrperson, Beenden, Zurück-Taste und Neuladen",
     await page.getByRole("navigation").getByText("Laufende Spiele", { exact: true }).click()
     await page.getByRole("button", { name: "Weiterführen" }).click()
     await expect(page.getByTestId("game-pin")).toBeVisible()
-    await expectScene(page, "lobby", "stage", 1)
+    await expectScene(page, "lobby", "stage", 2)
   }
   await openGame()
   emit("game:status", { name: "SHOW_LEADERBOARD", data: { leaderboard: players, oldLeaderboard: players } })
   await expect(page.getByTestId("leaderboard-table")).toBeVisible()
-  await expectScene(page, "ranking", "stage", 1)
+  await expectScene(page, "ranking", "stage", 0)
   emit("game:status", { name: "SHOW_RESPONSES", data: { question: "Frage", responses: {}, answers: ["A", "B"], correct: 0, type: "choice" } })
   await expectScene(page, "reveal", "stage", 0)
   emit("game:status", { name: "PAUSED", data: {} })
-  await expectScene(page, "lobby", "stage", 1)
+  // The break brings its own drawing.
+  await expectScene(page, "lobby", "stage", 0)
   emit("game:status", { name: "FINISHED", data: { subject: "Planeten", top: players, endScreen: "full" } })
   await expect(page.getByTestId("podium")).toBeVisible()
-  await expectScene(page, "podium", "stage", 1)
+  // The podium draws Raz and Zoo itself, behind the outer steps.
+  await expectScene(page, "podium", "stage", 0)
   emit("game:experience", {
     mode: "classic", phase: "game_complete", answered: 0, total: 3, terminalView: "recap_leaderboard",
     resultsProjection: { displayResults: players },
   })
   await expect(page.getByTestId("final-standings")).toBeVisible()
-  await expectScene(page, "podium", "stage", 1)
+  await expectScene(page, "podium", "stage", 2)
 
   const dialog = page.getByRole("alertdialog")
   // A finished game ends without asking.
@@ -183,13 +186,15 @@ test("Szene folgt der Ansicht: Lehrperson, Beenden, Zurück-Taste und Neuladen",
 
 test("Szene folgt der Ansicht: gekoppelte Anzeige einer Spielwelt ohne klassischen Status", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
-  const emit = await serveSocket(page)
+  const emit = await serveSocket(page, ["manager:reconnect"])
   await page.goto(url("/display"))
   await expect(page.getByText("4711", { exact: true })).toBeVisible()
   await expectScene(page, "work", "stage", 0)
   emit("display:pairSuccess", { gameId })
   await expect(page).toHaveURL(/\/display\/play/u)
-  await expectScene(page, "lobby", "stage", 1)
+  // The idle board brings its own drawing.
+  await expect(page.getByTestId("stage-waiting-figure")).toBeVisible()
+  await expectScene(page, "lobby", "stage", 0)
   for (const [phase, scene] of [
     ["intro", "lobby"], ["question", "question"], ["resolution", "reveal"], ["world_transition", "ranking"],
   ]) {
@@ -198,5 +203,39 @@ test("Szene folgt der Ansicht: gekoppelte Anzeige einer Spielwelt ohne klassisch
       payload: { mode: "deepSea", data: { players: [], background: { seed: "1", recipeVersion: 1 } } },
     })
     await expectScene(page, scene!, "stage")
+  }
+})
+
+test("Raz und Zoo tauchen bei jedem Spiel einer gekoppelten Anzeige einmal auf", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.addInitScript(() => {
+    const view = window as unknown as { rises: number }
+    view.rises = 0
+    document.addEventListener("animationstart", ({ animationName }) => { if (animationName === "figure-rise") view.rises += 1 })
+  })
+  const rises = () => page.evaluate(() => (window as unknown as { rises: number }).rises)
+  const emit = await serveSocket(page, ["manager:reconnect"])
+  await page.goto(url("/display"))
+  for (const [index, id] of ["first-game", "second-game"].entries()) {
+    await expect(page.getByText("4711", { exact: true })).toBeVisible()
+    emit("display:pairSuccess", { gameId: id })
+    await expect(page.getByTestId("stage-waiting-figure")).toBeVisible()
+    await expectScene(page, "lobby", "stage", 0)
+    const show = (status: object) => emit("manager:successReconnect", {
+      gameId: id, hasControl: false, players, currentQuestion: { current: 1, total: 2 }, status,
+    })
+    show(lobby)
+    await expect(page.getByTestId("game-pin")).toBeVisible()
+    await expectScene(page, "lobby", "stage", 2)
+    await expect.poll(rises).toBe(2 * (index + 1))
+    // The same waiting room after a question: they are simply back.
+    show({ name: "SHOW_QUESTION", data: { question: "Frage", cooldown: 60 } })
+    await expectScene(page, "question", "stage", 0)
+    show(lobby)
+    await expectScene(page, "lobby", "stage", 2)
+    await expect(page.locator(".landscape")).not.toHaveAttribute("data-rise", /.*/)
+    expect(await rises()).toBe(2 * (index + 1))
+    emit("game:reset", "errors:game.managerDisconnected")
   }
 })

@@ -9,7 +9,7 @@ import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { motion } from "motion/react"
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
-import { QuestionStage } from "../stage/QuestionStage"
+import { QuestionStage, useStageBoard } from "../stage/QuestionStage"
 
 interface Props {
   data: CommonStatusDataMap["SHOW_QUESTION"]
@@ -21,6 +21,7 @@ const Question = ({
   const sfxShow = useSfx(useSoundUrl("show"), 0.5)
   const { t } = useTranslation()
   const reveal = useReveal()
+  const beamertafel = useStageBoard()
 
   const clock = useTimeBarClock(cooldown)
   const progress = useQuestionStore((s) => s.questionStates)
@@ -49,10 +50,13 @@ const Question = ({
     <QuestionStage
       question={question}
       media={mediaNode}
+      mediaType={beamertafel ? media?.type : undefined}
+      beamertafel={beamertafel}
+      byline={beamertafel && submittedBy && t("game:submittedBy", { name: submittedBy })}
       animateQuestion
-      timeBar={<TimeBar {...clock} placement="stage" label={progress && <span>{t("game:hud.questionOf", { current: progress.current, total: progress.total })}</span>} />}
+      timeBar={<TimeBar {...clock} placement={beamertafel ? "stage-header" : "stage"} label={progress && <span>{t("game:hud.questionOf", { current: progress.current, total: progress.total })}</span>} />}
     >
-      {submittedBy && (
+      {!beamertafel && submittedBy && (
         <motion.p
           className="text-center text-sm font-medium text-scene-fg-muted lg:text-stage-label"
           initial={reveal.reduced ? false : { opacity: 0 }}

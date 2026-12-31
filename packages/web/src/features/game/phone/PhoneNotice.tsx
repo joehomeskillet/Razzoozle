@@ -5,6 +5,12 @@ import { useTranslation } from "react-i18next"
 import { Board } from "./Board"
 import { FitText } from "./FitText"
 import { noticeActions, publicNoticeText, type NoticeId } from "./notices"
+import { PhoneFigure } from "./PhoneFigure"
+
+/** Who was removed, whose game is over and who plays elsewhere gets no figure. Public errors share the notice pose. */
+const FIGURES: Partial<Record<NoticeId, "rest" | "notice">> = {
+  paused: "rest", full: "notice", locked: "notice",
+}
 
 interface PhoneNoticeProps {
   id: NoticeId
@@ -15,6 +21,7 @@ interface PhoneNoticeProps {
 export function PhoneNotice({ id, onAction, onSecond }: PhoneNoticeProps) {
   const { t } = useTranslation()
   const paused = id === "paused"
+  const figure = FIGURES[id]
   const namespace = id === "notFound" || id === "crash" ? "common" : "game"
   const copy = `${namespace}:phone.notices.${id === "gone" ? "ended" : id}`
   const fallback = id === "notFound" || id === "crash" ? publicNoticeText[id] : undefined
@@ -29,10 +36,11 @@ export function PhoneNotice({ id, onAction, onSecond }: PhoneNoticeProps) {
   }, [id, hasAction])
 
   return (
-    <div role={id === "crash" ? "alert" : "status"} className="flex min-h-0 flex-1 flex-col">
+    <div role={id === "crash" ? "alert" : "status"} className={clsx("flex min-h-0 flex-1 flex-col", !paused && "bg-brand-primary *:mx-auto *:w-full *:max-w-3xl")}>
       <Board
         tone={paused ? "scene" : "main"}
         landscape={paused}
+        figure={(fallback || figure) && <PhoneFigure name={figure ?? "notice"} />}
         above={
           <h1 className={clsx("space-y-2", column)}>
             <span className="phone-word block">{t(`${copy}.lead`, fallback && { defaultValue: fallback.lead })}{" "}</span>
@@ -45,7 +53,7 @@ export function PhoneNotice({ id, onAction, onSecond }: PhoneNoticeProps) {
             {(action || second) && (
               <div className={clsx("mt-auto flex flex-col gap-1 pt-4", column)}>
                 {action && (
-                  <Button ref={primary} type="button" variant="stage" className="phone-button" onClick={onAction}>
+                  <Button ref={primary} type="button" variant="stage" className={clsx("phone-button", fallback && "border-0 text-ink")} onClick={onAction}>
                     {t(action, fallback && { defaultValue: fallback.action })}
                   </Button>
                 )}

@@ -1,5 +1,5 @@
-// Real-browser check of the Tagwerk landscape: the drawing fills its slot and nothing
-// else, no rock shines through along a lit flank, and no text of the real pages stands on it.
+// Real-browser check of Raz and Zoo at the lower edge: whole and never stretched, clear of
+// every text and control of the real pages, and moved only by the index of the focused field.
 // Run from the repository root:
 // playwright test -c packages/web/src/__tests__/e2e/playwright.config.ts landscape
 import { join } from "node:path"
@@ -13,31 +13,6 @@ const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const ENTRY = "landscape-fixture"
 const SOCKET = "landscape-socket"
 const FIXTURE_URL = "https://landscape.invalid/"
-
-// Tagwerk profile of the ranking scene, set on the slot: the test does not depend on the theme.
-const SKY = [216, 232, 235]
-const LIGHT = [255, 175, 91]
-const TOKENS = {
-  "--ink": "rgb(15 38 57)",
-  "--sonne": "rgb(255 229 119)",
-  "--schaum": "rgb(203 224 233)",
-  "--licht": `rgb(${LIGHT.join(" ")})`,
-  "--saum": "rgb(255 216 135)",
-  "--schnee": "rgb(255 244 215)",
-  "--fern": "rgb(122 172 190)",
-  "--fels": "rgb(61 132 162)",
-  "--grat": "rgb(26 78 113)",
-  "--ufer": "rgb(12 49 73)",
-  "--see": "rgb(45 147 160)",
-  "--spiegel": "rgb(129 203 201)",
-}
-
-// The edge that ridge, rock and light share, and the columns in which the light is wide
-// enough to be measured. Right of `beam` the light beam of the sky lies behind the edge.
-const SURFACES = [
-  { surface: "stage", width: 1366, height: 176, from: [1174, 21], to: [1264, 74], columns: [1180, 1250], beam: 1192 },
-  { surface: "phone", width: 390, height: 214, from: [364, 66], to: [390, 86], columns: [368, 385], beam: 368 },
-] as const
 
 const fixture = { js: "", css: "" }
 
@@ -94,9 +69,9 @@ test.beforeAll(async () => {
             import { createElement as h } from "react"
             import { createRoot } from "react-dom/client"
             import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router"
-            import { Landscape } from "@razzoozle/web/components/Landscape"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+            import { useThemeStore } from "@razzoozle/web/features/theme/store"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
             import { Route as Shell } from "@razzoozle/web/pages/__root"
             import { Route as AuthLayout } from "@razzoozle/web/pages/(auth)/layout"
@@ -105,9 +80,6 @@ test.beforeAll(async () => {
             import { Route as ManagerGame } from "@razzoozle/web/pages/party/manager/$gameId"
             import { Route as PlayerGame } from "@razzoozle/web/pages/party/$gameId"
             import "@fontsource-variable/rubik/wght.css"
-
-            const slot = document.getElementById("slot")
-            if (slot) createRoot(slot).render(h(Landscape, { surface: slot.dataset.surface }))
 
             const auth = AuthLayout.update({ id: "/(auth)", getParentRoute: () => Shell })
             const routeTree = Shell.addChildren([
@@ -125,10 +97,19 @@ test.beforeAll(async () => {
               if (host) useManagerStore.setState({ gameId: "game-1", inviteCode: "123450", players: [], ...host })
               await i18n.changeLanguage(language)
               await loadRouteTranslations(path)
-              createRoot(document.getElementById("root")).render(h(RouterProvider, {
-                router: createRouter({ history: createMemoryHistory({ initialEntries: [path] }), routeTree }),
-              }))
+              const router = createRouter({ history: createMemoryHistory({ initialEntries: [path] }), routeTree })
+              window.goTo = (to) => router.navigate({ to })
+              createRoot(document.getElementById("root")).render(h(RouterProvider, { router }))
               await document.fonts.ready
+            }
+            // The room accepts the PIN, then the name.
+            window.showPlayer = (status) => usePlayerStore.setState({ status })
+            window.setCharacters = (characterMode) => useThemeStore.setState(({ theme }) => ({ theme: { ...theme, characterMode } }))
+            window.acceptPin = () => usePlayerStore.getState().join("game-1", { klassen: false })
+            window.enterGame = async (state) => {
+              usePlayerStore.setState({ gameId: "game-1", ...state })
+              await loadRouteTranslations("/party/game-1")
+              await window.goTo("/party/game-1")
             }
           `
         },
@@ -147,159 +128,6 @@ test.beforeAll(async () => {
     else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
   }
 })
-
-for (const { surface, width, height, from, to, columns, beam } of SURFACES) {
-  for (const deviceScaleFactor of [1, 2]) {
-    test.describe(`${surface}, DPR ${deviceScaleFactor}`, () => {
-      test.use({ viewport: { width, height }, deviceScaleFactor })
-
-      test("renders_decorative_surface_geometry", async ({ page }) => {
-        const style = Object.entries({
-          ...TOKENS, width: `${width}px`, height: `${height}px`, background: `rgb(${SKY.join(" ")})`,
-        }).map(([name, value]) => `${name}: ${value}`).join("; ")
-        await page.setContent(
-          `<!doctype html><html lang="de"><body><div id="slot" data-surface="${surface}" style="${style}"></div></body></html>`,
-        )
-        await page.addStyleTag({ content: fixture.css })
-        await page.addScriptTag({ type: "module", content: fixture.js })
-        const slot = page.locator("#slot")
-        const drawing = slot.locator("svg")
-        await expect(drawing).toBeVisible()
-
-        // The drawing covers its slot exactly and stays out of the tab order.
-        expect(await drawing.boundingBox()).toEqual({ x: 0, y: 0, width, height })
-        expect(await drawing.evaluate((svg) => getComputedStyle(svg).position)).toBe("static")
-        await page.keyboard.press("Tab")
-        expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("BODY")
-
-        // Ridge and light overlap by one unit along their common edge.
-        const middle = { x: (from[0] + to[0]) / 2, y: (from[1] + to[1]) / 2 }
-        const covers = (token: string, dy: number) =>
-          drawing.locator(`path[fill="var(${token})"]`).last().evaluate(
-            (path: SVGPathElement, point) => path.isPointInFill(point),
-            { x: middle.x, y: middle.y + dy },
-          )
-        expect(await covers("--grat", 0.5)).toBe(true)
-        expect(await covers("--grat", -0.5)).toBe(false)
-        expect(await covers("--licht", 0.5)).toBe(true)
-        expect(await covers("--licht", -1)).toBe(true)
-
-        // A busy host can refuse the first capture after a cold browser start.
-        let shot = ""
-        await expect(async () => { shot = (await page.screenshot()).toString("base64") }).toPass({ timeout: 10_000 })
-        const seam = await page.evaluate(
-          async ({ shot, from, to, columns, dpr }) => {
-            const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob())
-            const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!
-            context.drawImage(image, 0, 0)
-            const slope = (to[1] - from[1]) / (to[0] - from[0])
-            const pixels = []
-            for (let column = columns[0] * dpr; column < columns[1] * dpr; column++) {
-              const x = (column + 0.5) / dpr
-              const row = Math.floor((from[1] + (x - from[0]) * slope) * dpr)
-              for (const y of [row - 1, row]) {
-                const [r, g, b] = context.getImageData(column, y, 1, 1).data
-                pixels.push({ x, y: (y + 0.5) / dpr, rgb: [r, g, b] })
-              }
-            }
-            return pixels
-          },
-          { shot, from, to, columns, dpr: deviceScaleFactor },
-        )
-        expect(seam).toHaveLength((columns[1] - columns[0]) * deviceScaleFactor * 2)
-        // In front of the beam everything is light; in front of the sky only light and sky mix.
-        const wrong = seam.filter(({ x, rgb }) =>
-          x > beam
-            ? rgb.some((value, channel) => Math.abs(value - LIGHT[channel]) > 2)
-            : rgb[0] < SKY[0] - 2,
-        )
-        expect(wrong).toEqual([])
-      })
-    })
-  }
-}
-
-// The left peak: its lit flank falls towards the sky. Above the horizon only light, light
-// beam and sky may show along the edge, and all of them are bright red-wise; rock is not.
-for (const { surface, width, height, from, to } of [
-  { surface: "stage", width: 1366, height: 176, from: [309, 2], to: [392, 81] },
-  { surface: "phone", width: 390, height: 214, from: [104, 4], to: [154, 100] },
-] as const) {
-  for (const deviceScaleFactor of [1, 2]) {
-    test.describe(`left peak, ${surface}, DPR ${deviceScaleFactor}`, () => {
-      test.use({ viewport: { width, height }, deviceScaleFactor })
-
-      test("no rock shines through along the lit flank", async ({ page }) => {
-        await openSlot(page, surface, "ranking", width, height)
-        const shot = await capture(page)
-        const dark = await page.evaluate(async ({ shot, from, to, dpr }) => {
-          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob())
-          const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!
-          context.drawImage(image, 0, 0)
-          const found = []
-          // Further down the light is thinner than a pixel.
-          for (let row = (from[1] + 4) * dpr; row < (to[1] - 8) * dpr; row++) {
-            const y = (row + 0.5) / dpr
-            const edge = from[0] + (y - from[1]) * (to[0] - from[0]) / (to[1] - from[1])
-            for (let column = Math.floor(edge * dpr); column <= (edge + 2) * dpr; column++) {
-              const [r] = context.getImageData(column, row, 1, 1).data
-              if (r < 200) found.push([column / dpr, y, r])
-            }
-          }
-          return found
-        }, { shot, from, to, dpr: deviceScaleFactor })
-        expect(dark).toEqual([])
-      })
-    })
-  }
-}
-
-for (const [surface, width, full, low] of [["stage", 1366, 176, 95], ["phone", 390, 214, 139]] as const) {
-  test(`a lower slot squeezes the ${surface} picture and keeps the peaks`, async ({ page }) => {
-    await page.setViewportSize({ width, height: full })
-    await openSlot(page, surface, "ranking", width, low)
-    const snow = (await page.locator('#slot path[fill="var(--schnee)"]').first().boundingBox())!
-    const share = snow.y / low
-    expect(share).toBeGreaterThan(0)
-    expect(share).toBeLessThan(0.03)
-  })
-}
-
-test("the ship stays away from the waiting room and keeps its shape elsewhere", async ({ page }) => {
-  await page.setViewportSize({ width: 1366, height: 200 })
-  for (const surface of ["stage", "phone"]) {
-    await openSlot(page, surface, "lobby", 1366, 123)
-    await expect(page.locator("#slot .landscape-ship")).toBeHidden()
-  }
-  for (const [scene, factor, x] of [["ranking", 0.54, 972], ["podium", 0.68, 1052]] as const) {
-    await openSlot(page, "stage", scene, 1366, 176 * factor)
-    const ship = (await page.locator("#slot .landscape-ship").boundingBox())!
-    expect(ship.x).toBeCloseTo(x, 0)
-    // 128 × 24 in the drawing.
-    expect(ship.width / ship.height).toBeCloseTo(128 / 24, 0)
-    expect(ship.y + ship.height).toBeLessThan(176 * factor)
-  }
-})
-
-async function openSlot(page: Page, surface: string, scene: string, width: number, height: number) {
-  const style = Object.entries({
-    ...TOKENS, width: `${width}px`, height: `${height}px`, background: `rgb(${SKY.join(" ")})`,
-  }).map(([name, value]) => `${name}: ${value}`).join("; ")
-  await page.goto("about:blank")
-  await page.setContent(
-    `<!doctype html><html lang="de"><body><div data-scene="${scene}"><div id="slot" data-surface="${surface}" style="${style}"></div></div></body></html>`,
-  )
-  await page.addStyleTag({ content: fixture.css })
-  await page.addScriptTag({ type: "module", content: fixture.js })
-  await expect(page.locator("#slot svg")).toBeVisible()
-}
-
-/** A busy host can refuse the first capture after a cold browser start. */
-async function capture(page: Page) {
-  let shot = ""
-  await expect(async () => { shot = (await page.screenshot()).toString("base64") }).toPass({ timeout: 10_000 })
-  return shot
-}
 
 interface PageState {
   language?: string
@@ -335,12 +163,12 @@ async function shoot(page: Page, name: string) {
   await page.screenshot({ path: join(dir, `${name}.png`) })
 }
 
-/** The landscape stands still and announces its height. */
-async function expectLandscape(page: Page, height: number) {
-  await expect(landscape(page).locator("svg")).toBeVisible()
+/** Raz and Zoo stand still and the page leaves their place free. */
+async function expectLandscape(page: Page, height: number, place = height) {
+  await expect(landscape(page).locator("svg").first()).toBeVisible()
   await expect.poll(async () => Math.abs((await landscape(page).boundingBox())!.height - height)).toBeLessThanOrEqual(0.5)
-  expect(await page.evaluate(() => parseFloat(document.documentElement.style.getPropertyValue("--landscape-h")))).toBeCloseTo(height, 0)
-  expect(await landscape(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
+  expect(await page.evaluate(() => parseFloat(document.documentElement.style.getPropertyValue("--landscape-h")))).toBeCloseTo(place, 0)
+  await expect.poll(() => landscape(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
 }
 
 /** Runs in the page: the texts and controls that reach into the picture, or only what the eye can see of them. */
@@ -361,8 +189,11 @@ function touching(seen: boolean) {
       left = Math.max(left, box.left)
       right = Math.min(right, box.right)
     }
-    return opacity > 0.02 && bottom > top && right > left &&
-      top < picture.bottom - 0.5 && bottom > picture.top + 0.5 && left < picture.right && right > picture.left
+    const bounds = element.closest('[data-testid="join-field"]')
+      ? [...document.querySelectorAll(".landscape svg")].map(el => el.getBoundingClientRect())
+      : [picture]
+    return opacity > 0.02 && bottom > top && right > left && bounds.some(box =>
+      top < box.bottom - 0.5 && bottom > box.top + 0.5 && left < box.right && right > box.left)
   }
   const found: string[] = []
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
@@ -382,8 +213,8 @@ function touching(seen: boolean) {
 }
 
 /** Neither text nor control touches it once the page has come to rest. */
-async function expectFree(page: Page, height: number) {
-  await expectLandscape(page, height)
+async function expectFree(page: Page, height: number, place = height) {
+  await expectLandscape(page, height, place)
   await expect.poll(() => page.evaluate(touching, false)).toEqual([])
 }
 
@@ -411,30 +242,40 @@ async function expectFreeWhile(page: Page, act: () => Promise<void>) {
   expect(watched.frames).toBeGreaterThan(10)
 }
 
-const PHONE_HEIGHTS = [[{ width: 390, height: 844 }, 214], [{ width: 375, height: 667 }, 133.8]] as const
+const TABLET = { width: 768, height: 1024 }
+const PHONE_HEIGHTS = [
+  [{ width: 390, height: 844 }, 214], [{ width: 375, height: 667 }, 133.8], [{ width: 440, height: 956 }, 241.5],
+] as const
+const UPRIGHT_HEIGHTS = [...PHONE_HEIGHTS, [TABLET, 153.6]] as const
 const noLandscape = async (page: Page) => {
   await expect(landscape(page)).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--landscape-h"))).toMatch(/^(0px)?$/)
 }
 
-for (const [viewport, height] of PHONE_HEIGHTS) {
+for (const [viewport, height] of UPRIGHT_HEIGHTS) {
   const size = `${viewport.width}x${viewport.height}`
+  // On the tablet the form keeps the middle, the pair stands in the empty corners.
+  const place = viewport === TABLET ? 0 : height
 
   test(`PIN and name keep clear of the landscape at ${size}`, async ({ page }) => {
     await openPage(page, viewport, "/")
     await expect(page.getByTestId("pin-input")).toBeVisible()
-    await expectFree(page, height)
+    await expectFree(page, height, place)
     await shoot(page, `start-${size}`)
     await openPage(page, viewport, "/", { room: { klassen: false } })
     await expect(page.getByTestId("username-input")).toBeVisible()
-    await expectFree(page, height)
+    await expectFree(page, height, place)
     await shoot(page, `name-${size}`)
 
     await openPage(page, viewport, "/", { room: { klassen: false, requireIdentifier: true } })
     await expect(page.locator("#identifier")).toBeVisible()
     if (viewport.height === 667) await noLandscape(page)
-    else await expectFree(page, height)
+    else await expectFree(page, height, place)
   })
+}
+
+for (const [viewport] of PHONE_HEIGHTS) {
+  const size = `${viewport.width}x${viewport.height}`
 
   test(`errors, the open keyboard, a long class list and the login have no landscape at ${size}`, async ({ page }) => {
     await openPage(page, viewport, "/")
@@ -450,7 +291,7 @@ for (const [viewport, height] of PHONE_HEIGHTS) {
     // The keyboard of an iPhone covers the page: only the visual viewport gets smaller.
     const keyboard = (open: boolean) => page.evaluate((open) => {
       const viewport = window.visualViewport!
-      if (open) Object.defineProperty(viewport, "height", { configurable: true, value: window.innerHeight * 0.6 })
+      if (open) Object.defineProperty(viewport, "height", { configurable: true, value: Math.min(window.innerHeight * 0.6, 520) })
       else delete (viewport as { height?: number }).height
       viewport.dispatchEvent(new Event("resize"))
     }, open)
@@ -475,6 +316,21 @@ for (const [viewport, height] of PHONE_HEIGHTS) {
   })
 }
 
+test("an upright tablet keeps the pair with an error and at the sign-in, but not behind its keyboard", async ({ page }) => {
+  await openPage(page, TABLET, "/")
+  await page.getByTestId("pin-input-digit-0").pressSequentially("123456")
+  await expect(page.getByRole("alert")).toBeVisible()
+  await expectFree(page, 153.6, 0)
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, "height", { configurable: true, value: 717 })
+    window.visualViewport!.dispatchEvent(new Event("resize"))
+  })
+  await noLandscape(page)
+  await openPage(page, TABLET, "/manager")
+  await expect(page.getByTestId("login-submit")).toBeVisible()
+  await expectFree(page, 153.6, 0)
+})
+
 const ENTRIES = [
   { name: "start", path: "/", action: "pin-input-digit-0" },
   { name: "name", path: "/", action: "join-submit", room: { klassen: false, requireIdentifier: true } },
@@ -495,7 +351,6 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 108
         await expectFree(page, height)
         expect(await scrolls(page), language).toBe(false)
         if (language === "de") {
-          await expect(page.locator(".landscape-ship")).toBeHidden()
           const [picture, footer] = [await landscape(page).boundingBox(), await page.locator(".entry footer").boundingBox()]
           expect(Math.abs(picture!.y + picture!.height - footer!.y)).toBeLessThanOrEqual(1)
           await shoot(page, `${name}-${size}`)
@@ -538,7 +393,7 @@ test("the wide entry drops the landscape where the form needs its place", async 
   await noLandscape(page)
 })
 
-for (const [viewport, height] of PHONE_HEIGHTS) {
+for (const [viewport, height] of UPRIGHT_HEIGHTS) {
   test(`the landscape of the phone's waiting room stands on the lower edge at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await openPage(page, viewport, "/party/game-1", { player: {
       player: { username: "Lena", points: 0 }, status: { name: "WAIT", data: { text: "game:waitingForPlayers" } },
@@ -580,15 +435,295 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 108
 
     await show("SHOW_LEADERBOARD", { leaderboard: people(3), oldLeaderboard: people(3) })
     await expect(page.getByTestId("leaderboard-table")).toBeVisible()
-    await expectFree(page, scale * 0.54)
+    await noLandscape(page)
     await shoot(page, `rangliste-${size}`)
 
     // The steps of the podium come up one after the other, from below.
     await expectFreeWhile(page, async () => {
       await show("FINISHED", { subject: "Geografie", top: people(3), endScreen: "full" })
       await expect(page.getByTestId("podium-winner-name")).toHaveCSS("opacity", "1", { timeout: 20_000 })
-      await expectFree(page, scale * 0.68)
+      await noLandscape(page)
+      // Its own figures look out from behind the steps; podiumBounds keeps them off the words.
+      await expect(page.getByTestId("podium-figures").locator("svg")).toHaveCount(2)
+      await expect(page.getByTestId("podium-figures").locator("svg").first()).toBeVisible()
     })
     await shoot(page, `podest-${size}`)
+  })
+}
+
+/** The figures as they are painted: the edges of the picture, the shape of an eye and the scale in x and y. */
+const paintedFigures = (page: Page) => landscape(page).locator("svg").evaluateAll((svgs) => svgs.map((svg) => {
+  const shapes = [...svg.querySelectorAll("path, circle")].map((shape) => shape.getBoundingClientRect())
+  const eye = svg.querySelector("circle")!.getBoundingClientRect()
+  const { a, d } = (svg as SVGSVGElement).getScreenCTM()!
+  return {
+    left: Math.min(...shapes.map((shape) => shape.left)),
+    right: Math.max(...shapes.map((shape) => shape.right)),
+    top: Math.min(...shapes.map((shape) => shape.top)),
+    bottom: Math.max(...shapes.map((shape) => shape.bottom)),
+    round: eye.width / eye.height,
+    even: a / d,
+  }
+}))
+
+/** Smallest distance in px between a painted figure and a text or control. */
+const clearance = (page: Page) => page.evaluate(() => {
+  const figures = [...document.querySelectorAll(".landscape svg > path, .landscape svg > g")].map((el) => el.getBoundingClientRect())
+  const controls = [...document.querySelectorAll<HTMLElement>("input, button, a[href], h1, h2, p, [data-testid=game-pin], [data-testid=join-qr]")]
+    .filter((el) => el.checkVisibility() && !el.closest(".sr-only") && el.getBoundingClientRect().width > 1)
+  return Math.min(...controls.flatMap((el) => {
+    const box = el.getBoundingClientRect()
+    return figures.map((figure) => Math.hypot(
+      Math.max(0, box.left - figure.right, figure.left - box.right),
+      Math.max(0, box.top - figure.bottom, figure.top - box.bottom),
+    ))
+  }))
+})
+
+const SEVEN = [
+  [375, 667], [390, 844], [440, 956], [768, 1024], [1366, 768], [1920, 1080], [2560, 1440],
+] as const
+
+for (const [width, height] of SEVEN) {
+  const phone = width / height < 0.6
+  const lobby = { status: { name: "WAIT", data: { text: "game:waitingForPlayers" } }, player: { username: "Lena", points: 0 } }
+  const room = { status: { name: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123450" } }, players: people(6) }
+
+  test(`Raz and Zoo are whole, unstretched and clear of everything at ${width}x${height}`, async ({ page }) => {
+    const views: [name: string, path: string, ready: string, state: PageState][] = [
+      ["pin", "/", "pin-input", {}],
+      ["name", "/", "username-input", { room: { klassen: false } }],
+      width < height
+        ? ["warten", "/party/game-1", "waiting-room", { player: lobby }]
+        : ["warteraum", "/party/manager/game-1", "game-pin", { host: room }],
+    ]
+    for (const [name, path, ready, state] of views) {
+      await openPage(page, { width, height }, path, state)
+      await expect(page.getByTestId(ready)).toBeVisible()
+      await expect(landscape(page).locator("svg")).toHaveCount(phone ? 1 : 2)
+      await expect.poll(() => landscape(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
+      const slot = (await landscape(page).boundingBox())!
+      const figures = await paintedFigures(page)
+      for (const figure of figures) {
+        expect(figure.even, `${name}: scale`).toBeCloseTo(1, 3)
+        expect(figure.round, `${name}: eye`).toBeCloseTo(1, 2)
+        expect(figure.left, name).toBeGreaterThanOrEqual(0)
+        expect(figure.right, name).toBeLessThanOrEqual(width)
+        expect(figure.top, name).toBeGreaterThanOrEqual(slot.y)
+        expect(figure.bottom, name).toBeLessThanOrEqual(slot.y + slot.height)
+      }
+      if (!phone) {
+        const [raz, zoo] = figures
+        // About 4 % from the edges, and large enough for the last row.
+        expect(raz!.left / width, name).toBeGreaterThan(0.035)
+        expect(raz!.left / width, name).toBeLessThan(0.05)
+        expect(1 - zoo!.right / width, name).toBeGreaterThan(0.035)
+        expect(1 - zoo!.right / width, name).toBeLessThan(0.05)
+        expect(raz!.right, name).toBeLessThan(zoo!.left)
+        expect((raz!.bottom - raz!.top) / height, name).toBeGreaterThan(0.13)
+      }
+      await expect.poll(() => clearance(page), name).toBeGreaterThanOrEqual(8)
+      expect(await page.evaluate(touching, false), name).toEqual([])
+      await shoot(page, `figuren-${name}-${width}x${height}`)
+    }
+  })
+}
+
+/** Degrees the pupils of the figures are turned by, once they rest. */
+const gaze = (page: Page) => landscape(page).locator(".figure-gaze").evaluateAll(async (eyes) => {
+  await Promise.all(eyes.flatMap((eye) => eye.getAnimations()).map((animation) => animation.finished))
+  return [...new Set(eyes.map((eye) => {
+    const { a, b } = new DOMMatrix(getComputedStyle(eye).transform)
+    return Math.round(Math.atan2(b, a) * 1800 / Math.PI) / 10
+  }))]
+})
+const pageGaze = (page: Page) => page.evaluate(() => document.documentElement.style.getPropertyValue("--gaze"))
+
+for (const viewport of [TABLET, { width: 1366, height: 768 }]) {
+  test(`the eyes follow the index of the PIN field in three steps at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await openPage(page, viewport, "/")
+    await expect(landscape(page).locator(".figure-gaze")).toHaveCount(4)
+    await expect(landscape(page).locator(".figure-gaze").first()).toHaveCSS("transition-duration", "0.24s")
+    await expect(landscape(page).locator(".figure-gaze").first()).toHaveCSS("transition-delay", "0.06s")
+    for (const [digit, turn] of [[0, -25], [1, -25], [2, 0], [3, 0], [4, 25], [5, 25]] as const) {
+      await page.getByTestId(`pin-input-digit-${digit}`).focus()
+      expect(await gaze(page), `field ${digit + 1}`).toEqual([turn])
+      // The logo keeps its own way, one step per field.
+      const pupil = page.locator(".entry-brand .pupil").first()
+      await expect(pupil).toHaveCSS("transform", `matrix(1, 0, 0, 1, ${digit * 3 - 7.5}, 6)`)
+    }
+
+    // The same fields with other digits: nothing outside of the form knows them.
+    const outside = async (digits: string) => {
+      await openPage(page, viewport, "/")
+      await page.getByTestId("pin-input-digit-0").pressSequentially(digits)
+      await expect(page.getByTestId("pin-input-digit-5")).toBeFocused()
+      await gaze(page)
+      return page.evaluate(() => [
+        ...[...document.documentElement.attributes].map(({ name, value }) => `${name}=${value}`),
+        document.querySelector(".landscape")!.outerHTML,
+      ].join("\n"))
+    }
+    const first = await outside("11111")
+    expect(await outside("98765")).toBe(first)
+    expect(first).not.toContain("11111")
+
+    // Accepted: back to the middle, once, and nothing stays behind.
+    await page.evaluate("window.acceptPin()")
+    await expect(page.getByTestId("username-input")).toBeVisible()
+    expect(await pageGaze(page)).toBe("")
+    expect(await gaze(page)).toEqual([0])
+  })
+}
+
+test("the pupils stay in the eye and go less than half of their way", async ({ page }) => {
+  await openPage(page, { width: 1366, height: 768 }, "/")
+  // In units of the drawing: the eye has a radius of 35, a pupil goes 15 at most, the iris 73 % of it.
+  const eyes = async (digit: number) => {
+    await page.getByTestId(`pin-input-digit-${digit}`).focus()
+    await gaze(page)
+    return landscape(page).locator(".figure-gaze").evaluateAll((groups) => groups.map((group) => {
+      const scale = group.closest("svg")!.getScreenCTM()!.a
+      const middle = (el: Element) => {
+        const box = el.getBoundingClientRect()
+        return [(box.x + box.width / 2) / scale, (box.y + box.height / 2) / scale] as const
+      }
+      const eye = middle(group.previousElementSibling!)
+      return [...group.children].map((part) => { const [x, y] = middle(part); return [x - eye[0], y - eye[1]] as const })
+    }))
+  }
+  const [left, middle, right] = [await eyes(0), await eyes(2), await eyes(5)]
+  middle.forEach((parts, eye) => parts.forEach((rest, part) => {
+    const share = part === 0 ? 0.73 : 1
+    for (const place of [left, middle, right]) {
+      const [x, y] = place[eye]![part]!
+      expect(Math.hypot(x, y)).toBeLessThanOrEqual(15 * share + 0.1)
+      expect(Math.hypot(x - rest[0], y - rest[1])).toBeLessThanOrEqual(7.5 * share)
+    }
+    // Left is left and right is right on the screen, for both figures.
+    expect(right[eye]![part]![0]).toBeGreaterThan(rest[0])
+    expect(left[eye]![part]![0]).toBeLessThan(rest[0])
+  }))
+})
+
+/** Every painted line of text and every control: where it stands and how large it is. */
+const layout = (page: Page) => page.evaluate(() => {
+  const found: string[] = []
+  const note = (name: string, { x, y, width, height }: DOMRect) =>
+    found.push(`${name} ${[x, y, width, height].map((value) => value.toFixed(1)).join(" ")}`)
+  const walker = document.createTreeWalker(document.getElementById("root")!, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const { textContent, parentElement } = walker.currentNode
+    if (!textContent!.trim() || !parentElement!.checkVisibility()) continue
+    const range = document.createRange()
+    range.selectNodeContents(walker.currentNode)
+    for (const rect of range.getClientRects()) note(textContent!.trim(), rect)
+  }
+  for (const control of document.querySelectorAll("#root :is(input, button, a[href], .entry-brand)")) {
+    note(control.tagName, control.getBoundingClientRect())
+  }
+  for (const field of document.querySelectorAll(".entry, .phone-board-fields, .phone-board-fields > *")) {
+    found.push(`${field.className} rolls ${field.scrollHeight - field.clientHeight}`)
+  }
+  return found
+})
+
+// The phone client of 10.3 is frozen: Raz and Zoo come and go, everything else stays.
+for (const [width, height] of [[375, 667], [390, 844], [440, 956], [768, 1024], [844, 390]] as const) {
+  test(`nothing on a phone moves with Raz and Zoo at ${width}x${height}`, async ({ page }) => {
+    const self = { username: "Lena", points: 0 }
+    const wait = (text: string, more = {}) => ({ player: { player: self, status: { name: "WAIT", data: { text, ...more } } } })
+    const views: [name: string, path: string, ready: string, state: PageState][] = [
+      ["PIN", "/", '[data-testid="pin-input"]', {}],
+      ["name", "/", '[data-testid="username-input"]', { room: { klassen: false } }],
+      ["waiting room", "/party/game-1", '[data-testid="waiting-room"]', wait("game:waitingForPlayers")],
+      ["own team", "/party/game-1", ".phone-board-band", {
+        player: { player: { ...self, teamId: "red" }, status: { name: "WAIT", data: { text: "game:waitingForPlayers", teamMode: true, teamAssignment: "auto", teamRoster: [{ username: "Noah", teamId: "red" }, { username: "Mia", teamId: "red" }] } } },
+      }],
+      ["after the answer", "/party/game-1", ".phone-board", wait("game:waitingForAnswers")],
+      ["pause", "/party/game-1", ".phone-board", { player: { player: self, status: { name: "PAUSED", data: {} } } }],
+    ]
+    for (const [name, path, ready, state] of views) {
+      await openPage(page, { width, height }, path, state)
+      await expect(page.locator(ready)).toBeVisible()
+      const figures = landscape(page).locator("svg")
+      const set = (mode: string) => page.evaluate((mode) =>
+        (window as unknown as { setCharacters: (_: string) => void }).setCharacters(mode), mode)
+      await set("full")
+      if (height > 576) await expect(figures.first(), name).toBeVisible()
+      const shown = await layout(page)
+      expect(shown.length, name).toBeGreaterThan(3)
+      await set("off")
+      await expect(figures, name).toHaveCount(0)
+      expect(await layout(page), name).toEqual(shown)
+    }
+  })
+}
+
+test("nobody looks at the password", async ({ page }) => {
+  await openPage(page, { width: 1366, height: 768 }, "/manager")
+  const eyes = landscape(page).locator(".figure-gaze")
+  await expect(eyes).toHaveCount(4)
+  for (const field of ["login-username", "login-password"]) {
+    await page.getByTestId(field).pressSequentially("geheim")
+    expect(await pageGaze(page)).toBe("")
+    expect(await gaze(page)).toEqual([0])
+  }
+  // The pupils rest in the middle of the eye.
+  expect(await eyes.locator("circle").evaluateAll((circles) => circles.map((circle) => circle.getAttribute("cx")))).toEqual(Array(8).fill("0"))
+})
+
+test("the eyes jump and nothing comes up with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await openPage(page, { width: 1366, height: 768 }, "/")
+  await page.getByTestId("pin-input-digit-5").focus()
+  await expect(landscape(page).locator(".figure-gaze").first()).toHaveCSS("transition-duration", "0s")
+  expect(await gaze(page)).toEqual([25])
+})
+
+for (const [viewport, figures] of [[{ width: 390, height: 844 }, 1], [TABLET, 2]] as const) {
+  test(`both come up once when the game is entered at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    const waiting = { player: { username: "Lena", points: 0 }, status: { name: "WAIT", data: { text: "game:waitingForPlayers" } } }
+    const enter = async (motion: "no-preference" | "reduce", calm = false) => {
+      await page.emulateMedia({ reducedMotion: motion })
+      await openPage(page, viewport, "/")
+      await expect(landscape(page).locator("svg")).toHaveCount(figures)
+      await page.evaluate(([state, calm]) => {
+        const view = window as unknown as { rises: number; enterGame: (_: unknown) => Promise<void> }
+        view.rises = 0
+        document.addEventListener("animationstart", ({ animationName }) => { if (animationName === "figure-rise") view.rises += 1 })
+        if (calm) document.documentElement.dataset.motion = "calm"
+        return view.enterGame(state)
+      }, [waiting, calm] as const)
+      await expect(page.getByTestId("waiting-room")).toBeVisible()
+      await expect(landscape(page).locator("svg")).toHaveCount(figures)
+    }
+    const rises = () => page.evaluate(() => (window as unknown as { rises: number }).rises)
+
+    await enter("no-preference")
+    await expect.poll(rises).toBe(figures)
+    await expect(landscape(page).locator("svg").first()).toHaveCSS("animation-duration", "0.32s")
+    await expectLandscape(page, viewport === TABLET ? 153.6 : 214)
+    // A question sends them away. They are simply back afterwards.
+    const show = (status: object) => page.evaluate((status) =>
+      (window as unknown as { showPlayer: (_: object) => void }).showPlayer(status), status)
+    await show({ name: "SHOW_QUESTION", data: { question: "Wie heisst die Bundesstadt?", cooldown: 60 } })
+    await noLandscape(page)
+    await show(waiting.status)
+    await expect(landscape(page).locator("svg")).toHaveCount(figures)
+    await expect(landscape(page)).not.toHaveAttribute("data-rise", /.*/)
+    expect(await rises()).toBe(figures)
+
+    for (const [motion, calm] of [["reduce", false], ["no-preference", true]] as const) {
+      await enter(motion, calm)
+      await expectLandscape(page, viewport === TABLET ? 153.6 : 214)
+      expect(await rises(), `${motion}, calm ${calm}`).toBe(0)
+    }
+
+    // Loaded inside the game: a reload or a new connection, not an entry.
+    await openPage(page, viewport, "/party/game-1", { player: waiting })
+    await expect(landscape(page).locator("svg")).toHaveCount(figures)
+    await expect(landscape(page)).not.toHaveAttribute("data-rise", /.*/)
   })
 }

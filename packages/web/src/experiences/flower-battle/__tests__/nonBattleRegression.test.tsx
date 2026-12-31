@@ -115,7 +115,7 @@ describe("GameWrapper classic presenter regression", () => {
     expect(html).toContain('data-testid="presenter-toolbar"')
     expect(html).toContain('data-toolbar-variant="flow"')
     expect(html).toContain("1 / 2")
-    expect(html).toContain("game:controls.autoMode")
+    expect(html).toContain("game:controls.autoTitle")
     expect(html).toContain("game:controls.fullscreen")
     expect(html).toContain('data-testid="av-toggles-button"')
     expect(html).toContain('data-testid="next-btn"')

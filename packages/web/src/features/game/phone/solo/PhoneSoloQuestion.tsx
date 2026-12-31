@@ -57,6 +57,7 @@ export function PhoneSoloQuestion({ quizzId, question, footer, notice }: PhoneSo
     }
   }, [verdict, success, failure])
 
+  const sending = answer.state === "sending"
   // The field stays as it is while the clock ticks.
   const latest = useRef({ answer, pop })
   latest.current = { answer, pop }
@@ -70,6 +71,7 @@ export function PhoneSoloQuestion({ quizzId, question, footer, notice }: PhoneSo
         question={asked}
         value={value}
         locked={locked}
+        sending={sending}
         verdict={marks}
         prefix="solo-"
         onChange={next => {
@@ -83,7 +85,7 @@ export function PhoneSoloQuestion({ quizzId, question, footer, notice }: PhoneSo
         }}
       />
     )
-  }, [asked, value, locked, marks])
+  }, [asked, value, locked, sending, marks])
 
   const waiting = message !== undefined && !result
   // These have no row of their own. Its room is kept, so that no tile moves with the verdict. A low window needs it.

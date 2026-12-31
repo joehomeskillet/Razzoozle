@@ -1,3 +1,8 @@
+import { radius } from "../../../design.tokens.json"
+
+// The server and existing snapshots store 16 for the standard radius.
+export const themeRadius = (stored: number) => stored === 16 ? radius.theme.$value : `${stored}px`
+
 interface ThemeTokenDef {
   cssVar: string // CSS custom property name, e.g. "--state-correct"
   path: string // dot-path into Theme, e.g. "stateColors.correct"
@@ -100,7 +105,7 @@ export const THEME_TOKENS: ThemeTokenDef[] = [
     path: "timerUrgent",
     label: "Timer urgent",
     group: "Misc",
-    description: "Countdown ring color in the final urgent phase.",
+    description: "Time bar color in the final seconds.",
   },
   {
     cssVar: "--streak-color",
@@ -158,7 +163,6 @@ export type CssTokenName =
   | "--answer-text"
   | "--surface"
   | "--border-hairline"
-  | "--shadow-flat"
   | "--color-field-cream"
   | "--color-field-ink"
   | "--flower-battle-sky"
@@ -232,10 +236,6 @@ export type CssTokenName =
   | "--tier-silver"
   | "--tier-gold"
   | "--tier-diamant"
-  | "--tier-bronze-glow"
-  | "--tier-silver-glow"
-  | "--tier-gold-glow"
-  | "--tier-diamant-glow"
   | "--state-correct"
   | "--state-wrong"
   | "--state-correct-soft"

@@ -1,11 +1,13 @@
 import "./phone.css"
 import type { Team } from "@razzoozle/common/constants"
 import { useLandscapeFit, useLandscapeHeight } from "@razzoozle/web/components/landscapeFit"
-import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { TeamHead } from "@razzoozle/web/features/game/utils/teams"
+import clsx from "clsx"
 import { useContext, useLayoutEffect, useRef, type CSSProperties, type JSX, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { ConnectionLost, LostNotice } from "./ConnectionNotice"
 import { FitText } from "./FitText"
+import { TeamEmblem } from "./TeamEmblem"
 import { useKeyboard } from "./useKeyboard"
 
 export type BoardTone = "scene" | "main" | "accent" | "right" | "half" | "empty" | "team"
@@ -17,6 +19,8 @@ export interface BoardProps {
   team?: Team
   /** Names the player's own team above the board. */
   band?: Team
+  /** Shows the animal of that team in the band. "grows": once, when it appears. */
+  bandHead?: "still" | "grows"
   /** Where the fields meet, in percent of the height without the band. */
   edge?: 33 | 50 | 56 | 60 | 62
   /** Stands on the edge. `mb-auto` on a child moves it to the top. */
@@ -26,6 +30,8 @@ export interface BoardProps {
   bar?: ReactNode
   /** Leaves the bottom free for the landscape. Any other board sends it away. */
   landscape?: boolean
+  /** Raz or Zoo looking over one of its edges (PhoneFigure). They give way to a lost connection. */
+  figure?: ReactNode
   /** Has a text field: the board ends at the keyboard, the edge moves onto the bar. */
   typing?: boolean
   testId?: string
@@ -53,7 +59,7 @@ const TONES: Record<Exclude<BoardTone, "team">, [above: CSSProperties, below: CS
 // Every phone view: two fields that meet at one edge. It fills its frame, which owns the
 // height (`h-dvh`), the head and the safe areas and paints no ground of its own.
 export function Board({
-  tone, team, band, edge = 62, above, below, bar, landscape, typing, testId,
+  tone, team, band, bandHead, edge = 62, above, below, bar, landscape, figure, typing, testId,
 }: BoardProps): JSX.Element {
   const { t } = useTranslation()
   const board = useRef<HTMLDivElement>(null)
@@ -62,9 +68,8 @@ export function Board({
   const { height, open } = useKeyboard()
   const keyboard = Boolean(typing && open)
   useLandscapeFit(landscape && !keyboard ? "full" : "none")
-  // A low window has no room for the picture and the theme can switch it off.
-  const pictured = useThemeStore(({ theme }) => theme.backgrounds?.animated?.playerGame?.type !== "none")
-  const reserved = useLandscapeHeight("phone") > 0 && pictured && landscape
+  // A low window has no room for Raz and Zoo. Where they fit, their place stays without them too.
+  const reserved = useLandscapeHeight("phone") > 0 && landscape
 
   // The picture stands on the last row, as on the entry (__root.tsx).
   const last = useRef<HTMLDivElement>(null)
@@ -80,7 +85,8 @@ export function Board({
   useLayoutEffect(() => {
     if (!typing) return
     const { style } = board.current!
-    const bottom = board.current!.getBoundingClientRect().bottom + window.scrollY
+    // A layout resize can update the viewport before the board's dynamic height.
+    const bottom = Math.min(window.innerHeight, board.current!.getBoundingClientRect().bottom + window.scrollY)
     style.paddingBottom = `${Math.max(0, bottom - height)}px`
     return () => { style.paddingBottom = "" }
   }, [typing, height])
@@ -92,7 +98,7 @@ export function Board({
   return (
     <div
       ref={board}
-      className="phone-board"
+      className={clsx("phone-board", figure && "relative")}
       style={{ "--phone-edge": `${edge}%` } as CSSProperties}
       data-phone-board
       data-testid={testId}
@@ -100,8 +106,13 @@ export function Board({
       data-landscape={reserved || undefined}
     >
       {band && (
-        <div className="phone-board-band" style={teamField(band)}>
+        <div className="phone-board-band relative" style={teamField(band)}>
           <FitText as="p" text={t("game:phone.board.team", { team: t(`game:teams.${band}`) })} max={22} min={17} />
+          {bandHead && (
+            <TeamEmblem grows={bandHead === "grows"} className="inset-y-0 right-5 my-auto size-12">
+              <TeamHead team={band} className="size-full" />
+            </TeamEmblem>
+          )}
         </div>
       )}
       <div className="phone-board-fields">
@@ -114,6 +125,7 @@ export function Board({
           </div>
         )}
       </div>
+      {!lost && figure}
     </div>
   )
 }

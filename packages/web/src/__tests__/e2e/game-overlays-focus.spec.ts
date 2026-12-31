@@ -10,7 +10,7 @@ declare global {
     __mountFixture: (name: string) => void
     __floatingToolbar?: boolean
     __displayPairCode: () => string | undefined
-    __fireHealth: () => void
+    __fireHealth: (_p95?: number, _rejected?: Record<string, number>) => void
     __firePinError: () => void
     __fireGameStatus: (name: string, data: unknown) => void
     __fireSocketEvent: (name: string, data: unknown) => void
@@ -92,6 +92,7 @@ test.beforeAll(async () => {
               export function useNavigate() { return () => {} }
               export function useParams() { return { gameId: "game-1" } }
               export function useSearch() { return {} }
+              export function useRouterState({ select }) { return select({ location: { pathname: "/party/manager/game-1" } }) }
               export function useBlocker(opts = {}) {
                 const [status, setStatus] = useState("idle")
                 const optsRef = useRef(opts)
@@ -297,13 +298,13 @@ test.beforeAll(async () => {
             window.__displayPairCode = () =>
               emitLog.find(([event]) => event === EVENTS.DISPLAY.PAIR)?.[1].code
 
-            window.__fireHealth = () => {
+            window.__fireHealth = (p95 = 20, rejected = {}) => {
               fireSocketEvent(EVENTS.METRICS.HEALTH, {
-                rtt: { p50: 10, p95: 20, count: 1 },
+                rtt: { p50: 10, p95, count: 1 },
                 clockOffset: { p50: 0, p95: 0, count: 1 },
                 answerAck: { p50: 5, p95: 10, count: 1 },
                 reconnectCount: 0,
-                rejected: {},
+                rejected,
               })
             }
 
@@ -735,6 +736,26 @@ test("LowLatencyHealth popover: exposes aria-expanded, closes on Escape and outs
   await expect(outsideBtn).toBeFocused()
 })
 
+test("LowLatencyHealth shows a warning only for high latency or rejected answers", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+  await page.waitForTimeout(50)
+  await page.evaluate(() => window.__fireHealth(250))
+  const trigger = page.getByRole("button", { name: /Schnellmodus-Status/ })
+  const warning = trigger.getByTestId("low-latency-warning")
+  await expect(trigger).toHaveAccessibleName("Schnellmodus-Status")
+  await expect(warning).toHaveCount(0)
+  const snapshots: [number, Record<string, number>][] = [[251, {}], [250, { late: 1 }]]
+  for (const [latency, rejected] of snapshots) {
+    await page.evaluate(([p95, rejected]) => window.__fireHealth(p95, rejected), [latency, rejected] as const)
+    await expect(trigger).toHaveAccessibleName("Schnellmodus-Status: Schlechte Verbindung")
+    await expect(warning).toBeVisible()
+    await page.evaluate(() => window.__fireHealth())
+    await expect(trigger).toHaveAccessibleName("Schnellmodus-Status")
+    await expect(warning).toHaveCount(0)
+  }
+})
+
 test("Vote dialogs (FlowerPowerupVote, TargetTeamVote) and PyramidItemTargetPicker", async ({
   page,
 }) => {
@@ -963,14 +984,16 @@ for (const attempted of [false, true]) {
   })
 }
 
-test("pyramid_joker_row_disappears_at_zero", async ({ page }) => {
+test("pyramid_joker_row_keeps_the_place_of_a_used_item", async ({ page }) => {
   await page.evaluate(() => window.__mountFixture("pyramid-board"))
   const joker = page.getByTestId("pyramid-item-btn-skip")
   await expect(joker).toHaveText("Überspringen")
   await expect(page.getByText("Du hast 1 Joker")).toBeVisible()
+  const row = await page.getByTestId("pyramid-item-buttons").boundingBox()
   await joker.click()
-  await expect(joker).toHaveCount(0)
+  await expect(joker).toBeDisabled()
   await expect(page.getByText("Du hast 1 Joker")).toHaveCount(0)
+  expect(await page.getByTestId("pyramid-item-buttons").boundingBox()).toEqual(row)
   expect(await page.evaluate(() => window.__socketEmits.at(-1)?.[1])).toMatchObject({ itemId: "skip" })
 })
 
@@ -1173,12 +1196,12 @@ test("Room dialogs (QR enlarge + Kick confirm)", async ({ page }) => {
 })
 
 for (const [width, height] of [[1024, 768], [1280, 720], [1366, 768], [1920, 1080]] as const) {
-  test(`host countdown clears the scene and controls at ${width}x${height}`, async ({ page }) => {
+  test(`host countdown fits beside the toolbar controls at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await page.evaluate(() => window.__mountFixture("manager-exit"))
-    await expect(page.getByTestId("presenter-toolbar")).toBeVisible()
-    const card = page.getByTestId("presenter-auto-countdown")
-    let bottom: number | undefined
+    const toolbar = page.getByTestId("presenter-toolbar")
+    await expect(toolbar).toBeVisible()
+    const card = toolbar.getByTestId("presenter-auto-countdown")
     for (const mode of ["classic", "flowerBattle", "deepSeaEscape", "pyramidClimb"]) {
       await page.evaluate((mode) => {
         const gameId = "game-1"
@@ -1200,27 +1223,27 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1366, 768], [1920, 108
           gameId, screen: name, remainingMs: 6000, deadlineAtServerMs: Date.now() + 6000,
         })
       }, mode)
-      await expect(card.getByRole("timer")).toHaveCSS("font-size", "18px")
+      await expect(card.getByRole("timer")).toHaveCSS("font-size", "14px")
       await expect(card.getByTestId("time-bar-track")).toHaveCSS("height", "6px")
-      await expect(card.getByText("Automatischer Countdown")).toBeVisible()
-      await expect(card).toContainClass("bg-surface")
+      await expect(card).toHaveAccessibleName("Automatischer Countdown")
+      await expect(card.getByText("Automatischer Countdown")).toHaveCount(0)
+      await expect(card).toHaveCSS("width", "80px")
       if (mode !== "classic") {
         await expect(page.locator(`[data-content-transition-key="${mode}"] canvas`).first()).toBeVisible()
       }
       const rect = await card.evaluate((el) => {
-        const pill = el.getBoundingClientRect()
-        // The scene's scrollport clips its canvas while the renderer resizes.
-        const scene = document.querySelector("[data-content-transition-key]")!.parentElement!
-        const covered = [scene, ...document.querySelectorAll("button")].filter((node) => {
+        const countdown = el.getBoundingClientRect()
+        const toolbar = el.closest('[data-testid="presenter-toolbar"]')!
+        const { top, bottom } = toolbar.getBoundingClientRect()
+        const covered = [...toolbar.querySelectorAll("button")].filter((node) => {
           const r = node.getBoundingClientRect()
-          return r.bottom > pill.top && r.top < pill.bottom && r.left < pill.right && r.right > pill.left
+          return r.bottom > countdown.top && r.top < countdown.bottom && r.left < countdown.right && r.right > countdown.left
         })
-        return { centre: pill.x + pill.width / 2, bottom: pill.bottom, covered: covered.length }
+        return { left: countdown.left, right: countdown.right, inside: countdown.top >= top && countdown.bottom <= bottom, covered: covered.length }
       })
-      expect(rect.centre).toBeCloseTo(width / 2, 0)
-      expect(rect.bottom).toBeLessThanOrEqual(height)
-      bottom ??= rect.bottom
-      expect(rect.bottom).toBe(bottom)
+      expect(rect.left).toBeGreaterThan(width / 2)
+      expect(rect.right).toBeLessThanOrEqual(width)
+      expect(rect.inside, mode).toBe(true)
       expect(rect.covered, mode).toBe(0)
     }
   })
@@ -1274,7 +1297,7 @@ test("ManagerGamePage exit confirm AlertDialog: tapping Exit without pre-focus r
   await page.setViewportSize({ width: 1024, height: 800 })
   await page.evaluate(() => window.__mountFixture("manager-exit"))
 
-  const autoBtn = page.getByRole("button", { name: /Auto-Modus/i })
+  const autoBtn = page.getByRole("switch", { name: /Auto-Modus/i })
   const exitBtn = page.getByRole("button", { name: /Beenden/i })
   await autoBtn.focus()
   await expect(exitBtn).not.toBeFocused()
@@ -1455,7 +1478,7 @@ test("DisplayControl and SimControl close on Escape after internal non-focusable
   await expect(displayPopover).toHaveCount(0)
 })
 
-test("RejoinQrDialog preserves focus inside open dialog when Resume button unmounts on phase transition", async ({
+test("RejoinQrDialog preserves focus during a phase transition", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1024, height: 800 })
@@ -1466,16 +1489,14 @@ test("RejoinQrDialog preserves focus inside open dialog when Resume button unmou
   const qrDialog = page.getByRole("alertdialog")
   await expect(qrDialog).toBeVisible()
 
-  const resumeBtn = qrDialog.getByRole("button", { name: /fortsetzen/i })
-  await resumeBtn.focus()
-  await expect(resumeBtn).toBeFocused()
+  const close = qrDialog.getByRole("button").first()
+  await expect(close).toBeFocused()
+  await expect(qrDialog.getByRole("button", { name: /fortsetzen/i })).toHaveCount(0)
 
-  await resumeBtn.click()
   await page.evaluate(() => window.__setManagerStatus("SHOW_PREPARED", {}))
 
   await expect(qrDialog).toBeVisible()
-  await expect(resumeBtn).toHaveCount(0)
-  await expect(qrDialog.getByRole("button").first()).toBeFocused()
+  await expect(close).toBeFocused()
 })
 
 test("ManagerGamePage exit AlertDialog falls back to Exit button when opener unmounts", async ({

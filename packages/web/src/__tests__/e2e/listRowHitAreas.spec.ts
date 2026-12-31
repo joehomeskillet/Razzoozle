@@ -351,7 +351,9 @@ test.describe("results page", () => {
       })).toEqual(["0px", "4px", await token(row, "--ink")])
 
       // Clearing moves the focus to the tick box, whose name never changes.
-      await bar.getByRole("button", { name: deManager.bulk.clearSelection }).click()
+      const clear = bar.getByRole("button", { name: deManager.bulk.clearSelection })
+      await expect(clear.locator(".lucide-x")).toHaveCSS("stroke-width", "2px")
+      await clear.click()
       await expect(page.getByRole("checkbox", { name: deManager.bulk.selectAll, exact: true })).toBeFocused()
       await expect(page.getByRole("toolbar")).toHaveCount(0)
       expect(await row.boundingBox()).toEqual(before.row)

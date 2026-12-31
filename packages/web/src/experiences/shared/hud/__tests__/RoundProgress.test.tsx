@@ -75,7 +75,7 @@ describe("RoundProgress (HUD primitive)", () => {
 
   it.each([
     ["default", "bg-primary"],
-    ["success", "bg-state-correct"],
+    ["success", "bg-ink-subtle"],
     ["warning", "bg-accent"],
   ] as const)(
     "variant %s uses its token-mapped fill class",

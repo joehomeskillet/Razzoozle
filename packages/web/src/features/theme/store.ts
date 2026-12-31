@@ -1,9 +1,10 @@
-import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
+import { DEFAULT_THEME, getCustomAppTitle, getCustomLogo, type Theme } from "@razzoozle/common/types/theme"
 import { create } from "zustand"
 
 interface ThemeState {
   theme: Theme
   globalTheme: Theme | null
+  quizTheme: Theme | null
   setPlayTheme: (_theme: Theme | null) => void
   /** True once a complete theme is available. */
   loaded: boolean
@@ -14,6 +15,8 @@ interface ThemeState {
 // A quiz may change the design, but only the global editor owns the skeleton files.
 const playTheme = (theme: Theme, global: Theme): Theme => ({
   ...theme,
+  characterMode: theme.characterMode ?? global.characterMode
+    ?? (getCustomLogo(global.logo) || getCustomAppTitle(global.appTitle) ? "off" : undefined),
   customCssEnabled: global.customCssEnabled,
   customJsEnabled: global.customJsEnabled,
   skeletonVersion: global.skeletonVersion,
@@ -22,15 +25,16 @@ const playTheme = (theme: Theme, global: Theme): Theme => ({
 export const useThemeStore = create<ThemeState>((set, get) => ({
   theme: DEFAULT_THEME,
   globalTheme: null,
+  quizTheme: null,
   loaded: false,
   setPlayTheme: (theme) => set((state) => {
     const global = state.globalTheme ?? state.theme
     return theme
-      ? { globalTheme: global, theme: playTheme(theme, global) }
-      : { globalTheme: null, theme: global }
+      ? { globalTheme: global, quizTheme: theme, theme: playTheme(theme, global) }
+      : { globalTheme: null, quizTheme: null, theme: global }
   }),
   setTheme: (theme) => set((state) => ({
-    ...(state.globalTheme ? { globalTheme: theme, theme: playTheme(state.theme, theme) } : { theme }),
+    ...(state.quizTheme ? { globalTheme: theme, theme: playTheme(state.quizTheme, theme) } : { theme }),
     loaded: true,
   })),
   initializeTheme: (theme) => {

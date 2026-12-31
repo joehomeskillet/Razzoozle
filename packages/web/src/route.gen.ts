@@ -18,10 +18,12 @@ import { Route as authIndexRouteImport } from './pages/(auth)/index'
 import { Route as SatelliteGameIdRouteImport } from './pages/satellite/$gameId'
 import { Route as RIdRouteImport } from './pages/r/$id'
 import { Route as PartyEditorRouteImport } from './pages/party/editor'
+import { Route as PartyDesignRouteImport } from './pages/party/design'
 import { Route as PartyGameIdRouteImport } from './pages/party/$gameId'
 import { Route as ManagerConfigRouteImport } from './pages/manager/config'
 import { Route as DisplayPlayRouteImport } from './pages/display/play'
 import { Route as DisplayEditorRouteImport } from './pages/display/editor'
+import { Route as DisplayDesignRouteImport } from './pages/display/design'
 import { Route as ManagerQuizzLayoutRouteImport } from './pages/manager/quizz/layout'
 import { Route as ManagerQuizzIndexRouteImport } from './pages/manager/quizz/index'
 import { Route as authManagerIndexRouteImport } from './pages/(auth)/manager/index'
@@ -78,6 +80,11 @@ const PartyEditorRoute = PartyEditorRouteImport.update({
   path: '/party/editor',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PartyDesignRoute = PartyDesignRouteImport.update({
+  id: '/party/design',
+  path: '/party/design',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PartyGameIdRoute = PartyGameIdRouteImport.update({
   id: '/party/$gameId',
   path: '/party/$gameId',
@@ -96,6 +103,11 @@ const DisplayPlayRoute = DisplayPlayRouteImport.update({
 const DisplayEditorRoute = DisplayEditorRouteImport.update({
   id: '/editor',
   path: '/editor',
+  getParentRoute: () => DisplayLayoutRoute,
+} as any)
+const DisplayDesignRoute = DisplayDesignRouteImport.update({
+  id: '/design',
+  path: '/design',
   getParentRoute: () => DisplayLayoutRoute,
 } as any)
 const ManagerQuizzLayoutRoute = ManagerQuizzLayoutRouteImport.update({
@@ -159,10 +171,12 @@ const QuizzIdAssignmentAssignmentIdRoute =
 export interface FileRoutesByFullPath {
   '/display': typeof DisplayLayoutRouteWithChildren
   '/manager/quizz': typeof ManagerQuizzLayoutRouteWithChildren
+  '/display/design': typeof DisplayDesignRoute
   '/display/editor': typeof DisplayEditorRoute
   '/display/play': typeof DisplayPlayRoute
   '/manager/config': typeof ManagerConfigRouteWithChildren
   '/party/$gameId': typeof PartyGameIdRoute
+  '/party/design': typeof PartyDesignRoute
   '/party/editor': typeof PartyEditorRoute
   '/r/$id': typeof RIdRoute
   '/satellite/$gameId': typeof SatelliteGameIdRoute
@@ -182,10 +196,12 @@ export interface FileRoutesByFullPath {
   '/quizz/$id/assignment/$assignmentId': typeof QuizzIdAssignmentAssignmentIdRoute
 }
 export interface FileRoutesByTo {
+  '/display/design': typeof DisplayDesignRoute
   '/display/editor': typeof DisplayEditorRoute
   '/display/play': typeof DisplayPlayRoute
   '/manager/config': typeof ManagerConfigRouteWithChildren
   '/party/$gameId': typeof PartyGameIdRoute
+  '/party/design': typeof PartyDesignRoute
   '/party/editor': typeof PartyEditorRoute
   '/r/$id': typeof RIdRoute
   '/satellite/$gameId': typeof SatelliteGameIdRoute
@@ -209,10 +225,12 @@ export interface FileRoutesById {
   '/(auth)': typeof authLayoutRouteWithChildren
   '/display': typeof DisplayLayoutRouteWithChildren
   '/manager/quizz': typeof ManagerQuizzLayoutRouteWithChildren
+  '/display/design': typeof DisplayDesignRoute
   '/display/editor': typeof DisplayEditorRoute
   '/display/play': typeof DisplayPlayRoute
   '/manager/config': typeof ManagerConfigRouteWithChildren
   '/party/$gameId': typeof PartyGameIdRoute
+  '/party/design': typeof PartyDesignRoute
   '/party/editor': typeof PartyEditorRoute
   '/r/$id': typeof RIdRoute
   '/satellite/$gameId': typeof SatelliteGameIdRoute
@@ -236,10 +254,12 @@ export interface FileRouteTypes {
   fullPaths:
     | '/display'
     | '/manager/quizz'
+    | '/display/design'
     | '/display/editor'
     | '/display/play'
     | '/manager/config'
     | '/party/$gameId'
+    | '/party/design'
     | '/party/editor'
     | '/r/$id'
     | '/satellite/$gameId'
@@ -259,10 +279,12 @@ export interface FileRouteTypes {
     | '/quizz/$id/assignment/$assignmentId'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/display/design'
     | '/display/editor'
     | '/display/play'
     | '/manager/config'
     | '/party/$gameId'
+    | '/party/design'
     | '/party/editor'
     | '/r/$id'
     | '/satellite/$gameId'
@@ -285,10 +307,12 @@ export interface FileRouteTypes {
     | '/(auth)'
     | '/display'
     | '/manager/quizz'
+    | '/display/design'
     | '/display/editor'
     | '/display/play'
     | '/manager/config'
     | '/party/$gameId'
+    | '/party/design'
     | '/party/editor'
     | '/r/$id'
     | '/satellite/$gameId'
@@ -314,6 +338,7 @@ export interface RootRouteChildren {
   ManagerQuizzLayoutRoute: typeof ManagerQuizzLayoutRouteWithChildren
   ManagerConfigRoute: typeof ManagerConfigRouteWithChildren
   PartyGameIdRoute: typeof PartyGameIdRoute
+  PartyDesignRoute: typeof PartyDesignRoute
   PartyEditorRoute: typeof PartyEditorRoute
   RIdRoute: typeof RIdRoute
   SatelliteGameIdRoute: typeof SatelliteGameIdRoute
@@ -392,6 +417,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PartyEditorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/party/design': {
+      id: '/party/design'
+      path: '/party/design'
+      fullPath: '/party/design'
+      preLoaderRoute: typeof PartyDesignRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/party/$gameId': {
       id: '/party/$gameId'
       path: '/party/$gameId'
@@ -418,6 +450,13 @@ declare module '@tanstack/react-router' {
       path: '/editor'
       fullPath: '/display/editor'
       preLoaderRoute: typeof DisplayEditorRouteImport
+      parentRoute: typeof DisplayLayoutRoute
+    }
+    '/display/design': {
+      id: '/display/design'
+      path: '/design'
+      fullPath: '/display/design'
+      preLoaderRoute: typeof DisplayDesignRouteImport
       parentRoute: typeof DisplayLayoutRoute
     }
     '/manager/quizz': {
@@ -515,12 +554,14 @@ const authLayoutRouteWithChildren = authLayoutRoute._addFileChildren(
 )
 
 interface DisplayLayoutRouteChildren {
+  DisplayDesignRoute: typeof DisplayDesignRoute
   DisplayEditorRoute: typeof DisplayEditorRoute
   DisplayPlayRoute: typeof DisplayPlayRoute
   DisplayIndexRoute: typeof DisplayIndexRoute
 }
 
 const DisplayLayoutRouteChildren: DisplayLayoutRouteChildren = {
+  DisplayDesignRoute: DisplayDesignRoute,
   DisplayEditorRoute: DisplayEditorRoute,
   DisplayPlayRoute: DisplayPlayRoute,
   DisplayIndexRoute: DisplayIndexRoute,
@@ -561,6 +602,7 @@ const rootRouteChildren: RootRouteChildren = {
   ManagerQuizzLayoutRoute: ManagerQuizzLayoutRouteWithChildren,
   ManagerConfigRoute: ManagerConfigRouteWithChildren,
   PartyGameIdRoute: PartyGameIdRoute,
+  PartyDesignRoute: PartyDesignRoute,
   PartyEditorRoute: PartyEditorRoute,
   RIdRoute: RIdRoute,
   SatelliteGameIdRoute: SatelliteGameIdRoute,

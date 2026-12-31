@@ -22,6 +22,7 @@ const AvToggles = ({ onMuteChange }: { onMuteChange?: (_muted: boolean) => void 
       <Button
         variant="stage"
         size="icon"
+        className="rounded-sm border-0"
         onClick={() => {
           toggleMuted()
           onMuteChange?.(useSoundStore.getState().muted)
@@ -43,6 +44,7 @@ const AvToggles = ({ onMuteChange }: { onMuteChange?: (_muted: boolean) => void 
       <Button
         variant="stage"
         size="icon"
+        className="rounded-sm border-0"
         disabled={!hapticsSupported}
         onClick={() => {
           const wasEnabled = hapticsEnabled

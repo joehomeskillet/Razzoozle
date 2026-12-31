@@ -9,6 +9,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
 import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/presenterStates"
+import { forgetPause, observePause } from "@razzoozle/web/features/game/utils/pauseWitness"
 import { useCallback, useEffect, useRef } from "react"
 
 interface ManagerGameSessionOptions {
@@ -120,6 +121,7 @@ export const useManagerGameSession = (
   // from one game to another must not reuse the previous game's id.
   const confirmedByGameRef = useRef(new Map<string, string>())
   const readOnlyGamesRef = useRef(new Set<string>())
+  const inLobby = useRef(false)
 
   useEffect(() => {
     if (!requestControl || !gameId) return
@@ -162,6 +164,7 @@ export const useManagerGameSession = (
   })
 
   useEvent(EVENTS.DISPLAY.PAUSED, (data) => {
+    if (data.gameId === shownGameId) observePause(data.paused)
     setGamePaused(data.gameId, data.paused)
   })
   useEvent(EVENTS.DISPLAY.RECAP, (data) => {
@@ -170,7 +173,13 @@ export const useManagerGameSession = (
 
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
     if (name in GAME_STATE_COMPONENTS_MANAGER) {
-      setStatus(name, data)
+      observePause(name === "PAUSED")
+      // A raw status on a paired display can be a replay. Only animate a start observed from its lobby.
+      const screenData = name === STATUS.SHOW_START && data && inLobby.current
+        ? { ...data, witnessedStart: true }
+        : data
+      inLobby.current = name === STATUS.SHOW_ROOM
+      setStatus(name, screenData)
     } else {
       // Unknown state name — without this branch the previous component would
       // stay mounted forever (silent no-op). Log it so the mismatch is
@@ -202,6 +211,11 @@ export const useManagerGameSession = (
     })
   }, [gameId, requestControl, socket])
 
+  useEvent("disconnect", () => {
+    inLobby.current = false
+    forgetPause()
+  })
+
   useEvent("connect", () => {
     onConnect?.()
 
@@ -231,6 +245,9 @@ export const useManagerGameSession = (
       }
       setAwaitingSync(Boolean(requestControl && !hasControl))
       setGameId(reconnectGameId)
+      forgetPause()
+      observePause(reconnectStatus.name === "PAUSED")
+      inLobby.current = reconnectStatus.name === STATUS.SHOW_ROOM
       setStatus(reconnectStatus.name, reconnectStatus.data)
       setPlayers(players)
       setQuestionStates(currentQuestion)
@@ -258,6 +275,7 @@ export const useManagerGameSession = (
   }, [reconnectIfConnected, requestControl, socket, gameId, reconnect, setAwaitingSync])
 
   useEvent(EVENTS.GAME.RESET, (message, endedGameId, retainedGameId) => {
+    inLobby.current = false
     if (onReset) {
       onReset(message, endedGameId, retainedGameId)
 

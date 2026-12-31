@@ -145,28 +145,6 @@ export function deriveHotStreakTeamIds(
   return hot
 }
 
-/**
- * Rubik has no OpenType `zero` feature, so `slashed-zero` has no effect on it.
- * Each zero carries Rubik's fraction slash (as tall as the digits) instead.
- */
-const Numerals = ({ children }: { children: string }) =>
-  children.split(/(0)/).map((part, index) =>
-    part === "0" ? (
-      <span
-        key={index}
-        data-slashed-zero
-        className="relative inline-block"
-      >
-        0
-        <span aria-hidden="true" className="absolute top-0 left-1/2 -translate-x-1/2">
-          ⁄
-        </span>
-      </span>
-    ) : (
-      part
-    ),
-  )
-
 /** The sky on the left of the climbers, on every step. The host has less of it. */
 const HINT_WIDTH = "max(24vw, 14rem)"
 
@@ -274,7 +252,7 @@ const PyramidTeamRankRow = ({
             data-hot-streak={isHotStreak ? "true" : "false"}
             data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
-            className="inline-flex shrink-0 items-center gap-[0.3em] rounded-full border border-hairline bg-surface px-[0.6em] py-[0.15em] font-display text-stage-label leading-tight font-semibold text-field-ink tabular-nums"
+            className="inline-flex shrink-0 items-center gap-[0.3em] rounded-sm border-2 border-hairline bg-surface px-[0.6em] py-[0.15em] font-display text-stage-label leading-tight font-semibold text-field-ink tabular-nums"
           >
             <span className="sr-only">{progressAria}</span>
             {ratioAria ? <span className="sr-only">{ratioAria}</span> : null}
@@ -285,13 +263,13 @@ const PyramidTeamRankRow = ({
               <span className="sr-only">{finalStretchAria}</span>
             ) : null}
             <span aria-hidden="true" className="font-bold">
-              <Numerals>{`#${team.rank}`}</Numerals>
+              #{team.rank}
             </span>
             {dotClass ? (
               <span
                 aria-hidden="true"
                 data-testid={`pyramid-team-dot-${team.teamId}`}
-                className={`h-[0.6em] w-[0.6em] shrink-0 rounded-full ${dotClass}`}
+                className={`h-[0.6em] w-[0.6em] shrink-0 ${dotClass}`}
               />
             ) : null}
             <span aria-hidden="true">{team.name}</span>
@@ -316,7 +294,7 @@ const PyramidTeamRankRow = ({
               </span>
             ) : null}
             <span aria-hidden="true" className="opacity-70">
-              <Numerals>{`${safeStep}/${safeStepCount}`}</Numerals>
+              {safeStep}/{safeStepCount}
             </span>
             {ratioPercent !== null ? (
               <span
@@ -325,7 +303,7 @@ const PyramidTeamRankRow = ({
                 // Without it four cards take two rows on a phone instead of four.
                 className="opacity-70 max-sm:hidden"
               >
-                <Numerals>{`${ratioPercent}%`}</Numerals>
+                {ratioPercent}%
               </span>
             ) : null}
           </li>
@@ -350,6 +328,7 @@ export interface PyramidPresenterHudProps extends Omit<
   isFinalStretch?: boolean
   variant?: "overlay" | "flow"
   className?: string
+  rules?: "intro" | "finale"
 }
 
 /**
@@ -376,6 +355,7 @@ export const PyramidPresenterHud = ({
   answerCounter,
   phaseIndicator,
   statusBanner,
+  rules,
   variant = "overlay",
   className = "",
   ...experienceHudProps
@@ -396,7 +376,7 @@ export const PyramidPresenterHud = ({
         aria-label={regionLabel}
         className={`relative h-full w-full bg-transparent ${className}`.trim()}
       >
-        {showRankRow || statusBanner ? (
+        {showRankRow || statusBanner || rules ? (
           <div
             data-testid="pyramid-rank-row-slot"
             className="pointer-events-none absolute z-20"
@@ -419,11 +399,11 @@ export const PyramidPresenterHud = ({
               <div data-testid="pyramid-event-banner" className="pointer-events-auto mt-1" style={{ maxWidth: HINT_WIDTH }}>
                 <StatusBanner {...statusBanner} />
               </div>
-            ) : teams.some((team) => team.step > 0) && (
+            ) : rules && (
               <p
-                // An upright screen has no sky beside the climbers, so there it is only read out.
+                // The 16:9 introduction art is at most half the screen height.
                 className="mt-1 w-fit rounded-theme bg-surface px-2.5 py-1 text-stage-label leading-[1.15] font-medium text-field-ink portrait:sr-only"
-                style={{ maxWidth: HINT_WIDTH }}
+                style={{ maxWidth: rules === "intro" ? "min(24vw, max(9.5rem, calc(50vw - 45vh - 1rem)))" : HINT_WIDTH }}
               >
                 {t("game:finalResults.pyramidRanking")}
               </p>

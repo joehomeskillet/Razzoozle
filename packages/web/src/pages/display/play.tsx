@@ -1,5 +1,6 @@
 import {
   DISPLAY_HEARTBEAT_INTERVAL_MS,
+  DISPLAY_PIN_GAME_STORAGE_KEY,
   DISPLAY_TOKEN_STORAGE_KEY,
   EVENTS,
 } from "@razzoozle/common/constants"
@@ -7,10 +8,10 @@ import { STATUS } from "@razzoozle/common/types/game/status"
 import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Button, { buttonClass } from "@razzoozle/web/components/Button"
 import ErrorBoundary from "@razzoozle/web/components/ErrorBoundary"
-import Loader from "@razzoozle/web/components/Loader"
 import PinInput from "@razzoozle/web/components/PinInput"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import { ExperiencePauseNotice } from "@razzoozle/web/features/game/components/display/ExperiencePauseNotice"
+import { WaitingFigure } from "@razzoozle/web/features/game/components/display/WaitingFigure"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
   useSocket,
@@ -44,7 +45,6 @@ import { useTranslation } from "react-i18next"
 
 const PIN_LENGTH = 6
 const PIN_STORAGE_KEY = "display.pin"
-const PIN_GAME_STORAGE_KEY = "display.pinGameId"
 
 // A manager session, or a satellite handshake that still carries its token,
 // reconnects through manager:reconnect. A URL token is removed at startup, so
@@ -114,7 +114,7 @@ const DisplayPlayPage = () => {
   )
   const [gameId, setGameId] = useState(() =>
     pin
-      ? window.sessionStorage.getItem(PIN_GAME_STORAGE_KEY) ?? undefined
+      ? window.sessionStorage.getItem(DISPLAY_PIN_GAME_STORAGE_KEY) ?? undefined
       : gameIdParam,
   )
   const [pinDraft, setPinDraft] = useState("")
@@ -207,7 +207,7 @@ const DisplayPlayPage = () => {
     heldStatus.current = null
     setDisplayMuted(null)
     window.sessionStorage.removeItem(PIN_STORAGE_KEY)
-    window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
+    window.sessionStorage.removeItem(DISPLAY_PIN_GAME_STORAGE_KEY)
     void navigate({ to: "/display", replace: true })
   }
 
@@ -231,7 +231,7 @@ const DisplayPlayPage = () => {
     if (successGameId) {
       if (pin) {
         window.sessionStorage.removeItem(DISPLAY_TOKEN_STORAGE_KEY)
-        window.sessionStorage.setItem(PIN_GAME_STORAGE_KEY, successGameId)
+        window.sessionStorage.setItem(DISPLAY_PIN_GAME_STORAGE_KEY, successGameId)
       }
       setGameId(successGameId)
     }
@@ -269,7 +269,7 @@ const DisplayPlayPage = () => {
     setExperienceTransition(null)
     useManagerStore.setState({ gameId: null })
     window.sessionStorage.removeItem(PIN_STORAGE_KEY)
-    window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
+    window.sessionStorage.removeItem(DISPLAY_PIN_GAME_STORAGE_KEY)
     setPairingLost(false)
     setGameId(undefined)
     setPin(null)
@@ -433,16 +433,7 @@ const DisplayPlayPage = () => {
   // flower_battle (crit-1): the manager's own screen never showed the bug
   // because broadcast_status backfills it a raw STATUS directly.
   if (waitingForGame) {
-    return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] pb-[var(--landscape-h,0px)] text-center text-scene-fg">
-        <Loader className="h-[12vh]" />
-        <p className="text-stage-value font-bold">
-          {t("display:waitingForGame", {
-            defaultValue: "Waiting for the game to start…",
-          })}
-        </p>
-      </div>
-    )
+    return <WaitingFigure bleed={false} />
   }
 
   // GameWrapper with `manager` chrome but `controls={false}` → a clean,
@@ -470,8 +461,8 @@ const DisplayPlayPage = () => {
         <ErrorBoundary resetKey={showExperience ? experienceTransition : visibleStatus}>
           {showExperience && experienceTransition ? (
             <>
-              <ExperienceDisplay data={experienceTransition} />
-              {isPaused && <ExperiencePauseNotice />}
+              <ExperienceDisplay data={experienceTransition} paused={isPaused} />
+              {isPaused && <ExperiencePauseNotice overScene />}
             </>
           ) : (
             visibleStatus &&

@@ -1,15 +1,17 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { DISPLAY_PIN_GAME_STORAGE_KEY, EVENTS } from "@razzoozle/common/constants"
 import ErrorBoundary from "@razzoozle/web/components/ErrorBoundary"
 import ErrorPage from "@razzoozle/web/components/ErrorPage"
-import { Landscape } from "@razzoozle/web/components/Landscape"
-import { useLandscapeHeight } from "@razzoozle/web/components/landscapeFit"
+import { FigureScene } from "@razzoozle/web/components/FigureScene"
+import { figuresFor, useLandscapeHeight } from "@razzoozle/web/components/landscapeFit"
 import Loader from "@razzoozle/web/components/Loader"
 import NotFound from "@razzoozle/web/components/NotFound"
+import { useCharacters } from "@razzoozle/web/features/characters/useCharacters"
 import {
   SocketProvider,
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { applyTheme, fetchTheme, registerScene, type Surface } from "@razzoozle/web/features/theme/apply"
 import { receiveTheme } from "@razzoozle/web/features/theme/receiveTheme"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
@@ -34,23 +36,59 @@ const surfaceFromPath = (pathname: string): Surface => {
   return match ? (match[1] ? "stage" : "phone") : "console"
 }
 
-/** Holds the place at the bottom of the screen. The footers of a phone stay below it. */
-const LandscapeSlot = ({ height, bottom, children }: { height: number; bottom: string; children: ReactNode }) => {
-  useLayoutEffect(() => {
-    const { style } = document.documentElement
-    style.setProperty("--landscape-h", `${height}px`)
-    return () => style.setProperty("--landscape-h", "0px")
-  }, [height])
-
-  return <div className={`landscape pointer-events-none fixed inset-x-0 -z-10 ${bottom}`} style={{ height }}>{children}</div>
+interface SlotProps {
+  height: number
+  /** What the page leaves free for it. */
+  place: number
+  bottom: string
+  /** Id of the game, else the path. A paired beamer shows many games on one path. */
+  game: string
+  /** Games whose waiting room was seen since the page was loaded, and the one it was loaded on. */
+  entered: Set<string>
+  moving: boolean
+  children: ReactNode
 }
 
-export const ThemedBackdrop = () => {
-  const { theme, loaded, globalTheme } = useThemeStore()
+/** Holds the place at the bottom of the screen. The footers of a phone stay below it. */
+const LandscapeSlot = ({ height, place, bottom, game, entered, moving, children }: SlotProps) => {
+  // The figures come up when a game is entered, not when a reload, a new connection or the
+  // next question brings them back. index.css plays it in the waiting room only.
+  const [first] = useState(() => !entered.has(game))
+  useEffect(() => {
+    // On the way to a game this mounts once in the scene of the page before.
+    if (document.documentElement.getAttribute("data-scene") === "lobby") entered.add(game)
+  }, [entered, game])
+
+  useLayoutEffect(() => {
+    const { style } = document.documentElement
+    style.setProperty("--landscape-h", `${place}px`)
+    return () => style.setProperty("--landscape-h", "0px")
+  }, [place])
+
+  return (
+    <div
+      className={`landscape pointer-events-none fixed inset-x-0 -z-10 overflow-hidden ${bottom}`}
+      style={{ height }}
+      data-rise={(first && moving) || undefined}
+    >
+      {children}
+    </div>
+  )
+}
+
+export const ThemedBackdrop = ({ gameId }: { gameId?: string }) => {
+  const { theme, loaded, quizTheme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const surface = surfaceFromPath(pathname)
   const height = useLandscapeHeight(surface)
   const [showFallback, setShowFallback] = useState(false)
+  const game = gameId ?? pathname
+  const [entered] = useState(() => {
+    // A beamer that joined by PIN learns its game anew after a reload.
+    const kept = pathname.startsWith("/display/play") && globalThis.sessionStorage?.getItem(DISPLAY_PIN_GAME_STORAGE_KEY)
+    return new Set(kept ? [game, kept] : [game])
+  })
+  const enteringPin = usePlayerStore((state) => !state.player) && pathname === "/"
 
   useEffect(() => {
     if (loaded) return
@@ -60,21 +98,30 @@ export const ThemedBackdrop = () => {
 
   const phone = surface === "phone"
   // The assignment page does not keep its place free yet (--landscape-h).
-  const shown = height > 0 && !pathname.includes("/assignment/") &&
-    theme.backgrounds?.animated?.[phone ? "playerGame" : "managerGame"]?.type !== "none"
-  // A phone shows the picture once the theme has arrived or four seconds have passed: the
-  // theme can switch it off. Its place is free from the start, so the page does not jump.
-  const waiting = phone && !loaded && !globalTheme && !showFallback
+  const shown = height > 0 && !pathname.includes("/assignment/")
+  // The figures come with the global design or after four seconds: it can switch them off, also
+  // for a quiz whose own design has no choice. Their place is free from the start.
+  const waiting = !loaded && !showFallback && quizTheme?.characterMode === undefined
   // Own CSS never reaches the PIN and the sign-in: a mistake there would lock everyone out.
   const isEntry = phone && (pathname === "/" || pathname.startsWith("/manager"))
+  const characters = useCharacters(isEntry ? "entry" : "lobby")
   const safeCss = isEntry ? "" : sanitizeAnimatedCss(theme.backgrounds?.animatedCss)
+  const figures = shown && figuresFor(phone ? "phone" : "stage", window.innerWidth, window.innerHeight)
+  // On an upright tablet the form stays in the middle, the pair stands in the empty corners.
+  const place = isEntry && figures === "pair" && window.innerWidth < window.innerHeight ? 0 : height
   const bottom = isEntry ? "bottom-17.5 sm:bottom-19" : "bottom-[var(--landscape-bottom,0px)]"
 
   return (
     <>
-      {shown && (
-        <LandscapeSlot height={height} bottom={bottom}>
-          {!waiting && <Landscape surface={phone && window.innerWidth < window.innerHeight ? "phone" : "stage"} />}
+      {figures && (
+        <LandscapeSlot key={game} height={height} place={place} bottom={bottom} game={game} entered={entered} moving={characters === "full"}>
+          {!waiting && characters !== "off" && (
+            <FigureScene
+              figures={figures}
+              question={enteringPin}
+              neutral={isEntry && pathname !== "/"}
+            />
+          )}
         </LandscapeSlot>
       )}
       {safeCss && <style>{safeCss}</style>}
@@ -90,7 +137,7 @@ const GameLayout = () => {
   const motion = surface === "console" ? "normal" : theme.motionMode ?? "normal"
   // The outlet may already own a scene when the root's layout effect runs.
   useLayoutEffect(() => registerScene([/^\/(?:manager\/?)?$/.test(pathname) ? "start" : "work", surface], 0), [pathname, surface])
-  usePlayTheme(pathname)
+  const gameId = usePlayTheme(pathname)
   // Both editors seed their draft on mount and save a complete theme.
   const waitingForTheme = (!loaded || globalTheme) && /^\/manager\/config\/(design|dev)\/?$/.test(pathname)
   const { t } = useTranslation()
@@ -137,7 +184,7 @@ const GameLayout = () => {
         {t("common:skipToContent")}
       </a>
       <main id="main" className="antialiased">
-        <ThemedBackdrop />
+        <ThemedBackdrop gameId={gameId} />
         {waitingForTheme ? <Loader className="mx-auto my-8 size-10 text-ink-subtle" /> : <Outlet />}
       </main>
     </MotionConfig>
@@ -145,10 +192,10 @@ const GameLayout = () => {
 }
 
 const Root = () => {
-  // The frames of «Ansehen» share the client ID of the editor around them, a connection of their
+  // The frames of «Ansehen» and of the design preview share the client ID of the editor around them, a connection of their
   // own would push that one out. Without the provider connect() does nothing.
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const Connection = /^\/(?:display|party)\/editor\/?$/.test(pathname) ? Fragment : SocketProvider
+  const Connection = /^\/(?:display|party)\/(?:editor|design)\/?$/.test(pathname) ? Fragment : SocketProvider
   return (
     <Connection>
       {/* Top-level safety net for non-router render errors. The router's own

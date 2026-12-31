@@ -43,6 +43,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
   useParams: () => ({ gameId: "game" }),
   useBlocker: () => ({ status: "idle" }),
+  useRouterState: ({ select }: { select: (_state: object) => unknown }) => select({ location: { pathname: "/party/game" } }),
 }))
 vi.mock("react-hot-toast", () => {
   const toast = { success: vi.fn(), error: vi.fn() }
@@ -197,6 +198,23 @@ it("draft_survives_connection_loss", async () => {
   tap(byId("type-answer-submit"))
   tap(byId("type-answer-submit"))
   expect(answers()).toMatchObject([{ data: { answerText: "Vierwaldstä", questionIndex: 1 } }])
+})
+
+it("a_sent_number_says_so_on_its_button_until_the_server_has_it", async () => {
+  await open(choice({ question: "Wie lang ist die Aare?", type: "mathematik", answers: undefined }))
+  const label = () => words(byId("mathematik-submit").children)
+  act(() => byId("mathematik-input").onChange({ target: { value: "290" } }))
+  expect(label()).toBe("Abgeben")
+  // A lost connection has its own words.
+  connect(false)
+  expect(label()).toBe("Abgeben")
+  connect(true)
+  await reconnected({ status: { name: STATUS.SELECT_ANSWER, data: usePlayerStore.getState().status!.data } })
+  tap(byId("mathematik-submit"))
+  expect(label()).toBe(game.sending)
+  expect(byId("mathematik-submit").disabled).toBe(true)
+  await acknowledge(true)
+  expect(label()).toBe("Abgeben")
 })
 
 it("a_connection_alone_opens_nothing", async () => {
@@ -607,7 +625,7 @@ it("mixes_the_steps_per_person_and_sends_the_authored_index", async () => {
   const options = ["Aarau", "Bern", "Chur", "Delsberg", "Engelberg", "Frauenfeld"]
   await open(choice({ type: "matching", answers: undefined, matchItems: [{ label: "Kanton Bern", options }, { label: "Jura", options }] }))
   const tiles = (step: number) => findAll((p) => String(p["data-testid"]).startsWith(`slot-option-${step}-`))
-  const shown = (step: number) => tiles(step).map((p) => String((p.children as { props: { text: string } }).props.text))
+  const shown = (step: number) => tiles(step).map((p) => String([p.children as { props: { text: string } }].flat()[0].props.text))
   const order = shown(0)
   expect(order).not.toEqual(options)
   expect([...order].sort()).toEqual(options)
@@ -633,12 +651,12 @@ it("shows only new jokers on their result alongside a trophy, never over the tea
   await status(STATUS.SHOW_RESULT, data)
   const grant = { gameId: "game", teamId: "blue", itemId: "skip", newCount: 2 }
   await settle(() => fire(EVENTS.PLAYER.ITEM_GRANTED, grant))
-  expect(text()).toContain("Überspringen gesammelt! (2)")
+  expect(text()).toContain("Neu: Überspringen 2")
   expect(text()).not.toContain("Ihr steht auf Stufe")
   await settle(() => fire(EVENTS.PLAYER.ITEM_GRANTED, { ...grant, itemId: "push-down" }))
   await settle(() => fire(EVENTS.PLAYER.ITEM_GRANTED, { ...grant, newCount: 3 }))
   expect(text()).toContain("Neue Trophäe")
-  expect(text()).toContain("Neu · Überspringen 3 · Zurückwerfen 2")
+  expect(text()).toContain("Neu: Überspringen 3, Zurückwerfen 2")
   expect(text()).not.toContain("Überspringen 2")
   expect(toast.success).not.toHaveBeenCalled()
 

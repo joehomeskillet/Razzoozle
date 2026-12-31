@@ -3,7 +3,7 @@
   "enterCode": "Starte ein Spiel, tippe oben auf «Beamer» und gib diesen Code ein",
   "registering": "Anzeige wird vorbereitet …",
   "waitingForManager": "Warten, bis die Lehrperson den Code eingibt …",
-  "waitingForGame": "Warten auf den Spielstart …",
+  "waitingForGame": "Warten auf den Spielstart …",
   "defaultName": "Beamer",
   "pairingLost": "Die Verbindung zum Spiel wurde getrennt. Kopple die Anzeige erneut.",
   "pairAgain": "Erneut koppeln",

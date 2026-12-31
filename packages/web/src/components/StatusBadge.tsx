@@ -1,6 +1,7 @@
 import clsx from "clsx"
 import type { PropsWithChildren } from "react"
 import { twMerge } from "@razzoozle/web/utils/twMerge"
+import { chipBase } from "./manager/Badge"
 
 export type StatusType = "online" | "offline" | "pending"
 
@@ -14,8 +15,7 @@ type Props = PropsWithChildren & {
  * Shared base applied to every status: consistent radius/padding, text styling,
  * and inline-flex layout for icon + text alignment.
  */
-const baseClasses =
-  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+const baseClasses = clsx(chipBase, "gap-1.5")
 
 /**
  * Status-variant classes mapped from --status-* CSS tokens.

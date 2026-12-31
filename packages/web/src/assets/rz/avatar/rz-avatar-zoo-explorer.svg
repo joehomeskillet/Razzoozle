@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#A3E1C0"/></g>
+<g transform="translate(128 128) rotate(8)"><g data-rz-figure="zoo"><g data-rz-part="body"><path d="M-91 84.2318C-98 11 -60 -51 0 -51C60 -51 98 11 91 84.2318L91 84.2318 A124 124 0 0 1 -91 84.2318Z" fill="#FF9A49" /></g>
+<g transform="translate(-4 33) scale(0.79)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-13" data-rest-y="2"><g data-rz-iris=""><circle cx="-9.49" cy="1.46" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-13" cy="2" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-13" data-rest-y="2"><g data-rz-iris=""><circle cx="-9.49" cy="1.46" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-13" cy="2" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="safari"><path d="M-74 -26Q-64 -90 0 -90Q64 -90 74 -26Z" fill="#FFF3D5" /><path d="M-40 -44Q-37 -67 -23 -79M40 -44Q37 -67 23 -79" fill="none" stroke="#EAC277" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><rect x="-73" y="-48" width="146" height="25" rx="6" fill="#167B71"/><path d="M-77 -40Q-116 -30 -103 -11Q-2 -21 103 -11Q116 -30 77 -40Q0 -32 -77 -40Z" fill="#E0A54D" /><path d="M-77 -40Q-108 -34 -107 -19Q0 -32 107 -19Q108 -34 77 -40Z" fill="#FFF3D5" /><path d="M42 -37Q32 -78 77 -82Q81 -45 42 -37Z" fill="#167B71" /><path d="M46 -37Q70 -63 97 -51Q88 -25 46 -37Z" fill="#48AF62" /><path d="M46 -38L65 -66" fill="none" stroke="#91E2D0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+</g>
+</svg>

@@ -57,7 +57,7 @@ export function ${PascalName}({
   children,
 }: ${PascalName}Props) {
   return (
-    <section className="rounded-xl border border-line bg-surface-2 p-5 shadow-sm">
+    <section className="rounded-xl border border-line bg-surface-2 p-5">
       <header className="flex items-center justify-between gap-4 border-b border-line pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">

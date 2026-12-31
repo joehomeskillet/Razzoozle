@@ -264,6 +264,7 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
           variant="overlay"
           teams={teamSteps}
           stepCount={stepCount}
+          rules={data.phase === "game_complete" ? "finale" : data.phase === "intro" && data.answered === 0 ? "intro" : undefined}
           isFinalStretch={isFinalStretch}
           phaseIndicator={audience === "display" || (data.phase === "question" && countdown) ? phaseIndicator : undefined}
           countdown={data.phase === "question" ? countdown : undefined}

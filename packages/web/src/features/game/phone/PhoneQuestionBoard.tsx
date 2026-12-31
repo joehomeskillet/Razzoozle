@@ -24,17 +24,17 @@ interface QuestionParts {
   /** A message on the edge, such as that an answer did not arrive. */
   note?: ReactNode
   /** The verdict, where it stands on the question itself. The field can then send nothing more. */
-  outcome?: { tone: BoardProps["tone"]; text: ReactNode }
+  outcome?: { tone: BoardProps["tone"]; text: ReactNode; figure?: ReactNode }
 }
 
 const QuestionContext = createContext<QuestionParts | null>(null)
 
 /** What can be tapped has an answer colour, so the empty place of an answer has the accent colour and a broken frame. */
-export const EMPTY_PLACE = "border-3 border-dashed border-current bg-brand-accent text-accent-contrast-text"
+export const EMPTY_PLACE = "border-2 border-dashed border-current bg-brand-accent text-accent-contrast-text"
 
 /** Where the answer goes: a frame with a «?» until something stands in it. */
 export const AnswerPlace = ({ children, className }: { children?: ReactNode; className?: string }) => (
-  <span data-place={children ? "filled" : "empty"} className={clsx("text-center", children ? "border-3 border-current" : EMPTY_PLACE, className)}>
+  <span data-place={children ? "filled" : "empty"} className={clsx("p-px text-center", children ? "border-2 border-current" : EMPTY_PLACE, className)}>
     {children || <span aria-hidden="true">?</span>}
   </span>
 )
@@ -126,6 +126,7 @@ export function AnswerBoard({ title, above, large, below, bar, edge, typing }: P
   const board = (
     <Board
       tone={outcome?.tone ?? "scene"}
+      figure={outcome?.figure}
       band={band}
       edge={edge}
       typing={typing && !outcome}

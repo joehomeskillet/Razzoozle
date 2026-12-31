@@ -1,7 +1,7 @@
 /**
  * TrophyGallery — shows all achievements grouped by tier.
- * Unlocked badges are shown as full-colour <AchievementBadge size="lg"> medallions
- * with a count badge. Locked badges are greyed/desaturated. Disabled achievements
+ * Unlocked trophies show their tier colour and count. Open trophies use the
+ * grey artwork. Disabled achievements
  * (manager config) are hidden entirely.
  * The standalone page uses the collected/open list when it supplies a back link.
  * Reads the {id: count} map persisted by Result.tsx in localStorage.
@@ -12,6 +12,7 @@ import type { MergedAchievement } from "@razzoozle/common/achievements"
 import Button, { buttonClass } from "@razzoozle/web/components/Button"
 import AchievementBadge from "@razzoozle/web/features/game/achievements/AchievementBadge"
 import { FitText } from "@razzoozle/web/features/game/phone/FitText"
+import { PhoneFigure } from "@razzoozle/web/features/game/phone/PhoneFigure"
 import {
   ACHIEVEMENT_META,
   TIER_GRADIENT,
@@ -43,7 +44,7 @@ export function readStoredAchievements(): Record<string, number> {
 }
 
 const COUNT_PILL =
-  "rounded-full border border-hairline bg-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-field-ink/70"
+  "rounded-sm border-2 border-hairline bg-surface px-1.75 py-0.25 text-xs font-semibold tabular-nums text-field-ink/70"
 
 const TROPHY_ACCENT = {
   "--field-bg": "var(--color-accent)",
@@ -79,7 +80,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
       <div className="flex items-center gap-2">
         <h3
           className={clsx(
-            "inline-block rounded-full px-3 py-0.5 text-xs font-semibold",
+            "inline-block rounded-sm px-3 py-0.5 text-xs font-semibold",
             TIER_GRADIENT[tier],
             TIER_TEXT[tier],
           )}
@@ -109,10 +110,10 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
               role="group"
               aria-label={`${display.name}${unlocked ? `, ${count}×` : `, ${t("game:locked")}`}`}
             >
-              {/* Medallion — only the medal fades when locked, so the text stays readable */}
               <AchievementBadge
                 id={meta.id}
                 tier={tier}
+                threshold={merged?.threshold}
                 size="lg"
                 label={display.name}
                 locked={!unlocked}
@@ -126,7 +127,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
               {/* Count badge — shown when unlocked (always show ×count) */}
               {unlocked && (
                 <span
-                  className="text-field-ink absolute top-2 right-2 rounded-full bg-surface px-1.5 py-0.5 text-xs font-bold tabular-nums"
+                  className="text-field-ink absolute top-2 right-2 rounded-sm bg-surface px-1.5 py-0.5 text-xs font-bold tabular-nums"
                   aria-hidden
                 >
                   ×{count}
@@ -207,7 +208,7 @@ const TrophyGallery = ({ back }: { back?: ReactNode }) => {
     return (
       <section
         aria-labelledby="trophies-heading"
-        className="phone-board"
+        className="phone-board relative"
         style={{
           "--phone-edge": emphasis ? "40%" : "auto",
           "--field-bg": "var(--surface)",
@@ -239,23 +240,29 @@ const TrophyGallery = ({ back }: { back?: ReactNode }) => {
             className="phone-board-below touch-pan-y touch-pinch-zoom"
           >
             {rows.length > 0 && (
-              <ul role="list" className="phone-bleed border-t-2 border-ink">
-                {rows.map(({ id }) => (
-                  <li
-                    key={id}
-                    data-testid="trophy-row"
-                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink px-5 py-3"
-                  >
-                    <span className="phone-row min-w-0 grow basis-32 wrap-anywhere">
-                      {trophyName(id, mergedList.find((item) => item.id === id), t, i18n.language)}
-                    </span>
-                    {!showingOpen && (
-                      <b className="phone-text max-w-full wrap-anywhere tabular-nums">
-                        {t("game:phone.trophies.earned", { count: counts[id], value: format(counts[id]) })}
-                      </b>
-                    )}
-                  </li>
-                ))}
+              <ul role="list" className="phone-bleed">
+                {rows.map(({ id }) => {
+                  const merged = mergedList.find((item) => item.id === id)
+                  return (
+                    <li
+                      key={id}
+                      data-testid="trophy-row"
+                      // Its line lies 1px over the row above, so that no text moves for the 2px.
+                      className="relative flex items-center gap-x-2 border-t-2 border-ink pl-5 not-first:-mt-px last:border-b-2"
+                    >
+                      <span className="phone-row min-w-0 flex-1 py-3 wrap-anywhere">
+                        {trophyName(id, merged, t, i18n.language)}
+                        {showingOpen && <span className="sr-only">, {t("game:locked")}</span>}
+                      </span>
+                      {!showingOpen && (
+                        <b className="phone-text max-w-28 text-right wrap-anywhere tabular-nums">
+                          {t("game:phone.trophies.earned", { count: counts[id], value: format(counts[id]) })}
+                        </b>
+                      )}
+                      <AchievementBadge id={id} size="row" threshold={merged?.threshold} locked={showingOpen} />
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>
@@ -275,6 +282,8 @@ const TrophyGallery = ({ back }: { back?: ReactNode }) => {
             )}
           </footer>
         </div>
+        {emphasis && <PhoneFigure name="trophies" />}
+        {!showingOpen && !hasCollection && <PhoneFigure name="empty" />}
       </section>
     )
   }

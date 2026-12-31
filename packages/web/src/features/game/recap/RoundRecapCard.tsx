@@ -1,7 +1,7 @@
 /**
  * RoundRecapCard — one compact award card for the per-round recap strip.
  * A smaller sibling of the end-game `RecapSequence` card:
- * same surface, emoji medal, ink labels and value pill in a compact row.
+ * same surface, award mark, ink labels and value pill in a compact row.
  *
  * Motion: this card is a `motion.div` ONLY so it can own an optional re-emphasis
  * pulse via `highlight`. First-appearance reveal is owned by the parent Strip
@@ -17,6 +17,7 @@
 import type { RoundRecapAward, RoundRecapKey } from "@razzoozle/common/types/game"
 import Avatar from "@razzoozle/web/components/Avatar"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { GameMark } from "@razzoozle/web/features/game/components/player/GameMark"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 import {
@@ -54,14 +55,18 @@ const RoundRecapCard = ({ award, highlight = false }: Props) => {
     <motion.div
       animate={pulse ? { scale: [1, 1.06, 1] } : undefined}
       transition={pulse ? reveal.tween() : undefined}
-      className="flex w-full items-center gap-2 rounded-lg border border-hairline bg-surface p-2 text-field-ink"
+      className="flex w-full items-center gap-2 rounded-lg border-2 border-hairline bg-surface p-1.75 text-field-ink"
     >
-      <span
-        className="flex size-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-2 text-xl"
-        aria-hidden
-      >
-        {ROUND_RECAP_EMOJI[award.key]}
-      </span>
+      {award.key === "streak" ? (
+        <GameMark kind="streak" className="size-9" />
+      ) : (
+        <span
+          className="flex size-9 shrink-0 items-center justify-center rounded-sm border-2 border-hairline bg-surface-2 text-xl"
+          aria-hidden
+        >
+          {ROUND_RECAP_EMOJI[award.key]}
+        </span>
+      )}
 
       <Avatar src={award.winnerAvatar} name={award.winnerName} size={32} />
       <div className="min-w-0 flex-1 wrap-anywhere text-left text-sm">
@@ -72,7 +77,7 @@ const RoundRecapCard = ({ award, highlight = false }: Props) => {
       </div>
 
       {value && (
-        <p className="shrink-0 rounded-full bg-surface-2 px-2 py-1 text-sm font-semibold tabular-nums">
+        <p className="shrink-0 rounded-sm bg-surface-2 px-2 py-1 text-sm font-semibold tabular-nums">
           {value}
         </p>
       )}

@@ -24,7 +24,7 @@ export function GroupChoice({ labels, responses, own, shapes }: {
             {own === index && <span className="font-semibold">{t("game:phone.result.yourChoice")}</span>}
             <strong className="phone-text">{format(responses[index])}</strong>
           </div>
-          <div aria-hidden className="mt-1 h-2 overflow-hidden rounded-full bg-surface-3">
+          <div aria-hidden className="mt-1 h-2 overflow-hidden bg-surface-3">
             <div className={clsx("h-full", shapes ? answerColor(index) : "bg-brand-primary")}
               style={{ width: `${responses[index] / max * 100}%` }} />
           </div>

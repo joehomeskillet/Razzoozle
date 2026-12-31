@@ -106,8 +106,8 @@ Eine Geste läuft einmal nach dem bestätigten Ereignis. Bei reduzierter Bewegun
 
 ## Stand
 
-**10.3 ist live.** Dazu gehören das Farbkonzept, der Handy-Client und der Manager mit Frageneditor.
+**10.3** führte das Farbkonzept, den Handy-Client und den Manager mit dem Frageneditor ein.
 
-**10.4 ist geplant.** Raz und Zoo, eckige Formen und die Formensprache des Handys am Beamer folgen mit dieser Version. Die Skizzen zeigen das Ziel.
+**10.4** bringt Raz und Zoo, neue Avatare und Trophäenkacheln sowie eckige Formen. Der Beamer folgt dem Aufbau des Handys. Die Skizzen zeigen diese Gestaltungsregeln.
 
 **10.5 ist geplant.** Der neu aufgebaute Manager vereint Spielen und Verwalten auf der Seite «Quiz».

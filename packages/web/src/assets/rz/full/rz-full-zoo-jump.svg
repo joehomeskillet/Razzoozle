@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" data-rz-character="zoo">
+<ellipse cx="210" cy="381" rx="91" ry="13" fill="#0D3046"/><g transform="translate(210 196)"><g data-rz-part="legs"><path d="M-34 55 Q-31 98 -71 134" fill="none" stroke="#FF9A49" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(-80 134) rotate(26)"><ellipse cx="0" cy="0" rx="28" ry="14" fill="#FF9A49"/></g>
+<path d="M34 55 Q31 98 71 134" fill="none" stroke="#FF9A49" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(80 134) rotate(-26)"><ellipse cx="0" cy="0" rx="28" ry="14" fill="#FF9A49"/></g>
+</g>
+<g data-rz-part="arms"><path d="M-74 34 Q-132 22 -158 -43" fill="none" stroke="#FF9A49" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><circle cx="-158" cy="-43" r="25" fill="#FF9A49"/><path d="M85 26 Q138 15 158 -62" fill="none" stroke="#FF9A49" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><circle cx="158" cy="-62" r="25" fill="#FF9A49"/></g>
+<g data-rz-part="body"><g transform="translate(0 0) rotate(6)"><path d="M-125 54C-128 -146 128 -146 125 54Q125 85 95 85H-95Q-125 85 -125 54Z" fill="#FF9A49" /></g>
+</g>
+<g data-rz-part="eyes"><g transform="translate(0 -19) rotate(14)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><path d="M-21 6C-13 -12 13 -12 21 6" fill="none" stroke="#0D3046" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><path d="M-21 6C-13 -12 13 -12 21 6" fill="none" stroke="#0D3046" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+</g>
+<g transform="translate(9 -136) rotate(10) scale(0.85)"><path d="M-5 -6L-9 -42H9L5 -6ZM-25 0L-48 -25L-35 -34L-17 -4ZM25 0L48 -25L35 -34L17 -4Z" fill="#FFCA3D" /></g>
+<g transform="translate(-60 -149) rotate(-20)"><rect x="-6" y="-12" width="12" height="24" rx="1" fill="#FF9A49"/></g>
+<g transform="translate(93 -155) rotate(25)"><rect x="-6" y="-11" width="12" height="22" rx="1" fill="#FFCA3D"/></g>
+</g>
+
+</svg>

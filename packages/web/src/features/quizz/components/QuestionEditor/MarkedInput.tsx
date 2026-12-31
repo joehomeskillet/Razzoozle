@@ -276,7 +276,8 @@ export function MarkedInput({ state, onState, preview, multiline, className, ref
           input.setSelectionRange(caret, symbols.length === 1 ? mark.end : caret)
         }}
       >
-        {multiline ? preview : <span className="min-w-0 flex-1">{preview}</span>}
+        {/* -my-px: the 2 px borders must not make a row with a fraction higher than its field. */}
+        {multiline ? preview : <span className="-my-px min-w-0 flex-1">{preview}</span>}
       </div>
     </div>
   )

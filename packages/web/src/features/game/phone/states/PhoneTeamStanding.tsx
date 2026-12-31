@@ -6,6 +6,7 @@ import { gameNumberFormat } from "../../utils/score"
 import { Board } from "../Board"
 import { FitText } from "../FitText"
 import type { Extra } from "../resultModel"
+import { useTeamArt } from "../useTeamArt"
 
 export interface PhoneTeamStandingProps {
   standing: PlayerTeamStanding | null
@@ -20,6 +21,7 @@ export interface PhoneTeamStandingProps {
  */
 export function PhoneTeamStanding({ standing, team, world, children }: PhoneTeamStandingProps) {
   const { t, i18n } = useTranslation()
+  const { heads } = useTeamArt("moment")
   if (!standing) return <>{children}</>
 
   const format = gameNumberFormat(i18n.language)
@@ -28,6 +30,7 @@ export function PhoneTeamStanding({ standing, team, world, children }: PhoneTeam
     <Board
       tone="scene"
       band={team}
+      bandHead={heads ? "still" : undefined}
       testId="phone-team-standing"
       above={
         <h2 className="space-y-3">

@@ -1,9 +1,11 @@
 import { RichText } from "@razzoozle/web/components/RichText"
+import { mathToPlain } from "@razzoozle/common/utils/mathText"
 import type { TFunction } from "i18next"
 import type { ReactNode } from "react"
+import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
-import { ANSWER_TILE_SURFACE, RIGHT_MARK } from "@razzoozle/web/features/game/utils/answers"
+import { ANSWER_TILE_SURFACE, RIGHT_MARK, STAGE_RIGHT_MARK } from "@razzoozle/web/features/game/utils/answers"
 import { Check } from "lucide-react"
 
 export interface AnswerRevealPanelProps {
@@ -13,6 +15,11 @@ export interface AnswerRevealPanelProps {
   chips?: string[];
   tokenPos?: { token: string; pos: string }[];
   className?: string;
+  stage?: boolean;
+  numbered?: boolean;
+  sentence?: boolean;
+  unit?: string;
+  detail?: string;
 }
 
 /** The server sends the stored label; the author's own labels have no translation. */
@@ -39,6 +46,11 @@ export function AnswerRevealPanel({
   chips,
   tokenPos,
   className,
+  stage,
+  numbered,
+  sentence,
+  unit,
+  detail,
 }: AnswerRevealPanelProps): ReactNode {
   const { t } = useTranslation()
   const audience = useGameAudience()
@@ -60,41 +72,79 @@ export function AnswerRevealPanel({
     : "text-2xl md:text-3xl"
 
   const displayTitle = title ?? t("game:reveal.correctAnswer")
-  const revealText = text?.includes("\\(") ? <RichText text={text} /> : text
+  const shownText = stage && sentence ? text?.trim().replace(/\s+/g, " ") : text
+  const revealText = shownText?.includes("\\(") ? <RichText text={shownText} /> : shownText
+  const sentenceLength = stage && sentence && shownText ? mathToPlain(shownText).length : 0
+  const sentenceSize = sentenceLength <= 32 ? "text-stage-hero" : sentenceLength <= 100 ? "text-stage-question"
+    : sentenceLength <= 220 ? "text-stage-answer" : "text-stage-value"
 
   return (
-    <div className={baseClasses}>
+    <div className={stage ? clsx(
+      "w-full",
+      (variant === "number" || (variant === "text" && sentence)) && "flex flex-col gap-2",
+      variant === "number" && "min-h-0 flex-1",
+      variant === "tokenPos" && "pb-2",
+      className,
+    ) : baseClasses}>
       {displayTitle && (
         <div
-          className={`${titleClasses} mb-(--game-space-2) flex items-center justify-center gap-2 text-center font-semibold text-field-ink`}
+          className={stage
+            ? "mb-2 flex items-center gap-2 text-stage-label font-bold"
+            : `${titleClasses} mb-(--game-space-2) flex items-center justify-center gap-2 text-center font-semibold text-field-ink`}
         >
-          <Check aria-hidden className={RIGHT_MARK} />
+          <Check aria-hidden className={stage ? STAGE_RIGHT_MARK : RIGHT_MARK} />
           <span className="min-w-0">{displayTitle}</span>
         </div>
       )}
 
       {variant === "text" && text && (
-        <div className={`${contentClasses} text-center font-semibold wrap-anywhere`}>{revealText}</div>
+        <div data-stage-sentence={stage && sentence && sentenceLength <= 100 ? "large" : undefined}
+          className={clsx("font-semibold wrap-anywhere", stage && sentence ? [sentenceSize, "my-auto leading-tight"] : [contentClasses, "text-center"])}>{revealText}</div>
       )}
 
-      {variant === "number" && text && (
+      {variant === "number" && text && (stage ? (
+        <div className={clsx("mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-1",
+          detail && "[@media(height<40rem)]:[--solution-limit:29vh]")}>
+          <div
+            className="min-w-0 leading-[1.2] font-extrabold wrap-anywhere tabular-nums"
+            style={{ fontSize: `clamp(var(--text-stage-title), ${125 / text.length}vw, var(--solution-limit, var(--text-stage-solution)))` }}
+          >
+            {revealText}{unit && <> <span className="text-stage-value">{unit}</span></>}
+          </div>
+          {detail && <p className="text-stage-value font-semibold">{detail}</p>}
+        </div>
+      ) : (
         <div className={`${contentClasses} text-center font-semibold wrap-anywhere tabular-nums`}>
           {revealText}
         </div>
-      )}
+      ))}
 
-      {variant === "chips" && chips && (
+      {variant === "chips" && chips && (stage ? (
+        <ol role="list" data-stage-bank={1} className={clsx("grid gap-x-4 leading-tight font-bold wrap-anywhere",
+          chips.length > 5 ? "text-stage-value" : "text-[length:max(var(--text-stage-label),min(5.6vh,4.2vw))]",
+        )}>
+          {chips.map((chip, idx) => (
+            <li key={idx} className={clsx(
+              "border-t border-board-right-fg", chips.length > 5 ? "py-0.5" : "py-[1.3vh] [@media(height<40rem)]:py-[0.6vh]",
+              numbered && "grid grid-cols-[2ch_minmax(0,1fr)] gap-3",
+            )}>
+              {numbered && <span aria-hidden className="tabular-nums">{idx + 1}</span>}
+              <span><RichText text={chip} /></span>
+            </li>
+          ))}
+        </ol>
+      ) : (
         <div className="flex flex-wrap justify-center gap-2">
           {chips.map((chip, idx) => (
             <div
               key={idx}
-              className={`inline-flex min-h-11 max-w-full items-center wrap-anywhere rounded-theme border border-hairline bg-state-correct px-4 py-2 font-bold text-state-correct-text ${isPresenter ? "text-2xl md:text-3xl lg:text-stage-value" : "text-base"}`}
+              className={`inline-flex min-h-11 max-w-full items-center wrap-anywhere rounded-theme border-2 border-hairline bg-state-correct px-3.75 py-1.75 font-bold text-state-correct-text ${isPresenter ? "text-2xl md:text-3xl lg:text-stage-value" : "text-base"}`}
             >
               {chip.includes("\\(") ? <span><RichText text={chip} /></span> : chip}
             </div>
           ))}
         </div>
-      )}
+      ))}
 
       {variant === "tokenPos" && pairs && (
         <div
@@ -103,14 +153,14 @@ export function AnswerRevealPanel({
               ? "space-y-2"
               : compactPairs
                 ? `grid gap-x-4 gap-y-1 leading-tight sm:grid-cols-2 lg:gap-y-0.5 ${gridFont}`
-                : `flex flex-wrap justify-center ${presenterTokenPosClasses(estimatedWidth)}`
+                : `flex flex-wrap ${stage ? "" : "justify-center"} ${presenterTokenPosClasses(estimatedWidth)}`
           }
         >
           {pairs.map((pair, idx) => (
             <div key={idx} className={compactPairs ? "min-w-0 wrap-anywhere" : "flex flex-wrap items-center justify-center gap-2 wrap-anywhere"}>
               <span className="font-semibold"><RichText text={pair.token} /></span>
-              <span className="text-ink-subtle"> · </span>
-              <span className={isPresenter ? "text-ink-subtle" : "text-sm text-ink-subtle"}><RichText text={pair.pos} /></span>
+              <span className={stage ? undefined : "text-ink-subtle"}> · </span>
+              <span className={stage ? undefined : isPresenter ? "text-ink-subtle" : "text-sm text-ink-subtle"}><RichText text={pair.pos} /></span>
             </div>
           ))}
         </div>

@@ -1,36 +1,16 @@
 /**
  * AchievementMedal — thin wrapper delegating to AchievementBadge for
- * backward compatibility. All components that previously used emoji icons
- * through AchievementMedal now transparently receive SVG icons via delegation.
- *
- * Preserved for gradual migration; import statements in calling components
- * require no changes.
+ * existing game views.
  */
 
-import AchievementBadge from "@razzoozle/web/features/game/achievements/AchievementBadge"
-import type { AchievementTier } from "@razzoozle/web/features/game/utils/achievements"
+import AchievementBadge, { type AchievementBadgeProps } from "@razzoozle/web/features/game/achievements/AchievementBadge"
+import { useTranslation } from "react-i18next"
 
-// ─── Props ───────────────────────────────────────────────────────────────────
-
-export interface AchievementMedalProps {
-  /** Achievement id — used to look up SVG icon from iconRegistry. */
-  id: string
-  tier: AchievementTier
-  size?: "sm" | "md" | "lg"
-  /** Optional text label rendered beneath the disc. */
-  label?: string
-  className?: string
-}
-
-// ─── Component ───────────────────────────────────────────────────────────────
-
-/**
- * AchievementMedal delegates all props to AchievementBadge.
- * Callers need not change their imports; the underlying icon source (emoji → SVG)
- * is transparent.
- */
-const AchievementMedal = (props: AchievementMedalProps) => {
-  return <AchievementBadge {...props} />
+const AchievementMedal = (props: AchievementBadgeProps) => {
+  const { t } = useTranslation()
+  const name = props.label ?? props.id.replace(/_/g, " ")
+  const accessibleName = props.tier ? `${t(`game:tier.${props.tier}`)} — ${name}` : name
+  return <AchievementBadge {...props} accessibleName={accessibleName} />
 }
 
 export default AchievementMedal

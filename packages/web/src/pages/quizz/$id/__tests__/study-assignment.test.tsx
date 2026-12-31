@@ -75,6 +75,7 @@ beforeEach(() => {
   const allowInsert = (element: DomElement) => {
     Object.assign(element, {
       focus: () => { focused = element },
+      getBoundingClientRect: () => ({ bottom: 844 }),
       // Enough for the test selectors for tags, roles and board sections.
       querySelector: (selector: string) => findElement(element, (el) => selector.split(", ").some((part) =>
         part === el.tagName.toLowerCase() || part === `[role=${el.getAttribute("role")}]` ||
@@ -102,7 +103,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} })
   vi.stubGlobal("getComputedStyle", () => ({ width: "300", fontSize: "16", paddingLeft: "0", paddingRight: "0" }))
   vi.stubGlobal("document", document)
-  vi.stubGlobal("window", document.defaultView)
+  vi.stubGlobal("window", Object.assign(document.defaultView, { innerWidth: 390, innerHeight: 844, scrollY: 0 }))
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   vi.stubGlobal("fetch", fetchMock)
   container = document.createElement("div")
@@ -485,7 +486,7 @@ describe("assignment page", () => {
     await flushAct(() => store().loginAssignment(assignment.id, "quiz-a", 7, "🐱🐶🐭🐹"))
     expect(visibleText()).toContain("Hi Mia Keller")
     expect(holdReload).toHaveBeenLastCalledWith(false)
-    expect(scene()).toBe("work")
+    expect(scene()).toBe("lobby")
 
     on("attempt", examples.attempt.success[0].body)
     await click(text.start)
@@ -504,8 +505,9 @@ describe("assignment page", () => {
     await answer(1)
     on("submit", examples.submit.success[0].body)
     await flushAct(() => store().nextQuestion())
-    expect(visibleText()).toContain("Submitted 1 of 1 correct · 100% 1 attempt left")
-    expect(scene()).toBe("podium")
+    expect(visibleText()).toContain(text.submitted)
+    expect(visibleText()).toContain("1 out of 1 correct 100% 1 attempt left")
+    expect(scene()).toBe("lobby")
     // The result would be lost with a reload.
     expect(holdReload).toHaveBeenLastCalledWith(true)
     for (const absent of [game.solo.trophies, game.solo.soloLeaderboard]) expect(visibleText()).not.toContain(absent)
@@ -557,7 +559,8 @@ describe("assignment page", () => {
     await flushAct(() => store().nextQuestion())
     on("session", examples.session.success[2].body)
     await visibility()
-    expect(visibleText()).toContain("Submitted 1 of 1 correct")
+    expect(visibleText()).toContain(text.submitted)
+    expect(visibleText()).toContain("1 out of 1 correct")
     ok(button(text.done))
     ok(button(text.showReview))
   })
@@ -633,7 +636,7 @@ describe("assignment page", () => {
     expect(document.documentElement.getAttribute("data-scene")).toBe("reveal")
     await click(text.back)
     expect(visibleText()).toContain("Hi Mia Keller")
-    expect(document.documentElement.getAttribute("data-scene")).toBe("work")
+    expect(document.documentElement.getAttribute("data-scene")).toBe("lobby")
     expect(requests()).not.toContain("/submit")
   })
 
@@ -727,8 +730,8 @@ describe("assignment page", () => {
 
     on("submit", examples.submit.success[0].body)
     await click(text.retrySending)
-    expect(visibleText()).toContain("1 of 1 correct · 100%")
-    expect(document.documentElement.getAttribute("data-scene")).toBe("podium")
+    expect(visibleText()).toContain("1 out of 1 correct 100%")
+    expect(document.documentElement.getAttribute("data-scene")).toBe("lobby")
   })
 
   it("names the time from ten minutes before the deadline", async () => {

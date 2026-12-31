@@ -126,7 +126,12 @@
     "#5b8fe0",
     "#e0a040",
     "#b4c3cd",
-    "#8c222d"
+    "#8c222d",
+    "#2ab6b1",
+    "#ff9a49",
+    "#fff3d5",
+    "#ffca3d",
+    "#0d3046"
   ],
   "forbidden_fonts": [
     "Inter",

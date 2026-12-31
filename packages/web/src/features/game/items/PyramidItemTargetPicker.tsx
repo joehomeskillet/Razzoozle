@@ -10,6 +10,8 @@
 
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
+import { useCharactersOn } from "@razzoozle/web/features/characters/useCharacters"
+import { TeamHead } from "@razzoozle/web/features/game/utils/teams"
 import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
 import { useRef, type RefObject } from "react"
 import {
@@ -59,6 +61,7 @@ export function PyramidItemTargetPicker({
   const { t } = useTranslation()
   const openerRef = useRef<HTMLElement | null>(null)
   const wasOpenRef = useRef(false)
+  const pictures = useCharactersOn("moment") !== "off"
 
   if (!board && isOpen && !wasOpenRef.current && typeof document !== "undefined") {
     openerRef.current =
@@ -87,6 +90,7 @@ export function PyramidItemTargetPicker({
           team: id,
           name: t(`game:teams.${id}`, { defaultValue: id }),
           testId: `flb-target-option-${id}`,
+          art: pictures ? <TeamHead team={id} className="size-full" /> : undefined,
         }))}
         onPick={handleSelect}
         onDismiss={onClose}
@@ -131,7 +135,7 @@ export function PyramidItemTargetPicker({
                 ?.focus({ preventScroll: true })
             }
           }}
-          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(92vw,26rem)] rounded-theme border border-hairline bg-surface p-5 shadow-flat"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(92vw,26rem)] rounded-theme border-2 border-hairline bg-surface p-4.75"
         >
           <TargetTeamChips
             candidates={candidates

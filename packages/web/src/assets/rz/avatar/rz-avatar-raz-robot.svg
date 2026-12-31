@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#5370A1"/></g>
+<g transform="translate(128 128) rotate(-6)"><g data-rz-figure="raz"><g data-rz-part="antenna"><rect x="-6" y="-97" width="12" height="41" rx="6" fill="#0D3046"/><rect x="-20" y="-85" width="40" height="24" rx="7" fill="#6991AD"/><circle cx="0" cy="-101" r="17" fill="#ED4D63"/><circle cx="-5" cy="-106" r="5" fill="#FFBDB6"/><path d="M26 -106L38 -113M28 -96L46 -95" fill="none" stroke="#FFE577" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><g transform="scale(-1 1)"><path d="M26 -106L38 -113M28 -96L46 -95" fill="none" stroke="#FFE577" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+<g data-rz-part="shell"><rect x="-106" y="-13" width="212" height="64" rx="14" fill="#0D3046"/><rect x="-98" y="-4" width="196" height="44" rx="8" fill="#FF775E"/><rect x="-86" y="-72" width="172" height="165" rx="22" fill="#6991AD"/><rect x="-86" y="-72" width="172" height="144" rx="22" fill="#BCD7E3"/><rect x="-77" y="-46" width="154" height="124" rx="17" fill="#0D3046"/></g>
+<g data-rz-part="body"><rect x="-69" y="-38" width="138" height="109" rx="13" fill="#2AB6B1"/></g>
+<g transform="translate(-1 13) scale(0.79)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-10" data-rest-y="-2"><g data-rz-iris=""><circle cx="-7.3" cy="-1.46" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-10" cy="-2" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-10" data-rest-y="-2"><g data-rz-iris=""><circle cx="-7.3" cy="-1.46" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-10" cy="-2" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="panel"><circle cx="-60" cy="-57" r="6" fill="#ED4D63"/><circle cx="-43" cy="-57" r="6" fill="#FFCA3D"/><circle cx="-26" cy="-57" r="6" fill="#186251"/><rect x="22" y="-61" width="44" height="8" rx="4" fill="#6991AD"/><path d="M-66 86H66L66 104.9762A124 124 0 0 1 -66 104.9762Z" fill="#0D3046" /><rect x="-33" y="94" width="66" height="15" rx="6" fill="#6991AD"/><rect x="-28" y="98" width="28" height="7" rx="3" fill="#91E2D0"/><circle cx="19" cy="101" r="4" fill="#FFE577"/></g>
+</g>
+</g>
+
+</svg>

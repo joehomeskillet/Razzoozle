@@ -176,7 +176,10 @@ pub(super) fn build_skeleton_zip() -> Result<Vec<u8>, String> {
 /// persisted theme + optional revision snapshot. All errors -> 400 (Node:
 /// throw -> statusFrom413 -> 400). Error keys are EXACT Node strings.
 pub(super) fn import_skeleton_zip(bytes: &[u8]) -> Result<(Value, Option<Value>), String> {
-    let base = config_base();
+    import_skeleton_zip_at(bytes, &config_base())
+}
+
+fn import_skeleton_zip_at(bytes: &[u8], base: &Path) -> Result<(Value, Option<Value>), String> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|_| "errors:skeleton.invalidZip".to_string())?;
 
@@ -251,7 +254,7 @@ pub(super) fn import_skeleton_zip(bytes: &[u8]) -> Result<(Value, Option<Value>)
             base.join("theme").join(base_name)
         };
         // plugins-style dest containment (defence-in-depth).
-        if !dest.starts_with(&base) {
+        if !dest.starts_with(base) {
             continue;
         }
         if let Some(p) = dest.parent() {
@@ -316,7 +319,8 @@ pub(super) fn import_skeleton_zip(bytes: &[u8]) -> Result<(Value, Option<Value>)
         o.insert("skeletonVersion".to_string(), json!(next_ver));
     }
 
-    let revision = persist_theme(&base, &theme)?;
+    // A ZIP replaces the whole theme, so an omitted characterMode clears the choice after it is snapshotted.
+    let revision = persist_theme(base, &theme)?;
     Ok((theme, revision))
 }
 
@@ -454,6 +458,27 @@ mod tests {
             import_skeleton_zip(&zip).unwrap_err(),
             "errors:theme.missingColorPrimary"
         );
+    }
+
+    #[test]
+    fn importing_an_older_zip_replaces_the_character_choice_and_snapshots_it() {
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let base = dir.path();
+        let older = get_default_theme();
+        assert_eq!(older.get("characterMode"), None);
+        let mut current = older.clone();
+        current["characterMode"] = json!("reduced");
+        persist_theme(base, &current).unwrap();
+
+        let manifest = serde_json::to_vec(&json!({ "theme": older })).unwrap();
+        let zip = make_zip(&[("skeleton.json", &manifest)]);
+        let (imported, revision) = import_skeleton_zip_at(&zip, base).unwrap();
+
+        assert_eq!(imported.get("characterMode"), None);
+        let persisted: Value =
+            serde_json::from_slice(&fs::read(base.join("theme/theme.json")).unwrap()).unwrap();
+        assert_eq!(persisted, imported);
+        assert_eq!(revision.unwrap()["theme"], current);
     }
 
     #[test]

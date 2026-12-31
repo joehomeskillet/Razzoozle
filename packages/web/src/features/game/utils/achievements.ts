@@ -146,7 +146,7 @@ export const TIER_RING: Record<AchievementTier, string> = {
 
 export const trophyCardClass = (tier?: AchievementTier) =>
   `relative flex flex-col items-center rounded-theme bg-surface text-field-ink ${
-    tier ? `ring-2 ${TIER_RING[tier]}` : "border border-hairline"
+    tier ? `ring-2 ${TIER_RING[tier]}` : "border-2 border-hairline"
   }`
 
 /** Keep ink on the light tiers even when a theme uses white answer text. */

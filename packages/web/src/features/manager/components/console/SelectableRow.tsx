@@ -30,8 +30,8 @@ export interface SelectableRowProps
  * A single-choice list row (spec §4.3) — e.g. picking which quiz to start.
  * `role="radio"`; the caller wraps the set in a `role="radiogroup"`.
  *
- * Selected = tinted bg + ink bar + filled check indicator. Unselected = hollow
- * ring. Min-height 56px, focus ring inside the row because the rows touch.
+ * Selected = tinted bg + ink bar + check. Unselected keeps the same space.
+ * Min-height 56px, focus ring inside the row because the rows touch.
  * Presentational; selection state is owned by the caller.
  *
  * Shell/state classes from rowStyles (spec §3.1 S4): exclusive state branching
@@ -63,18 +63,9 @@ const SelectableRow = ({
       {meta && <span className={clsx("truncate", rowMetaClass)}>{meta}</span>}
     </span>
 
-    {/* Radio indicator: filled accent disc + check when selected, hollow ring
-        otherwise. Decorative — state is on aria-checked. */}
-    <span
-      aria-hidden
-      className={clsx(
-        "flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-        selected
-          ? "border-[var(--accent-contrast)] bg-[var(--accent-contrast)] text-white" // token-ok: white-on-accent-contrast, AA per tokens.css §design.md
-          : "border-line bg-surface",
-      )}
-    >
-      {selected && <Check className="size-4" strokeWidth={3} />}
+    {/* Decorative radio indicator — state is on aria-checked. */}
+    <span aria-hidden className="flex size-6 shrink-0 items-center justify-center text-ink">
+      {selected && <Check className="size-mark" />}
     </span>
   </button>
 )

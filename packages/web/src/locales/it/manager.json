@@ -276,6 +276,7 @@
   },
   "lowLatency": {
     "title": "Stato bassa latenza",
+    "degradedTitle": "Stato bassa latenza: Connessione di scarsa qualità",
     "p50p95": "p50 / p95",
     "rtt": "Latenza (RTT)",
     "clockOffset": "Scarto orologio",
@@ -1406,7 +1407,7 @@
     "tooManyPixels": "L’immagine è troppo grande. Scegli un’immagine con al massimo 4096 pixel per lato.",
     "unreadable": "Il file non è un PNG, JPG o WebP leggibile. Scegli un’altra immagine.",
     "color": "Colore principale",
-    "colorHint": "Colora i pulsanti principali e la barra del tempo e segnala la selezione e il focus da tastiera. Il paesaggio e le risposte mantengono i loro colori.",
+    "colorHint": "Colora i pulsanti principali e la barra del tempo e segnala la selezione e il focus da tastiera. I personaggi e le risposte mantengono i loro colori.",
     "tones": {
       "night": "Blu notte",
       "lake": "Acque profonde",
@@ -1421,18 +1422,23 @@
     "soundHint": "Disattiva, abbassa o riporta a volume normale i suoni del gioco su proiettore e telefoni.",
     "motion": "Movimento",
     "motionHint": "Disattiva il movimento su proiettore e telefoni, usa dissolvenze delicate o mostra gli effetti come al solito.",
+    "characters": "Personaggi",
+    "charactersHint": "Raz e Zoo compaiono all’inizio, durante le pause e alla fine. Non compaiono mai durante le domande.",
+    "charactersWithLogo": "Con il tuo logo o nome, Raz e Zoo sono disattivati. Puoi riattivarli.",
     "modes": {
       "off": "Disattivato",
       "quiet": "Basso",
       "calm": "Calmo",
-      "normal": "Normale"
+      "normal": "Normale",
+      "reduced": "Ridotto",
+      "full": "Completo"
     },
     "test": "Prova audio e movimento",
     "status": "Audio {{sound}} · Movimento {{motion}}",
     "deviceReduced": "Movimento ridotto sul dispositivo",
     "reset": "Torna all’originale",
     "resetTitle": "Tornare all’originale?",
-    "resetText": "Nella bozza vanno persi il tuo logo, il colore principale e le impostazioni di audio e movimento. Si salva solo con «Salva».",
+    "resetText": "Nella bozza vanno persi il tuo logo, il colore principale e le impostazioni di audio, movimento e personaggi. Si salva solo con «Salva».",
     "resetConfirm": "Usa l’originale",
     "scope": "Vale per tutte le nuove partite",
     "save": "Salva",

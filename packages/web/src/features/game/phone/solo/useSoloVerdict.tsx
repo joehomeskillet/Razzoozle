@@ -10,9 +10,11 @@ import { posLabel } from "../../components/stage/AnswerRevealPanel"
 import { formatGameSolution, gameNumberFormat, gameValueFormat } from "../../utils/score"
 import type { DraftValue, PhoneAnswerProps, PhoneQuestion } from "../answers/types"
 import { FitText } from "../FitText"
+import { PhoneFigure } from "../PhoneFigure"
 import { AnswerBoard, type PhoneQuestionBoard } from "../PhoneQuestionBoard"
 import { solutionIndices, wrongParts, type Verdict } from "../resultModel"
 import { PinSolution } from "../states/solutions/PinSolution"
+import { chunksOf } from "./useSoloAnswer"
 
 const TONES = { right: "right", partial: "half", wrong: "empty", missed: "empty", unscored: "scene" } as const
 
@@ -52,6 +54,12 @@ function rightParts(q: PhoneQuestion, value: DraftValue, solution: string): numb
       const labels = (q.shuffledItems ?? []).map(({ label }) => label)
       const places = compare(solution.split(" → "), own.map(index => ({ own: index, options: labels })))
       return places && places.flatMap(place => own[place] ?? [])
+    }
+    case "sentence-builder": {
+      // The server compares the text: of two equal words, either one is right.
+      const chunks = q.shuffledChunks ?? []
+      const right = chunksOf(chunks, solution)
+      return right && own.flatMap((index, place) => index !== null && chunks[index] === chunks[right[place]] ? [index] : [])
     }
     default:
       return solutionIndices(q.answers, solution)
@@ -111,12 +119,13 @@ export function useSoloVerdict(
 
   const outcome: ComponentProps<typeof PhoneQuestionBoard>["outcome"] = verdict ? {
     tone: TONES[verdict],
+    figure: verdict !== "unscored" && <PhoneFigure name={verdict === "missed" ? "wrong" : verdict} />,
     text: (
       <div ref={text} className="space-y-2 pb-4">
         {(verdict !== "unscored" || asked.type !== "micro-lesson") && (
           <div data-testid="solo-note" className="flex items-center gap-2">
-            {verdict === "right" && <Check aria-hidden className="size-7 shrink-0 stroke-4" />}
-            {verdict === "wrong" && <X aria-hidden className="size-6 shrink-0 stroke-3" />}
+            {verdict === "right" && <Check aria-hidden className="size-7 shrink-0" />}
+            {verdict === "wrong" && <X aria-hidden className="size-6 shrink-0" />}
             <FitText as="p" text={said ?? ""} max={40} min={26} className="font-semibold leading-tight" />
           </div>
         )}

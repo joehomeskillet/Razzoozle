@@ -70,6 +70,24 @@ it("sentence_tiles_show_the_next_place_and_grey_out_used_words", () => {
   expect(hints()).toEqual([])
 })
 
+it("sentence_tiles_mark_right_and_wrong_places", () => {
+  const seen = () => [0, 1, 2, 3].map(index => {
+    const tile = byId(`sentence-chunk-${index}`)
+    return [tile["data-mark"], /\bbg-(answer-\d|surface(?:-3)?)\b/.exec(tile.className)?.[0]]
+  })
+  const labels = () => findAll(props => props.role === "img").map(props => props["aria-label"])
+  mount(SentenceTiles, question, [1, 0, 2], { locked: true, verdict: { correct: false, right: [1] } })
+  expect(seen()).toEqual([["wrong", "bg-surface"], ["right", "bg-answer-2"], ["wrong", "bg-surface"], [undefined, "bg-surface-3"]])
+  // Not by colour alone.
+  expect(labels()).toEqual(["falsch", "richtig", "falsch"])
+  cleanup()
+
+  // Without the solution nobody knows which word stands wrong.
+  mount(SentenceTiles, question, [1, 0, 2, 3], { locked: true, verdict: { correct: false, right: null } })
+  expect(seen()).toEqual(Array(4).fill([undefined, "bg-surface-3"]))
+  expect(labels()).toEqual([])
+})
+
 it("sentence_tiles_keep_the_solo_ids_and_the_lock", () => {
   mount(SentenceTiles, question, [3, 2, 0, 1], { locked: true, prefix: "solo-" })
   expect(byId("solo-sentence-builder-bank-0").disabled).toBe(true)

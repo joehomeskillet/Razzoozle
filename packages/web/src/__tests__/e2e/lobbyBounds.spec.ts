@@ -424,7 +424,7 @@ for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
       const content = [await box(parts.pin), await box(parts.counter), await box(parts.qr), await box(logo)]
       const floor = await landscapeTop(page, viewport)
       expect(floor).toBeLessThan(viewport.height)
-      expect(content[2]!.bottom).toBeLessThanOrEqual(floor)
+      expect(content[2]!.bottom).toBeLessThanOrEqual(viewport.height)
       const scroller = page.locator("div[aria-disabled=false]")
       expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
       const cards: Box[] = []
@@ -446,6 +446,37 @@ for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
       }
     })
   }
+}
+
+for (const path of [HOST, BEAMER]) {
+  test(`one white join field from toolbar to bottom on ${path}`, async ({ page }) => {
+    await openPage(page, LAPTOP, { path })
+    for (const [count, teams] of [[0, false], [12, false], [24, false], [40, false], [24, true]] as const) {
+      const roster = players(count).map((p, i) => teams ? { ...p, teamId: TEAMS[i % 4] } : p)
+      if (count) await remountPage(page, { path, players: roster })
+      await lobbyReady(page, count)
+      const field = page.getByTestId("join-field")
+      await expect(field).toHaveCSS("background-color", "rgb(255, 255, 255)")
+      const rect = await box(field)
+      expect(rect.width).toBeCloseTo(LAPTOP.width * (teams || count > 20 ? .255 : .30), 0)
+      expect(rect.y).toBeCloseTo(path === HOST ? (await box(page.getByTestId("presenter-toolbar"))).bottom : 0, 0)
+      expect(rect.bottom).toBeCloseTo(LAPTOP.height, 0)
+      const pin = await box(field.getByTestId("game-pin"))
+      const qr = await box(field.getByTestId("join-qr").locator("svg:not([aria-hidden])"))
+      expect(pin.x).toBeCloseTo((await box(field.getByText("lobby-fixture.invalid"))).x, 0)
+      expect(qr.width).toBeGreaterThanOrEqual(teams ? 240 : 300)
+      expect(qr.height).toBeCloseTo(qr.width, 0)
+      expect(qr.bottom).toBeLessThanOrEqual((await box(field.getByTestId("player-count"))).y)
+      for (const card of await page.locator('[data-testid^="roster-card-"]').all()) {
+        expect(overlaps(await box(card), rect)).toBe(false)
+      }
+      if (teams && path === HOST) {
+        await expect(field.getByRole("button", { name: deGame.enlargeQr })).toHaveCount(1)
+        await field.getByText(deGame.enlargeQr, { exact: true }).click()
+        await expect(page.getByRole("alertdialog")).toBeVisible()
+      }
+    }
+  })
 }
 
 test("the empty host lobby fits a laptop without scrolling", async ({ page }) => {
@@ -497,7 +528,7 @@ for (const viewport of [{ width: 1280, height: 720 }, LAPTOP]) {
     const { avatars, pin, counter, qr } = lobbyParts(page, roster.length)
     const counts = page.getByTestId("team-roster-counts")
     await expect(avatars).toHaveCount(roster.length)
-    await expect(counts.locator(":scope > span")).toHaveText(TEAMS.map((team) => `${deGame.teams[team]}: 5`))
+    await expect(counts.locator(":scope > span")).toHaveText(TEAMS.map((team) => `${deGame.teams[team]} 5`))
     await shoot(page, `lobby-balanced-teams-${sizeOf(viewport)}`)
     await expect(page.getByTestId("teams-unbalanced-badge")).toHaveCount(0)
     await expect(counts).toBeInViewport({ ratio: 1 })
@@ -577,8 +608,10 @@ const measureLobby = () => {
     }
   })
 
+  // The white field reaches between the two figures. Names still stop above them.
+  const field = find("join-field")?.getBoundingClientRect() ?? stage
   for (const { name, area } of parts) {
-    if (area.left < 0 || area.right > innerWidth || area.top < stage.top - 0.5 || area.bottom > stage.bottom + 0.5) faults.push(`${name}: off the stage`)
+    if (area.left < field.left - 0.5 || area.right > field.right + 0.5 || area.top < stage.top - 0.5 || area.bottom > field.bottom + 0.5) faults.push(`${name}: off the stage`)
   }
   for (const [i, { name, picture, lines }] of names.entries()) {
     for (const area of [picture, ...lines]) {
@@ -634,7 +667,7 @@ for (const [screen, path, viewport] of [["host", HOST, LAPTOP], ["beamer", BEAME
     await page.emulateMedia({ reducedMotion: "no-preference" })
     let first = true
     for (const withTeams of [false, true]) {
-      // The 17th narrows the centre, the 21st opens the side columns, the 37th their last row.
+      // The 21st opens the side columns, the 37th their last row.
       for (const count of [3, 16, 17, 20, 21, 37]) {
         const roster = players(count).map((player, i) => ({
           ...player, username: readableNames[i % readableNames.length]!, ...(withTeams && { teamId: TEAMS[i % TEAMS.length] }),
@@ -690,21 +723,18 @@ for (const [screen, path, viewport] of [["host", HOST, LAPTOP], ["beamer", BEAME
     expect(Math.max(...distance.slice(0, 6))).toBeLessThan(Math.min(...distance.slice(6, 12)))
   })
 
-  test(`the logo of a school stands on a white plate at ${sizeOf(viewport)} on ${screen}`, async ({ page }) => {
+  test(`the logo of a school stands in the white field at ${sizeOf(viewport)} on ${screen}`, async ({ page }) => {
     const logo = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 80" width="300" height="80"><path fill="#0b1b2b" d="M0 0h300v80H0z"/></svg>')}`
     await openPage(page, viewport, { path, logo, appTitle: "Schule West", players: players(3) })
     await lobbyReady(page, 3)
     const plate = page.getByRole("img", { name: "Schule West" })
     await expect.poll(() => plate.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
     await shoot(page, `warteraum-schullogo-${screen}-${sizeOf(viewport)}`)
-    await expect(plate).toHaveCSS("background-color", "rgb(255, 255, 255)")
-    const { padding, radius } = await plate.evaluate((el) => {
-      const style = getComputedStyle(el)
-      return { padding: Math.min(parseFloat(style.paddingTop), parseFloat(style.paddingLeft)), radius: parseFloat(style.borderTopLeftRadius) }
-    })
-    expect(padding).toBeGreaterThanOrEqual(4)
-    expect(radius).toBeGreaterThan(0)
+    const field = page.getByTestId("join-field")
+    await expect(field).toHaveCSS("background-color", "rgb(255, 255, 255)")
     const area = await box(plate)
+    const white = await box(field)
+    expect(Math.min(area.x - white.x, white.right - area.right, area.y - white.y)).toBeGreaterThanOrEqual(4)
     expect(area.y).toBeGreaterThanOrEqual(screen === "host" ? (await box(page.getByTestId("presenter-toolbar"))).bottom : 0)
     expect(overlaps(area, await box(page.getByTestId("game-pin").locator("xpath=../..")))).toBe(false)
   })
@@ -731,7 +761,7 @@ for (const [screen, path, viewport] of [
       await page.evaluate(() => document.fonts.ready.then(() => undefined))
       await shoot(page, `warteraum-${count}${withTeams ? "-teams" : ""}-${screen}-${sizeOf(viewport)}`)
       await expect.poll(() => lobbyFaults(page)).toEqual([])
-      // Up to six rows of names leave room for the mountains, teams and a seventh row do not.
+      // Up to six rows of names leave room for Raz and Zoo, teams and a seventh row do not.
       const share = withTeams || count > 36 || viewport.width / viewport.height >= 2 ? 0 : count > 20 ? 0.54 : 0.7
       expect(viewport.height - await landscapeTop(page, viewport)).toBeCloseTo(viewport.width * 0.1289 * share, 0)
       const scroller = page.locator("div[aria-disabled=false]")
@@ -746,6 +776,7 @@ test("Teams schalten nicht auf das Raster", async ({ page }) => {
   const warning = page.getByTestId("teams-unbalanced-badge")
   const balance = page.getByTestId("balance-teams-btn")
   const qr = page.getByTestId("join-qr")
+  const enlarge = qr.getByTestId("join-qr-enlarge-icon")
   const cards = page.locator('[data-testid^="roster-card-"]')
   /** The grid stands below the QR code, the cards of the stage beside it. */
   const inGrid = async () => (await box(cards.first())).y >= (await box(qr)).bottom
@@ -754,8 +785,10 @@ test("Teams schalten nicht auf das Raster", async ({ page }) => {
     await remountPage(page, { path: HOST, players: uneven(count) })
     await expect(cards).toHaveCount(Math.min(count, 41))
     expect(await inGrid(), `${count} players`).toBe(false)
+    await expect(enlarge).toBeInViewport({ ratio: 1 })
     for (const part of [warning, balance, ...await cards.all()]) await expect(part).toBeInViewport({ ratio: 1 })
     expect(await lobbyFaults(page), `${count} players`).toEqual([])
+    expect(overlaps(await box(enlarge), await box(qr.locator("svg:not([aria-hidden])")))).toBe(false)
     // Warning and way out stand in one row.
     const [text, button] = [await box(warning), await box(balance)]
     expect(text.right).toBeLessThanOrEqual(button.x)
@@ -772,6 +805,70 @@ test("Teams schalten nicht auf das Raster", async ({ page }) => {
   await expect.poll(inGrid, "719 high").toBe(true)
   await page.setViewportSize({ width: 1023, height: 768 })
   await expect.poll(inGrid, "1023 wide").toBe(true)
+})
+
+/** The team animals with their width in rem, and what they stand on. */
+const teamAnimals = (page: Page) => page.getByTestId("team-roster-counts").evaluate((counts) => {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  // The drawings leave a clear edge.
+  const ink = ({ left, right, top, bottom, width }: DOMRect) =>
+    ({ left: left + width * 0.03, right: right - width * 0.03, top: top + width * 0.03, bottom: bottom - width * 0.03 })
+  const animals = [...counts.querySelectorAll("img")].filter((img) => img.checkVisibility()).map((img) => ({ img, area: ink(img.getBoundingClientRect()) }))
+  const range = document.createRange()
+  const others = [
+    ...["player-count", "join-qr", "teams-unbalanced-badge", "balance-teams-btn"].flatMap((id) => [...document.querySelectorAll(`[data-testid="${id}"]`)])
+      .map((el) => ({ name: el.getAttribute("data-testid")!, area: el.getBoundingClientRect() })),
+    ...[...counts.children].map((pill) => {
+      range.selectNodeContents(pill)
+      const img = pill.querySelector("img")
+      if (img) range.setStartAfter(img)
+      return { name: pill.textContent!, area: range.getBoundingClientRect() }
+    }),
+  ]
+  return animals.map(({ img, area }, i) => ({
+    width: img.getBoundingClientRect().width / rem,
+    loaded: img.complete && img.naturalWidth > 0,
+    on: [...others, ...animals.flatMap((other, j) => i === j ? [] : [{ name: "animal", area: other.area }])]
+      .filter((other) => area.left < other.area.right && area.right > other.area.left && area.top < other.area.bottom && area.bottom > other.area.top)
+      .map(({ name }) => name),
+  }))
+})
+
+for (const [screen, path, viewport] of [["host", HOST, LAPTOP], ["host", HOST, FULL_HD], ["beamer", BEAMER, LAPTOP], ["beamer", BEAMER, FULL_HD]] as const) {
+  test(`team animals stand before the counts at ${sizeOf(viewport)} on ${screen}`, async ({ page }) => {
+    test.setTimeout(120_000)
+    const inTeams = (count: number) => players(count).map((player, i) => ({ ...player, teamId: TEAMS[i % 12 < 9 ? i % 3 : 3] }))
+    await openPage(page, viewport, { path, players: inTeams(12) })
+    for (const lang of ["de", "en", "es", "fr", "it", "zh"]) for (const count of [12, 40]) {
+      await remountPage(page, { path, players: inTeams(count), lang })
+      await expect(page.locator('[data-testid^="roster-card-"]')).toHaveCount(count)
+      const animals = await teamAnimals(page)
+      expect(animals.map(({ loaded, on }) => ({ loaded, on })), `${lang}, ${count}`).toEqual(animals.map(() => ({ loaded: true, on: [] })))
+      for (const { width } of animals) expect(width).toBeGreaterThanOrEqual(2.99)
+      // Translations and double-digit counts can use all of a half-column.
+      if (lang === "de" && viewport.width === FULL_HD.width) expect(animals).toHaveLength(4)
+      else expect([0, 4], `${lang}, ${count}`).toContain(animals.length)
+      await expect.poll(() => lobbyFaults(page), `${lang}, ${count}`).toEqual([])
+      if (count === 40) await shoot(page, `tiere-${lang}-${screen}-${sizeOf(viewport)}`)
+    }
+  })
+}
+
+test("team counts stay as they were without room for animals or with the logo of a school", async ({ page }) => {
+  const roster = players(12).map((player, i) => ({ ...player, teamId: TEAMS[i % 4] }))
+  await openPage(page, { width: 1280, height: 720 }, { path: HOST, players: roster })
+  await expect(page.getByTestId("team-roster-counts").locator(":scope > span")).toHaveCount(4)
+  expect(await teamAnimals(page)).toEqual([])
+  await page.setViewportSize(LAPTOP)
+  await expect.poll(async () => (await teamAnimals(page)).length).toBe(4)
+  await page.setViewportSize({ width: 1279, height: 768 })
+  await expect.poll(async () => (await teamAnimals(page)).length).toBe(0)
+  // Without the head the pill has its own room on the left again.
+  await expect(page.getByTestId("team-roster-counts").locator(":scope > span").first()).toHaveCSS("padding-left", "12px")
+  await page.setViewportSize(LAPTOP)
+  await remountPage(page, { path: HOST, players: roster, logo: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='30'/>" })
+  await expect(page.getByTestId("team-roster-counts").locator(":scope > span")).toHaveCount(4)
+  expect(await teamAnimals(page)).toEqual([])
 })
 
 for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
@@ -990,9 +1087,8 @@ for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP,
     expect(card.right).toBeLessThanOrEqual(viewport.width)
     expect(text.x).toBeGreaterThanOrEqual(card.x)
     expect(text.right).toBeLessThanOrEqual(card.right)
-    // The letters stand in the middle, without the spacing after the last one.
-    const spacing = await code.evaluate((el) => parseFloat(getComputedStyle(el).letterSpacing))
-    expect(Math.abs(text.x - card.x - (card.right - (text.right - spacing)))).toBeLessThan(2)
+    // The code starts where the sentence above it and the address below it start.
+    for (const line of await code.locator("xpath=../p").all()) expect(Math.abs((await box(line)).x - text.x)).toBeLessThan(1)
 
     const title = page.getByRole("heading", { level: 1 })
     if (viewport.width < viewport.height) await expect(title).toHaveText(LONG_APP_TITLE)
@@ -1023,10 +1119,11 @@ for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP,
     }
     if (viewport === PHONE) {
       const scroller = page.getByRole("region", { name: LONG_APP_TITLE })
-      await expect(address).not.toBeInViewport({ ratio: 1 })
+      // What to type is there at once. Only the QR code below it needs scrolling.
+      await expect(address).toBeInViewport({ ratio: 1 })
       await scroller.focus()
       await page.keyboard.press("End")
-      await expect(address).toBeInViewport({ ratio: 1 })
+      await expect(qr).toBeInViewport({ ratio: 1 })
       await expect(title).toBeInViewport({ ratio: 1 })
       await expect(waiting).toBeInViewport({ ratio: 1 })
       await shoot(page, "anzeige-code-ende-375x667")
@@ -1223,7 +1320,7 @@ async function assertClassSideColumns(
     expect(part.x).toBeGreaterThanOrEqual(0)
     expect(part.right).toBeLessThanOrEqual(viewport.width)
     expect(part.y).toBeGreaterThanOrEqual(topFloor)
-    expect(part.bottom).toBeLessThanOrEqual(bottom)
+    expect(part.bottom).toBeLessThanOrEqual(viewport.height)
   }
 
   const tileLocators = await avatars.all()
@@ -1501,14 +1598,22 @@ test("class lobby PIN does not shrink when the side columns become available", a
 
 test("class lobby with unbalanced teams fits side columns on host and beamer", async ({ page }) => {
   const unbalanced = classPlayers(24).map((p, i) => ({ ...p, teamId: i < 16 ? "red" : "blue" }))
+  const joinField = page.getByTestId("join-field")
+  const expectLogoClearance = async () => {
+    expect(await joinField.getByRole("heading", { level: 1 }).evaluate(el =>
+      el.getBoundingClientRect().top - el.parentElement!.getBoundingClientRect().top,
+    )).toBeGreaterThanOrEqual(16)
+  }
   await openPage(page, LAPTOP, { path: HOST, players: unbalanced })
   await expect(page.getByTestId("teams-unbalanced-badge")).toBeInViewport({ ratio: 1 })
   await expect(page.getByTestId("balance-teams-btn")).toBeInViewport({ ratio: 1 })
   await assertClassSideColumns(page, LAPTOP, "host", 24, true)
+  await expectLogoClearance()
 
   await remountPage(page, { path: BEAMER, players: unbalanced })
   await expect(page.getByTestId("teams-unbalanced-badge")).toBeInViewport({ ratio: 1 })
   await assertClassSideColumns(page, LAPTOP, "beamer", 24, true)
+  await expectLogoClearance()
 })
 
 test("class lobby latches side columns at 21 and preserves places when players leave", async ({ page }) => {

@@ -12,11 +12,8 @@ import type { MergedAchievement } from "@razzoozle/common/achievements"
 import { createInstance } from "i18next"
 import { describe, expect, it } from "vitest"
 import deGame from "../../../locales/de/game.json"
-import {
-  ACHIEVEMENT_GLYPH,
-  FALLBACK_GLYPH,
-  getAchievementVisual,
-} from "../achievements/achievementVisuals"
+import { trophyAssets } from "@razzoozle/web/features/characters/art/trophy"
+import { getAchievementVisual } from "../achievements/achievementVisuals"
 import {
   ACHIEVEMENT_META,
   type AchievementTier,
@@ -100,11 +97,23 @@ describe("ACHIEVEMENT_META catalog", () => {
     expect(ACHIEVEMENT_META.speedy_gonzales.tier).toBe("diamant")
   })
 
-  it("maps every achievement (including underdog) in ACHIEVEMENT_GLYPH", () => {
-    for (const id of Object.keys(ACHIEVEMENT_META)) {
-      expect(ACHIEVEMENT_GLYPH[id], `missing ACHIEVEMENT_GLYPH entry for ${id}`).toBeTruthy()
+  it("gives each current trophy all four appearances and ignores retired achievements", () => {
+    for (const { id, tier } of Object.values(ACHIEVEMENT_META)) {
+      for (const locked of [false, true]) {
+        for (const figures of [false, true]) {
+          const visual = getAchievementVisual(id, undefined, locked, figures)
+          expect(visual?.src, id).toBeTruthy()
+          expect(visual?.tier, id).toBe(tier)
+        }
+      }
     }
-    expect(getAchievementVisual("underdog").glyph).not.toBe(FALLBACK_GLYPH)
+    expect(getAchievementVisual("perfect_round", undefined, false, true)).toBeUndefined()
+  })
+
+  it.each([3, 5, 10])("uses a flame only for a changed streak of %i", (threshold) => {
+    const id = `streak_${threshold}`
+    expect(getAchievementVisual(id, threshold, false, true)?.src).toBe(trophyAssets[id])
+    expect(getAchievementVisual(id, threshold + 1, true, false)?.src).toBe(trophyAssets[`${id}-flamme-locked-plain`])
   })
 })
 

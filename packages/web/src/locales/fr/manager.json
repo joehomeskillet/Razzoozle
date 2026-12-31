@@ -287,6 +287,7 @@
   },
   "lowLatency": {
     "title": "État faible latence",
+    "degradedTitle": "État faible latence : Connexion de mauvaise qualité",
     "p50p95": "p50 / p95",
     "rtt": "Latence (RTT)",
     "clockOffset": "Décalage d’horloge",
@@ -1406,7 +1407,7 @@
     "tooManyPixels": "L’image est trop grande. Choisis une image de 4096 pixels maximum par côté.",
     "unreadable": "Le fichier n’est pas un PNG, JPG ou WebP lisible. Choisis une autre image.",
     "color": "Couleur principale",
-    "colorHint": "Colore les boutons principaux et la barre de temps et signale la sélection et le focus clavier. Le paysage et les réponses gardent leurs couleurs.",
+    "colorHint": "Colore les boutons principaux et la barre de temps et signale la sélection et le focus clavier. Les personnages et les réponses gardent leurs couleurs.",
     "tones": {
       "night": "Bleu nuit",
       "lake": "Eau profonde",
@@ -1421,18 +1422,23 @@
     "soundHint": "Coupe, baisse ou remet à volume normal les sons du jeu sur le projecteur et les téléphones.",
     "motion": "Mouvement",
     "motionHint": "Désactive le mouvement sur le projecteur et les téléphones, fait des fondus doux ou affiche les effets comme d’habitude.",
+    "characters": "Personnages",
+    "charactersHint": "Raz et Zoo apparaissent au début, pendant les pauses et à la fin. Ils n’apparaissent jamais pendant les questions.",
+    "charactersWithLogo": "Avec ton propre logo ou nom, Raz et Zoo sont désactivés. Tu peux les réactiver.",
     "modes": {
       "off": "Désactivé",
       "quiet": "Faible",
       "calm": "Calme",
-      "normal": "Normal"
+      "normal": "Normal",
+      "reduced": "Réduit",
+      "full": "Complet"
     },
     "test": "Tester le son et le mouvement",
     "status": "Son {{sound}} · Mouvement {{motion}}",
     "deviceReduced": "Mouvement réduit sur l’appareil",
     "reset": "Revenir à l’original",
     "resetTitle": "Revenir à l’original ?",
-    "resetText": "Dans le brouillon, ton logo, ta couleur principale et tes réglages de son et de mouvement sont perdus. Rien n’est enregistré avant « Enregistrer ».",
+    "resetText": "Dans le brouillon, ton logo, ta couleur principale et tes réglages de son, de mouvement et de personnages sont perdus. Rien n’est enregistré avant « Enregistrer ».",
     "resetConfirm": "Reprendre l’original",
     "scope": "S’applique à toutes les nouvelles parties",
     "save": "Enregistrer",

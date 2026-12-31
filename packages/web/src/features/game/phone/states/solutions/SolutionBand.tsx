@@ -13,7 +13,7 @@ export function SolutionBand({ text, index }: { text: string; index?: number }) 
     )}>
       {index !== undefined && <ShapeIcon colorIndex={index} className="size-7 shrink-0" />}
       <FitText markdown text={text} max={40} className="flex-1" />
-      {index !== undefined && <Check aria-hidden className="size-7 shrink-0 stroke-4" />}
+      {index !== undefined && <Check aria-hidden className="size-7 shrink-0" />}
     </div>
   )
 }

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#80CCED"/></g>
+<g transform="translate(128 128) rotate(9)"><g data-rz-figure="zoo"><g data-rz-part="helmet"><path d="M-94 19V-7Q-85 -93 0 -93Q85 -93 94 -7V19Z" fill="#0D3046" /><path d="M-14 -91Q0 -95 14 -91V-58H-14Z" fill="#FF795E" /></g>
+<g data-rz-part="body"><path d="M-91 84.2318C-98 11 -60 -51 0 -51C60 -51 98 11 91 84.2318L91 84.2318 A124 124 0 0 1 -91 84.2318Z" fill="#FF9A49" /></g>
+<g transform="translate(0 28) scale(0.79)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="13" data-rest-y="-6"><g data-rz-iris=""><circle cx="9.49" cy="-4.38" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="13" cy="-6" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="13" data-rest-y="-6"><g data-rz-iris=""><circle cx="9.49" cy="-4.38" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="13" cy="-6" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="goggles"><rect x="-91" y="-49" width="182" height="24" rx="11" fill="#EA5263"/><rect x="-30" y="-45" width="60" height="14" rx="7" fill="#0D3046"/><g transform="translate(-35 -40) rotate(5)"><rect x="-32" y="-23" width="64" height="46" rx="18" fill="#0D3046"/><rect x="-25" y="-16" width="50" height="32" rx="12" fill="#88DAD9"/><path d="M-19 10L-4 -16H7L-9 13ZM-2 16L15 -14L20 -11L5 16Z" fill="#FFFEF7" /></g>
+<g transform="translate(35 -40) rotate(-5)"><rect x="-32" y="-23" width="64" height="46" rx="18" fill="#0D3046"/><rect x="-25" y="-16" width="50" height="32" rx="12" fill="#88DAD9"/><path d="M-19 10L-4 -16H7L-9 13ZM-2 16L15 -14L20 -11L5 16Z" fill="#FFFEF7" /></g>
+<rect x="-106" y="-9" width="27" height="61" rx="13" fill="#0D3046"/><rect x="79" y="-9" width="27" height="61" rx="13" fill="#0D3046"/><rect x="-101" y="1" width="10" height="39" rx="5" fill="#FF795E"/><rect x="91" y="1" width="10" height="39" rx="5" fill="#FF795E"/></g>
+<g data-rz-part="scarf"><path d="M-90 77Q0 91 90 77L90 85.3A124 124 0 0 1 65 105Q0 117 -65 105A124 124 0 0 1 -90 85.3Z" fill="#EA5263" /></g>
+</g>
+</g>
+</svg>

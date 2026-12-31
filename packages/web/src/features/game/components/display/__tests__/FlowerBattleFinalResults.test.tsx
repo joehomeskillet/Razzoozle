@@ -64,7 +64,7 @@ describe("FlowerBattleFinalResults", () => {
     })
     expect(markup.indexOf(">Fuchs<")).toBeLessThan(markup.indexOf(">Wolf<"))
     expect(markup).toContain("Zum Schluss gewinnt die höchste Blüte. Bei gleicher Stufe zählen die Quizpunkte.")
-    expect(markup).toContain(">14502<")
+    expect(markup).toContain(">14’502<")
   })
 
   it("explains growth ranking when a legacy result contains no winners", async () => {
@@ -93,9 +93,11 @@ describe("FlowerBattleFinalResults", () => {
     expect(markup.indexOf("Wolf")).toBeLessThan(markup.indexOf("Biber"))
     const rows = markup.split("<li ").slice(1)
     expect(rows[0]).toContain("bg-team-red")
-    expect(rows[0]).toContain('class="bg-team-red absolute inset-x-5 bottom-0 h-1 rounded-t-full"')
+    expect(rows[0].split(">")[0]).toContain("bg-team-red")
+    expect(rows[0]).toContain('alt=""')
     expect(rows[1]).toContain("bg-team-green")
     expect(rows[2]).toContain("bg-team-yellow")
+    expect(rows[2]).toContain("Platz 2")
     expect(markup).toContain('<span class="sr-only">Platz 1</span>')
     expect(markup).toContain('<span class="sr-only">Punkte: 120</span>')
     expect(markup).not.toContain("Player fallback")

@@ -71,7 +71,7 @@ pub struct FinalResultsProjection {
     #[ts(optional)]
     pub team_standings: Option<Vec<TeamStanding>>,
     /// Flower Battle winners. Growth decides the battle, so they can have fewer
-    /// points than other teams.
+    /// points than other teams. Deep Sea sends an empty list on failure.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub winner_team_ids: Option<Vec<String>>,

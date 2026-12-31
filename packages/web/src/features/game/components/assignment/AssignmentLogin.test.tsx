@@ -56,6 +56,7 @@ beforeEach(async () => {
   pinInput.mockReset().mockReturnValue(null)
   const document = createDomDocument()
   const withInsert = (element: DomElement) => Object.assign(element, {
+    getBoundingClientRect: () => ({ bottom: 844 }),
     insertBefore(this: DomElement, node: DomElement, before: DomElement) {
       node.parentNode = this
       const index = this.children.indexOf(before)
@@ -65,9 +66,12 @@ beforeEach(async () => {
   })
   const createElement = document.createElement.bind(document)
   document.createElement = (tag: string) => withInsert(createElement(tag))
-  Object.assign(document, { createElementNS: (_namespace: string, tag: string) => document.createElement(tag) })
+  Object.assign(document, {
+    documentElement: document.createElement("html"),
+    createElementNS: (_namespace: string, tag: string) => document.createElement(tag),
+  })
   vi.stubGlobal("document", document)
-  vi.stubGlobal("window", document.defaultView)
+  vi.stubGlobal("window", Object.assign(document.defaultView, { innerWidth: 390, innerHeight: 844, scrollY: 0 }))
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   container = document.createElement("div")
   root = createRoot(container as unknown as HTMLElement)

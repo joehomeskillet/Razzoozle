@@ -27,6 +27,7 @@ export default function GameControlPanel() {
         <Button
           variant="stage"
           size="sm"
+          className="min-w-11 rounded-sm border-2 border-ink-subtle px-2.5"
           onClick={() => sendCommand(EVENTS.MANAGER.ADJUST_TIMER, { gameId: gameId ?? undefined, deltaSeconds: -10 })}
           title={t('game:controls.subtractTime')}
           aria-label={t('game:controls.subtractTime')}
@@ -37,6 +38,7 @@ export default function GameControlPanel() {
         <Button
           variant="stage"
           size="sm"
+          className="min-w-11 rounded-sm border-2 border-ink-subtle px-2.5"
           onClick={() => sendCommand(EVENTS.MANAGER.ADJUST_TIMER, { gameId: gameId ?? undefined, deltaSeconds: 10 })}
           title={t('game:controls.addTime')}
           aria-label={t('game:controls.addTime')}

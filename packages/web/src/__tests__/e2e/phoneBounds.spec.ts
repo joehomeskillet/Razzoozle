@@ -5,6 +5,8 @@ import { expect, test, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import { relativeLuminance } from "../../features/manager/components/console/contrast"
+import deGame from "../../locales/de/game.json" with { type: "json" }
+import { measure } from "./fixtures/kontrast"
 
 const src = fileURLToPath(new URL("../../", import.meta.url))
 const url = "https://phone-bounds.invalid/"
@@ -19,6 +21,7 @@ const viewports = [
   { width: 440, height: 956, dpr: 3 },
 ]
 const runs = ["de", "fr", "long", "motion"] as const
+const languages = ["de", "en", "es", "fr", "it", "zh"] as const
 const assets = new Map<string, { body: string | Buffer; contentType: string }>()
 let script: string
 let stylesheet: string
@@ -44,13 +47,20 @@ test.beforeAll(async () => {
           import "/src/index.css"
           import { createElement } from "react"
           import { createRoot } from "react-dom/client"
+          import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router"
+          import { useThemeStore } from "@razzoozle/web/features/theme/store"
 
           const fixtures = import.meta.glob("/src/__tests__/e2e/phone/*.fixture.tsx", { eager: true, import: "boards" })
           const fixture = new URL(location.href).searchParams.get("fixture")
           const boards = fixtures[\`/src/__tests__/e2e/phone/\${fixture}.fixture.tsx\`]
           const root = createRoot(document.getElementById("phone-fixture"))
+          // The boards ask the router where they are.
+          const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/party/game"] }) })
           window.boardNames = Object.keys(boards)
-          window.renderBoard = name => root.render(createElement(boards[name], { key: name }))
+          window.renderBoard = (name, theme) => {
+            if (theme) useThemeStore.setState(state => ({ theme: { ...state.theme, ...theme } }))
+            root.render(createElement(RouterContextProvider, { router }, createElement(boards[name], { key: name })))
+          }
         ` : undefined,
       },
     ],
@@ -71,17 +81,19 @@ test.beforeAll(async () => {
       assets.set(file.fileName, { body: String(file.source), contentType: "text/css" })
     } else if (file.type === "asset" && file.fileName.endsWith(".woff2")) {
       assets.set(file.fileName, { body: Buffer.from(file.source), contentType: "font/woff2" })
+    } else if (file.type === "asset" && file.fileName.endsWith(".svg")) {
+      assets.set(file.fileName, { body: Buffer.from(file.source), contentType: "image/svg+xml" })
     }
   }
 })
 
-type FixturePage = Window & { boardNames: string[]; renderBoard: (name: string) => void }
+type FixturePage = Window & { boardNames: string[]; renderBoard: (name: string, theme?: object) => void }
 
 /** Serves one fixture page. `font` holds Rubik back, `css` can change the built styles. */
 async function serve(
-  page: Page, run: typeof runs[number], font: () => Promise<unknown> = async () => {}, css = (text: string) => text,
+  page: Page, run: typeof runs[number] | typeof languages[number], font: () => Promise<unknown> = async () => {}, css = (text: string) => text,
 ) {
-  const lang = run === "fr" ? "fr" : "de"
+  const lang = languages.find(language => language === run) ?? "de"
   await page.route("**/*", async route => {
     const request = new URL(route.request().url())
     if (request.origin !== new URL(url).origin) return route.abort()
@@ -244,6 +256,19 @@ async function checkBoard(page: Page, stage: string, expectedIssues: string[] = 
 }
 
 const ink = "color:rgb(0,0,0);background-color:rgb(255,255,255);font-size:16px;margin:0"
+
+test("timed phone questions have one square time bar in the header", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await serve(page, "de")
+  for (const [fixture, board] of [["choice", "short"], ["steps", "blankFirst"], ["pin", "pin"]] as const) {
+    await page.goto(`${url}?fixture=${fixture}`)
+    await page.evaluate(name => (window as unknown as FixturePage).renderBoard(name), board)
+    await expect(page.getByRole("timer")).toHaveCount(1)
+    await expect(page.locator("header").getByRole("timer")).toBeVisible()
+    await expect(page.getByTestId("time-bar-track")).toHaveCSS("border-radius", "0px")
+    await expect(page.getByTestId("time-bar-fill")).toHaveCSS("border-radius", "0px")
+  }
+})
 
 test("flat ancestors and the document are skipped only when they do not clip", async ({ page }) => {
   await page.setContent(`<!doctype html><html><body style="margin:0">
@@ -463,6 +488,65 @@ test.describe("live finish", () => {
   }
 })
 
+// Joël, 30.12.2026: the phone client stays as it is. The drawings only take free room
+// and the place of the landscape, so every line stands on the same pixel as without them.
+for (const { width, height } of viewports) {
+  test(`notices_figures_move_no_text ${width}×${height}`, async ({ page }) => {
+    test.setTimeout(150_000)
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    for (const run of ["de", "fr"] as const) {
+      await page.unrouteAll()
+      await serve(page, run)
+      for (const name of ["notFound", "crash", "full", "locked", "paused", "late", "kicked", "connectionLost", "connectionLostQuiet", "connectionLostLobby"]) {
+        const lines = async (mode: "off" | "full") => {
+          await page.goto(`${url}?fixture=notices`, { waitUntil: "domcontentloaded" })
+          await page.waitForFunction(() => Boolean((window as unknown as FixturePage).boardNames))
+          await page.evaluate(([board, detail]) => {
+            window.dispatchEvent(new CustomEvent("figures", { detail }))
+            ;(window as unknown as FixturePage).renderBoard(board!)
+          }, [name, mode])
+          if (name.startsWith("connection")) await expect(page.getByRole("status")).toBeVisible()
+          await expect(page.locator("[data-phone-board]")).toBeVisible()
+          await page.evaluate(() => document.fonts.ready)
+          // FitText sizes the big word once the font is there.
+          await page.waitForTimeout(300)
+          return page.locator("[data-phone-board]").evaluate((board) => {
+            const walker = document.createTreeWalker(board, NodeFilter.SHOW_TEXT)
+            const range = document.createRange()
+            const found: string[] = []
+            while (walker.nextNode()) {
+              range.selectNodeContents(walker.currentNode)
+              for (const { x, y, width, height } of range.getClientRects()) {
+                found.push(`${walker.currentNode.textContent} ${[x, y, width, height].map(Math.round).join(" ")}`)
+              }
+            }
+            return found
+          })
+        }
+        const before = await lines("off")
+        expect(before.length, name).toBeGreaterThan(0)
+        expect(await lines("full"), `${name}, ${run}`).toEqual(before)
+      }
+    }
+  })
+}
+
+for (const { width, height } of viewports) {
+  test(`notices_lost_connection_covers_the_landscape_only_with_the_cable ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await serve(page, "de")
+    await page.goto(`${url}?fixture=notices`, { waitUntil: "domcontentloaded" })
+    await page.waitForFunction(() => Boolean((window as unknown as FixturePage).boardNames))
+    await page.evaluate(() => (window as unknown as FixturePage).renderBoard("connectionLostLobby"))
+    await expect(page.getByRole("status")).toBeVisible()
+    const landscape = (await page.locator(".landscape").boundingBox())!
+    const picture = page.getByTestId("lost-picture")
+    if (height < 700) await expect(picture).toBeHidden()
+    else expect(await picture.boundingBox()).toEqual(landscape)
+  })
+}
+
 for (const { width, height } of viewports) {
   test(`frame_shows_the_lost_connection_in_place_of_the_fields ${width}×${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height })
@@ -489,6 +573,298 @@ for (const { width, height } of viewports) {
     }
   })
 }
+
+test.describe("jokers", () => {
+  test.use({ isMobile: true, hasTouch: true })
+  const rect = async (page: Page, id: string) => page.getByTestId(id).evaluate(element => {
+    const { left, top, width, height } = element.getBoundingClientRect()
+    return [left, top, width, height]
+  })
+  const answer = (page: Page, result: object) =>
+    page.evaluate(result => (window as unknown as { itemResult: (result: object) => void }).itemResult(result), result)
+
+  for (const { width, height } of viewports) {
+    for (const lang of ["de", "fr"] as const) {
+      test(`joker_feedback_stands_in_its_row_and_moves_nothing ${width}×${height} ${lang}`, async ({ page }) => {
+        await page.setViewportSize({ width, height })
+        await serve(page, lang)
+        const words = lang === "de"
+          ? { have: /^Du hast \d Joker$/, used: "Zurückwerfen eingesetzt!", denied: ["Zurückwerfen hat nicht geklappt.", "Überspringen hat nicht geklappt."] }
+          : { have: /^Tu as \d jokers?$/, used: "Faire descendre : utilisé !", denied: ["Faire descendre : ça n’a pas marché.", "Passer : ça n’a pas marché."] }
+        for (const [name, itemId, accepted] of [
+          ["80-joker-both", "push-down", true], ["80-joker-both", "push-down", false],
+          ["80-joker-push", "push-down", true], ["80-joker-push", "push-down", false],
+          ["80-joker-skip", "skip", false],
+        ] as const) {
+          const what = `${name}, ${itemId}, ${accepted}`
+          await page.goto(`${url}?fixture=frame`, { waitUntil: "domcontentloaded" })
+          await page.evaluate(board => (window as unknown as FixturePage).renderBoard(board), name)
+          await page.evaluate(() => document.fonts.ready.then(() => undefined))
+          const row = page.getByTestId("pyramid-item-buttons")
+          const sentence = row.locator("p")
+          await expect(sentence, what).toHaveText(words.have)
+          const place = async () => [
+            ...await Promise.all([0, 1, 2, 3].map(tile => rect(page, `answer-btn-${tile}`))),
+            await rect(page, "pyramid-item-buttons"), await rect(page, `pyramid-item-btn-${itemId}`),
+          ]
+          const before = await place()
+          const line = await sentence.boundingBox()
+
+          await page.getByTestId(`pyramid-item-btn-${itemId}`).tap()
+          if (itemId === "push-down") {
+            // The picker ignores a double tap.
+            await page.waitForTimeout(350)
+            await page.getByTestId("flb-target-option-red").tap()
+          }
+          await expect(page.getByTestId(`pyramid-item-btn-${itemId}`), what).toBeDisabled()
+          expect(await place(), `${what}: used`).toEqual(before)
+
+          await answer(page, { accepted, itemId })
+          const text = accepted ? words.used : words.denied[itemId === "skip" ? 1 : 0]
+          await expect(page.getByText(text), what).toHaveCount(1)
+          await expect(row.getByRole(accepted ? "status" : "alert"), what).toHaveText(text)
+          expect(await sentence.boundingBox(), `${what}: line`).toEqual(line)
+          expect(await place(), `${what}: told`).toEqual(before)
+
+          await expect(page.getByText(text), what).toHaveCount(0, { timeout: 5000 })
+          expect(await place(), `${what}: after`).toEqual(before)
+          if (!accepted) await expect(sentence, what).toHaveText(words.have)
+        }
+      })
+    }
+  }
+})
+
+test.describe("team animals", () => {
+  /** Every picture of a team with its word, and the words under one of them. */
+  const animals = (page: Page) => page.evaluate(() => {
+    const range = document.createRange()
+    const words = [...document.querySelectorAll("[data-phone-board] *")].flatMap(element => [...element.childNodes].flatMap(node => {
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent!.trim() || getComputedStyle(element).visibility === "hidden") return []
+      range.selectNodeContents(node)
+      return [...range.getClientRects()].map(rect => ({ text: node.textContent!, rect }))
+    }))
+    // Above the capitals and below the line stands nothing.
+    const ink = ({ left, right, top, bottom, height }: DOMRect) => ({ left, right, top: top + height * 0.18, bottom: bottom - height * 0.1 })
+    const shown = [...document.querySelectorAll<HTMLElement>("[data-phone-board] img, [data-phone-board] [aria-hidden] > svg[data-rz-character]")]
+      .filter(picture => picture.checkVisibility())
+    return {
+      words: words.map(({ text, rect: { left, top, width } }) => [text, Math.round(left), Math.round(top), Math.round(width)]),
+      pictures: shown.map(picture => {
+        const { left, right, top, bottom, width, height } = picture.getBoundingClientRect()
+        const board = document.querySelector("[data-phone-board]")!.getBoundingClientRect()
+        return {
+          width: Math.round(width), height: Math.round(height),
+          loaded: picture instanceof HTMLImageElement ? picture.complete && picture.naturalWidth > 0 : true,
+          inside: left >= 0 && right <= innerWidth && top >= board.top - 2 && bottom <= board.bottom + 2,
+          covers: words.filter(({ rect }) => {
+            const word = ink(rect)
+            return word.right > left && word.left < right && word.bottom > top && word.top < bottom
+          }).map(({ text }) => text),
+        }
+      }),
+    }
+  })
+  async function open(page: Page, fixture: string, board: string, run: Parameters<typeof serve>[1] = "de", theme?: object) {
+    await page.unrouteAll()
+    await serve(page, run)
+    await page.goto(`${url}?fixture=${fixture}`, { waitUntil: "domcontentloaded" })
+    await page.evaluate(([name, theme]) => (window as unknown as FixturePage).renderBoard(name, theme), [board, theme] as const)
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    await page.waitForLoadState("networkidle")
+  }
+  const square = (size: number, count = 1) => Array.from({ length: count }, () => [size, size])
+  const sizes = ({ pictures }: Awaited<ReturnType<typeof animals>>) => pictures.map(({ width, height }) => [width, height])
+
+  for (const { width, height } of viewports) {
+    test(`team_animals_stand_beside_the_words ${width}×${height}`, async ({ page }, testInfo) => {
+      test.setTimeout(120_000)
+      await page.setViewportSize({ width, height })
+      const crest = height >= 700 ? [[96, 104]] : square(72)
+      for (const lang of languages) {
+        for (const [fixture, board, expected] of [
+          ["lobby", "45-teams", square(56, 4)],
+          ["lobby", "45-own", square(56, 4)],
+          ["lobby", "46-team", square(48)],
+          ["worlds", "75-team-standing", square(48)],
+          ["worlds", "76-flower-team-standing", square(48)],
+          ["finish", "finish19", [...crest, ...square(72)]],
+          ["finish", "finish21", [...crest, ...square(72, 3)]],
+          ["finish", "finish83", [...crest, ...square(72, 3)]],
+        ] as const) {
+          await open(page, fixture, board, lang)
+          // «La tua squadra Lupo» reaches the head on the smallest phone: there all of them go.
+          const crowded = width === 360 && lang === "it" && board === "finish21"
+          await expect.poll(async () => sizes(await animals(page)), `${board}, ${lang}`).toEqual(crowded ? [] : expected)
+          if (board === "45-own") {
+            // The check mark has kept its place at the right, the head stands before it.
+            expect(await page.getByTestId("team-check").evaluate(mark => {
+              const check = mark.getBoundingClientRect()
+              const button = mark.closest("button")!.getBoundingClientRect()
+              const head = mark.closest("button")!.querySelector("img")!.getBoundingClientRect()
+              return [check.width, check.height, button.right - check.right, Math.round(button.top + button.bottom - check.top - check.bottom), head.right <= check.left]
+            })).toEqual([40, 40, 16, 0, true])
+          }
+          const { pictures } = await animals(page)
+          expect(pictures.map(({ loaded, inside, covers }) => ({ loaded, inside, covers })), `${board}, ${lang}`)
+            .toEqual(pictures.map(() => ({ loaded: true, inside: true, covers: [] })))
+          await page.screenshot({ path: testInfo.outputPath(`${board}-${lang}.png`), scale: "css" })
+        }
+      }
+    })
+  }
+
+  const tiles = (page: Page) => page.locator("[data-phone-board] button").evaluateAll(all => all.map(button => {
+    const { top, height } = button.getBoundingClientRect()
+    return [Math.round(top), Math.round(height)]
+  }))
+
+  for (const { width, height } of viewports) {
+    test(`vote_pictures_stand_beside_the_words ${width}×${height}`, async ({ page }, testInfo) => {
+      test.setTimeout(120_000)
+      await page.setViewportSize({ width, height })
+      for (const lang of languages) {
+        for (const [board, count] of [
+          ["77-power-vote", 3], ["77-power-vote-rest", 3], ["78-target-vote", 3], ["78-pyramid-target", 1],
+        ] as const) {
+          await open(page, "worlds", board, lang, { characterMode: "off" })
+          await expect(page.locator("[data-phone-board] button").first()).toBeVisible()
+          const bare = await animals(page)
+          const places = await tiles(page)
+          expect(bare.pictures, `${board}, ${lang}`).toEqual([])
+          await open(page, "worlds", board, lang)
+          await expect.poll(async () => sizes(await animals(page)), `${board}, ${lang}`).toEqual(square(48, count))
+          const { words, pictures } = await animals(page)
+          expect(pictures.map(({ loaded, inside, covers }) => ({ loaded, inside, covers })), `${board}, ${lang}`)
+            .toEqual(pictures.map(() => ({ loaded: true, inside: true, covers: [] })))
+          // The picture comes on top: no word and no tile moves.
+          expect(words, `${board}, ${lang}`).toEqual(bare.words)
+          expect(await tiles(page), `${board}, ${lang}`).toEqual(places)
+          if (board === "78-target-vote") {
+            // The team that cannot be hit is grey.
+            await expect(page.getByTestId("flb-target-option-green").locator("img").locator("..")).toHaveCSS("filter", "grayscale(1)")
+            await expect(page.getByTestId("flb-target-option-red").locator("img").locator("..")).toHaveCSS("filter", "none")
+          }
+          await page.screenshot({ path: testInfo.outputPath(`${board}-${lang}.png`), scale: "css" })
+        }
+      }
+    })
+  }
+
+  test("vote_pictures_go_in_a_low_window", async ({ page }) => {
+    for (const viewport of [{ width: 375, height: 479 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport)
+      for (const board of ["77-power-vote", "78-target-vote"]) {
+        await open(page, "worlds", board)
+        await expect(page.locator("[data-phone-board] button").first()).toBeVisible()
+        expect((await animals(page)).pictures, `${board} ${viewport.height}`).toEqual([])
+      }
+    }
+  })
+
+  test("team_animals_go_where_a_word_needs_the_place", async ({ page }) => {
+    for (const [viewport, fixture, board] of [
+      // No room at all, then a score as wide as the row.
+      [{ width: 375, height: 479 }, "lobby", "45-teams"], [{ width: 375, height: 479 }, "lobby", "46-team"],
+      [{ width: 844, height: 390 }, "finish", "finish21"], [{ width: 375, height: 667 }, "finish", "finish20"],
+    ] as const) {
+      await page.setViewportSize(viewport)
+      await open(page, fixture, board)
+      expect((await animals(page)).pictures, `${board} ${viewport.height}`).toEqual([])
+    }
+    // Large type counts like a small window.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, "lobby", "45-teams", "long")
+    expect((await animals(page)).pictures).toEqual([])
+  })
+
+  test("team_words_stay_when_an_animal_does_not_load", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const [fixture, board] of [["lobby", "45-teams"], ["lobby", "46-team"], ["finish", "finish21"], ["worlds", "75-team-standing"]] as const) {
+      await open(page, fixture, board)
+      const before = await animals(page)
+      expect(before.pictures.length).toBeGreaterThan(0)
+      const drawings = [...assets].filter(([name]) => name.endsWith(".svg"))
+      for (const [name] of drawings) assets.delete(name)
+      await open(page, fixture, board)
+      const after = await animals(page)
+      for (const [name, file] of drawings) assets.set(name, file)
+      // The crest is part of the script.
+      expect(after.pictures).toHaveLength(board === "finish21" ? 1 : 0)
+      expect(after.words, board).toEqual(before.words)
+    }
+  })
+
+  /** Place, size, type and colour of everything on the screen but the animals. */
+  const layout = (page: Page) => page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const range = document.createRange()
+    const place = ({ x, y, width, height }: DOMRect) => [x, y, width, height].map(value => Math.round(value * 100) / 100).join(" ")
+    return [...document.querySelectorAll("#phone-fixture *")].filter(element => !element.closest("[data-emblem]")).map(element => {
+      const { fontSize, fontWeight, color, backgroundColor, visibility } = getComputedStyle(element)
+      const words = [...element.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => {
+        range.selectNodeContents(node)
+        return [node.textContent, ...[...range.getClientRects()].map(place)].join(" | ")
+      })
+      return [element.tagName, place(element.getBoundingClientRect()), fontSize, fontWeight, color, backgroundColor, visibility, ...words].join("; ")
+    })
+  })
+
+  // The phone client is frozen: an animal comes on top, nothing that was there moves, shrinks or changes its colour.
+  for (const { width, height } of [{ width: 320, height: 568 }, ...viewports, { width: 360, height: 800 }, { width: 844, height: 390 }]) {
+    test(`team_boards_are_the_same_with_and_without_animals ${width}×${height}`, async ({ page }) => {
+      test.setTimeout(180_000)
+      await page.setViewportSize({ width, height })
+      for (const lang of languages) {
+        for (const [fixture, names] of [
+          ["lobby", ["45-teams", "45-own", "45-refused", "46-team"]],
+          ["worlds", ["75-team-standing", "76-flower-team-standing"]],
+          ["finish", ["finish19", "finish20", "finish21", "finish83"]],
+        ] as const) {
+          await open(page, fixture, names[0], lang, { characterMode: "off" })
+          for (const name of names) {
+            const show = (characterMode: string) => page.evaluate(([board, theme]) =>
+              (window as unknown as FixturePage).renderBoard(board, theme), [name, { characterMode }] as const)
+            await show("off")
+            await expect(page.locator("[data-phone-board]")).toBeVisible()
+            const before = await layout(page)
+            expect(before.length, name).toBeGreaterThan(10)
+            expect((await animals(page)).pictures, name).toEqual([])
+            await show("full")
+            expect(await layout(page), `${name}, ${lang}`).toEqual(before)
+          }
+        }
+      }
+    })
+  }
+
+  test("team_crest_follows_the_theme_and_grows_once", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const shield = () => page.locator("[data-emblem=crest] svg path").evaluateAll(paths =>
+      [...new Set(paths.filter(path => path.getAttribute("fill")!.startsWith("var(")).map(path => getComputedStyle(path).fill))])
+    await open(page, "finish", "finish21")
+    const standard = await shield()
+    expect(standard).toHaveLength(3)
+    expect(standard).toContain("rgb(163, 46, 46)")
+    await page.evaluate(() => document.documentElement.style.setProperty("--team-red", "rgb(250, 200, 20)"))
+    const own = await shield()
+    expect(own).toHaveLength(3)
+    expect(own).toContain("rgb(250, 200, 20)")
+    expect(own.filter(color => standard.includes(color))).toEqual([])
+
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    const growing = () => page.locator("[data-emblem]").evaluateAll(all => all.map(emblem => emblem.classList.contains("phone-emblem")))
+    await open(page, "finish", "finish21")
+    expect(await growing()).toEqual([true, false, false, false])
+    expect(await page.locator(".phone-emblem > *").evaluate(emblem => {
+      const { animationName, animationDuration, animationIterationCount } = getComputedStyle(emblem)
+      return [animationName, animationDuration, animationIterationCount]
+    })).toEqual(["phone-emblem", "0.2s", "1"])
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await open(page, "finish", "finish21")
+    expect(await growing()).toEqual([false, false, false, false])
+  })
+})
 
 test.describe("result motion", () => {
   test("result_drops_the_waiting_sheet_and_counts_to_the_score", async ({ page }) => {
@@ -632,7 +1008,7 @@ viewports.forEach(({ width, height, dpr }) => {
       await open(page, "worlds", "79-pyramid-jokers")
       const standing = page.locator(".phone-board-below")
       await expect(standing).toContainText("Neue Trophäe")
-      await expect(standing).toContainText("Neu · Überspringen 3 · Zurückwerfen 2")
+      await expect(standing).toContainText("Neu: Überspringen 3, Zurückwerfen 2")
       await expect(standing).not.toContainText("Ihr steht auf Stufe")
       const lines = await standing.locator("p").evaluateAll(paragraphs => paragraphs.map(p =>
         Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight))))
@@ -762,6 +1138,9 @@ test.describe("choice", () => {
 
     await button.tap()
     for (const box of await boxes(page, "[role=dialog] button")) expect(box.height).toBeGreaterThanOrEqual(44)
+    const track = sheet.getByRole("switch", { name: "Ton" }).locator("> span")
+    await expect(track).toHaveCSS("border-radius", "4px")
+    await expect(track.locator("span")).toHaveCSS("border-radius", "2px")
     await sheet.getByRole("switch", { name: "Ton" }).tap()
     expect([await on("Ton"), await on("Vibration")]).toEqual(["false", "true"])
     await page.keyboard.press("Escape")
@@ -1033,6 +1412,36 @@ test.describe("board", () => {
   })
 })
 
+for (const { width, height, dpr } of viewports) {
+  test.describe(`avatar board "${deGame.avatar.title}" at ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor: dpr, isMobile: true, hasTouch: true })
+
+    test("loads local drawings and keeps initials in place if one is offline", async ({ page }) => {
+      await serve(page, "de")
+      await page.route("**/rz-avatar-zoo-bee-*.svg", route => route.abort())
+      const offline = page.waitForEvent("requestfailed", request => request.url().includes("rz-avatar-zoo-bee-"))
+      await page.goto(`${url}?fixture=lobby`, { waitUntil: "domcontentloaded" })
+      await page.evaluate(() => (window as unknown as FixturePage).renderBoard("44-avatar"))
+      await offline
+      await expect(page.getByRole("button", { name: "Zoo als Biene" })).toHaveText("LE")
+      const bunny = page.getByRole("button", { name: "Raz als Hase" })
+      await expect(bunny.locator("img")).toHaveAttribute("src", /^data:image\/svg\+xml,/u)
+      await expect.poll(() => bunny.locator("img").evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+      await page.evaluate(() => document.fonts.ready)
+      const heading = page.getByRole("heading", { name: deGame.avatar.title })
+      await expect(heading).toBeVisible()
+      const before = await heading.boundingBox()
+      await bunny.tap()
+      await expect(bunny).toHaveAttribute("aria-pressed", "true")
+      await expect(page.locator(".phone-board-above img")).toHaveAttribute("alt", "")
+      expect(await heading.boundingBox()).toEqual(before)
+      const { texts, findings } = await measure(page, false)
+      expect(texts).toContain("LE")
+      expect(findings).toEqual([])
+    })
+  })
+}
+
 test.describe("reading", () => {
   test.use({ isMobile: true, hasTouch: true })
 
@@ -1092,7 +1501,8 @@ test.describe("sideways", () => {
       ]
       expect(image.x).toBeGreaterThanOrEqual(question.x + question.width)
       expect(clock.y + clock.height).toBeLessThanOrEqual(above.y + 1)
-      close(clock.x + clock.width, width - 20, "bar reaches the right margin")
+      close(clock.x, 0, "left edge of the bar")
+      close(clock.x + clock.width, width, "right edge of the bar")
       // As high as the upper field.
       close(image.y, above.y + 16, "top of the picture")
       close(image.y + image.height, above.y + above.height, "picture stands on the edge")
@@ -1215,14 +1625,15 @@ test.describe("steps", () => {
       // Only what was right keeps its colour.
       ["matchMarks", ["answer-1", "surface", "answer-3", "surface"]],
       ["orderMarks", ["answer-1", "surface", "answer-3", "surface", "surface"]],
-      ["sentenceMarks", Array(5).fill("surface-3")],
+      ["sentenceMarks", ["surface", "answer-2", "surface", "answer-4", "answer-1"]],
+      ["sentenceHidden", Array(5).fill("surface-3")],
     ] as const) {
       await open(page, name)
-      const shown = await seen(page, tiles)
-      // Used in another step.
-      if (name === "matchTwelve") shown.splice(shown.indexOf("surface-3"), 1, colours[shown.indexOf("surface-3")])
-      expect(shown, name).toEqual(colours)
-      await expect(page.locator("[data-hint]"), name).toHaveCount(name.endsWith("Marks") ? 0 : 1)
+      // The first pair already has «Altdorf», so this one tile is grey, wherever the mixing put it.
+      const used = name === "matchTwelve" ? await page.locator(tiles).allTextContents() : []
+      if (name === "matchTwelve") expect(used.filter(text => text === "Altdorf")).toHaveLength(1)
+      expect(await seen(page, tiles), name).toEqual(colours.map((colour, place) => used[place] === "Altdorf" ? "surface-3" : colour))
+      await expect(page.locator("[data-hint]"), name).toHaveCount(/Marks|Hidden/.test(name) ? 0 : 1)
     }
   })
 
@@ -1248,6 +1659,23 @@ test.describe("steps", () => {
         expect(contrastOf(light, dark), name).toBeGreaterThanOrEqual(3)
       }
     }
+  })
+
+  test("marks_of_a_sentence_cover_no_word_and_move_none", async ({ page }) => {
+    const words = () => page.locator(tiles).evaluateAll(all => all.map(tile => {
+      const range = document.createRange()
+      range.selectNodeContents(tile.firstChild!)
+      const mark = tile.querySelector("svg")?.getBoundingClientRect()
+      const { left, top, right, bottom } = range.getBoundingClientRect()
+      return { word: [left, top, right, bottom].map(Math.round), clear: !mark || mark.left >= right }
+    }))
+    await open(page, "sentenceHidden")
+    const plain = await words()
+    await open(page, "sentenceMarks")
+    const marked = await words()
+    expect(await page.locator(`${tiles} svg`).count()).toBe(5)
+    expect(marked.map(({ word }) => word)).toEqual(plain.map(({ word }) => word))
+    expect(marked.map(({ clear }) => clear)).toEqual(Array(5).fill(true))
   })
 
   test("four_tiles_stay_in_view_below_term_place_and_sentence", async ({ page }) => {
@@ -1306,8 +1734,11 @@ test.describe("sticker and shared page", () => {
         const probe = document.body.appendChild(document.createElement("div"))
         probe.style.background = "var(--scene-bg)"
         const scene = getComputedStyle(probe).backgroundColor
+        probe.style.background = "var(--surface)"
+        const surface = getComputedStyle(probe).backgroundColor
         probe.remove()
         return {
+          surface,
           edge: above.getBoundingClientRect().height / fields.height,
           scene,
           grounds: [board.closest("section")!, above, board.querySelector(".phone-board-below")!]
@@ -1316,7 +1747,8 @@ test.describe("sticker and shared page", () => {
         }
       })
       expect(Math.abs(seen.edge - 0.62)).toBeLessThan(0.01)
-      expect(seen.grounds).toEqual([seen.scene, seen.scene, seen.scene])
+      // The ranking stands on white, like every list of the phone boards.
+      expect(seen.grounds).toEqual([seen.scene, seen.scene, seen.surface])
       expect(seen.sizes).toHaveLength(8)
       for (const size of seen.sizes) expect(size).toBeCloseTo(height < 700 ? 23 : 27, 0)
       await checkBoard(page, "shared")

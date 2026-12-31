@@ -21,9 +21,9 @@ function Switch({ label, on, onToggle }: { label: string; on: boolean; onToggle:
       {label}
       <span
         aria-hidden
-        className={clsx("flex h-8 w-14 shrink-0 items-center rounded-full border-2 border-ink px-0.5", on ? "bg-brand-primary" : "bg-surface")}
+        className={clsx("flex h-8 w-14 shrink-0 items-center rounded-sm border-2 border-ink px-0.5", on ? "bg-brand-primary" : "bg-surface")}
       >
-        <span className={clsx("size-6 rounded-full", !still && "transition-transform", on ? "translate-x-6 bg-surface" : "bg-ink")} />
+        <span className={clsx("size-6 rounded-xs", !still && "transition-transform", on ? "translate-x-6 bg-surface" : "bg-ink")} />
       </span>
     </button>
   )

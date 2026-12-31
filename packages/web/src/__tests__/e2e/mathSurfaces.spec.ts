@@ -176,7 +176,8 @@ test.describe("live math surfaces", () => {
     await page.getByRole("textbox").fill("Ada")
     await page.getByRole("textbox").press("Enter")
     await formulas(page.locator("body"), 5)
-    await page.getByTestId("solo-choice-tile-0").click()
+    // Stay inside the first tile in both layouts as the fractions change the column count.
+    await page.getByTestId("solo-choice-tile-0").click({ position: { x: 36, y: 36 } })
     // The verdict names the answer once more and reads it out.
     await expect(page.getByTestId("solo-note")).toBeVisible()
     await formulas(page.locator("body"), 7)
@@ -219,7 +220,7 @@ test.describe("editor and result math surfaces", () => {
   ] as const) {
     test(`submission preview ${type}: badge keeps spaces around its formula`, async ({ page }) => {
       await openFixture(page, laptop, "renderSubmissionPreview", { ...quiz, type, ...fields })
-      await inlineBadgeFormula(page.locator(".inline-flex.rounded-full").filter({ hasText: "Preis" }))
+      await inlineBadgeFormula(page.getByTestId("badge").filter({ hasText: "Preis" }))
     })
   }
 
@@ -280,7 +281,7 @@ test.describe("editor and result math surfaces", () => {
       await expect(dialog.getByText(price.toLowerCase(), { exact: true })).toHaveCount(2)
       await expect(table.getByRole("math")).toHaveCount(accepted ? 1 : 0)
       await expect(dialog.getByRole("math")).toHaveCount(accepted ? 3 : 1)
-      if (accepted) await inlineBadgeFormula(dialog.locator(".inline-flex.rounded-full").filter({ hasText: "Preis" }))
+      if (accepted) await inlineBadgeFormula(dialog.getByTestId("badge").filter({ hasText: "Preis" }))
     })
   }
 

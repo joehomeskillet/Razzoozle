@@ -9,12 +9,10 @@
       --radius-theme: 12px;
       --border-hairline: rgba(14,17,32,0.12);
       --surface: #FEFBF2;
-      --game-fg: #0E1120;
       --experience-safe-top: 4.75rem;
       --experience-safe-bottom: 7.5rem;
       --experience-safe-left: 0.75rem;
       --experience-safe-right: 0.75rem;
-      --color-field-ink: #0E1120;
     }
     body { margin: 0; background: radial-gradient(circle at 20% 0%, #f6efe3, #e8dfd0 60%, #ddd2c0); font-family: system-ui, sans-serif; }
     .garden-mock {
@@ -48,7 +46,6 @@
 </head>
 <body>
   <div data-presenter-layout="experience-immersive" class="relative flex h-dvh w-full overflow-hidden">
-    <!-- NO cream-field in immersive -->
     <div class="z-10 flex min-h-0 w-full flex-1 flex-col">
       <!-- Overlay toolbar -->
       <div data-testid="presenter-toolbar" data-toolbar-variant="overlay"
@@ -78,7 +75,7 @@
             <div class="plant" style="left:50%"><div class="head" style="background:#2563eb"></div><div class="stem"></div><div class="soil"></div></div>
             <div class="plant" style="left:75%"><div class="head" style="background:#16a34a"></div><div class="stem"></div><div class="soil"></div></div>
             <div style="position:absolute;left:8px;top:40%;background:rgba(255,255,255,.8);padding:4px 8px;font:12px monospace;border-radius:6px">
-              layout=experience-immersive<br/>canvas=absolute inset-0<br/>cream-field=hidden
+              layout=experience-immersive<br/>canvas=absolute inset-0
             </div>
           </div>
           <div data-testid="flower-battle-display-hud" class="pointer-events-none absolute inset-0 z-20">

@@ -219,7 +219,6 @@ const ActionFooter = ({
       data-testid="action-footer-fallback"
       className={clsx(
         "shrink-0 border-t border-line bg-surface",
-        "shadow-flat",
         "px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6",
       )}
     >

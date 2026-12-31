@@ -147,9 +147,22 @@ test("dragging the question text reorders without selecting text", async ({ page
   await page.mouse.move(x, (start.top + start.bottom) / 2)
   await page.mouse.down()
   await page.mouse.move(x, end.y + end.height / 2, { steps: 20 })
+  // The dragged row, and only this one, has an edge in ink.
+  const dragged = page.locator("[data-rfd-draggable-id]").filter({ hasText: "Hauptstadt" })
+  const framed = () => page.locator("[data-rfd-draggable-id]").evaluateAll((rows) => rows
+    .filter((row) => getComputedStyle(row).outlineStyle === "solid").map((row) => row.textContent))
+  await expect(dragged).toHaveCSS("outline", `${await dragged.evaluate((row) => {
+    const probe = row.ownerDocument.body.appendChild(document.createElement("i"))
+    probe.style.color = "var(--ink)"
+    const { color } = getComputedStyle(probe)
+    probe.remove()
+    return color
+  })} solid 2px`)
+  expect(await framed()).toEqual([await dragged.textContent()])
   await page.mouse.up()
   await expect(slides(page).first()).toContainText("Rhein")
   await expect(slides(page).nth(2)).toContainText("Hauptstadt")
+  expect(await framed()).toEqual([])
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("")
 })
 

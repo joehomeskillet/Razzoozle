@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="30 27 310 310" data-rz-character="recap">
+<g transform="translate(180 171)"><g transform="translate(-87 -101) rotate(-28) scale(0.76)"><path d="M-5 -6L-9 -42H9L5 -6ZM-25 0L-48 -25L-35 -34L-17 -4ZM25 0L48 -25L35 -34L17 -4Z" fill="#FFCA3D" /></g>
+<path d="M-88 13Q-143 86 -75 92" fill="none" stroke="#FF9A49" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><g transform="scale(-1 1)"><path d="M-88 13Q-143 86 -75 92" fill="none" stroke="#FF9A49" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g data-rz-part="body"><g transform="translate(0 -3) rotate(5)"><path d="M-124 57C-127 -154 127 -154 124 57Q124 89 95 89H-95Q-124 89 -124 57Z" fill="#FF9A49" /></g>
+</g>
+<g transform="translate(0 -27) scale(1.07)"><g data-rz-part="eyes"><g transform="translate(0 0) rotate(8)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-2.43" data-rest-y="11.45"><g data-rz-iris=""><circle cx="-1.77" cy="8.36" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-2.43" cy="11.45" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-2.43" data-rest-y="11.45"><g data-rz-iris=""><circle cx="-1.77" cy="8.36" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-2.43" cy="11.45" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="award"><g transform="translate(0 85) scale(0.96)"><rect x="-82" y="26" width="53" height="38" rx="5" fill="#0D3046"/><rect x="-26" y="1" width="53" height="63" rx="6" fill="#0D3046"/><rect x="30" y="-23" width="53" height="87" rx="6" fill="#0D3046"/><rect x="-76" y="32" width="41" height="26" rx="3" fill="#6CCFCA"/><rect x="-20" y="7" width="41" height="51" rx="2" fill="#2AB6B1"/><rect x="36" y="-17" width="41" height="75" rx="2" fill="#FF9A49"/><g transform="translate(-12 -28) rotate(-6) scale(0.62)"><path d="M-79 45L-29 -9L1 13L36 -27L11 -45L83 -67L85 8L63 -9L7 58L-23 33L-54 69Z" fill="#91E2D0" stroke="#0D3046" stroke-width="7" stroke-linejoin="round"/></g>
+</g>
+</g>
+<g data-rz-part="hands"><circle cx="-74" cy="88" r="24" fill="#0D3046"/><circle cx="-74" cy="88" r="18" fill="#FF9A49"/><g transform="scale(-1 1)"><circle cx="-74" cy="88" r="24" fill="#0D3046"/><circle cx="-74" cy="88" r="18" fill="#FF9A49"/></g>
+</g>
+</g>
+
+</svg>

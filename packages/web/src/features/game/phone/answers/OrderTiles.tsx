@@ -44,7 +44,7 @@ export function OrderTiles({ question, value, locked, verdict, prefix, ...answer
                     data-place={placed ? "filled" : "empty"}
                     className={clsx(
                       "my-1 ml-1 grid w-15 shrink-0 place-items-center self-stretch text-4xl/none font-extrabold tabular-nums",
-                      placed ? "bg-brand-primary text-primary-contrast-text" : !verdict && "border-3 border-dashed border-current",
+                      placed ? "bg-brand-primary text-primary-contrast-text" : !verdict && "border-2 border-dashed border-current",
                     )}
                   >
                     {placed && place + 1}

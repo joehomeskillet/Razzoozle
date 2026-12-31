@@ -47,13 +47,11 @@ it.each([
   ["4xx page", <AnimatedErrorPage key="b" variant="client" />],
   ["5xx page", <AnimatedErrorPage key="c" variant="server" />],
   ["error page", <AnimatedErrorPage key="d" variant="generic" />],
-])("comes to rest on the %s, without a moving shadow", (_name, screen) => {
-  renderToStaticMarkup(screen)
-  expect(moving).not.toHaveLength(0)
-  for (const { animate, transition } of moving) {
-    expect(transition?.repeat ?? 0).toBeLessThanOrEqual(2)
-    expect(Object.keys(animate ?? {})).not.toContain("filter")
-  }
+])("stands still on the %s", (_name, screen) => {
+  const html = renderToStaticMarkup(screen)
+  expect(moving).toHaveLength(0)
+  expect(html).toContain('data-figures="duo"')
+  expect(html).not.toContain("animate-")
 })
 
 it("keeps the solo next button still beside the result", () => {

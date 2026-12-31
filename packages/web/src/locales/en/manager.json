@@ -485,6 +485,7 @@
   },
   "lowLatency": {
     "title": "Low Latency Health",
+    "degradedTitle": "Low Latency Health: Poor connection",
     "p50p95": "p50 / p95",
     "rtt": "Latency (RTT)",
     "clockOffset": "Clock offset",
@@ -1402,7 +1403,7 @@
     "tooManyPixels": "The image is too large. Choose an image with at most 4096 pixels per side.",
     "unreadable": "The file is not a readable PNG, JPG or WebP. Choose another image.",
     "color": "Main colour",
-    "colorHint": "Colours the main buttons and time bar and marks selection and keyboard focus. Landscape and answers keep their colours.",
+    "colorHint": "Colours the main buttons and time bar and marks selection and keyboard focus. Characters and answers keep their colours.",
     "tones": {
       "night": "Night blue",
       "lake": "Deep water",
@@ -1417,18 +1418,23 @@
     "soundHint": "Turns game sounds on projector and phones off, down or to normal volume.",
     "motion": "Motion",
     "motionHint": "Turns motion on projector and phones off, fades in gently or shows effects as usual.",
+    "characters": "Characters",
+    "charactersHint": "Raz and Zoo appear at the start, during breaks and at the end. They never appear during questions.",
+    "charactersWithLogo": "Raz and Zoo are off when you use your own logo or name. You can turn them back on.",
     "modes": {
       "off": "Off",
       "quiet": "Quiet",
       "calm": "Calm",
-      "normal": "Normal"
+      "normal": "Normal",
+      "reduced": "Reduced",
+      "full": "Full"
     },
     "test": "Test sound and motion",
     "status": "Sound {{sound}} · Motion {{motion}}",
     "deviceReduced": "Motion reduced on this device",
     "reset": "Back to original",
     "resetTitle": "Back to original?",
-    "resetText": "Your logo, your main colour and your sound and motion settings are lost in the draft. Nothing is saved until you choose “Save”.",
+    "resetText": "Your logo, main colour and settings for sound, motion and characters are reset in the draft. The changes take effect when you choose “Save”.",
     "resetConfirm": "Use original",
     "scope": "Applies to all new games",
     "save": "Save",

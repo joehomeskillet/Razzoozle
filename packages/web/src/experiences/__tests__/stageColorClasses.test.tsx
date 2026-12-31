@@ -46,7 +46,7 @@ vi.mock("use-sound", () => ({
 const appliedTheme = vi.hoisted(() => ({ current: null as unknown }))
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: (select: (_state: { theme: unknown }) => unknown) =>
-    select({ theme: appliedTheme.current }),
+    select({ theme: appliedTheme.current ?? DEFAULT_THEME }),
 }))
 
 /** The part of PostCSS (a dependency of Vite) this test reads. */
@@ -145,7 +145,7 @@ function effectiveColor(
   prop: string,
   overrides: Record<string, string> = {},
 ): number {
-  // Every cream game shell sets the ink (design.md §3).
+  // Test ink contrast on the light game surface.
   const tokens = new Map([
     ...rootTokens,
     ["--game-fg", rootTokens.get("--color-field-ink")!] as const,
@@ -240,6 +240,14 @@ describe("stage color classes in the built CSS", () => {
     const demo = renderSkeletonDemo(DEFAULT_THEME).find(({ path }) => path === "demo/admin.html")!
     expect(demo.content).toContain(`--brand: ${DEFAULT_THEME.colorPrimary}`)
     expect(demo.content).toContain(`background:${DEFAULT_THEME.accentColor}`)
+  })
+
+  it("shows the time bar and the school's primary colour in the phone demo", () => {
+    const colorPrimary = DEFAULT_THEME.colorSecondary
+    const demo = renderSkeletonDemo({ ...DEFAULT_THEME, colorPrimary }).find(({ path }) => path === "demo/phone-game.html")!
+    expect(demo.content).toContain(`--color-primary: ${colorPrimary}`)
+    expect(demo.content).toContain('class="countdown-bar"')
+    expect(demo.content).toContain('aria-label="Noch 12 Sekunden"')
   })
 
   it("bakes Flower Battle's primary using the stage token value", () => {
@@ -405,10 +413,10 @@ describe("podium points on the accent block", () => {
   })
 
   it("keep the readable contrast color of a theme.css on a dark accent", () => {
-    const cream = rootTokens.get("--color-field-cream")!
-    const theme = applyAccent("#0F2639", { "--accent-contrast-text": cream })
+    const field = rootTokens.get("--color-field-cream")!
+    const theme = applyAccent("#0F2639", { "--accent-contrast-text": field })
     // Not only here: the variable stays what the stylesheet says everywhere.
-    expect(theme["--accent-contrast-text"]).toBe(cream)
+    expect(theme["--accent-contrast-text"]).toBe(field)
     for (const { text } of pointsColors([2103, 1850, 1732], theme)) {
       expect(text).toBe(effectiveColor("bg-field-cream", "background-color"))
     }
@@ -440,20 +448,5 @@ describe("stage numerals", () => {
     expect(declared(pill, "font-family")).toEqual(["var(--font-display)"])
     expect(rootTokens.get("--font-display")).toContain("Rubik Variable")
     expect(declared(pill, "--tw-numeric-spacing")).toEqual(["tabular-nums"])
-  })
-
-  it("Pyramid rank row draws a slash onto every zero", () => {
-    // lastRatio 1 renders "100%".
-    const zeros = [
-      ...markupOf(pyramidHud).matchAll(
-        /<span data-slashed-zero="true" class="([^"]*)">0<span aria-hidden="true" class="([^"]*)">⁄<\/span><\/span>/g,
-      ),
-    ]
-
-    expect(zeros).toHaveLength(2)
-    for (const [, zero, slash] of zeros) {
-      expect(declared(zero!, "position")).toEqual(["relative"])
-      expect(declared(slash!, "position")).toEqual(["absolute"])
-    }
   })
 })

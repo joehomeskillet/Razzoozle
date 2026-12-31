@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#F8B6B1"/></g>
+<g transform="translate(128 128) rotate(9)"><g data-rz-figure="zoo"><g data-rz-part="body"><path d="M-91 84.2318C-98 12 -60 -49 0 -49C60 -49 98 12 91 84.2318L91 84.2318A124 124 0 0 1 -91 84.2318Z" fill="#FF9A49" /></g>
+<g transform="translate(0 32) scale(0.79)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="1" data-rest-y="-14"><g data-rz-iris=""><circle cx="0.73" cy="-10.22" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="1" cy="-14" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="1" data-rest-y="-14"><g data-rz-iris=""><circle cx="0.73" cy="-10.22" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="1" cy="-14" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="chopsticks"><path d="M14 -51L60 -101M28 -46L83 -83" fill="none" stroke="#0D3046" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g data-rz-part="noodles"><path d="M-65 -55Q-69 -86 -36 -82Q-17 -99 6 -74Q31 -88 61 -55Z" fill="#FFCA3D" /><path d="M-9 -64Q-3 -91 17 -62Q36 -51 37 -72M-5 -81Q13 -67 21 -74Q36 -85 48 -60" fill="none" stroke="#FFF3D5" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(-36 -77) rotate(-18)"><circle cx="0" cy="0" r="23" fill="#FFFDF8"/><circle cx="-2" cy="-1" r="13" fill="#FFCA3D"/></g>
+<path d="M17 -60Q12 -88 34 -91Q36 -68 17 -60ZM28 -57Q42 -86 59 -70Q46 -54 28 -57Z" fill="#186251" /></g>
+<g data-rz-part="bowl"><path d="M-82 -63Q-68 -12 0 -12Q68 -12 82 -63Z" fill="#19445F" /><rect x="-86" y="-65" width="172" height="11" rx="5" fill="#FFFDF8"/><rect x="-39" y="-23" width="78" height="12" rx="4" fill="#19445F"/><path d="M12 -48L25 -37L38 -48L51 -37L64 -48L56 -35L51 -30L38 -40L25 -29L12 -40L0 -30V-38Z" fill="#FF775E" /><g transform="scale(-1 1)"><path d="M12 -48L25 -37L38 -48L51 -37L64 -48L56 -35L51 -30L38 -40L25 -29L12 -40L0 -30V-38Z" fill="#FF775E" /></g>
+</g>
+</g>
+</g>
+
+</svg>

@@ -92,7 +92,7 @@ const QuestionEditor = ({ excludeTypes, lead, children, settings, onMediaBusyCha
         {dragActive && (
           // Without height, and the margin takes back the gap: nothing moves under the pointer.
           <div aria-hidden className="pointer-events-none sticky top-0 z-20 -mb-4 flex h-0 justify-center">
-            <p className="h-fit shrink-0 rounded-full border border-brand-primary bg-accent-tint px-4 py-2 font-semibold text-accent-contrast">
+            <p className="h-fit shrink-0 rounded-sm border-2 border-brand-primary bg-accent-tint px-3.75 py-1.75 font-semibold text-accent-contrast">
               {t("quizz:media.dropHere")}
             </p>
           </div>

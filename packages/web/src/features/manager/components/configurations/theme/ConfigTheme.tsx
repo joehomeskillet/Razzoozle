@@ -4,6 +4,7 @@ import Button from "@razzoozle/web/components/Button"
 import { InlineNotice } from "@razzoozle/web/components/manager/InlineNotice"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact, Segmented } from "@razzoozle/web/components/ui"
+import { resolveCharacterMode } from "@razzoozle/web/features/characters/useCharacters"
 import {
   resetTriggerFromClick,
   restoreResetFocus,
@@ -28,12 +29,12 @@ interface SettingProps {
 }
 
 const Setting = ({ title, hint, hintId, control, children }: SettingProps) => (
-  <section className="border-t border-line py-2 last:pb-0 max-lg:first:border-t-0">
+  <section className="border-t border-line py-2 lg:py-1 last:pb-0 max-lg:first:border-t-0">
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <h2 className="text-base font-semibold text-ink">{title}</h2>
       {control}
     </div>
-    <p id={hintId} className="mt-0.5 text-sm text-ink-subtle">{hint}</p>
+    <p id={hintId} className="mt-0.5 text-sm text-ink-subtle lg:leading-4">{hint}</p>
     {children}
   </section>
 )
@@ -59,15 +60,16 @@ const ConfigTheme = () => {
   }, [failed])
 
   const logo = getCustomLogo(draft.logo)
+  const characterMode = resolveCharacterMode(draft)
   const tone = MAIN_TONES.find(({ hex }) => hex.toLowerCase() === draft.colorPrimary.toLowerCase())
-  const mode = <Mode extends "off" | "quiet" | "calm" | "normal">(value: Mode) =>
+  const mode = <Mode extends "off" | "quiet" | "calm" | "normal" | "reduced" | "full">(value: Mode) =>
     ({ value, label: t(`manager:design.modes.${value}`) })
   // Only the reasons say more than that saving has failed.
   const reason = error?.startsWith("errors:") && error !== "errors:theme.saveFailed" ? t(error) : undefined
 
   return (
     <>
-      <div className="flex flex-1 flex-col gap-4">
+      <div className="flex flex-1 flex-col gap-4 lg:gap-2">
         <PageHeader title={t("manager:tabs.design")} note={t("manager:design.scope")} />
 
         {(failed || theme.changedElsewhere || theme.customized) && (
@@ -82,7 +84,7 @@ const ConfigTheme = () => {
           </div>
         )}
 
-        <div className="grid gap-x-8 gap-y-2 lg:grid-cols-[minmax(22rem,27rem)_minmax(0,1fr)] lg:items-start">
+        <div className="grid gap-x-8 gap-y-2 lg:grid-cols-2 lg:items-start">
           <div className="min-w-0">
             <p role="status" className="sr-only">
               {(saving || saveState === "saved") && t(`manager:design.${saveState}`)}
@@ -189,7 +191,7 @@ const ConfigTheme = () => {
                       onChange={(event) => theme.setColor(event.target.value)}
                       className={clsx(
                         "size-9 cursor-pointer rounded-lg bg-surface p-1",
-                        tone ? "border border-hairline" : "border-2 border-ink",
+                        tone ? "border-2 border-hairline" : "border-2 border-ink",
                       )}
                     />
                   </label>
@@ -241,6 +243,26 @@ const ConfigTheme = () => {
                       theme.change({ motionMode })
                       setPlayKey((key) => key + 1)
                     }}
+                  />
+                }
+              />
+              <Setting
+                title={t("manager:design.characters")}
+                hint={<>
+                  {t("manager:design.charactersHint")}
+                  {draft.characterMode === undefined && characterMode === "off" && <>{" "}{t("manager:design.charactersWithLogo")}</>}
+                </>}
+                hintId={`${id}-characters`}
+                control={
+                  <Segmented
+                    hideLabel
+                    testId="design-characters"
+                    label={t("manager:design.characters")}
+                    describedBy={`${id}-characters`}
+                    disabled={saving}
+                    value={characterMode}
+                    options={[mode("off"), mode("reduced"), mode("full")]}
+                    onChange={(characterMode) => theme.change({ characterMode })}
                   />
                 }
               />

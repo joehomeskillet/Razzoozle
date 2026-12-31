@@ -149,9 +149,20 @@ describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () =>
     expect(markup).toContain(`aria-label="${deHud.display.pyramidStandings}"`)
     expect(markup).not.toContain(">red<")
     expect(markup).toContain('data-testid="pyramid-team-dot-red"')
-    expect(markup).toContain("Für den Rang zählen alle Punkte des Teams.")
-    expect(markup).toContain("Für die Stufe zählt der Durchschnitt pro Kind.")
+    expect(markup).not.toContain(deGame.finalResults.pyramidRanking)
     expect(markup).toContain('data-team-id="red"')
+  })
+
+  it.each([
+    ["intro", 0, true],
+    ["intro", 1, false],
+    ["question", 1, false],
+    ["game_complete", 12, true],
+  ] as const)("checks rule visibility in %s (answered %i)", (phase, answered, visible) => {
+    const markup = renderToStaticMarkup(
+      <PyramidDisplay quality="static" data={{ mode: "pyramidClimb", phase, answered }} />,
+    )
+    expect(markup.includes("game:finalResults.pyramidRanking")).toBe(visible)
   })
 
   it("renders empty-teams envelope without crashing", () => {

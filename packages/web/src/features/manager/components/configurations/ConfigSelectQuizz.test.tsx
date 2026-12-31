@@ -893,7 +893,7 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
   })
 })
 
-describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.md, WP-1159)", () => {
+describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (WP-1159)", () => {
   it("lists the options in today's order, new ones beside their relatives, without icons", async () => {
     // Teams, their number and the class are only there once they apply.
     stored.set("razzoozle_play_options_v1:ada", JSON.stringify({ teams: "self", classId: "7" }))

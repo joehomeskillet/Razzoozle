@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import live from "./fixtures/theme-live-2026-12-30.json"
+import { renderSkeletonDemo } from "./skeleton-demo"
+import { renderSkeletonCss } from "./skeleton-doc"
 import { dropLegacyDefaults, LEGACY_THEME_DEFAULTS } from "./theme-legacy"
 import { DEFAULT_THEME, type Theme } from "./types/theme"
 import { themeValidator } from "./validators/theme"
@@ -9,6 +11,16 @@ const liveTheme = (third = "#3DBFA0"): Theme => {
   theme.answerColors[2] = third
   return theme
 }
+
+it.each([[16, ".25rem"], [0, "0px"], [20, "20px"]] as const)("exports the game radius for a saved %i", (radius, expected) => {
+  const theme = { ...DEFAULT_THEME, radius }
+  const declaration = `--radius-theme: ${expected};`
+  expect(renderSkeletonCss(theme)).toContain(declaration)
+  const files = renderSkeletonDemo(theme)
+  for (const name of ["phone-game", "lobby", "presentation"]) {
+    expect(files.find(file => file.path === `demo/${name}.html`)?.content).toContain(declaration)
+  }
+})
 
 describe("w0_live_theme_and_custom_sibling", () => {
   it("knows the values stored on the live instance as old defaults", () => {

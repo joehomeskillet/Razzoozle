@@ -57,7 +57,7 @@ function lateEntry(q: PhoneQuestion, v: DraftValue): SoloAnswerPayload {
 }
 
 /** A saved sentence is one text. This finds the chunks it was built from. */
-function chunksOf(chunks: string[], rest: string, placed: number[] = []): number[] | null {
+export function chunksOf(chunks: string[], rest: string, placed: number[] = []): number[] | null {
   if (!rest) return placed
   for (const [index, chunk] of chunks.entries()) {
     if (placed.includes(index) || (rest !== chunk && !rest.startsWith(`${chunk} `))) continue

@@ -316,23 +316,10 @@ describe("PresenterHud on screen", () => {
     })
   })
 
-  it("puts a slash in the centre of every zero", () => {
+  it("keeps the three zeros in the score and progress plain", () => {
     const { items } = mountDeepSeaHud(1920, 1080, () => 1_050)
     const texts = textsOf(items.getChildByLabel("hud-score-progress-Ben")!)
-    const centresOf = (matches: (text: RenderedText) => boolean) =>
-      texts.filter(matches).map((text) => text.x + text.width / 2)
-
-    const zeros = centresOf((text) => text.text === "0")
-    const slashes = centresOf(isZeroSlash)
-    expect(zeros).toHaveLength(3) // "1050 · 50%"
-    expect(slashes).toHaveLength(3)
-    slashes.forEach((centre, index) => {
-      expect(centre).toBeCloseTo(zeros[index]!, 5)
-    })
-    // Without the spaces Pixi crops and shifts the overhanging glyph.
-    for (const slash of texts.filter(isZeroSlash)) {
-      expect(slash.text).toBe(" \u2044 ")
-    }
+    expect(texts.map((text) => text.text).join("")).toBe("1050 · 50%")
   })
 
   it("shows score and progress at the start of the race", () => {

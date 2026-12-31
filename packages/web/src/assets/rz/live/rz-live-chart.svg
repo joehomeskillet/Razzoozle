@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 396" data-rz-character="duo">
+<g data-rz-part="shadow"><ellipse cx="360" cy="350" rx="318" ry="17" fill="#0D3046"/></g>
+<g data-rz-part="raz"><g transform="translate(134 213) scale(0.91)"><g data-rz-part="legs"><path d="M-37 45 L-43 146" fill="none" stroke="#2AB6B1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(-49 146)"><ellipse cx="0" cy="0" rx="27" ry="12" fill="#2AB6B1"/></g>
+<path d="M37 45 L43 146" fill="none" stroke="#2AB6B1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(49 146)"><ellipse cx="0" cy="0" rx="27" ry="12" fill="#2AB6B1"/></g>
+</g>
+<g transform="translate(0 0) rotate(-14)"><rect x="-99" y="-96" width="198" height="192" rx="25" fill="#2AB6B1"/><g transform="translate(0 -16) scale(0.92)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="13" data-rest-y="-6"><g data-rz-iris=""><circle cx="9.49" cy="-4.38" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="13" cy="-6" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="13" data-rest-y="-6"><g data-rz-iris=""><circle cx="9.49" cy="-4.38" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="13" cy="-6" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="zoo"><g transform="translate(590 214) scale(0.93)"><g data-rz-part="legs"><path d="M-37 45 L-43 146" fill="none" stroke="#FF9A49" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(-49 146)"><ellipse cx="0" cy="0" rx="27" ry="12" fill="#FF9A49"/></g>
+<path d="M37 45 L43 146" fill="none" stroke="#FF9A49" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(49 146)"><ellipse cx="0" cy="0" rx="27" ry="12" fill="#FF9A49"/></g>
+</g>
+<g transform="translate(0 0) rotate(4)"><path d="M-104 43C-105 -132 105 -132 104 43Q104 76 75 76H-77Q-104 76 -104 43Z" fill="#FF9A49" /><g transform="translate(0 -16) scale(0.92)"><g data-rz-part="eyes"><g transform="translate(0 0) rotate(9)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-13.78" data-rest-y="-3.89"><g data-rz-iris=""><circle cx="-10.06" cy="-2.84" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-13.78" cy="-3.89" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-13.78" data-rest-y="-3.89"><g data-rz-iris=""><circle cx="-10.06" cy="-2.84" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-13.78" cy="-3.89" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<path d="M108 268Q100 244 156 248" fill="none" stroke="#0D3046" stroke-width="29" stroke-linecap="round" stroke-linejoin="round"/><path d="M108 268Q100 244 156 248" fill="none" stroke="#2AB6B1" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><circle cx="156" cy="248" r="24" fill="#0D3046"/><circle cx="156" cy="248" r="19" fill="#2AB6B1"/><path d="M629 269Q579 292 558 244" fill="none" stroke="#0D3046" stroke-width="29" stroke-linecap="round" stroke-linejoin="round"/><path d="M629 269Q579 292 558 244" fill="none" stroke="#FF9A49" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><circle cx="558" cy="244" r="24" fill="#0D3046"/><circle cx="558" cy="244" r="19" fill="#FF9A49"/><circle cx="525" cy="256" r="24" fill="#0D3046"/><circle cx="525" cy="256" r="19" fill="#FF9A49"/><g data-rz-part="chart"><rect x="230" y="309" width="263" height="25" rx="11" fill="#FFCA3D"/><rect x="242" y="220" width="70" height="80" rx="12" fill="#33ACD5"/><rect x="326" y="158" width="70" height="142" rx="12" fill="#50C881"/><rect x="410" y="96" width="70" height="204" rx="12" fill="#FF9A49"/></g>
+<g transform="translate(443 76) rotate(6) scale(0.87)"><path d="M-5 -6L-9 -42H9L5 -6ZM-25 0L-48 -25L-35 -34L-17 -4ZM25 0L48 -25L35 -34L17 -4Z" fill="#FFCA3D" /></g>
+</svg>

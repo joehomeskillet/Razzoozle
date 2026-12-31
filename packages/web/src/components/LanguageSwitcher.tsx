@@ -29,7 +29,7 @@ const LanguageSwitcher = ({ consoleTheme = false, entry = false }: { consoleThem
         aria-label={t("common:language.label")}
         className={clsx(
           "flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg bg-surface px-2 py-1.5 text-sm font-semibold transition-colors duration-150",
-          consoleTheme ? "text-ink hover:bg-surface-2" : "border border-hairline text-field-ink hover:bg-field-cream",
+          consoleTheme ? "text-ink hover:bg-surface-2" : "border-2 border-hairline text-field-ink hover:bg-field-cream",
         )}
       >
         <Globe className="size-4" aria-hidden />
@@ -44,10 +44,10 @@ const LanguageSwitcher = ({ consoleTheme = false, entry = false }: { consoleThem
           className={clsx(
             "z-50 min-w-32 overflow-hidden",
             entry
-              ? "entry-languages rounded-lg bg-surface p-1 shadow-sm"
+              ? "entry-languages rounded-lg border-2 border-hairline bg-surface p-0.5"
               : consoleTheme
                 ? popoverContentClass
-                : "rounded-lg border border-hairline bg-surface shadow-flat",
+                : "rounded-lg border-2 border-hairline bg-surface",
           )}
         >
           <Select.Viewport className="p-1">

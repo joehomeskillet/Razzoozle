@@ -13,11 +13,14 @@ it("explains the pause instead of showing the server's technical reason", () => 
   expect(html).not.toContain("technical-reason")
 })
 
-it("shows the card of the game worlds, without a button", () => {
-  // Only the box around it differs, and the live region: a phone announces its screens itself.
-  const card = (html: string) => html.replace(/^<div[^>]*>/, "").replace(' role="status"', "")
+it("shows the same pause board over the running world without the host control", () => {
   const html = renderToStaticMarkup(<Paused />)
-  expect(card(html)).toBe(card(renderToStaticMarkup(<ExperiencePauseNotice />)))
+  expect(html).toContain("text-stage-hero")
+  expect(html).not.toContain("bg-surface")
+  const overlay = renderToStaticMarkup(<ExperiencePauseNotice overScene />)
+  expect(overlay).toContain("text-stage-hero")
+  expect(overlay).toContain("game:pause.resumeHint")
+  expect(overlay).not.toContain("<button")
   expect(html).not.toContain("<button")
   expect(html).not.toContain('role="status"')
 })

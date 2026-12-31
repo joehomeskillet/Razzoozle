@@ -39,7 +39,7 @@ describe("AnswerCounter (HUD primitive)", () => {
       <AnswerCounter answered={5} total={5} variant="success" />,
     )
     expect(html).toContain('aria-hidden="true"')
-    expect(html).toContain("bg-state-correct")
+    expect(html).toContain("bg-ink-subtle")
     expect(html).toContain("5/5")
   })
 })

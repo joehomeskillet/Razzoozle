@@ -1,4 +1,3 @@
-import { getThemeTokenCssVar } from "@razzoozle/common/theme-tokens"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { MetricsHealthSnapshot } from "@razzoozle/common/types/game/socket"
 import Button from "@razzoozle/web/components/Button"
@@ -7,10 +6,10 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { placeHostPopover } from "@razzoozle/web/features/manager/components/hostPopover"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
-import clsx from "clsx"
-import { Activity } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { Activity, TriangleAlert } from "lucide-react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 // Optional host/admin "Low Latency Health" widget. Subscribes to the server's
@@ -85,9 +84,13 @@ const LowLatencyHealth = () => {
       document.removeEventListener("razzoozle:toolbar-popover-open", onPopoverOpen)
   }, [])
 
-  useEffect(() => {
-    if (!open) return
-    statusRef.current?.focus({ preventScroll: true })
+  useLayoutEffect(() => {
+    const panel = statusRef.current
+    if (!open || !panel) return
+    const place = () => placeHostPopover(panel)
+    place()
+    window.addEventListener("resize", place)
+    panel.focus({ preventScroll: true })
     if (
       typeof document.dispatchEvent === "function" &&
       typeof CustomEvent === "function"
@@ -115,7 +118,10 @@ const LowLatencyHealth = () => {
       triggerRef.current?.focus()
     }
     document.addEventListener("keydown", onKeyDown)
-    return () => document.removeEventListener("keydown", onKeyDown)
+    return () => {
+      window.removeEventListener("resize", place)
+      document.removeEventListener("keydown", onKeyDown)
+    }
   }, [open])
 
   // Opt in to health snapshots for this game whenever (re)connected and we know
@@ -170,10 +176,10 @@ const LowLatencyHealth = () => {
     0,
   )
 
-  // A coarse health tint for the toggle dot: green by default, amber if RTT p95
-  // is high or there are rejected answers. Purely cosmetic; never load-bearing.
+  // Amber flags high RTT or rejected answers. The popover has the exact figures.
   const rttP95 = typeof rtt?.p95 === "number" ? rtt.p95 : 0
   const degraded = rttP95 > 250 || rejectedTotal > 0
+  const title = t(degraded ? "manager:lowLatency.degradedTitle" : "manager:lowLatency.title")
 
   return (
     <div className="sm:relative" ref={panelRef}>
@@ -181,22 +187,20 @@ const LowLatencyHealth = () => {
         ref={triggerRef}
         type="button"
         variant="stage"
-        size="sm"
-        className="max-sm:px-2"
+        size="icon"
+        className="relative rounded-sm border-0"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="low-latency-health-popover"
-        title={t("manager:lowLatency.title")}
-        aria-label={t("manager:lowLatency.title")}
+        title={title}
+        aria-label={title}
       >
-        <Activity aria-hidden />
-        <span
-          className={clsx(
-            "size-2 rounded-full",
-            !degraded && "bg-state-correct",
-          )}
-          style={degraded ? { backgroundColor: getThemeTokenCssVar("--streak-color") } : undefined}
-        />
+        {degraded ? (
+          <>
+            <TriangleAlert data-testid="low-latency-warning" className="text-status-pending-text" aria-hidden />
+            <span className="absolute top-1 right-1 size-2 rounded-xs bg-status-pending-text" aria-hidden />
+          </>
+        ) : <Activity aria-hidden />}
       </Button>
 
       {open && (
@@ -206,7 +210,7 @@ const LowLatencyHealth = () => {
           role="region"
           tabIndex={-1}
           aria-label={t("manager:lowLatency.title")}
-          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-surface p-3 text-sm text-field-ink shadow-xl outline-none max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto"
+          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-sm border-2 border-ink bg-surface p-3 text-sm text-field-ink outline-none max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto"
         >
           <div className="mb-2 flex items-center justify-between">
             <span className="font-bold">{t("manager:lowLatency.title")}</span>
@@ -234,7 +238,7 @@ const LowLatencyHealth = () => {
             count={ack?.count}
           />
 
-          <div className="mt-2 border-t border-hairline pt-2">
+          <div className="mt-2 border-t-2 border-hairline pt-1.75">
             <div className="flex items-center justify-between py-0.5">
               <span className="text-ink-medium">
                 {t("manager:lowLatency.reconnects")}

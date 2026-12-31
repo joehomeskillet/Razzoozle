@@ -68,7 +68,7 @@ describe("DeepSeaFinalResults", () => {
     expect(markup.match(/<li/g) ?? []).toHaveLength(0)
   })
 
-  it("flows column-first for 4+ players and highlights top 3 with tier borders", async () => {
+  it("highlights the first three ranks across the whole row", async () => {
     const markup = await renderResults({
       displayResults: [
         { username: "One", points: 400, rank: 1 },
@@ -78,12 +78,8 @@ describe("DeepSeaFinalResults", () => {
       ],
     })
 
-    expect(markup).toContain("lg:grid-flow-col")
-    expect(markup).toContain("grid-template-rows:repeat(2, auto)")
     const rows = markup.split("<li ").slice(1)
-    expect(rows[0]).toContain("border-l-8 border-l-tier-gold")
-    expect(rows[1]).toContain("border-l-8 border-l-tier-silver")
-    expect(rows[2]).toContain("border-l-8 border-l-tier-bronze")
-    expect(rows[3]).not.toContain("border-l-8")
+    for (const row of rows.slice(0, 3)) expect(row.split(">")[0]).toContain("bg-brand-accent")
+    expect(rows[3]).not.toContain("bg-brand-accent")
   })
 })

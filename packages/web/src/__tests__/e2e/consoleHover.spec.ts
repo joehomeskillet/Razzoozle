@@ -151,8 +151,8 @@ test.beforeAll(async () => {
                 footer: h(Fragment, null, h(Button, { variant: "secondary" }, "Abbrechen"), h(Button, null, "Änderungen speichern")),
               }, h(Input, { variant: "sm" }), h(NumberInput), h(DateInput), h(Select)),
               rows: h(Fragment, null,
-                h(SelectableRow, { title: "Gewählt", selected: true }),
-                h(SelectableRow, { title: "Andere Wahl" }),
+                h(SelectableRow, { title: "Gewählt", selected: true, meta: h(Badge, null, "2") }),
+                h(SelectableRow, { title: "Andere Wahl", meta: h(Badge, null, "3") }),
                 h(ListRow, { title: "Metadaten", className: "fixture-passive-row", actions: [action("Bearbeiten", Pencil)] }),
                 h(ListRow, { title: "Ergebnis", bodyLabel: "Ergebnis öffnen", onClick: noop, actions: [action("Ergebnis löschen", Trash2, true)] }),
                 h(QuestionTypeSelector, { currentType: "choice", onTypeChange: noop }),
@@ -194,7 +194,7 @@ test.beforeAll(async () => {
                 const router = createRouter({ routeTree: rootRoute.addChildren([route]), history: createMemoryHistory({ initialEntries: ["/manager/config/" + tab] }) })
                 root.render(h(RouterProvider, { router }))
               } else {
-                root.render(h("main", { className: panel === "stage" ? "cream-field" : "console-shell", style: { width: 280 } }, panels[panel]))
+                root.render(h("main", { className: panel === "stage" ? "" : "console-shell", style: { width: 280 } }, panels[panel]))
               }
             }
           `
@@ -271,7 +271,12 @@ test("student focus survives removing a class and filtering out a deactivated st
   await expect(chip).toHaveCount(0)
   await expect(selectAll).toBeFocused()
 
-  await page.getByRole("button", { name: deManager.schueler.filterActive, exact: true }).click()
+  const filter = page.getByTestId("filter-pill").and(page.getByRole("button", { name: deManager.schueler.filterActive, exact: true }))
+  await expect(filter).toHaveCSS("border-radius", "4px")
+  await expect(filter).toHaveCSS("border-top-width", "2px")
+  await expect(filter).toHaveCSS("border-color", await token(filter, "--ink-subtle"))
+  await filter.click()
+  await expect(filter).toHaveCSS("border-color", await token(filter, "--ink"))
   await page.getByRole("button", { name: deManager.quizz.moreActions }).click()
   await page.getByRole("menuitem", { name: deManager.bulk.deactivate }).click()
   await expect(selectAll).toBeFocused()
@@ -354,6 +359,10 @@ test("keyboard focus is visible on the language switch", async ({ page }) => {
 
 test("setting hints, statuses and badges have readable contrast", async ({ page }) => {
   await open(page, "contrast")
+  const badge = page.getByTestId("badge").first()
+  await expect(badge).toHaveCSS("border-radius", "4px")
+  await expect(badge).toHaveCSS("height", "24px")
+  await expect(badge).toHaveCSS("padding-left", "8px")
   const samples = page.locator("main > div > *")
   await expect(samples).toHaveCount(9)
   const colours = await samples.evaluateAll((nodes) => {
@@ -379,7 +388,8 @@ for (const panel of ["alert", "form"]) {
     const dialog = page.getByRole(panel === "alert" ? "alertdialog" : "dialog")
     await expect(dialog).toBeVisible()
     await expect(dialog).toHaveCSS("overflow-y", "auto")
-    await expect(dialog).toHaveCSS("border-top-width", "1px")
+    await expect(dialog).toHaveCSS("border-top-width", "2px")
+    await expect(dialog).toHaveCSS("border-radius", "4px")
     expect(await dialog.evaluate((node) => {
       const box = node.getBoundingClientRect()
       return box.left >= 16 && box.right <= innerWidth - 16 && box.top >= 0 &&
@@ -406,6 +416,8 @@ test("fields share one focus outline and keep their metrics in forced colours", 
     await page.keyboard.press("Tab")
     for (const field of await fields.all()) {
       await expect(field).toHaveCSS("height", "44px")
+      await expect(field).toHaveCSS("border-radius", "4px")
+      await expect(field).toHaveCSS("border-top-width", "2px")
       await expect(field).toHaveCSS("font-size", "16px")
       await expect(field).toHaveCSS("font-weight", "600")
     }
@@ -422,6 +434,13 @@ test("fields share one focus outline and keep their metrics in forced colours", 
 test("H02/H03/H04: only the hovered row body or action responds", async ({ page }) => {
   await open(page, "rows")
   const selected = page.getByRole("radio", { checked: true })
+  const check = selected.locator("svg")
+  await expect(check).toHaveCSS("stroke-linecap", "square")
+  await expect(check).toHaveCSS("stroke-linejoin", "miter")
+  await expect(check).toHaveCSS("stroke-width", "4px")
+  await expect(check).toHaveCSS("color", await token(selected, "--ink"))
+  await expect(selected.getByTestId("badge")).toHaveCSS("background-color", await token(selected, "--surface"))
+  await expect(page.getByRole("radio", { checked: false }).getByTestId("badge")).toHaveCSS("background-color", await token(selected, "--surface-3"))
   const selectedFill = await background(selected)
   await hoverSurface(page.getByRole("radio", { checked: false }), "--surface-2")
   await expect(selected).toHaveCSS("background-color", selectedFill)
@@ -456,6 +475,10 @@ test("H02/H03/H04: only the hovered row body or action responds", async ({ page 
 
 test("H04/H05/H06/H07/H09/H30: control states and hover channels stay distinct", async ({ page }) => {
   await open(page, "controls")
+  const action = page.getByRole("button", { name: "ghost", exact: true })
+  await expect(action).toHaveCSS("text-decoration-line", "underline")
+  await expect(action).toHaveCSS("text-decoration-thickness", "2px")
+  await expect(action).toHaveCSS("text-underline-offset", "4px")
   const dockDisabled = page.getByRole("button", { name: "Dock gesperrt" })
   await expect(dockDisabled).toHaveCSS("cursor", "not-allowed")
   for (const button of await page.getByRole("button", {

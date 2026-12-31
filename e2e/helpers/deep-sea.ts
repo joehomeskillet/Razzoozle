@@ -1,6 +1,5 @@
 // e2e/helpers/deep-sea.ts — test helpers for deep-sea experience e2e tests.
 // Mirrors the flower-battle.ts pattern (Setup, Display Verification, E2E Identity).
-// Contract: docs/design/deep-sea-wps/contracts/client-contract.md §6.
 
 import { expect, type Page } from "@playwright/test"
 import quizFixture from "../fixtures/all-types-quiz.json" with { type: "json" }

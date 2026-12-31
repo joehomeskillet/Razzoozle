@@ -19,7 +19,7 @@ export function InlineNotice({ tone, children, action }: InlineNoticeProps): JSX
   return (
     <div
       role={alert ? "alert" : "status"}
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border border-hairline px-3 py-2 text-base ${TONE_CLASS[tone]}`}
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-hairline px-2.75 py-1.75 text-base ${TONE_CLASS[tone]}`}
     >
       <div className="min-w-0 flex-1 wrap-anywhere">{children}</div>
       {action && (

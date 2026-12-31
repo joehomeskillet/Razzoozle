@@ -435,7 +435,7 @@ const QuizzEditorSidebar = ({ errors, addTriggerRef, open = false, saveSlot, onC
               <input
                 ref={selectAllRef}
                 type="checkbox"
-                className="size-5 rounded border border-hairline text-brand-primary accent-brand-primary focus:ring-0 focus:ring-offset-0"
+                className="size-5 rounded border-2 border-hairline text-brand-primary accent-brand-primary focus:ring-0 focus:ring-offset-0"
                 aria-label={t("quizz:list.selectAll")}
                 checked={allSelected}
                 onChange={() => {
@@ -519,7 +519,7 @@ const QuizzEditorSidebar = ({ errors, addTriggerRef, open = false, saveSlot, onC
                         role={undefined}
                         tabIndex={undefined}
                         aria-describedby={undefined}
-                        className={clsx("shrink-0", snapshot.isDragging && "shadow-lg")}
+                        className={clsx("shrink-0", snapshot.isDragging && "rounded-sm outline-2 outline-ink")}
                       >
                         <QuizzEditorCard
                           question={q}

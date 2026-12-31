@@ -9,6 +9,9 @@ import {
 import Button from "@razzoozle/web/components/Button"
 import Card from "@razzoozle/web/components/Card"
 import Input from "@razzoozle/web/components/Input"
+import { randomFigureAvatar } from "@razzoozle/web/features/characters/avatarId"
+import { resolveCharacters } from "@razzoozle/web/features/characters/useCharacters"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import {
   useEvent,
   useSocket,
@@ -77,6 +80,17 @@ function classServerErrorKey(message: string): string {
   if (CLASS_CREDENTIAL_KEYS.has(message)) return CLASS_JOIN_ERROR_KEY
   if (CLASS_JOIN_REASON_KEYS.has(message)) return message
   return GENERAL_JOIN_ERROR_KEY
+}
+
+function joinAvatar(name: string) {
+  if (resolveCharacters(useThemeStore.getState().theme, "lobby", "phone") !== "off") {
+    return randomFigureAvatar()
+  }
+  const style = AVATAR_STYLES[Math.floor(Math.random() * AVATAR_STYLES.length)]!
+  const seed = typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${name}-${Date.now()}`
+  return `dicebear:${style}:${seed}`
 }
 
 const Username = ({ onBlocked }: { onBlocked?: (_reason: NonNullable<PendingRoom["joinBlocked"]>) => void }) => {
@@ -176,13 +190,7 @@ const Username = ({ onBlocked }: { onBlocked?: (_reason: NonNullable<PendingRoom
     }
 
     setErrorKey(null)
-    const style =
-      AVATAR_STYLES[Math.floor(Math.random() * AVATAR_STYLES.length)]!
-    const seed =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `${username}-${Date.now()}`
-    const avatar = `dicebear:${style}:${seed}`
+    const avatar = joinAvatar(username)
 
     startSubmit()
     setAvatar(avatar)
@@ -210,13 +218,7 @@ const Username = ({ onBlocked }: { onBlocked?: (_reason: NonNullable<PendingRoom
     // Drop the previous alert so the same rejection mounts a new one and is read again.
     setClassError(null)
 
-    const style =
-      AVATAR_STYLES[Math.floor(Math.random() * AVATAR_STYLES.length)]!
-    const seed =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `${selectedStudent.displayName}-${Date.now()}`
-    const avatar = `dicebear:${style}:${seed}`
+    const avatar = joinAvatar(selectedStudent.displayName)
 
     startSubmit()
     setAvatar(avatar)

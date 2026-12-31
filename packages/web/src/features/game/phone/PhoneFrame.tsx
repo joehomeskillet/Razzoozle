@@ -33,6 +33,9 @@ export function PhoneFrame({ statusName, announcement, children }: PhoneFramePro
   const feedback = usePhoneGame((s) => s.feedback)
   const open = useAnswerStore((s) => liveAnswerState(s, gameId, questionStates?.current) === "open")
   const answering = statusName === STATUS.SELECT_ANSWER
+  // WAIT also stands for "answer given", while the question is still open in front.
+  const lobby = usePlayerStore((s) => s.status?.name === STATUS.WAIT && s.status.data.text === "game:waitingForPlayers")
+  const quiet = statusName === STATUS.PAUSED || statusName === STATUS.SHOW_START || (statusName === STATUS.WAIT && lobby)
   // After the end there is nothing left to answer, and the server may have closed the game.
   const playing = statusName !== undefined && statusName !== STATUS.FINISHED
 
@@ -61,11 +64,12 @@ export function PhoneFrame({ statusName, announcement, children }: PhoneFramePro
     >
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
       {playing ? (
-        <ConnectionNotice connected={isConnected} synced={synced} canAnswer={answering && open}>
+        <ConnectionNotice connected={isConnected} synced={synced} canAnswer={answering && open} quiet={quiet}>
           {children}
         </ConnectionNotice>
       ) : children}
-      {feedback && (
+      {/* A line of its own would move the open answers. */}
+      {feedback && !(feedback.inItems && answering) && (
         <p role={feedback.error ? "alert" : "status"} className="shrink-0 bg-surface px-5 py-2 text-base font-medium wrap-anywhere text-ink">
           {feedback.text}
         </p>

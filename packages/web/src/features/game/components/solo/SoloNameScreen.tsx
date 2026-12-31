@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { storedNameIssues, trimWhiteSpace, USERNAME_MIN_LENGTH } from "@razzoozle/common/validators/storedName"
 import Button from "@razzoozle/web/components/Button"
-import { landscapeHeight } from "@razzoozle/web/components/landscapeFit"
+import { figuresFor, landscapeHeight } from "@razzoozle/web/components/landscapeFit"
 import { Board } from "../../phone/Board"
 import { PhoneSoloFrame } from "../../phone/solo/PhoneSoloFrame"
 import { useKeyboard } from "../../phone/useKeyboard"
@@ -50,7 +50,10 @@ const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameSc
     const fields = form.current?.querySelector(".phone-board-fields")
     if (!fields) return
     const content = [...fields.children].reduce((sum, field) => sum + neededHeight(field), 0)
-    setHasRoom(content + landscapeHeight("start", "phone", "full", window.innerWidth, window.innerHeight) <= fields.clientHeight)
+    const { innerWidth: width, innerHeight: height } = window
+    // On an upright tablet the figures would push the edge of this board up.
+    const tablet = width < height && figuresFor("phone", width, height) === "pair"
+    setHasRoom(!tablet && content + landscapeHeight("start", "phone", "full", width, height) <= fields.clientHeight)
   })
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -84,7 +87,7 @@ const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameSc
         // Native minLength validation would block onSubmit and our message.
         noValidate
         onSubmit={handleSubmit}
-        className="flex min-h-0 flex-1 flex-col"
+        className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col"
       >
         <Board
           tone="scene"
@@ -121,7 +124,11 @@ const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameSc
           }
           below={studyAction}
           bar={
-            <Button type="submit" className="phone-button w-full">
+            <Button
+              type="submit"
+              variant={correcting ? "primary" : "stage"}
+              className={correcting ? "phone-button w-full" : "phone-button w-full rounded-sm border-0 text-ink"}
+            >
               {t(correcting ? "common:submit" : "game:startGame")}
             </Button>
           }

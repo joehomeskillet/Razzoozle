@@ -59,8 +59,8 @@ export const ObservabilityCard = ({
             aria-hidden
             className={
               isConnected
-                ? "size-2 rounded-full bg-state-correct"
-                : "size-2 rounded-full bg-ink-faint"
+                ? "size-2 bg-state-correct"
+                : "size-2 bg-ink-faint"
             }
           />
           {t("dev.observability.serverHealth")}

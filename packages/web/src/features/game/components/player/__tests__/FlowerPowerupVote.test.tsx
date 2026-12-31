@@ -100,7 +100,7 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
 const futureOffer = (offerType: string): PowerupOfferView => ({
   id: "offer-1",
   offerType,
-  // Past the vote window, so the ring shows the window and not this deadline.
+  // Past the vote window, so the time bar shows the window and not this deadline.
   expiresAt: Date.now() + POWERUP_VOTE_WINDOW_MS + 5_000,
 })
 
@@ -531,7 +531,7 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
     const mounted = mountVote()
 
     try {
-      // No clock sync has run. The ring still opens at 11 s.
+      // No clock sync has run. The time bar still opens at 11 s.
       expect(useLowLatencyStore.getState()).toMatchObject({ offsetMs: 0, synced: false })
       expect(mounted.cards()).toMatchObject({
         cooldownSec: 11,

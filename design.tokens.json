@@ -1,7 +1,7 @@
 {
   "$schema": "https://tokens.studio/schema/draft.json",
   "$metadata": {
-    "tokenSetOrder": ["brand", "fields", "scene", "sceneNight", "sceneRanking", "scenePodium", "sceneConsole", "surfaces", "radius", "text", "console", "answer-tiles", "teams", "tiers", "state", "misc", "labels", "typography", "spacing", "scrim"],
+    "tokenSetOrder": ["brand", "fields", "scene", "sceneNight", "sceneRanking", "scenePodium", "sceneConsole", "figure", "surfaces", "radius", "text", "console", "answer-tiles", "teams", "tiers", "state", "misc", "labels", "typography", "spacing", "stage", "scrim"],
     "convertedDate": "2026-07-22",
     "reconciliation": "DTCG design.tokens.json is now the single source of truth. Older .design-tokens.json (2026-07-17) should be regenerated from this file; do not edit .design-tokens.json directly.",
     "sourceFiles": ["design.md", "packages/web/src/index.css", "packages/web/src/features/manager/components/console/tokens.css"]
@@ -90,6 +90,33 @@
       "$description": "Ground of the console (data-surface)."
     }
   },
+  "figure": {
+    "raz": {
+      "$value": "#2AB6B1",
+      "$type": "color",
+      "$description": "--raz in index.css. Body of Raz. The same in every scene and theme. Only on night, a dark main colour or white."
+    },
+    "zoo": {
+      "$value": "#FF9A49",
+      "$type": "color",
+      "$description": "--zoo in index.css. Body of Zoo. Same rules as for Raz."
+    },
+    "cream": {
+      "$value": "#FFF3D5",
+      "$type": "color",
+      "$description": "Eyes of Raz and Zoo, outline of the team heads."
+    },
+    "gold": {
+      "$value": "#FFCA3D",
+      "$type": "color",
+      "$description": "Irises, rays and props."
+    },
+    "line": {
+      "$value": "#0D3046",
+      "$type": "color",
+      "$description": "Pupils and dark lines. Invisible on the night blue main colour."
+    }
+  },
   "surfaces": {
     "surface": {
       "$value": "#FFFFFF",
@@ -97,9 +124,9 @@
       "$description": "Card/surface fills on the scene ground. STATIC (:root-only)."
     },
     "border-hairline": {
-      "$value": "#BDCCD1",
+      "$value": "{console.ink-subtle}",
       "$type": "color",
-      "$description": "1px answer-tile ring separator (WCAG 1.4.11 distinction). STATIC (:root-only)."
+      "$description": "2px border for controls and feedback tiles."
     },
     "shadow-flat": {
       "$value": "none",
@@ -124,12 +151,12 @@
   },
   "radius": {
     "theme": {
-      "$value": "16px",
+      "$value": ".25rem",
       "$type": "dimension",
-      "$description": "Standard corner radius. RUNTIME-themeable."
+      "$description": "Default for free-standing controls and windows. Stored radii other than 16 remain in pixels."
     },
     "compact": {
-      "$value": "8px",
+      "$value": ".25rem",
       "$type": "dimension",
       "$description": "Compact radius for chips, badges, tightly-spaced UI."
     }
@@ -149,6 +176,31 @@
       "$value": "#0F2639",
       "$type": "color",
       "$description": "Ink text on accent fills. STATIC (:root-only). Never white-on-accent on cream surfaces."
+    },
+    "stage-number": {
+      "$value": "min(72vh, 40vw)",
+      "$type": "dimension",
+      "$description": "Countdown numeral on the stage board."
+    },
+    "stage-solution": {
+      "$value": "min(34vh, 22vw)",
+      "$type": "dimension",
+      "$description": "Numeric solutions and short calculations on the stage board."
+    },
+    "stage-hero": {
+      "$value": "clamp(3rem, min(12vh, 7vw), 12rem)",
+      "$type": "dimension",
+      "$description": "Titles, pause headings and featured names in stage recaps."
+    },
+    "stage-question": {
+      "$value": "clamp(2.5rem, min(9vh, 5.6vw), 9rem)",
+      "$type": "dimension",
+      "$description": "Stage board questions of up to 64 characters without media."
+    },
+    "stage-row": {
+      "$value": "clamp(1.5rem, min(7vh, 4vw), 7rem)",
+      "$type": "dimension",
+      "$description": "Short answers, ranking rows and counters on the stage board."
     }
   },
   "console": {
@@ -200,7 +252,7 @@
     "line": {
       "$value": "#D0DBDF",
       "$type": "color",
-      "$description": "Hairline borders, dividers (ListRow separator, form boundaries). STATIC (:root-only). Contrast on surface-3 = 1.19:1 (fails WCAG for meaning-bearing; acceptable as decorative divider)."
+      "$description": "Decorative 1px separator between manager list rows."
     },
     "ring-selected": {
       "$value": "rgb(255 255 255 / 0.8)",
@@ -208,34 +260,34 @@
       "$description": "Focus ring on dark backgrounds (rarely used in light console). STATIC (:root-only)."
     },
     "status-online-bg": {
-      "$value": "#dcfce7",
+      "$value": "rgb(227 241 234)",
       "$type": "color",
       "$description": "Online status background color. STATIC."
     },
     "status-online-text": {
-      "$value": "#166534",
+      "$value": "rgb(25 88 64)",
       "$type": "color",
-      "$description": "Online status text color. Contrast 6.5:1 (AA). STATIC."
+      "$description": "Online status text color. Contrast 7.2:1 (AA). STATIC."
     },
     "status-offline-bg": {
-      "$value": "#fee2e2",
+      "$value": "rgb(251 233 234)",
       "$type": "color",
       "$description": "Offline status background color. STATIC."
     },
     "status-offline-text": {
-      "$value": "#991b1b",
+      "$value": "rgb(156 38 50)",
       "$type": "color",
-      "$description": "Offline status text color. Contrast 6.8:1 (AA). STATIC."
+      "$description": "Offline status text color. Contrast 6.6:1 (AA). STATIC."
     },
     "status-pending-bg": {
-      "$value": "#fef3c7",
+      "$value": "rgb(255 246 220)",
       "$type": "color",
       "$description": "Pending status background color. STATIC."
     },
     "status-pending-text": {
-      "$value": "#92400e",
+      "$value": "rgb(107 74 0)",
       "$type": "color",
-      "$description": "Pending status text color. Contrast 6.4:1 (AA). STATIC."
+      "$description": "Pending status text color. Contrast 7.5:1 (AA). STATIC."
     },
     "accent-tint": {
       "$value": "#D9EFEE",
@@ -582,6 +634,18 @@
       "$value": "Tailwind defaults apply. No custom spacing ladder defined in tokens. Console row density: default p-4 / compact px-4 py-2.",
       "$type": "other",
       "$description": "Spacing note."
+    }
+  },
+  "stage": {
+    "pad": {
+      "$value": "clamp(1rem, 4vw, 6rem)",
+      "$type": "dimension",
+      "$description": "Horizontal inset for content inside a stage board field."
+    },
+    "line": {
+      "$value": "max(3px, .4vh)",
+      "$type": "dimension",
+      "$description": "Thickness of the ink dividers on a stage board."
     }
   },
   "scrim": {

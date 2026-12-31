@@ -118,7 +118,7 @@ const AssignmentPage = () => {
 
   const scene = view === "login" ? "start"
     : view === "review" ? "reveal"
-    : view === "result" ? "podium"
+    : view === "overview" || view === "result" ? "lobby"
     : view === "questions" ? sceneFromStatus(phase)
     : "work"
   useScene(scene, "phone")

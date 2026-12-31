@@ -55,7 +55,7 @@ const ImageSection = ({
       actions={
         <Badge className={clsx("gap-1.5 py-1", imageStatusBadge.pill)}>
           <span
-            className={clsx("size-2 rounded-full", imageStatusBadge.dot)}
+            className={clsx("size-2", imageStatusBadge.dot)}
             aria-hidden
           />
           {imageStatusBadge.label}

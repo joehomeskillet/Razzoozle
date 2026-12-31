@@ -38,3 +38,11 @@ test("the committed web stylesheet matches design.tokens.json", (t) => {
   const file = "packages/web/src/tokens.generated.css";
   assert.equal(fs.readFileSync(path.join(root, file), "utf-8"), buildTokens(t, tokens)(file));
 });
+
+test("Raz and Zoo have the same colours in the stylesheet and in design.tokens.json", () => {
+  const css = fs.readFileSync(path.join(root, "packages/web/src/index.css"), "utf-8");
+  for (const [key, { $value }] of Object.entries(tokens.figure)) {
+    const name = ["raz", "zoo"].includes(key) ? `--${key}` : `--figure-${key}`;
+    assert.deepEqual([...css.matchAll(new RegExp(`${name}: ([^;]+);`, "g"))].map(([, value]) => value), [$value], name);
+  }
+});

@@ -23,12 +23,12 @@ export interface Finding {
 }
 
 /** The clock of the question, a line and no text. */
-export interface Ring {
-  /** Contrast of the track, which shows the time gone, against the ground. */
+export interface TimeBarContrast {
+  /** Contrast of the unfilled track against the ground. */
   track: number
-  /** Contrast of the ring, which shows the time left, against the track. */
-  ring: number
-  colors: { ground: string, track: string, ring: string }
+  /** Contrast of the elapsed portion against the track. */
+  fill: number
+  colors: { ground: string, track: string, fill: string }
 }
 
 export interface Measurement {
@@ -96,7 +96,7 @@ export const takeFallbacks = (page: Page) => page.evaluate(() => {
 })
 
 /** The full time bar and its empty track, sampled along their centre line. */
-export async function measureRing(page: Page): Promise<Ring | undefined> {
+export async function measureTimeBar(page: Page): Promise<TimeBarContrast | undefined> {
   const TRACK = '[data-testid="time-bar-track"]'
   const FILL = '[data-testid="time-bar-fill"]'
   const points = await page.evaluate((selector) => {
@@ -115,16 +115,16 @@ export async function measureRing(page: Page): Promise<Ring | undefined> {
   }
   const ground = await colours(`${TRACK} { visibility: hidden !important }`)
   const track = await colours(`${FILL} { visibility: hidden !important }`)
-  const ring = await colours("")
+  const fill = await colours("")
   await override(page, "")
   // By the worst tenth, like the texts.
   const worst = (front: string[], behind: string[]) => front.map((color, i) => ({ ratio: contrastRatio(color, behind[i]!), i }))
     .sort((a, b) => a.ratio - b.ratio)[Math.floor(front.length / 10)]!
-  const [gone, left] = [worst(track, ground), worst(ring, track)]
+  const [gone, left] = [worst(track, ground), worst(fill, track)]
   return {
     track: Math.round(gone.ratio * 100) / 100,
-    ring: Math.round(left.ratio * 100) / 100,
-    colors: { ground: ground[gone.i]!, track: track[gone.i]!, ring: ring[left.i]! },
+    fill: Math.round(left.ratio * 100) / 100,
+    colors: { ground: ground[gone.i]!, track: track[gone.i]!, fill: fill[left.i]! },
   }
 }
 
@@ -178,8 +178,13 @@ function collectTexts({ stage, stageWidth, sizeExceptions }: { stage: boolean, s
   /** What the scrollers and clipped parents leave of a line. */
   const clip = (owner: Element, line: DOMRect) => {
     let { left, top, right, bottom } = line
+    // A box placed in an outer frame is not clipped by the scrollers in between.
+    let frame: Element | null = null
     for (let parent: Element | null = owner; parent; parent = parent.parentElement) {
-      if (getComputedStyle(parent).overflow === "visible") continue
+      if (frame && parent !== frame) continue
+      const { overflow, position } = getComputedStyle(parent)
+      frame = position === "absolute" && parent instanceof HTMLElement ? parent.offsetParent : null
+      if (overflow === "visible") continue
       const box = parent.getBoundingClientRect()
       left = Math.max(left, box.left); top = Math.max(top, box.top)
       right = Math.min(right, box.right); bottom = Math.min(bottom, box.bottom)
@@ -235,7 +240,7 @@ function collectTexts({ stage, stageWidth, sizeExceptions }: { stage: boolean, s
 }
 
 /** In the page: the colours of some points of a screenshot. */
-async function readPoints({ points, png }: { points: { x: number, y: number }[], png: string }) {
+export async function readPoints({ points, png }: { points: { x: number, y: number }[], png: string }) {
   const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0))
   const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }))
   const pen = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d", { willReadFrequently: true })!

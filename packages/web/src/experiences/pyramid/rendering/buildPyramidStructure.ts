@@ -7,7 +7,7 @@
  * Uses stepMath.terraceYForStep() to position each terrace, alternating stone/stoneShade,
  * with soft tone contours (no flat-black outlines). All colors from PyramidPalette — new
  * tones are runtime-derived mixes (darken/lighten/mix) of existing palette channels, never
- * hardcoded hex (docs/design/visual-polish-wps.md, WP PY-V1).
+ * hardcoded hex.
  *
  * Contract: docs/design/pyramid-wps/contracts/client-contract.md §3.
  */
@@ -116,8 +116,7 @@ function mixColor(a: number, b: number, t: number): number {
 /**
  * Per-terrace polish pass: stone joints, weathering patches, and sparse moss
  * accents — all deterministic (seeded), all derived from the terrace's own
- * fill color or the palette's jade/stoneShade tokens (checklist items 5-7,
- * docs/design/visual-polish-wps.md).
+ * fill color or the palette's jade/stoneShade tokens.
  */
 function drawTerraceDetail(
   layer: Container,
@@ -180,8 +179,7 @@ function drawTerraceDetail(
  * Central staircase — a narrow stack of stone treads running from the base
  * terrace to the top platform, tapering with the pyramid's own width so it
  * never pokes past the outline. Drawn on top of every terrace block so it
- * reads as carved into the front face (docs/design/visual-polish-wps.md,
- * "zentrale Treppe vom Fuß zur Kappe").
+ * reads as carved into the front face.
  */
 function buildCentralStaircase(palette: PyramidPalette, stepCount: number): Container {
   const stair = new Container()
@@ -292,7 +290,7 @@ export function buildPyramidLayer(palette: PyramidPalette, stepCount: number): C
  * - Equilateral triangles (16px nominal size)
  * - Fill colors integrated into the stone palette (glyph + a stoneShade/glyph
  *   blend) instead of the raw jade token, which read as scattered turquoise
- *   confetti against the stone terraces (visual-polish-wps.md, PY-V1).
+ *   confetti against the stone terraces.
  * - Contours are a darkened shade of each triangle's own fill at reduced
  *   alpha, matching the terrace contour treatment (no flat-black outlines).
  * - jade is kept as a single sparse "precious inlay" accent at the temple

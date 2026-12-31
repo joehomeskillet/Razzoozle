@@ -12,7 +12,6 @@ pub struct RoundRecapRow {
     pub response_time_ms: Option<i64>,
     pub streak_after: i32,
     pub last_points: i32,
-    pub answered: bool,
 }
 
 /// Compute up to 3 game-wide award highlights from per-player data.
@@ -24,7 +23,6 @@ pub fn compute_round_recap(
     rank_before: &HashMap<String, i32>,
     first_correct_id: Option<&str>,
     has_prior_round: bool,
-    scored: bool,
 ) -> Vec<RoundRecapAward> {
     let eligible: Vec<_> = rows.iter().filter(|r| !r.is_bot).collect();
     if eligible.is_empty() {
@@ -152,53 +150,6 @@ pub fn compute_round_recap(
                 value: Some(*climbed as i32),
             });
             used.insert(row.username.clone());
-        }
-    }
-
-    // 6. slowest_player
-    if awards.len() < 3 {
-        let mut candidates: Vec<_> = eligible
-            .iter()
-            .filter(|r| r.answered && r.response_time_ms.is_some())
-            .map(|r| (r, r.response_time_ms.unwrap()))
-            .collect();
-        candidates.sort_by(|a, b| b.1.cmp(&a.1)); // desc
-
-        if let Some((row, ms)) = candidates
-            .iter()
-            .find(|(r, _)| !used.contains(&r.username))
-            .or_else(|| candidates.first())
-        {
-            awards.push(RoundRecapAward {
-                key: RoundRecapKey::SlowestPlayer,
-                winner_name: row.username.clone(),
-                winner_avatar: row.avatar.clone(),
-                value: Some(*ms as i32),
-            });
-            used.insert(row.username.clone());
-        }
-    }
-
-    // 7. most_wrong
-    if scored && awards.len() < 3 {
-        if let Some(row) = eligible
-            .iter()
-            .find(|r| r.answered && !r.correct)
-            .and_then(|first| {
-                // Find unused, or just use first
-                if !used.contains(&first.username) {
-                    Some(*first)
-                } else {
-                    eligible.iter().find(|r| r.answered && !r.correct).copied()
-                }
-            })
-        {
-            awards.push(RoundRecapAward {
-                key: RoundRecapKey::MostWrong,
-                winner_name: row.username.clone(),
-                winner_avatar: row.avatar.clone(),
-                value: Some(1),
-            });
         }
     }
 

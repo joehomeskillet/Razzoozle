@@ -146,14 +146,23 @@ async fn save_theme(
     Ok(theme)
 }
 
-/// Clients from before 10.0 drop `designVersion` when they read a design. What
-/// they save is based on the stored one, so it keeps that version: without it the
-/// next load would replace an old colour somebody has chosen since. Restoring a
-/// revision does not pass here, an old revision stays an old design.
-fn keep_design_version(theme: &mut serde_json::Value, stored: Option<serde_json::Value>) {
-    let version = stored.and_then(|stored| stored.get("designVersion").cloned());
-    if let (Some(theme), Some(version)) = (theme.as_object_mut(), version) {
-        theme.entry("designVersion").or_insert(version);
+/// Cached clients drop fields they do not know. A reset explicitly clears the character
+/// choice, and revision restores bypass this step so they restore exactly what was stored.
+fn keep_omitted_settings(theme: &mut serde_json::Value, stored: Option<serde_json::Value>) {
+    let Some(theme) = theme.as_object_mut() else {
+        return;
+    };
+    let reset = theme.remove("resetCharacterMode") == Some(serde_json::Value::Bool(true));
+    let Some(stored) = stored else {
+        return;
+    };
+    for key in ["designVersion", "characterMode"] {
+        if key == "characterMode" && reset {
+            continue;
+        }
+        if let Some(value) = stored.get(key) {
+            theme.entry(key).or_insert_with(|| value.clone());
+        }
     }
 }
 
@@ -174,7 +183,7 @@ pub(super) fn register_set_theme(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                keep_design_version(&mut payload, load_current_theme());
+                keep_omitted_settings(&mut payload, load_current_theme());
                 let result = save_theme(&payload, &ctx, &drafts).await;
                 drop(drafts);
                 match result {
@@ -249,7 +258,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_save_by_an_old_client_keeps_the_version_of_the_stored_design() {
+    async fn a_save_by_an_old_client_keeps_newer_settings_in_the_stored_design() {
         let _dir = WorkingDir::scratch("version");
         let (client, socket, ctx, server) =
             connect_with_role(1, "admin", "old-client", empty_registry().await).await;
@@ -304,6 +313,31 @@ mod tests {
         assert_eq!(reloaded.get("designVersion"), None);
         // A current client brings its own version.
         assert_eq!(save_and_reload(chosen).await["designVersion"], 2);
+
+        let mut chosen = get_default_theme();
+        chosen["characterMode"] = json!("reduced");
+        store(&chosen);
+        let mut from_old_client = get_default_theme();
+        from_old_client["appTitle"] = json!("School");
+        let reloaded = save_and_reload(from_old_client.clone()).await;
+        assert_eq!(reloaded["characterMode"], "reduced");
+        assert_eq!(reloaded["appTitle"], "School");
+
+        let mut reset = get_default_theme();
+        reset["resetCharacterMode"] = json!(true);
+        let reloaded = save_and_reload(reset).await;
+        assert_eq!(reloaded.get("characterMode"), None);
+        assert_eq!(reloaded.get("resetCharacterMode"), None);
+        assert_eq!(
+            save_and_reload(from_old_client.clone())
+                .await
+                .get("characterMode"),
+            None
+        );
+
+        assert_eq!(save_and_reload(chosen).await["characterMode"], "reduced");
+        let restored = super::apply_theme(&from_old_client, &ctx).await.unwrap();
+        assert_eq!(restored.get("characterMode"), None);
     }
 
     #[tokio::test]

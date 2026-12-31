@@ -55,28 +55,33 @@ test.beforeAll(async () => {
             import "@razzoozle/web/index.css"
             import { createElement as h, Fragment, useLayoutEffect } from "react"
             import { createRoot } from "react-dom/client"
+            import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router"
             import Button from "@razzoozle/web/components/Button"
-            import { Landscape } from "@razzoozle/web/components/Landscape"
             import { useLandscapeHeight } from "@razzoozle/web/components/landscapeFit"
             import { PlantTeamCard } from "@razzoozle/web/experiences/flower-battle/PlantTeamCard"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
             import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
+            import TeamLeaderboard from "@razzoozle/web/features/game/components/TeamLeaderboard"
+            import { useThemeStore } from "@razzoozle/web/features/theme/store"
             import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/presenterStates"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
             const noop = () => {}
+            const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/display/play"] }) })
+            const inRouter = (...parts) => h(RouterContextProvider, { router }, ...parts)
             // As the root route does it.
             const Ground = () => {
               const height = useLandscapeHeight("stage")
               useLayoutEffect(() => document.documentElement.style.setProperty("--landscape-h", height + "px"), [height])
-              return h("div", { className: "fixed inset-x-0 bottom-0 -z-10", style: { height } }, height > 0 && h(Landscape, { surface: "stage" }))
+              return null
             }
-            window.renderStage = async ({ status, data, beamer, lang, landscape }) => {
+            window.renderStage = async ({ status, data, beamer, lang, landscape, theme }) => {
+              if (theme) useThemeStore.setState((state) => ({ theme: { ...state.theme, ...theme } }))
               document.body.classList.toggle("font-display", !!landscape)
               if (landscape) Object.assign(document.documentElement.dataset, { scene: "ranking", surface: "stage" })
-              const stand = (...parts) => root.render(h(Fragment, null, ...parts, landscape && h(Ground)))
+              const stand = (...parts) => root.render(inRouter(...parts, landscape && h(Ground)))
               await i18n.changeLanguage(lang || "de")
               await loadRouteTranslations("/party/manager/game-1")
               useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", terminalView: data.terminalView })
@@ -84,6 +89,8 @@ test.beforeAll(async () => {
               // One root, so that a second call updates the screen as new data from the server does.
               const root = window.stageRoot ??= createRoot(document.getElementById("root"))
               if (status === "plant") return root.render(h("div", { className: "bg-secondary p-4" }, h(PlantTeamCard, data)))
+              // The column beside the podium, in the width that the test gives it.
+              if (status === "teams") return root.render(inRouter(h("div", { style: { width: data.width } }, h(TeamLeaderboard, data))))
               const screen = data.mode ? FinalePresenter : GAME_STATE_COMPONENTS_MANAGER[status]
               const content = h(screen, { data, stickers: !beamer, controls: !beamer })
               // The routes pass the mode of a running world, so its results go to the edge as well.
@@ -133,7 +140,7 @@ const finished = (count: number) => ({
 })
 
 async function openStage(page: Page, viewport: typeof phone, data: object,
-  { beamer = false, lang = "de", status = "FINISHED", landscape = false } = {},
+  { beamer = false, lang = "de", status = "FINISHED", landscape = false, theme = undefined as object | undefined } = {},
 ) {
   await page.setViewportSize(viewport)
   await page.route("**/*", route => route.request().url() === url
@@ -145,10 +152,13 @@ async function openStage(page: Page, viewport: typeof phone, data: object,
   await page.waitForFunction(() => "renderStage" in window)
   await page.evaluate(options =>
     (window as unknown as { renderStage: (opts: unknown) => Promise<void> }).renderStage(options),
-  { status, data, beamer, lang, landscape })
+  { status, data, beamer, lang, landscape, theme })
   await page.locator("#root > *").first().waitFor()
   await page.evaluate(() => document.fonts.ready)
 }
+
+/** As gameValueFormat writes it in German: a mark from five digits on. */
+const grouped = (value: number) => value < 10_000 ? String(value) : String(value).replace(/\B(?=(\d{3})+$)/g, "’")
 
 /** New data for the screen that is already open. */
 const update = (page: Page, data: object, status = "FINISHED") => page.evaluate(options =>
@@ -214,7 +224,7 @@ for (const viewport of [phone, laptop, projector]) {
       const first = table.getByTestId("leaderboard-row-DZ-Alessandra")
       await expect(first.getByRole("status")).toBeVisible()
       await shoot(page, `leaderboard-${role}`)
-      await expectVisible(table.locator("../h2"))
+      await expectVisible(table.locator("../header/h2"))
       await expectVisible(first)
       if (viewport !== phone) expect(await tooSmall(page)).toEqual([])
       if (!beamer) {
@@ -242,7 +252,7 @@ test("NB22 the projector heading clears the top edge without losing a ranking ro
     beamer: true, status: "SHOW_LEADERBOARD",
   })
   const table = page.getByTestId("leaderboard-table")
-  const heading = table.locator("../h2")
+  const heading = table.locator("../header/h2")
   const rows = table.locator("[data-ranking-row]:visible")
   await expect(page.getByTestId("ranking-more")).toContainText(/und \d+ weitere/)
   expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(12)
@@ -331,10 +341,10 @@ const painted = (page: Page) => page.evaluate(() => {
 })
 
 /** The marks of moved(): three climb from the end, everyone else falls by three. */
-const marksOf = (count: number, shown: number, threeColumns = false) => Array.from({ length: shown }, (_, i) => ({
+const marksOf = (count: number, shown: number, columns = 1) => Array.from({ length: shown }, (_, i) => ({
   move: i < 3 ? `▲${count - 3}` : "▼3",
-  streak: !threeColumns,
-  trophies: i === 0 && !threeColumns ? 1 : 0,
+  streak: columns < 3,
+  trophies: i === 0 && columns === 1 ? 1 : 0,
 }))
 
 /**
@@ -389,14 +399,14 @@ for (const viewport of [laptop, projector]) {
   for (const beamer of [false, true]) {
     const where = `${beamer ? "beamer" : "host"} at ${viewport.width}`
 
-    test(`the best five stand in large type above their hint on ${where}`, async ({ page }) => {
+    test(`the best five stand in large type below the heading and hint on ${where}`, async ({ page }) => {
       const { travelled, marks } = await eachMoment(page, viewport, { ...moved(players(24)), view: "top5" }, { beamer }, async (names, moment) => {
         await expect.poll(async () => (await ranking(page)).rows.map(({ name }) => name), moment).toEqual(names.slice(0, 5))
-        const { rows, hint, hintTop, hintBottom, hintSize, ground } = await ranking(page)
+        const { rows, hint, hintBottom, hintSize, ground } = await ranking(page)
         expect(rows.filter(({ cut }) => cut), moment).toEqual([])
-        for (const { size, bottom } of rows) {
-          expect(size, moment).toBeCloseTo(viewport.height * 0.05, 0)
-          expect(bottom, moment).toBeLessThanOrEqual(hintTop + 1)
+        for (const { size, top } of rows) {
+          expect(size, moment).toBeCloseTo(Math.min(viewport.height * 0.07, viewport.width * 0.04), 0)
+          expect(top, moment).toBeGreaterThanOrEqual(hintBottom - 1)
         }
         expect(hint, moment).toBe("und 19 weitere")
         expect(hintSize, moment).toBeGreaterThanOrEqual(readable(viewport))
@@ -405,7 +415,7 @@ for (const viewport of [laptop, projector]) {
       expect(travelled).toBeGreaterThan(20)
       expect(marks).toEqual(marksOf(24, 5))
       await shoot(page, `best-five-${beamer ? "beamer" : "host"}`)
-      await expectVisible(page.getByTestId("leaderboard-table").locator("../h2"))
+      await expectVisible(page.getByTestId("leaderboard-table").locator("../header/h2"))
       await expectVisible(page.locator("[data-ranking-row]"))
       await expect(page.getByTestId("ranking-more")).toBeInViewport({ ratio: 1 })
     })
@@ -418,7 +428,8 @@ for (const viewport of [laptop, projector]) {
           await expect.poll(async () => (await ranking(page)).rows.map(({ name }) => name), moment).toEqual(names)
           const { rows, hint, frameBottom, ground } = await ranking(page)
           expect(new Set(rows.map(({ left }) => left)).size, moment).toBe(columns)
-          expect(ground < viewport.height, moment).toBe(count < 25)
+          // No figures here: the rows have the whole height.
+          expect(ground, moment).toBe(viewport.height)
           expect(rows.filter(({ size, cut }) => cut || size < readable(viewport)), moment).toEqual([])
           // Places run down each column first.
           expect([...rows].sort((a, b) => a.left - b.left || a.top - b.top), moment).toEqual(rows)
@@ -426,7 +437,8 @@ for (const viewport of [laptop, projector]) {
           expect(hint, moment).toBe("")
         })
         expect(travelled).toBeGreaterThan(20)
-        expect(marks).toEqual(marksOf(count, count, columns === 3))
+        expect(marks).toEqual(marksOf(count, count, columns))
+        if (columns === 2) await expect(page.getByTestId("leaderboard-banner-slot")).toContainText("Erste richtige Antwort")
         await shoot(page, `class-${count}-${beamer ? "beamer" : "host"}`)
         await expectVisible(page.locator("[data-ranking-row]"))
       })
@@ -436,8 +448,8 @@ for (const viewport of [laptop, projector]) {
       const teamStandings = teams.map((team, i) => i === 3 ? { ...team, points: 0 } : team)
       const { travelled, marks } = await eachMoment(page, viewport, { ...moved(players(24)), view: "top5", teamStandings }, { beamer }, async (names, moment) => {
         await expect.poll(async () => (await ranking(page)).rows.map(({ name }) => name), moment).toEqual(names.slice(0, 5))
-        const { rows, hint, hintTop } = await ranking(page)
-        expect(rows.filter(({ cut, bottom }) => cut || bottom > hintTop + 1), moment).toEqual([])
+        const { rows, hint, hintBottom } = await ranking(page)
+        expect(rows.filter(({ cut, top }) => cut || top < hintBottom - 1), moment).toEqual([])
         expect(hint, moment).toBe("und 19 weitere")
         const board = (await page.getByTestId("team-leaderboard").boundingBox())!
         expect(board.x + board.width, moment).toBeLessThanOrEqual(rows[0].left)
@@ -459,8 +471,8 @@ for (const viewport of [laptop, projector]) {
         leaderboard: moved(leaderboard).leaderboard, oldLeaderboard: leaderboard.map(p => ({ ...p, points: p.points - 500 })), view: "top5",
       }, { beamer }, async (names, moment) => {
         await expect.poll(async () => (await ranking(page)).rows.map(({ name }) => name), moment).toEqual(names.slice(0, 8))
-        const { rows, hint, hintTop } = await ranking(page)
-        expect(rows.filter(({ cut, size, bottom }) => cut || size < readable(viewport) || bottom > hintTop + 1), moment).toEqual([])
+        const { rows, hint, hintBottom } = await ranking(page)
+        expect(rows.filter(({ cut, size, top }) => cut || size < readable(viewport) || top < hintBottom - 1), moment).toEqual([])
         expect(hint, moment).toBe("und 16 weitere")
       })
       expect(marks).toEqual(marksOf(24, 8).map(mark => ({ ...mark, move: "" })))
@@ -478,11 +490,11 @@ for (const viewport of [laptop, projector]) {
           expect(hint, moment).toBe("")
         })
         expect(travelled).toBeGreaterThan(20)
-        expect(marks).toEqual(marksOf(count, count, columns === 3))
+        expect(marks).toEqual(marksOf(count, count, columns))
         await shoot(page, `teams-${count}-${beamer ? "beamer" : "host"}`)
         await expectVisible(page.locator("[data-ranking-row]"))
         const strip = page.getByTestId("team-strip").getByRole("listitem")
-        await expect(strip).toHaveText(teams.map(({ points }, i) => `${i + 1}${[de.teams.red, de.teams.blue, de.teams.green, de.teams.yellow][i]}${points}`))
+        await expect(strip).toHaveText(teams.map(({ points }, i) => `${i + 1}${[de.teams.red, de.teams.blue, de.teams.green, de.teams.yellow][i]}${grouped(points)}`))
         await expectVisible(strip)
         expect(await strip.evaluateAll(els => els.flatMap(el => [el, ...el.children]).filter(el => el.scrollWidth > el.clientWidth || parseFloat(getComputedStyle(el).fontSize) < innerWidth * 0.019).length)).toBe(0)
       })
@@ -516,6 +528,18 @@ for (const beamer of [false, true]) test(`the hint keeps its row when the sixth 
   for (const list of tops) expect(list).toEqual(tops[0])
 })
 
+/** The edge of a row and how far inside of it the text begins. */
+const rowInset = (page: Page) => page.locator("[data-ranking-row]").first().evaluate(row => {
+  const { borderLeftWidth, paddingLeft, borderTopWidth, paddingTop } = getComputedStyle(row)
+  return { edge: parseFloat(borderTopWidth), left: parseFloat(borderLeftWidth) + parseFloat(paddingLeft), top: parseFloat(borderTopWidth) + parseFloat(paddingTop) }
+})
+
+test("the ranking below the podium of a phone has rows with an edge of 2px", async ({ page }) => {
+  await openStage(page, { width: 390, height: 844 }, finished(10))
+  await expect(page.locator("[data-ranking-row]").first()).toBeVisible()
+  expect(await rowInset(page)).toEqual({ edge: 2, left: 17, top: 11 })
+})
+
 test("a host on a phone sees the best five and how many are missing", async ({ page }) => {
   const viewport = { width: 390, height: 844 }
   await openStage(page, viewport, { ...moved(players(24)), view: "top5" }, { status: "SHOW_LEADERBOARD", landscape: true })
@@ -525,6 +549,8 @@ test("a host on a phone sees the best five and how many are missing", async ({ p
   await expectVisible(page.locator("[data-ranking-row]"))
   await expect(page.getByTestId("ranking-more")).toHaveText("und 19 weitere")
   await expectVisible(page.getByTestId("ranking-more"))
+  // The text stands where it did with an edge of 1px.
+  expect(await rowInset(page)).toEqual({ edge: 2, left: 13, top: 9 })
   const last = (await page.locator("[data-ranking-row]").last().boundingBox())!
   expect((await page.getByTestId("ranking-more").boundingBox())!.y - last.y - last.height).toBeLessThan(16)
 })
@@ -551,7 +577,7 @@ const trophyLine = (page: Page) => page.getByTestId("leaderboard-banner-slot").e
       const box = el.getBoundingClientRect()
       return box.top < top || box.bottom > bottom || box.left < left || box.right > right
     }),
-    gradients: parts.filter(el => getComputedStyle(el).backgroundImage !== "none").length,
+    gradients: parts.filter(el => getComputedStyle(el).backgroundImage.includes("gradient(")).length,
   }
 })
 
@@ -628,8 +654,91 @@ for (const lang of ["en", "es", "fr", "it", "zh"]) test(`the team board has room
   const board = page.getByTestId("team-leaderboard").locator("h3 + div > div")
   await shoot(page, `teams-five-${lang}`)
   await expectVisible(board)
-  expect(await board.evaluateAll(els => els.map(el => [el.scrollWidth - el.clientWidth, el.querySelector(".h-3")!.clientWidth >= 24])))
+  expect(await board.evaluateAll(els => els.map(el => [el.scrollWidth - el.clientWidth, el.querySelector("[data-team-bar] > div")!.clientWidth >= 24])))
     .toEqual(teams.map(() => [0, true]))
+})
+
+/** The rows of the team board, with the picture before the name. */
+const teamRows = (page: Page) => page.getByTestId("team-leaderboard").locator("h3 + div").evaluate(list => {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  return {
+    pictures: (list as HTMLElement).dataset.pictures,
+    rows: [...list.children].map(row => {
+      const { top, bottom, height } = row.getBoundingClientRect()
+      const picture = [...row.querySelectorAll<HTMLElement>("img, [aria-hidden]:not(svg)")].filter(el => el.checkVisibility())
+      return {
+        height: Math.round(height),
+        cut: row.scrollWidth > row.clientWidth || [...row.querySelectorAll("span")].some(({ scrollWidth, clientWidth }) => clientWidth > 0 && scrollWidth > clientWidth + 1),
+        bar: row.querySelector("[data-team-bar] > div")!.clientWidth / rem,
+        widths: picture.map(el => el.offsetWidth / rem),
+        inside: picture.every(el => el.getBoundingClientRect().top >= top - 1 && el.getBoundingClientRect().bottom <= bottom + 1),
+      }
+    }),
+  }
+})
+
+for (const [viewport, beamer] of [[laptop, false], [projector, false], [projector, true]] as const) {
+  test(`team animals take no room from the words on ${beamer ? "beamer" : "host"} at ${viewport.width}`, async ({ page }) => {
+    test.setTimeout(120_000)
+    for (const lang of ["de", "en", "es", "fr", "it", "zh"]) {
+      const data = { ...moved(players(24)), view: "top5", teamStandings: teams }
+      const open = async (theme?: object) => {
+        await page.unrouteAll()
+        await openStage(page, viewport, data, { lang, beamer, status: "SHOW_LEADERBOARD", landscape: true, theme })
+        return teamRows(page)
+      }
+      const plain = await open({ characterMode: "off" })
+      expect(plain.rows.map(({ widths }) => widths), lang).toEqual(teams.map(() => []))
+      const shown = await open()
+      await shoot(page, `team-animals-${beamer ? "beamer" : "host"}-${lang}`)
+      expect(shown.rows.map(({ height }) => height), lang).toEqual(plain.rows.map(({ height }) => height))
+      for (const { cut, bar, widths, inside } of shown.rows) {
+        expect({ cut, inside }, lang).toEqual({ cut: false, inside: true })
+        expect(bar, lang).toBeGreaterThanOrEqual(1.5)
+        expect(widths, lang).toHaveLength(shown.pictures === "none" ? 0 : 1)
+        for (const width of widths) expect(width, lang).toBeGreaterThanOrEqual(3)
+      }
+      if (lang === "de") expect(shown.pictures).not.toBe("none")
+    }
+  })
+}
+
+for (const viewport of [phone, { width: 820, height: 1180 }]) test(`team animals leave the ranking as it is at ${viewport.width}`, async ({ page }) => {
+  const data = { width: "100vw", winnerCrest: true, standings: teams }
+  const places = () => page.getByTestId("team-leaderboard").evaluate(board => [...board.querySelectorAll("h3, h3 + div > div, h3 + div span, .h-3")]
+    // The picture of the winner stays hidden here.
+    .filter(part => part.getClientRects().length > 0)
+    .map(part => [(part as HTMLElement).innerText, JSON.stringify(part.getBoundingClientRect())]))
+  await openStage(page, viewport, data, { status: "teams", theme: { characterMode: "off" } })
+  const plain = await places()
+  expect(plain.length).toBeGreaterThan(15)
+  await page.unrouteAll()
+  await openStage(page, viewport, data, { status: "teams" })
+  expect(await places()).toEqual(plain)
+  expect((await teamRows(page)).rows.map(({ widths }) => widths)).toEqual(teams.map(() => []))
+})
+
+test("the winning team alone gets a larger team animal whenever it fits", async ({ page }) => {
+  const open = async (width: string, change: (team: typeof teams[number], i: number) => object = team => team) => {
+    await page.unrouteAll()
+    await openStage(page, laptop, { width, winnerCrest: true, standings: teams.map(change) }, { status: "teams" })
+    return teamRows(page)
+  }
+  const wide = await open("33vw")
+  await shoot(page, "winning-team-animal")
+  expect(wide.pictures).toBe("winner")
+  expect(wide.rows.map(({ widths }) => widths)).toEqual([[6], [3], [3], [3]])
+  expect(wide.rows.map(({ cut, inside }) => ({ cut, inside }))).toEqual(teams.map(() => ({ cut: false, inside: true })))
+  await expect(page.getByTestId("winning-team-animal").locator("img")).toBeVisible()
+  await expect(page.locator("[data-rz-character=crest]")).toHaveCount(0)
+  // A narrower column first gives up the large animal, then the heads.
+  expect((await open("28vw")).rows.map(({ widths }) => widths)).toEqual([[3], [3], [3], [3]])
+  await page.getByTestId("team-leaderboard").locator("..").evaluate(column => { column.style.width = "320px" })
+  await expect.poll(async () => (await teamRows(page)).pictures).toBe("none")
+  await page.getByTestId("team-leaderboard").locator("..").evaluate(column => { column.style.width = "33vw" })
+  await expect.poll(async () => (await teamRows(page)).pictures).toBe("winner")
+  // Two teams share the first place.
+  expect((await open("33vw", (team, i) => i < 2 ? { ...team, points: 25_000 } : team)).rows.map(({ widths }) => widths)).toEqual([[3], [3], [3], [3]])
 })
 
 // A browser window with its bars, an old projector, a small laptop.
@@ -710,6 +819,14 @@ for (const viewport of [phone, { width: 390, height: 844 }, { width: 440, height
     const buttons = podium.getByRole("button", { name: "Sticker erstellen" })
     await expect(buttons).toHaveCount(3)
     await expect(podium.getByRole("img", { name: /first correct|Erster Treffer/ })).toHaveCount(3)
+    // These edges describe the finished layout. podiumBounds samples moving frames separately.
+    await podium.evaluate(async element => {
+      const animations = element.getAnimations({ subtree: true })
+        .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+      await Promise.allSettled(animations.map(animation => animation.finished))
+      // Hit testing can still see the previous frame when the animations finish.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
     await shoot(page, "podium")
     if (viewport === projector) expect(await tooSmall(page)).toEqual([])
     if (viewport === laptop) {
@@ -720,7 +837,7 @@ for (const viewport of [phone, { width: 390, height: 844 }, { width: 440, height
       for (const text of [player.username, String(player.points)]) {
         const field = podium.getByText(text, { exact: true }).and(page.locator(':not([aria-hidden="true"] *)'))
         await expect(field).toHaveCount(1)
-        await expectVisible(field)
+        await expect(() => expectVisible(field)).toPass({ timeout: 3000 })
       }
     }
     const pedestals = await buttons.evaluateAll(els => els.map(el => {
@@ -766,15 +883,72 @@ for (const viewport of [phone, projector]) {
   })
 }
 
-test("a long winner name is capped at two lines", async ({ page }) => {
-  const data = finished(3)
-  data.top[0].username = "W".repeat(20)
-  await openStage(page, phone, data)
-  const name = page.getByTestId("podium-winner-name").getByText(data.top[0].username)
-  expect(await name.evaluate(el => {
-    const lineHeight = parseFloat(getComputedStyle(el).lineHeight)
-    return Math.round(el.getBoundingClientRect().height / lineHeight)
-  })).toBe(2)
+/** How the names on the podium stand: size, lines, and what is wrong with them. */
+const podiumNames = (page: Page, names: string[]) => page.getByTestId("podium").evaluate((podium, names) => {
+  const fields = names.map(name => [...podium.querySelectorAll<HTMLElement>("span")]
+    .find(el => el.textContent === name && !el.children.length && !el.closest('[aria-hidden="true"]'))!)
+  return fields.map((field, i) => {
+    const range = document.createRange()
+    const tops = names[i].split(/(?<=[\s-])/u).map((word, w, words) => {
+      const start = words.slice(0, w).join("").length
+      range.setStart(field.firstChild!, start)
+      range.setEnd(field.firstChild!, start + word.length)
+      return new Set([...range.getClientRects()].map(({ top }) => Math.round(top)))
+    })
+    const { left, right } = field.getBoundingClientRect()
+    const lines = new Set(tops.flatMap(top => [...top])).size
+    // A fraction of a pixel is enough for an ellipsis. Without one it only runs into the padding.
+    const probe = document.body.appendChild(document.createElement("span"))
+    probe.style.cssText = `position: absolute; white-space: nowrap; font: ${getComputedStyle(field).font}`
+    const wide = Math.max(...(lines === 1 ? [names[i]] : names[i].split(/(?<=[\s-])/u)).map(text => {
+      probe.textContent = text.trim()
+      return probe.getBoundingClientRect().width
+    }))
+    probe.remove()
+    return {
+      name: names[i], size: parseFloat(getComputedStyle(field).fontSize), lines,
+      broken: tops.some(top => top.size > 1),
+      cut: field.scrollHeight > field.clientHeight + 1
+        || wide - (right - left - 2 * parseFloat(getComputedStyle(field).paddingLeft)) > (getComputedStyle(field).textOverflow === "ellipsis" ? 0.1 : 1),
+      outside: left < 0 || right > innerWidth || fields.some((other, o) => {
+        const box = other.getBoundingClientRect()
+        return o !== i && box.left < right && box.right > left
+      }),
+    }
+  })
+}, names)
+
+test("a phone breaks the names of the podium between words only, also after it was turned", async ({ page }) => {
+  test.setTimeout(90_000)
+  const four = ["Lena", "Maximilian", "Anna-Katharina", "Zimmermann"]
+  for (const first of four.keys()) {
+    const names = [0, 1, 2].map(i => four[(first + i) % 4])
+    const data = finished(3)
+    names.forEach((name, i) => { data.top[i].username = name })
+    // Held sideways it shows the stage, whose winner is written large. With the landscape comes the font of the app.
+    await openStage(page, { width: 844, height: 390 }, data, { landscape: true })
+    await expect(page.getByTestId("podium-winner-name")).toBeVisible()
+    // At 344 and 437 a name is as wide as its field up to a fraction of a pixel.
+    for (const width of [320, 344, 360, 390, 437, 440]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect.poll(async () => (await podiumNames(page, names)).map(({ size, ...name }) => ({ ...name, readable: size >= 12 && size <= 16 })), `${width}`)
+        .toEqual(names.map(name => ({
+          name, lines: name === "Anna-Katharina" && width < 400 ? 2 : 1, broken: false, cut: false, outside: false, readable: true,
+        })))
+      if (names.includes("Lena")) expect((await podiumNames(page, ["Lena"]))[0].size).toBe(16)
+      await shoot(page, `podium-${names[0]}`)
+    }
+  }
+})
+
+for (const count of [1, 3]) test(`the longest name of ${count} ends in an ellipsis on a phone`, async ({ page }) => {
+  const data = finished(count)
+  const name = "W".repeat(count === 1 ? 40 : 20)
+  data.top[0].username = name
+  await openStage(page, phone, data, { landscape: true })
+  const full = count === 1 ? 30 : 16
+  await expect.poll(async () => (await podiumNames(page, [name]))[0]).toEqual({ name, size: full * 0.75, lines: 1, broken: false, cut: true, outside: false })
+  await expect(page.getByTestId("podium").getByText(name, { exact: true }).and(page.locator(':not([aria-hidden="true"] *)'))).toHaveCSS("text-overflow", "ellipsis")
 })
 
 test("tied players share a podium level", async ({ page }) => {
@@ -903,7 +1077,7 @@ for (const status of ["SHOW_LEADERBOARD", "FINISHED"]) {
       range.selectNodeContents(el)
       return [el.offsetHeight, range.getBoundingClientRect().width <= el.clientWidth]
     }))
-    expect(sizes).toEqual(sizes.map(() => [48, true]))
+    expect(sizes).toEqual(sizes.map(() => [Math.round(3840 * 0.0191 + 8), true]))
   })
 }
 
@@ -1018,10 +1192,18 @@ for (const viewport of [{ width: 800, height: 600 }, { width: 960, height: 540 }
           ? { ...finished(36), teamStandings }
           : { leaderboard, oldLeaderboard: leaderboard, teamStandings }, { status, beamer: true })
         const hint = page.getByTestId("ranking-more")
+        const rows = page.locator("[data-ranking-row]:visible")
+        if (status === "SHOW_LEADERBOARD" && viewport.width >= 768) {
+          await expect.poll(async () => {
+            const missing = 36 - await rows.count()
+            return missing === 0 ? !await hint.isVisible() : await hint.textContent() === `und ${missing} weitere`
+          }).toBe(true)
+          for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 })
+          return
+        }
         await expect(hint).toHaveText(/^und \d+ weitere$/)
         await expect(hint).toBeInViewport({ ratio: 1 })
         await shoot(page, `r94e-${status}${withTeams ? "-teams" : ""}-${viewport.height}`)
-        const rows = page.locator("[data-ranking-row]:visible")
         const count = await rows.count()
         // A podium with four teams leaves no room for further names on the smallest screens.
         if (!(withTeams && status === "FINISHED")) expect(count).toBeGreaterThanOrEqual(4)
@@ -1036,32 +1218,52 @@ for (const viewport of [{ width: 800, height: 600 }, { width: 960, height: 540 }
   }
 }
 
-// SVGA: the last name just fits without the hint, one more needs it.
-for (const [status, fits, shownWithHint] of [["SHOW_LEADERBOARD", 8, 7], ["FINISHED", 10, 6]] as const) {
-  test(`the hint takes no name of ${fits} on ${status} that would fit without it`, async ({ page }) => {
-    const data = (count: number) => status === "FINISHED"
+async function resizeSmallProjector(page: Page, height: number) {
+  await page.setViewportSize({ width: 800, height })
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+}
+
+async function smallestHeightThatFits(page: Page, allFit: () => Promise<boolean>) {
+  let fits = 600
+  let overflows = 300
+  await resizeSmallProjector(page, fits)
+  expect(await allFit()).toBe(true)
+  await resizeSmallProjector(page, overflows)
+  expect(await allFit()).toBe(false)
+  while (fits - overflows > 1) {
+    const height = Math.floor((fits + overflows) / 2)
+    await resizeSmallProjector(page, height)
+    if (await allFit()) fits = height
+    else overflows = height
+  }
+  return fits
+}
+
+// A pixel either side of the limit must show whole rows and the matching hint.
+for (const status of ["SHOW_LEADERBOARD", "FINISHED"] as const) {
+  test(`the hint takes no name on ${status} that would fit without it`, async ({ page }) => {
+    const count = status === "FINISHED" ? 16 : 60
+    const data = status === "FINISHED"
       ? finished(count)
       : { leaderboard: players(count), oldLeaderboard: players(count) }
     const hint = page.getByTestId("ranking-more")
     const rows = page.locator("[data-ranking-row]:visible")
-    // The podium itself takes the first three.
-    const listed = (count: number) => status === "FINISHED" ? count - 3 : count
+    const listed = status === "FINISHED" ? count - 3 : count
 
-    await openStage(page, { width: 800, height: 600 }, data(fits), { status, beamer: true })
-    await expect(rows).toHaveCount(listed(fits))
+    await openStage(page, { width: 800, height: 600 }, data, { status, beamer: true })
+    const fits = await smallestHeightThatFits(page, async () => await rows.count() === listed)
+    await resizeSmallProjector(page, fits - 1)
+    const missing = listed - await rows.count()
+    expect(missing).toBeGreaterThan(0)
+    await expect(hint).toHaveText(missing === 1 ? "und 1 weitere Person" : `und ${missing} weitere`)
+    await expect(hint).toBeInViewport({ ratio: 1 })
+    for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 })
+    await shoot(page, `r94e-grenzfall-${status}-${count}`)
+
+    await resizeSmallProjector(page, fits)
+    await expect(rows).toHaveCount(listed)
     await expect(hint).toBeEmpty()
     for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 })
-    await shoot(page, `r94e-grenzfall-${status}-${fits}`)
-
-    await update(page, data(fits + 1), status)
-    await expect(hint).toHaveText(`und ${listed(fits + 1) - shownWithHint} weitere`)
-    await expect(rows).toHaveCount(shownWithHint)
-    await expect(hint).toBeInViewport({ ratio: 1 })
-    await shoot(page, `r94e-grenzfall-${status}-${fits + 1}`)
-
-    await update(page, data(fits), status)
-    await expect(rows).toHaveCount(listed(fits))
-    await expect(hint).toBeEmpty()
   })
 }
 
@@ -1087,7 +1289,7 @@ test("the hint takes no name of the overall standings that would fit without it"
     const list = el.querySelector("ol")!
     const row = list.querySelector("li")!
     const height = row.lastElementChild!.getBoundingClientRect().height + row.offsetHeight - row.clientHeight
-    const gap = parseFloat(getComputedStyle(list).rowGap)
+    const gap = parseFloat(getComputedStyle(list).rowGap) || 0
     const bottom = el.getBoundingClientRect().bottom - parseFloat(getComputedStyle(el).paddingBottom)
     return Math.floor((bottom - list.getBoundingClientRect().top + gap) / (height + gap))
       * getComputedStyle(list).gridTemplateColumns.split(" ").length
@@ -1095,15 +1297,17 @@ test("the hint takes no name of the overall standings that would fit without it"
 })
 
 for (const [name, status, data] of [
-  ["leaderboard", "SHOW_LEADERBOARD", { leaderboard: players(8), oldLeaderboard: players(8) }],
-  ["podium", "FINISHED", finished(10)],
+  ["leaderboard", "SHOW_LEADERBOARD", { leaderboard: players(60), oldLeaderboard: players(60) }],
+  ["podium", "FINISHED", finished(16)],
   ["overall standings", "FINISHED", { ...finished(50), terminalView: "recap_leaderboard" }],
 ] as const) {
   test(`the hint of the ${name} never switches back and forth at the limit`, async ({ page }) => {
     await openStage(page, { width: 800, height: 600 }, data, { status, beamer: true })
+    const hint = page.locator("p:visible").filter({ hasText: /^und \d+ weitere/ })
+    const fits = await smallestHeightThatFits(page, async () => !await hint.isVisible())
     const states = new Set<boolean>()
-    for (let height = 600; height >= 480; height -= 1) {
-      await page.setViewportSize({ width: 800, height })
+    for (let height = fits + 6; height >= fits - 6; height -= 1) {
+      await resizeSmallProjector(page, height)
       const seen = await page.evaluate(async () => {
         const frame = () => new Promise(requestAnimationFrame)
         const texts: string[] = []
@@ -1163,9 +1367,10 @@ for (const mode of ["flowerBattle", "pyramidClimb"]) {
     })
   }
 
-  test(`${mode} follows the theme radius`, async ({ page }) => {
+  test(`${mode} keeps square edges on the full-width board`, async ({ page }) => {
     await openStage(page, { width: 390, height: 844 }, finale(mode, 4), { beamer: true })
-    await checkRadii(page, page.getByRole("listitem").first(), mode)
+    await page.evaluate(() => document.documentElement.style.setProperty("--radius-theme", "36px"))
+    await expect(page.getByRole("listitem").first()).toHaveCSS("border-radius", "0px")
   })
 
   for (const viewport of [laptop, projector]) {
@@ -1183,7 +1388,7 @@ for (const mode of ["flowerBattle", "pyramidClimb"]) {
         })
         expect.soft(imbalance).toBeLessThanOrEqual(8)
         expect.soft(await tooSmall(page)).toEqual([])
-        await expectLargePoints(page, "25000")
+        await expectLargePoints(page, grouped(25000))
       })
     }
   }
@@ -1222,9 +1427,24 @@ async function expectLargePoints(page: Page, text: string) {
 test("deep-sea scores are legible on the projector", async ({ page }) => {
   await openStage(page, projector, finale("deepSeaEscape", 0), { beamer: true })
   await shoot(page, "deep-sea")
-  await expectLargePoints(page, "24000")
+  await expectLargePoints(page, grouped(24000))
   await expectNames(page.getByTestId("finale-container").locator("li span[title]"), 12)
 })
+
+for (const beamer of [true, false]) {
+  test(`deep-sea shows all 40 places at 960×540 on ${beamer ? "beamer" : "host"}`, async ({ page }) => {
+    const displayResults = players(40)
+    displayResults[39].username = "Alexandrine Wüthrich-Montgomery"
+    await openStage(page, { width: 960, height: 540 }, {
+      ...finale("deepSeaEscape", 0), resultsProjection: { displayResults },
+    }, { beamer })
+    const rows = page.getByTestId("finale-container").getByRole("listitem")
+    await expect(rows).toHaveCount(40)
+    await expectVisible(rows)
+    await expectVisible(rows.last().getByText(grouped(displayResults[39].points), { exact: true }))
+    await expect(rows.last().locator("[title]")).toHaveAttribute("title", displayResults[39].username)
+  })
+}
 
 for (const viewport of [laptop, projector]) test(`the last row can read teams, plant cards and pauses at ${viewport.width}`, async ({ page }) => {
   const leaderboard = players(8)

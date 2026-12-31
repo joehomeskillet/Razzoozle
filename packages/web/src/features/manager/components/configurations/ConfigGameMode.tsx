@@ -500,7 +500,7 @@ const ConfigGameMode = () => {
                         className="gap-1.5 bg-surface-3 text-ink-muted"
                       >
                         <span
-                          className={`size-3 rounded-full ${teamDot(team) ?? ""}`}
+                          className={`size-3 ${teamDot(team) ?? ""}`}
                           aria-hidden
                         />
                         {teamLabelMap[team]}

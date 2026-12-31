@@ -80,13 +80,6 @@ const MAX_NAME_LINES = 3
 /** Chip units. The strip scales them for the last row of the classroom. */
 const FONT_SIZE = 18
 /**
- * Fraction slash: as tall as the digits, so centred on a zero it gives the
- * slashed zero of design.md §4. Rubik has no OpenType `zero` feature. The
- * slash overhangs its advance; the spaces keep Pixi from cropping or shifting it.
- */
-const ZERO_SLASH = " \u2044 "
-
-/**
  * Screen inset in CSS px, mirroring the `--experience-safe-left/top` defaults
  * (0.75rem / 4.75rem): below the presenter toolbar.
  */
@@ -469,9 +462,8 @@ export class PresenterHud {
   }
 
   /**
-   * Canvas text has no `font-variant-numeric`, so tabular, slashed-zero
-   * numerals (design.md §4) are laid out here: every digit sits centred in a
-   * cell of equal width, and a zero gets its slash on top.
+   * Canvas text has no `font-variant-numeric`. Centre each digit in a
+   * cell of equal width to keep scores steady.
    */
   private addNumber(
     label: string,
@@ -488,12 +480,6 @@ export class PresenterHud {
       const cell = /\d/.test(part) ? digitWidth : text.width
       text.x = width + (cell - text.width) / 2
       node.addChild(text)
-      if (part === "0") {
-        const slash = this.createText(ZERO_SLASH, fill)
-        slash.label = "hud-zero-slash"
-        slash.x = width + (cell - slash.width) / 2
-        node.addChild(slash)
-      }
       width += cell
       height = Math.max(height, text.height)
     }

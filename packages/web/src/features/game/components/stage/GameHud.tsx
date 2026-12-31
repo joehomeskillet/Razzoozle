@@ -19,6 +19,7 @@ export interface GameHudProps {
   // Optional data-testid for the submitted pill, so callers that had a
   // pre-existing e2e selector on their own pill can keep it working.
   submittedTestId?: string
+  inHeader?: boolean
 }
 
 export function GameHud({
@@ -27,6 +28,7 @@ export function GameHud({
   sending,
   submitted,
   submittedTestId,
+  inHeader,
 }: GameHudProps): ReactNode {
   const { t } = useTranslation()
   const audience = useGameAudience()
@@ -36,6 +38,15 @@ export function GameHud({
   const beside = useContext(HudBesideContext)
   const sideCell = beside && ["md:row-start-2", beside === "end" ? "md:self-end" : "md:self-center"]
   const labelClass = isCompact ? "text-sm text-scene-fg-muted" : "text-stage-label leading-tight"
+
+  if (inHeader && !isCompact) {
+    return typeof answered === "number" && typeof total === "number" ? (
+      <div className="ml-auto flex items-baseline gap-stage-counter whitespace-nowrap leading-tight">
+        <span>{t("game:hud.answers")}</span>
+        <span className="text-stage-value font-extrabold tabular-nums">{answered}/{total}</span>
+      </div>
+    ) : null
+  }
 
   return (
     <div
@@ -58,7 +69,7 @@ export function GameHud({
           aria-live="polite"
           data-testid={submitted ? submittedTestId : undefined}
           className={hasStatus
-            ? "max-w-full rounded-full border border-hairline bg-surface px-3 py-1 text-center text-base font-bold wrap-anywhere text-field-ink"
+            ? "max-w-full rounded-sm border-2 border-hairline bg-surface px-2.75 py-0.75 text-center text-base font-bold wrap-anywhere text-field-ink"
             : "sr-only"}
         >
           {submitted ? t("game:hud.answerSaved") : sending ? t("game:sending") : ""}

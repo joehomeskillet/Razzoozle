@@ -39,7 +39,7 @@ export function ConfidenceRows(props: PhoneAnswerProps): JSX.Element {
             >
               {t(`game:phone.question.confidence.${level}`)}
               {/* Without a solution to show, a tick would look like one. */}
-              {value === index && !verdict?.right && <Check aria-hidden className="size-7 shrink-0 stroke-4" />}
+              {value === index && !verdict?.right && <Check aria-hidden className="size-7 shrink-0" />}
             </button>
           ))}
         </div>

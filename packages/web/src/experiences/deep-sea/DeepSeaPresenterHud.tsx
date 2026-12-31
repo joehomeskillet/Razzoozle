@@ -62,7 +62,7 @@ const MAX_VISIBLE_CARDS = DETAILED_RANK_COUNT + COMPACT_RANK_COUNT
  * secondary to the same color, and a translucent chip takes on the scene.
  */
 const CHIP_BASE =
-  "inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline bg-surface text-field-ink"
+  "inline-flex shrink-0 items-center gap-1 rounded-sm border-2 border-hairline bg-surface text-field-ink"
 const DETAILED_CHIP = `${CHIP_BASE} px-2 py-0.5 text-xs font-semibold`
 const COMPACT_CHIP = `${CHIP_BASE} px-1.5 py-px text-[0.6875rem] font-medium`
 

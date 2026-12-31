@@ -37,7 +37,7 @@ const Verdict = ({ cell }: { cell: Cell }) => {
       role="img"
       aria-hidden={false}
       aria-label={t("manager:result.table.incorrect").trim()}
-      className="mx-auto size-4 stroke-3 text-status-offline-text"
+      className="mx-auto size-4 text-status-offline-text"
     />
   )
 }

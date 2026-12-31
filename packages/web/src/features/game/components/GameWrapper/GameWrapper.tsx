@@ -4,6 +4,7 @@ import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import { setHideConnectionLoading } from "@razzoozle/web/components/Toaster"
+import ToggleField from "@razzoozle/web/components/ui/ToggleField"
 import DisplayControl from "@razzoozle/web/features/manager/components/DisplayControl"
 import DisplayStatusCard from "@razzoozle/web/features/manager/components/DisplayStatusCard"
 import SimControl from "@razzoozle/web/features/manager/components/SimControl"
@@ -49,7 +50,7 @@ import { useTranslation } from "react-i18next"
 type PresenterLayout = "normal" | "experience-immersive"
 
 /** Quieter than the main action beside it, and not within a slip of the hand. */
-const EXIT_BUTTON = "ml-1 shrink-0 border-transparent font-medium sm:ml-2"
+const EXIT_BUTTON = "ml-1 min-w-11 shrink-0 rounded-sm border-0 font-medium sm:ml-2"
 
 type Props = PropsWithChildren & {
   statusName: Status | undefined
@@ -57,6 +58,7 @@ type Props = PropsWithChildren & {
   // scenes (Flower/Pixi) survive Question → Result → next Question. When omitted,
   // falls back to statusName (classic remount / re-animation behavior).
   contentTransitionKey?: string
+  hideQuestionProgress?: boolean
   // Resolves to true once the server has confirmed the advance. Until then the
   // host may repeat it.
   onNext?: (event: MouseEvent<HTMLButtonElement>) => Promise<boolean | null> | undefined
@@ -93,6 +95,7 @@ const GameWrapper = ({
   children,
   statusName,
   contentTransitionKey,
+  hideQuestionProgress,
   onNext,
   onBack,
   exitButtonRef,
@@ -185,14 +188,23 @@ const GameWrapper = ({
     }
   }
 
-  const toggleAuto = async () => {
-    const nextAuto = !autoOn
+  const toggleAuto = async (nextAuto: boolean) => {
     const sent = await sendCommand(EVENTS.MANAGER.SET_AUTO, {
       gameId: gameId ?? undefined,
       auto: nextAuto,
     })
     if (sent) setAutoOn(nextAuto)
   }
+
+  const autoSwitch = (
+    <ToggleField
+      className="rounded-sm bg-surface sm:pr-2"
+      compactLabel={t("game:controls.autoMode")}
+      label={t("game:controls.autoTitle")}
+      checked={autoOn}
+      onChange={toggleAuto}
+    />
+  )
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) {
@@ -276,6 +288,7 @@ const GameWrapper = ({
   const showOverlayToolbar = isExperienceImmersive && controls
 
   const questionProgress =
+    !hideQuestionProgress &&
     questionStates &&
     statusName &&
     statusName !== STATUS.SHOW_ROOM &&
@@ -341,7 +354,7 @@ const GameWrapper = ({
         >
           {!isConnected && !presenting ? (
             <div className="flex h-full w-full flex-1 flex-col items-center justify-center">
-              <Loader className="h-30" />
+              <Loader className="h-30 text-game-fg" />
               <h1 className="text-4xl font-bold text-game-fg">
                 {t("common:connecting")}
               </h1>
@@ -369,51 +382,15 @@ const GameWrapper = ({
                   <div
                     className={clsx(
                       "flex shrink-0 items-center gap-1 p-0 sm:gap-2",
+                      fullBleedCanvas && "xl:rounded-sm xl:bg-surface xl:pr-2",
                     )}
                   >
                     {questionProgress && (
-                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-1 text-lg font-bold tabular-nums text-field-ink sm:px-4">
+                      <div className="flex min-h-11 items-center rounded-sm bg-surface px-1 text-lg font-bold tabular-nums text-field-ink sm:px-4">
                         {questionProgress}
                       </div>
                     )}
-                    <Button
-                      variant="stage"
-                      size="sm"
-                      onClick={toggleAuto}
-                      aria-pressed={autoOn}
-                      className={clsx("max-sm:px-2", {
-                        "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
-                          autoOn,
-                      })}
-                      title={t("game:controls.autoTitle")}
-                    >
-                      <span
-                        className={clsx(
-                          "relative h-5 w-9 rounded-full transition-colors",
-                          autoOn
-                            ? "bg-[var(--accent-contrast)]"
-                            : "bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/20",
-                        )}
-                      >
-                        <span
-                          className={clsx(
-                            "absolute top-0.5 size-4 rounded-full bg-surface transition-[left]",
-                            autoOn ? "left-[18px]" : "left-0.5",
-                          )}
-                        />
-                      </span>
-                      <span className="hidden sm:inline">
-                        {t("game:controls.autoMode")}
-                        {/* The switch and aria-pressed carry the state. The
-                            word only fits beside a paired display from 2xl. */}
-                        <span className="hidden 2xl:inline">
-                          {" "}
-                          {autoOn
-                            ? t("game:controls.autoOn")
-                            : t("game:controls.autoOff")}
-                        </span>
-                      </span>
-                    </Button>
+                    {autoSwitch}
                   </div>
 
                   {/* GROUP B: Media/Display Controls (Icon Buttons) */}
@@ -439,7 +416,7 @@ const GameWrapper = ({
                     <Button
                       variant="stage"
                       size="icon"
-                      className="max-sm:hidden"
+                      className="rounded-sm border-0 max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
@@ -466,7 +443,7 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className="max-sm:px-2 aria-disabled:opacity-60"
+                          className="min-w-11 rounded-sm max-sm:px-2 aria-disabled:opacity-60"
                           aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
@@ -509,7 +486,7 @@ const GameWrapper = ({
                 >
                   <div className="flex shrink-0 justify-start p-0">
                     {questionProgress && (
-                      <div className="flex min-h-11 items-center rounded-lg bg-surface px-4 text-lg font-bold tabular-nums text-field-ink">
+                      <div className="flex min-h-11 items-center rounded-sm bg-surface px-4 text-lg font-bold tabular-nums text-field-ink">
                         {questionProgress}
                       </div>
                     )}
@@ -525,7 +502,7 @@ const GameWrapper = ({
                     <Button
                       variant="stage"
                       size="icon"
-                      className="max-sm:hidden"
+                      className="rounded-sm border-0 max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
@@ -539,7 +516,7 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className="aria-disabled:opacity-60"
+                          className="min-w-11 rounded-sm aria-disabled:opacity-60"
                           aria-disabled={isDisabled}
                           onClick={handleNext}
                         >
@@ -552,6 +529,7 @@ const GameWrapper = ({
                         aria-label={t("common:exit")}
                         variant="stage"
                         size="sm"
+                        className={EXIT_BUTTON}
                         onClick={onBack}
                       >
                         <LogOut aria-hidden />
@@ -564,7 +542,7 @@ const GameWrapper = ({
                 </div>
               )}
 
-              {/* Immersive experience: floating glass-chip toolbar over the game */}
+              {/* Immersive experience: floating toolbar over the game */}
               {showOverlayToolbar && (
                 <div
                   data-testid="presenter-toolbar"
@@ -578,49 +556,12 @@ const GameWrapper = ({
                   >
                     {questionProgress && (
                       <div
-                        className="flex min-h-11 items-center rounded-lg px-1 text-lg font-bold tabular-nums text-field-ink sm:px-4"
+                        className="flex min-h-11 items-center rounded-sm px-1 text-lg font-bold tabular-nums text-field-ink sm:px-4"
                       >
                         {questionProgress}
                       </div>
                     )}
-                    <Button
-                      variant="stage"
-                      size="sm"
-                      onClick={toggleAuto}
-                      aria-pressed={autoOn}
-                      className={clsx("max-sm:px-2", {
-                        "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
-                          autoOn,
-                      })}
-                      title={t("game:controls.autoTitle")}
-                    >
-                      <span
-                        className={clsx(
-                          "relative h-5 w-9 rounded-full transition-colors",
-                          autoOn
-                            ? "bg-[var(--accent-contrast)]"
-                            : "bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/20",
-                        )}
-                      >
-                        <span
-                          className={clsx(
-                            "absolute top-0.5 size-4 rounded-full bg-surface transition-[left]",
-                            autoOn ? "left-[18px]" : "left-0.5",
-                          )}
-                        />
-                      </span>
-                      <span className="hidden sm:inline">
-                        {t("game:controls.autoMode")}
-                        {/* The switch and aria-pressed carry the state. The
-                            word only fits beside a paired display from 2xl. */}
-                        <span className="hidden 2xl:inline">
-                          {" "}
-                          {autoOn
-                            ? t("game:controls.autoOn")
-                            : t("game:controls.autoOff")}
-                        </span>
-                      </span>
-                    </Button>
+                    {autoSwitch}
                   </div>
 
                   <div
@@ -644,7 +585,7 @@ const GameWrapper = ({
                     <Button
                       variant="stage"
                       size="icon"
-                      className="max-sm:hidden"
+                      className="rounded-sm border-0 max-sm:hidden"
                       onClick={toggleFullscreen}
                       title={t("game:controls.fullscreen")}
                       aria-label={t("game:controls.fullscreen")}
@@ -670,7 +611,7 @@ const GameWrapper = ({
                           data-testid="next-btn"
                           variant="primary"
                           size="sm"
-                          className="max-sm:px-2 aria-disabled:opacity-60"
+                          className="min-w-11 rounded-sm max-sm:px-2 aria-disabled:opacity-60"
                           aria-disabled={isDisabled}
                           onClick={handleNext}
                         >

@@ -1,12 +1,8 @@
-// D23 popover canon (docs/design/w7-manager-perfection-sdd.md §4) — one shared
-// Radix Select.Content/Item pair for every label/class-assignment popover.
-// Content uses the primary-surface radius + the single shadow rung (D9/D5);
-// items carry the D7 focus-visible formula + D8 44px touch target
-// (counter-proof: QuizzList.tsx Select.Item already had the focus ring but
-// still missed min-h-11 — see SDD C106).
+// Shared Radix Select content and items for label and class assignment.
+// Items keep a visible focus ring and a 44px touch target.
 // Select.Content portals out of .console-shell, so it re-pins the console tokens.
 export const popoverContentClass =
-  "console-shell rounded-theme border border-hairline bg-surface shadow-flat"
+  "console-shell rounded-theme border-2 border-hairline bg-surface"
 
 export const popoverItemClass =
   "flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-1.5 text-sm text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary hover:bg-surface-3 focus:bg-surface-3"

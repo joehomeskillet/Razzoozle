@@ -2,8 +2,7 @@ import type { ParticipantCapDraft } from "./ParticipantCapSetting"
 import type { PlayOptions } from "./play/playOptions"
 
 /**
- * Draft of the "Spieloptionen" dialog (star-brand.md Dialog-Muster /
- * Owner-Entscheid 2026-08-04): the dialog edits a copy of the options. Only
+ * The "Spieloptionen" dialog edits a copy of the options (2026-08-04). Only
  * "Optionen übernehmen" hands it back; closing with changes asks first.
  */
 export interface OptionsDraft extends Omit<PlayOptions, "participantCap"> {

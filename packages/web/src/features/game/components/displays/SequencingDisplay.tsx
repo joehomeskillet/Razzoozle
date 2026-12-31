@@ -6,11 +6,13 @@ import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage
 interface Props {
   correctOrder?: string[]
   items?: Array<{ id: string; label: string }>
+  stage?: boolean
 }
 
 export const SequencingDisplay = ({
   correctOrder,
   items,
+  stage,
 }: Props) => {
   const { t } = useTranslation()
   const reveal = useReveal()
@@ -34,7 +36,7 @@ export const SequencingDisplay = ({
       variants={reveal.item()}
       transition={reveal.spring}
     >
-      <AnswerRevealPanel variant="chips" title={t("game:sequencing.correctOrder")} chips={orderedLabels} />
+      <AnswerRevealPanel stage={stage} numbered variant="chips" title={t("game:sequencing.correctOrder")} chips={orderedLabels} />
     </motion.div>
   )
 }

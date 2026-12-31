@@ -25,7 +25,7 @@ export interface CountdownDisplayProps {
 export const CountdownDisplay = ({ seconds, total, endsAt, label }: CountdownDisplayProps) => {
   const safeSeconds = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
   return (
-    <div data-testid="hud-countdown-display" className="w-full min-w-0 rounded-theme bg-surface px-4 py-1.5 text-field-ink"
+    <div data-testid="hud-countdown-display" className="w-full min-w-0 rounded-sm bg-surface px-4 py-1.5 text-field-ink **:rounded-none"
       style={{
         "--game-fg": "var(--color-field-ink)",
         // Flatter than on the question stage: the game world is the picture here.

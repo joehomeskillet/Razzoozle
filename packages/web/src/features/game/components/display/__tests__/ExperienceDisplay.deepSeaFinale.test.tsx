@@ -194,6 +194,14 @@ beforeAll(async () => {
 beforeEach(() => {
   attached.scene = null
   attached.loaded = Promise.resolve()
+  vi.stubGlobal("ResizeObserver", class {
+    observe(element: HTMLElement) {
+      if (element.tagName === "IMG") {
+        Object.assign(element, { complete: true, naturalWidth: 800, offsetWidth: 800, offsetHeight: 450 })
+      }
+    }
+    disconnect() {}
+  })
 })
 afterEach(resetHarness)
 
@@ -322,6 +330,38 @@ it("shows no empty title when an older server sends none", async () => {
     await open(race("intro"))
     expect(shows("deep-sea-display")).toBe(true)
     expect(title()).toBeUndefined()
+  } finally {
+    attached.loaded = Promise.resolve()
+  }
+})
+
+const worldImage = (node: DomElement = screen): boolean =>
+  (node.getAttribute?.("src")?.includes("rz-world-deep_sea_escape.svg") ?? false) ||
+  (node.children ?? []).some((child) => worldImage(child as DomElement))
+
+it("keeps the first intro illustration after scene readiness and drops it for the question", async () => {
+  await open({ ...race("intro"), answered: 0, subject: "Schweizer Geografie" })
+  expect(attached.scene).not.toBeNull()
+  expect(worldImage()).toBe(true)
+  expect(title()).toBe("Schweizer Geografie")
+
+  await receive({ ...race("question"), answered: 0 })
+  expect(worldImage()).toBe(false)
+  expect(title()).toBeUndefined()
+
+  await receive({ ...race("intro"), answered: 1, subject: "Schweizer Geografie" })
+  expect(worldImage()).toBe(false)
+  expect(title()).toBeUndefined()
+})
+
+it.each([0, 1])("on reconnect with %i questions completed, only the first question can show the loading illustration", async (answered) => {
+  let load = () => {}
+  attached.loaded = new Promise<void>((resolve) => { load = resolve })
+  try {
+    await open({ ...race("question"), answered, subject: "Schweizer Geografie" })
+    expect(worldImage()).toBe(answered === 0)
+    await act(async () => { load(); await attached.loaded })
+    expect(worldImage()).toBe(false)
   } finally {
     attached.loaded = Promise.resolve()
   }

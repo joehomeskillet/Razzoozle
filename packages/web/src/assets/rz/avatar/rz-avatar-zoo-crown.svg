@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#8565BC"/></g>
+<g transform="translate(128 128) rotate(11)"><g data-rz-figure="zoo"><g data-rz-part="body"><path d="M-91 84.2318C-98 11 -60 -46 0 -46C60 -46 98 11 91 84.2318L91 84.2318 A124 124 0 0 1 -91 84.2318Z" fill="#FF9A49" /></g>
+<g transform="translate(0 33) scale(0.79)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-7" data-rest-y="-12"><g data-rz-iris=""><circle cx="-5.11" cy="-8.76" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-7" cy="-12" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-7" data-rest-y="-12"><g data-rz-iris=""><circle cx="-5.11" cy="-8.76" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-7" cy="-12" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="crown"><path d="M-54 -21L-67 -84L-29 -59L0 -102L29 -59L67 -84L54 -21Z" fill="#FFCA3D" /><path d="M-54 -21L-67 -84L-29 -59L-18 -26ZM54 -21L67 -84L29 -59L18 -26Z" fill="#FFE577" /><circle cx="-67" cy="-84" r="8" fill="#FFCA3D"/><circle cx="67" cy="-84" r="8" fill="#FFCA3D"/><circle cx="0" cy="-102" r="8" fill="#FFCA3D"/><rect x="-60" y="-36" width="120" height="20" rx="8" fill="#EA5263"/><path d="M0 -51L19 -28L0 -5L-19 -28Z" fill="#FFF3D5" /><path d="M0 -43L12 -28L0 -13L-12 -28Z" fill="#167B71" /></g>
+</g>
+</g>
+<g transform="translate(128 128)"><g data-rz-part="decoration"><circle cx="105" cy="-21" r="3" fill="#FFE577"/></g>
+</g>
+
+</svg>

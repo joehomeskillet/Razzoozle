@@ -25,6 +25,8 @@
 
 Razzoozle ist eine selbstgehostete, echtzeitfähige **Quiz-Plattform** für Klassenzimmer, Events und Spieleabende. Ein Moderator öffnet ein Spiel auf dem grossen Bildschirm, Spieler treten von ihren Handys mit einer PIN bei, und schnellere richtige Antworten erzielen mehr Punkte. Es ist ein freundlicher Fork von [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) mit einem moderatorgesteuerten Design-Reiter, Gamification, Team- und Einzelspiel sowie lokalen KI-Bildern — mit dem klassischen Kahoot-Stil aus farbigen Antwort-Kacheln und Handyerlebnis.
 
+In 10.4 ersetzen Raz, die türkisfarbene Fragenkarte, und Zoo, die orange Kuppel, den Bergsee. Sie erscheinen am Rand der Startseite, des Warteraums und ausgewählter Spielansichten. Handy und Beamer verwenden flache Flächen, eckige Formen und klare Trennlinien.
+
 > Unabhängiges Open-Source-Projekt. Nicht mit Kahoot!® oder einer anderen kommerziellen Quiz-Plattform verbunden.
 
 ---
@@ -56,7 +58,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:16.4-alpine`), den einmalig ausgeführten Dienst `migrate` und den Dienst `app` (gebunden an einen ephemeren `127.0.0.1`-Loopback-Port für den internen Port `3020`; Abfrage über `docker compose port app 3020`). Die Anleitung zum **[Self-Hosting](docs/Self-Hosting.md)** erklärt die Einrichtung des initialen Administratorkontos und des Reverse-Proxys. Sichere eine bestehende Datenbank vor dem Start und [prüfe den Migrationsstand](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases).
 
 <div align="center">
-<img src="docs/screenshots/start.webp" width="680" alt="Moderator-Startbildschirm mit Spiel-PIN und QR-Code zum Beitreten" />
+<img src="docs/screenshots/start.webp" width="680" alt="Warteraum des Moderators mit Spiel-PIN und QR-Code" />
 </div>
 
 Öffne `/manager` über den Reverse-Proxy. Er muss `/_rust/socket.io/` auf `/socket.io/` umschreiben. Der direkte Zugriff auf den Serverport kann die Seite laden. Spielbeitritte und Live-Steuerung brauchen die Umschreibung.
@@ -67,11 +69,11 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 
 | | Feature |
 | --- | --- |
-| 🎨 | **Design-Reiter** — Logo, Hauptfarbe, Ton und Bewegung mit einer Vorschau für Beamer und Handy. Farben, die für lesbaren Text zu hell sind, werden abgedunkelt. |
+| 🎨 | **Design-Reiter** — Logo, Hauptfarbe, Ton, Bewegung und Figuren mit einer Vorschau für Beamer und Handy. Farben, die für lesbaren Text zu hell sind, werden abgedunkelt. |
 | ▲ ◆ ● ■ | Das [Designmanifest](docs/design/MANIFEST.de.md) zeigt, wie man dieselben Antworten am Handy und am Beamer erkennt. |
-| 🎯 | **Kahoot-treue Spielbildschirme** — Antwort-Kacheln mit den klassischen Form-Icons (Dreieck / Diamant / Kreis / Quadrat), Countdown, Antwort-Zähler und animiertes Podium. |
-| 🧑‍🎨 | **Spieler-Avatare** — jeder Spieler erhält einen generierten DiceBear-Avatar (Stil wählen + erneuern oder eigene hochladen); Avatare stehen in der Lobby rund um den QR-Code und erscheinen auf Leaderboards, Podium und Auszeichnungen. |
-| 🏆 | **Gamification** — 13 Erfolge, Medaillen, Serien, Konfetti und Soundklingel, plus persönliche Pokalgalerie. |
+| 🎯 | **Spielansichten** — der Beamer folgt dem Aufbau des Handys, mit der Frage über den Antwortkacheln und einem Zeitbalken. Bei Auswahlfragen kennzeichnen dieselben Formen die Antworten auf beiden Bildschirmen. |
+| 🧑‍🎨 | **Spieler-Avatare** — standardmässig erhält jeder Spieler einen Raz- oder Zoo-Avatar in verschiedenen Farben und mit Zubehör. Avatare erscheinen im Warteraum, in der Rangliste, auf dem Podest und bei Auszeichnungen. |
+| 🏆 | **Trophäen** — 13 Erfolge als quadratische Kacheln mit je einem Symbol. Die persönliche Sammlung trennt erreichte Trophäen von denen, die noch zu holen sind. Zum Spiel gehören auch Serien, Konfetti und Signaltöne. |
 | 🥇 | **End-Game-Auszeichnungs-Recap** — eine animierte Superlative-Sequenz (schnellster Finger, grösster Aufsteiger, längste Serie, Comeback-Kind…) mit Avatar und Namen jedes Gewinner, automatisch im Autoplay-Modus. |
 | 👥 | **Spiel- & Teammodi** — klassisches Präsentations-Quiz plus 3 visuelle Erlebnis-Modi (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), Teammodus (`red`/`blue`/`green`/`yellow`, Zuweisung `self` oder `auto` + Ausgleich), Scoring (`speed` vs. `accuracy`), Endbildschirme (`full`/`top3`/`private`) sowie optionaler Low-Latency-Modus (`lowLatencyMode`). |
 | 📱 | **Solo, Üben und Lernen** — spiele allein über `/quizz/:id/solo` (mit Punkteverlauf) oder `/quizz/:id/practice`. Im Lernmodus (`/quizz/:id/study`) siehst du die Lösungen sofort, im Solo-Spiel nach einer falschen Antwort. Eigentümer und Admins haben immer Zugriff. Mit der Quiz-ID kannst du bei `public`, `link` und `org` auch ohne Anmeldung lernen. Für alle ohne Verwaltungsrecht sind die Lösungen gesperrt, solange ein bewerteter Auftrag offen ist oder ein Live-Spiel läuft, einschliesslich Warteraum. Die öffentliche Liste zeigt nur `public`. |
@@ -103,7 +105,7 @@ Zu den Schutzmassnahmen des Servers gehören eine Allowlist gegen Path-Traversal
 
 ### Präsentator- & Moderator-Bildschirm
 
-Der Moderator steuert das Spiel auf einem grossen Bildschirm mit den klassischen Kahoot-Stil-Antwort-Kacheln:
+Im Beamer-Warteraum stehen Beitrittsadresse, PIN und QR-Code in der Mitte, die Namen der Spieler auf beiden Seiten. Im Spiel erscheint die Lösung im gleichen Aufbau wie die Frage. Wenn der Moderator pausiert, zeigen Beamer, gekoppelter Bildschirm und Handys eine Pausenansicht.
 
 <div align="center">
 <img src="docs/screenshots/presenter.webp" width="680" alt="Präsentator-Bildschirm mit grossen Antwort-Kacheln, Timer und Antwort-Zähler" />
@@ -123,10 +125,10 @@ Spieler treten von mobilen Geräten oder Desktops bei und antworten auf einer ei
 
 ### Avatar-Auswahl
 
-Jeder Spieler wählt oder generiert einen Avatar vor dem Beitreten:
+Spieler können im Warteraum ihren Avatar ändern, weitere Gesichter anzeigen oder ein Foto hochladen. Sind Figuren ausgeschaltet, bietet die Auswahl DiceBear-Gesichter an. Gespeicherte Avatare aus früheren Spielen bleiben sichtbar.
 
 <div align="center">
-<img src="docs/screenshots/avatar.webp" width="420" alt="Avatar-Auswahlbildschirm mit DiceBear-Stil-Optionen und Upload-Option" />
+<img src="docs/screenshots/avatar.webp" width="420" alt="Avatar-Auswahl im Warteraum der Spieler" />
 </div>
 
 ### Aufträge an Klassen
@@ -145,7 +147,7 @@ Teile ein Quiz mit Abgabefrist und Anzahl Versuche an eine Klasse aus. Die Kinde
 
 ## Design-Reiter
 
-Lege Logo, Hauptfarbe, Ton und Bewegung fest, mit einer Vorschau für Beamer und Handy:
+Lege Logo, Hauptfarbe, Ton und Bewegung fest, mit einer Vorschau für Beamer und Handy. Unter **Figuren** wählst du Voll, Reduziert oder Aus. Bei einem eigenen Logo oder App-Namen gilt Aus, bis du eine Auswahl triffst.
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Moderator-Designkontroll-Panel mit Theme-Einstellungen und Live-Vorschau" />

@@ -222,7 +222,7 @@ export const PlantTeamCard = ({
         <span
           aria-hidden="true"
           data-testid="plant-team-card-dot"
-          className={`h-[0.6em] w-[0.6em] shrink-0 rounded-full ${dotClass}`}
+          className={`h-[0.6em] w-[0.6em] shrink-0 ${dotClass}`}
         />
         <span
           className="min-w-0 flex-1 truncate font-semibold"
@@ -253,12 +253,12 @@ export const PlantTeamCard = ({
         data-testid="plant-team-card-progress"
         data-progress-percent={growthPercent}
         data-sun-percent={sunPercent}
-        className="mt-[0.2em] h-[0.35em] w-full overflow-hidden rounded-full"
+        className="mt-[0.2em] h-[0.35em] w-full overflow-hidden"
         style={{ backgroundColor: getThemeTokenCssVar("--surface-muted") }}
       >
         <div
           aria-hidden="true"
-          className={`h-full rounded-full ${dotClass}`}
+          className={`h-full ${dotClass}`}
           style={{ width: `${growthPercent}%` }}
         />
       </div>

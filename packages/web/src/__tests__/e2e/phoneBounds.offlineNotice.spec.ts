@@ -27,6 +27,8 @@ test("notices: offline_notice_works_without_external_files", async ({ page }) =>
   await expect(page.getByRole("status")).toContainText("Sobald du wieder Netz hast, geht es hier weiter.")
   const retry = page.getByRole("button", { name: "Nochmals versuchen" })
   await expect(retry).toBeFocused()
+  await expect(retry).toHaveCSS("outline-width", "3px")
+  await expect(page.locator('[data-figures="duo"] svg')).toBeVisible()
 
   await retry.click()
   await expect.poll(() => navigations).toBe(2)
@@ -52,5 +54,16 @@ test("notices: offline heading stays above the edge and emphasises the final wor
     const edge = (await page.locator(".below").boundingBox())!.y
     expect(edge - bounds.y - bounds.height).toBeGreaterThanOrEqual(8)
     await expect(page.getByRole("button")).toBeInViewport({ ratio: 1 })
+    // Raz and Zoo stand above the words and leave a low window to them.
+    const figures = page.locator(".figures svg")
+    if (height < 480) {
+      await expect(figures).toBeHidden()
+      continue
+    }
+    const drawing = (await figures.boundingBox())!
+    expect(drawing.width / drawing.height).toBeCloseTo(720 / 396, 1)
+    expect(drawing.x + drawing.width).toBeLessThanOrEqual(width)
+    expect(drawing.y).toBeGreaterThan((await page.locator(".logo svg").boundingBox())!.y)
+    expect(drawing.y + drawing.height).toBeLessThanOrEqual((await page.locator("h1").boundingBox())!.y)
   }
 })

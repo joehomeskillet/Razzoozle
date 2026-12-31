@@ -1,5 +1,6 @@
 import type { Question, SoloCheckAnswerResponse } from "@razzoozle/common/types/game"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
+import type { Theme } from "@razzoozle/common/types/theme"
 import type { AnswerSubmitPayload } from "@razzoozle/web/features/game/components/answers/types"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useEffect, useLayoutEffect, useState } from "react"
@@ -21,6 +22,8 @@ export interface PreviewPayload {
 }
 
 export type PreviewToFrame =
+  // The unsaved design, for the two frames of the design page.
+  | { type: "editor-preview-design"; theme: Theme; playKey: number }
   // Without a payload the screen is empty, as it is before the first question.
   | { type: "editor-preview"; payload: PreviewPayload | null }
   | { type: "editor-preview-verdict"; run: number; verdict: SoloCheckAnswerResponse }

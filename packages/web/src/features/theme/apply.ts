@@ -1,5 +1,5 @@
 import { DEFAULT_THEME, getCustomAppTitle, type Theme } from "@razzoozle/common/types/theme"
-import { THEME_TOKENS } from "@razzoozle/common/theme-tokens"
+import { THEME_TOKENS, themeRadius } from "@razzoozle/common/theme-tokens"
 import { contrastingText, hexToRgb, relativeLuminance, type Rgb } from "@razzoozle/web/features/manager/components/console/contrast"
 import type { RazzoozleGlobal } from "@razzoozle/web/features/manager/plugins/host"
 import { scenePodium } from "../../../../../design.tokens.json"
@@ -86,9 +86,9 @@ export const applyTheme = (theme: Theme) => {
   const themedPrimary = hexToRgb(t.colorPrimary)
   const primary = themedPrimary ?? DEFAULT_PRIMARY
   const primaryTokens = primaryContrast(t.colorPrimary)
-  const themedCream = typeof opt.colorFieldCream === "string" ? hexToRgb(opt.colorFieldCream) : null
+  const fieldColor = typeof opt.colorFieldCream === "string" ? hexToRgb(opt.colorFieldCream) : null
   // Text on the darkest light ground is readable on every other one and on cards.
-  const lightSurface = Math.min(relativeLuminance(DARKEST_LIGHT_GROUND), themedCream ? relativeLuminance(themedCream) : 1)
+  const lightSurface = Math.min(relativeLuminance(DARKEST_LIGHT_GROUND), fieldColor ? relativeLuminance(fieldColor) : 1)
   const readableOnLight = (color: Rgb) => (lightSurface + 0.05) / (relativeLuminance(color) + 0.05) >= MIN_CONTRAST
   // Use the accent's first mix directly for browsers without color-mix().
   const darkened = mixRgb(primary, 0, 0.34)
@@ -116,14 +116,11 @@ export const applyTheme = (theme: Theme) => {
   t.answerColors.forEach((color, i) => {
     style.setProperty(`--answer-${i + 1}`, color)
   })
-  style.setProperty("--radius-theme", `${t.radius}px`)
+  // Existing snapshots and the server use 16 for the standard radius.
+  style.setProperty("--radius-theme", themeRadius(t.radius))
   style.setProperty("--bg-scrim", `${t.scrim / 100}`)
 
-  // Front-of-house cream field + ink tokens (Wave 1). These are
-  // optional on the served theme: only override when present, otherwise the
-  // :root defaults stand. Read via an indexed view so this stays tsc-clean
-  // whether or not the Theme type declares the fields yet, and never crashes if
-  // a partial/old theme.json omits them.
+  // Keep stored field overrides. Missing values inherit the CSS defaults.
   const setOptional = (cssVar: string, value: unknown) => {
     if (typeof value === "string") style.setProperty(cssVar, value)
   }
@@ -131,7 +128,7 @@ export const applyTheme = (theme: Theme) => {
   setOptional("--color-field-ink", opt.colorFieldInk)
 
   // Registry loop — the 1:1 color tokens (teams, tiers, state, rank, misc). The
-  // derived vars (-ring/-text/-glow/-soft) track these via color-mix in index.css
+  // derived vars (-ring/-text/-soft) track these via color-mix in index.css
   // with zero JS. The `?? DEFAULT_THEME` fallback also covers a shallow-merged
   // partial nested object.
   for (const tok of THEME_TOKENS) {

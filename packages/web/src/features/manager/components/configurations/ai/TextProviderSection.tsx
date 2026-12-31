@@ -65,7 +65,7 @@ const TextProviderSection = ({
       actions={
         <Badge className={clsx("gap-1.5 py-1", textStatusBadge.pill)}>
           <span
-            className={clsx("size-2 rounded-full", textStatusBadge.dot)}
+            className={clsx("size-2", textStatusBadge.dot)}
             aria-hidden
           />
           {textStatusBadge.label}

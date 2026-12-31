@@ -1,13 +1,14 @@
 import { createInstance } from "i18next"
 import { useEffect, useLayoutEffect, useState, type JSX, type ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
-import { Landscape } from "../../../components/Landscape"
+import { FigureScene } from "../../../components/FigureScene"
 import { useLandscapeHeight } from "../../../components/landscapeFit"
 import { Board } from "../../../features/game/phone/Board"
 import { ConnectionNotice } from "../../../features/game/phone/ConnectionNotice"
 import { PhoneNotice } from "../../../features/game/phone/PhoneNotice"
 import type { NoticeId } from "../../../features/game/phone/notices"
 import { useScene } from "../../../features/theme/scene"
+import { useThemeStore } from "../../../features/theme/store"
 import deCommon from "../../../locales/de/common.json"
 import deGame from "../../../locales/de/game.json"
 import frCommon from "../../../locales/fr/common.json"
@@ -33,7 +34,7 @@ function Frame({ children }: { children: ReactNode }) {
       <div className="relative isolate flex h-dvh flex-col font-display">
         {height > 0 && (
           <div className="landscape pointer-events-none absolute inset-x-0 bottom-0 -z-10" style={{ height }}>
-            <Landscape surface="phone" />
+            <FigureScene figures="duo" />
           </div>
         )}
         {children}
@@ -42,8 +43,14 @@ function Frame({ children }: { children: ReactNode }) {
   )
 }
 
-function Connection({ restores }: { restores: boolean }) {
-  useScene("question", "phone")
+// Lets a test compare a board with and without the drawings.
+window.addEventListener("figures", (event) => {
+  const characterMode = (event as CustomEvent<"off" | "full">).detail
+  useThemeStore.setState(({ theme }) => ({ theme: { ...theme, characterMode } }))
+})
+
+function Connection({ restores, quiet, lobby }: { restores: boolean, quiet?: boolean, lobby?: boolean }) {
+  useScene(lobby ? "lobby" : "question", "phone")
   const [connected, setConnected] = useState(false)
   useEffect(() => {
     if (!restores) return
@@ -51,9 +58,10 @@ function Connection({ restores }: { restores: boolean }) {
     return () => clearTimeout(timer)
   }, [restores])
   return (
-    <ConnectionNotice connected={connected} synced={connected} canAnswer>
+    <ConnectionNotice connected={connected} synced={connected} canAnswer quiet={quiet}>
       <Board
         tone="scene"
+        landscape={lobby}
         above={<h1 className="phone-question">
           {french ? "Quelle est la ville fédérale de la Suisse\u202f?" : "Wie heisst die Bundesstadt der Schweiz?"}
         </h1>}
@@ -80,5 +88,7 @@ const notices = Object.fromEntries(ids.map(id => [
 export const boards: Record<string, () => JSX.Element> = {
   ...notices,
   connectionLost: () => <Frame><Connection restores={false} /></Frame>,
+  connectionLostQuiet: () => <Frame><Connection restores={false} quiet /></Frame>,
+  connectionLostLobby: () => <Frame><Connection restores={false} quiet lobby /></Frame>,
   connectionRestored: () => <Frame><Connection restores /></Frame>,
 }

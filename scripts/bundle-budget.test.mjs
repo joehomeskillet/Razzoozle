@@ -169,6 +169,13 @@ export function measureJoin(manifest, distPath = webDistPath) {
   return files;
 }
 
+/** Scripts that carry character art of a group that has its own files. */
+export function inlinedCharacterArt(distPath = webDistPath) {
+  const assets = path.join(distPath, 'assets');
+  const embedded = /data:image\/svg\+xml[^`]*?data-rz-character=(?:'|%22|%27)(?:avatar|crest|power|recap|sign|team|trophy|world)\b/u;
+  return fs.readdirSync(assets).filter((file) => file.endsWith('.js') && embedded.test(fs.readFileSync(path.join(assets, file), 'utf8')));
+}
+
 function NetworkFirst(options) { this.options = options; }
 function PrecacheFallbackPlugin(options) { this.fallbackURL = options.fallbackURL; }
 
@@ -255,7 +262,7 @@ function verifyWorker({ entries, routes }, manifest) {
   const matches = (route, sameOrigin, path) =>
     route.match({ sameOrigin, url: new URL(path, 'https://quiz.example') });
 
-  for (const [name, path] of [['web-assets', '/assets/quiz.js'], ['web-assets', '/pwa-192.png'], ['experience-items', '/items/bow.png']]) {
+  for (const [name, path] of [['characters', '/assets/rz-avatar-zoo-bee-Ab12_x-9.svg'], ['web-assets', '/assets/quiz.js'], ['web-assets', '/pwa-192.png'], ['experience-items', '/items/bow.png']]) {
     const route = routes.get(name);
     assert(route, `Missing runtime cache ${name}`);
     assert(matches(route, true, path), `${name} must cache ${path} on demand`);
@@ -264,6 +271,11 @@ function verifyWorker({ entries, routes }, manifest) {
     assert(route.handler.options.plugins.some(({ options }) => options.maxEntries > 0),
       `${name} must limit cached entries`);
   }
+  // The first route that matches answers the request.
+  const order = [...routes.keys()];
+  assert(order.indexOf('characters') < order.indexOf('web-assets'), 'Character art must not push scripts out of web-assets');
+  assert(!matches(routes.get('characters'), true, '/assets/quiz.js'), 'characters must leave scripts to web-assets');
+  assert(![...entries].some((url) => url.endsWith('.svg')), 'SVG files must load on demand');
   console.log('✅ Core routes precached and on-demand caches bounded');
 }
 
@@ -578,7 +590,14 @@ function main() {
   verifyOfflineNavigation(worker);
   verifyRichTextAssets(worker, manifest);
   const join = measureJoin(manifest);
+  const avatarChunks = Object.values(manifest).filter(chunk =>
+    chunk.assets?.some(asset => asset.startsWith('assets/rz-avatar-')));
+  assert(avatarChunks.length, 'Missing avatar artwork in the build');
+  for (const { file } of avatarChunks) {
+    assert(!join.has(file), `Avatar registry in the static join path: ${file}`);
+  }
   assert([...join].some((file) => /^assets\/vendor-socket-/u.test(file)), 'Socket.IO must have its own chunk');
+  assert.deepEqual(inlinedCharacterArt(), [], 'Character art must stay in its own files');
   const actual = { ...extractChunkSizes(), precacheKb: worker.precacheKb };
   console.log('');
 

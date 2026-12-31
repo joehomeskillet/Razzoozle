@@ -78,7 +78,7 @@ const AlertDialog = ({
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
             !gameTheme && "console-shell",
-            "fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-dialog overflow-y-auto wrap-anywhere rounded-theme border border-hairline bg-surface shadow-flat",
+            "fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! z-50 w-dialog overflow-y-auto wrap-anywhere rounded-theme border-2 border-hairline bg-surface",
             size ? `dialog-sized dialog-${size}` : "console-scroll max-h-dvh max-w-lg p-6",
           )}
         >
@@ -108,7 +108,7 @@ const AlertDialog = ({
           <div
             className={clsx(
               size
-                ? "shrink-0 border-t border-hairline px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+                ? "shrink-0 border-t-2 border-hairline px-6 pt-3.75 pb-[max(1rem,env(safe-area-inset-bottom))]"
                 : "mt-6",
               "flex flex-wrap items-center justify-end gap-2",
               "max-sm:flex-wrap-reverse max-sm:items-stretch max-sm:*:grow max-sm:*:basis-32 max-sm:*:whitespace-nowrap",

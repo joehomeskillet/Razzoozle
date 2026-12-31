@@ -2,12 +2,16 @@ import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import Markdown from "@razzoozle/web/components/Markdown"
 import AnswerButton from "@razzoozle/web/features/game/components/AnswerButton"
+import ChoiceGrid from "../answers/ChoiceGrid"
+import { AnswerDistributionDisplay } from "../displays/AnswerDistributionDisplay"
+import { QuestionStage, useStageBoard } from "../stage/QuestionStage"
 import { DefaultQuestionTypeDisplay } from "@razzoozle/web/features/game/components/displays/DefaultQuestionTypeDisplay"
 import {
   resolveDisplay,
   type QuestionTypeDisplay,
 } from "@razzoozle/web/features/game/components/displays/questionTypeDisplays"
 import { STAGE_TITLE, answerLabel, questionFillsStage, stageAnswerSize, stageQuestionSize } from "@razzoozle/web/features/game/utils/answers"
+import { calculatePercentages } from "@razzoozle/web/features/game/utils/score"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
@@ -48,6 +52,7 @@ const Responses = ({
     correctOrder,
     items,
     media,
+    segments,
     correctOptions,
     correctMatches,
     correctMatchPairs,
@@ -57,6 +62,7 @@ const Responses = ({
 }: Props) => {
   const { t } = useTranslation()
   const reveal = useReveal()
+  const wideStage = useStageBoard()
   const isSlider = type === "slider"
   const isTypeAnswer = type === "type-answer"
   const isSentenceBuilder = type === "sentence-builder"
@@ -76,6 +82,7 @@ const Responses = ({
     : answers ?? []
   const solutionList = solutions ?? []
   const hasSolutions = !isUnscoredQuestionType(type) && solutionList.length > 0
+  const beamertafel = wideStage && (type == null || type === "choice" || type === "boolean" || type === "poll" || type === "multiple-select" || type === "confidence")
   // Then every gap gives way before an answer leaves the projector.
   const fillsStage = questionFillsStage(question)
 
@@ -84,6 +91,74 @@ const Responses = ({
   useEffect(() => {
     sfxResults()
   }, [responses, sfxResults])
+
+  if (beamertafel) {
+    const shownSolutions = hasSolutions ? solutionList : []
+    const confidence = type === "confidence"
+    return (
+      <QuestionStage
+        beamertafel
+        tiles
+        confidence={confidence}
+        question={question}
+        answers={answerList}
+        mediaType={media?.type}
+        distribution={<AnswerDistributionDisplay stage answers={answerList} responses={responses}
+          percentages={calculatePercentages(responses)} solutions={shownSolutions} />}
+      >
+        <ChoiceGrid stage answers={answerList} solutions={shownSolutions}
+          optionIds={confidence ? ["high", "medium", "low"] : undefined}
+          large={!confidence && !stageQuestionSize(question, Boolean(media))} />
+      </QuestionStage>
+    )
+  }
+
+  const sentenceSolution = isSentenceBuilder && Boolean(correctChunks?.length)
+  const ranked = isTypeAnswer || (isSentenceBuilder && (!sentenceSolution || Object.keys(textResponses ?? {}).length > 0)) ||
+    (isBrainstorm && !emptyTextReveal)
+  const solution = (sentenceSolution && !ranked) || (isSlider && correct != null) || ((isMathematik || isWortarten) && Boolean(correctAnswer)) ||
+    (isWortarten && Boolean(correctTokenPos?.length)) || (isFillBlank && Boolean(correctOptions?.length)) ||
+    (isMatching && Boolean(correctMatchPairs?.length || (correctMatchPairs == null && correctMatches?.length))) ||
+    (isSequencing && correctOrder?.some(id => items?.some(item => item.id === id)))
+  const stage = wideStage && (ranked || solution || isDropPin || isWordCloud || isBrainstorm || type === "micro-lesson")
+  const body = emptyTextReveal ? (
+    <p className={stage ? "text-stage-label" : "text-center text-lg text-field-ink md:text-2xl"}>
+      {t("game:reveal.noAnswers")}
+    </p>
+  ) : resolveDisplay(type ?? "choice", defaultDisplay)({
+    question,
+    responses,
+    solutions,
+    answers: answerList,
+    media,
+    type,
+    correct,
+    correctAnswer,
+    unit,
+    averageGuess,
+    textResponses,
+    acceptedAnswers,
+    matchMode,
+    correctChunks,
+    correctTokenPos,
+    correctOrder,
+    items,
+    segments,
+    correctOptions,
+    correctMatches,
+    correctMatchPairs,
+    correctHotspotIndex,
+    dropPin,
+    stage,
+  })
+
+  if (stage) {
+    return (
+      <QuestionStage beamertafel resolving ranked={ranked} panel={solution ? "solution" : isDropPin ? "map" : "light"} question={question}>
+        {body}
+      </QuestionStage>
+    )
+  }
 
   return (
     <div
@@ -94,35 +169,7 @@ const Responses = ({
         <h2 className={`min-w-0 ${STAGE_TITLE}`}>
           <Markdown>{question}</Markdown>
         </h2>
-
-        {emptyTextReveal ? (
-          <p className="text-center text-lg text-field-ink md:text-2xl">
-            {t("game:reveal.noAnswers")}
-          </p>
-        ) : resolveDisplay(type ?? "choice", defaultDisplay)({
-          question,
-          responses,
-          solutions,
-          answers: answerList,
-          media,
-          type,
-          correct,
-          correctAnswer,
-          unit,
-          averageGuess,
-          textResponses,
-          acceptedAnswers,
-          matchMode,
-          correctChunks,
-          correctTokenPos,
-          correctOrder,
-          items,
-          correctOptions,
-          correctMatches,
-          correctMatchPairs,
-          correctHotspotIndex,
-          dropPin,
-        })}
+        {body}
       </div>
 
       {!isSlider &&
@@ -150,12 +197,9 @@ const Responses = ({
                     label={letter}
                     correct={correct ? true : undefined}
                     muted={wrong}
-                    className={correct ? "h-full" : undefined}
+                    className={`max-md:gap-1 max-md:px-2 ${correct ? "h-full" : ""}`}
                   >
-                    <span className="flex items-center gap-2 sm:gap-3">
-                      <span aria-hidden="true" className="shrink-0">{letter}</span>
-                      <Markdown className="min-w-0">{answer}</Markdown>
-                    </span>
+                    <Markdown>{answer}</Markdown>
                   </AnswerButton>
                 )
                 return correct ? (

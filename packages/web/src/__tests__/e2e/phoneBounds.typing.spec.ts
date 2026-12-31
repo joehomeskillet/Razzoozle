@@ -2,6 +2,8 @@ import { fileURLToPath } from "node:url"
 import { expect, test, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
+import { contrastRatio } from "../../features/manager/components/console/contrast"
+import { readPoints } from "./fixtures/kontrast"
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 const entry = "h005-typing-preview"
@@ -252,6 +254,11 @@ test("slider_arrow_right_marks_the_draft_as_touched", async ({ page }) => {
   await slider.press("ArrowRight")
   await expect(submit).toBeEnabled()
   await expect(slider).toHaveValue("2600")
+  const png = (await slider.screenshot({ scale: "css" })).toString("base64")
+  const points = await slider.evaluate(({ clientWidth, clientHeight }) =>
+    [0.25, 0.75].map(fraction => ({ x: clientWidth * fraction, y: clientHeight / 2 })))
+  const [chosen, rest] = await page.evaluate(readPoints, { png, points })
+  expect(contrastRatio(chosen!, rest!), `Spur: ${chosen} auf ${rest}`).toBeGreaterThanOrEqual(3)
   await slider.press("End")
   for (let i = 0; i < 4; i++) await slider.press("ArrowLeft")
   await expect(page.getByTestId("slider-value-display")).toHaveText("4600 m", { useInnerText: true })
@@ -267,7 +274,10 @@ test("typing_focus_uses_the_focus_colour_of_the_board", async ({ page }) => {
   const field = page.locator("[data-field]")
   await expect(field).toHaveCSS("outline-width", "3px")
   await expect(field).toHaveCSS("outline-offset", "2px")
-  for (const side of ["top", "right", "bottom", "left"]) await expect(field).toHaveCSS(`border-${side}-width`, "3px")
+  for (const side of ["top", "right", "bottom", "left"]) {
+    await expect(field).toHaveCSS(`border-${side}-width`, "2px")
+    await expect(field).toHaveCSS(`padding-${side}`, "1px")
+  }
   expect(await field.evaluate(element => {
     const probe = document.createElement("span")
     probe.style.color = "var(--field-fg)"

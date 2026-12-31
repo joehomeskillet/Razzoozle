@@ -39,6 +39,7 @@ const Console = () => {
 afterEach(async () => {
   await resetHarness()
   useManagerStore.setState(useManagerStore.getInitialState())
+  shown.empty = false
 })
 
 it("higher_version_wins", async () => {
@@ -84,13 +85,20 @@ it.each(["approved", "rejected"])("keeps %s when older lists arrive late", async
   expect(useManagerStore.getState().config?.submissions).toEqual([meta])
 })
 
+it("waits for the first list reply before showing the empty state", async () => {
+  useManagerStore.getState().setConfig({ quizz: [], results: [], submissions: [] } as unknown as ManagerConfig)
+  await mount(<Console />)
+  expect(sent(EVENTS.MANAGER.LIST_SUBMISSIONS)).toHaveLength(1)
+  expect(shown.empty).toBe(false)
+
+  await reply(EVENTS.MANAGER.SUBMISSIONS_DATA, [])
+  expect(shown.empty).toBe(true)
+})
+
 it("shows a question that was submitted after the console was opened", async () => {
   useManagerStore.getState().setConfig({ quizz: [], results: [], submissions: [] } as unknown as ManagerConfig)
   await mount(<Console />)
-  expect(shown.empty).toBe(true)
-  expect(sent(EVENTS.MANAGER.LIST_SUBMISSIONS)).toHaveLength(1)
 
-  shown.empty = false
   const meta = { id: "s1", submittedBy: "Mia", submittedAt: "2026-12-24T10:00:00Z", status: "pending", version: 0 }
   await reply(EVENTS.MANAGER.SUBMISSIONS_DATA, [
     { ...meta, category: "history", question: { question: "Neu?", answers: ["A", "B"] } },

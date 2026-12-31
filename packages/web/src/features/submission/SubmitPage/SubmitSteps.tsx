@@ -5,7 +5,7 @@ import Button from "@razzoozle/web/components/Button"
 import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
 import { RichText } from "@razzoozle/web/components/RichText"
 import { Board } from "@razzoozle/web/features/game/phone/Board"
-import { rowBodyFocusState, rowListClass, rowSelectedState, rowShellPadding } from "@razzoozle/web/features/manager/components/console/rowStyles"
+import { rowBodyFocusState, rowSelectedState, rowShellPadding } from "@razzoozle/web/features/manager/components/console/rowStyles"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { PhonePreview } from "@razzoozle/web/features/quizz/preview/PhonePreview"
 import { buildTypePatch, getClearedNonEmptyFields } from "@razzoozle/web/features/quizz/questionTypeTransition"
@@ -74,21 +74,22 @@ export function SubmitSteps({ step, success, editing, menu, children, send, noti
     onChoose(next, patch)
   }
   const list = (
-    <nav aria-label={t("quizz:question.config.questionType")} className={clsx(rowListClass, "flex min-w-0 flex-col text-ink max-md:-mx-5")}>
+    <nav aria-label={t("quizz:question.config.questionType")} className="flex min-w-0 flex-col border-t-2 border-ink max-md:-mx-5">
       {types.map((id) => {
         const active = !step && id === type
         return (
-          <button key={id} type="button" data-testid={`question-type-option-${id}`}
+          <Button key={id} variant="ghost" type="button" data-testid={`question-type-option-${id}`}
             aria-current={active || undefined} onClick={() => choose(id)}
-            className={clsx(rowShellPadding, rowBodyFocusState, active ? rowSelectedState : "hover:bg-surface-3",
-              "flex items-center gap-3 text-left leading-tight active:bg-surface-4 max-md:px-5")}>
+            classNameContent="w-full text-left"
+            className={clsx(rowShellPadding, rowBodyFocusState, active ? [rowSelectedState, "hover:bg-accent-tint!"] : "hover:bg-surface-3",
+              "rounded-none border-b-2 border-ink leading-tight font-medium text-ink no-underline max-md:px-5")}>
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{t(TYPE_META_BY_ID[id].labelKey)}</span>
               <span className="block text-ink-medium md:text-sm">{t(TYPE_META_BY_ID[id].descKey)}</span>
             </span>
             {/* Only a phone leads on to the next screen. */}
             <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-muted md:hidden" />
-          </button>
+          </Button>
         )
       })}
       {pending && <AlertDialog open onOpenChange={open => { if (!open) setPending(undefined) }}
@@ -103,7 +104,7 @@ export function SubmitSteps({ step, success, editing, menu, children, send, noti
   )
   if (!step) return (
     <>
-      <header className="flex shrink-0 items-center gap-4 border-b border-line bg-surface px-5 py-2">
+      <header className="flex shrink-0 items-center gap-4 border-b-2 border-ink bg-surface px-5 py-2">
         <Brand theme={theme} compact />
         <h1 className="mr-auto text-xl font-semibold">{t("submit:form.title")}</h1>
         <LanguageSwitcher />
@@ -119,7 +120,7 @@ export function SubmitSteps({ step, success, editing, menu, children, send, noti
           {!success && <div className="mt-2 flex flex-wrap items-center gap-3">{send}</div>}
         </main>
         {!success && <aside className="console-scroll w-61 shrink-0 overflow-y-auto lg:w-70">
-          <h2 className="mb-3 text-center text-lg font-semibold">{title("preview")}</h2>
+          <h2 className="mb-3 text-lg font-semibold">{title("preview")}</h2>
           {phone}
         </aside>}
       </div>

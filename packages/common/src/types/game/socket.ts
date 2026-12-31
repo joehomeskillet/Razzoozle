@@ -999,7 +999,7 @@ export interface ClientToServerEvents {
 
   // Theme actions
   [EVENTS.MANAGER.GET_THEME]: () => void
-  [EVENTS.MANAGER.SET_THEME]: (_theme: Theme) => void
+  [EVENTS.MANAGER.SET_THEME]: (_theme: Theme & { resetCharacterMode?: true }) => void
   // Skeleton CSS/JS text edit (manager-auth-gated server-side). Writes the
   // file, toggles the matching *Enabled flag, bumps version, broadcasts THEME.
   [EVENTS.MANAGER.SET_SKELETON_ASSET]: (_payload: {

@@ -248,12 +248,9 @@ export function createTrenchScene(
     width: TRENCH_LOGICAL_WIDTH,
     height: TRENCH_LOGICAL_HEIGHT,
     bgColor: palette.waterMid,
-    // Hierarchy (WP-15 / #1380): primary = brightest readable on dark water
-    // (accentCyan #3ddad7); secondary = one step darker (lightRay #2e6f8e).
-    // Border keeps the bright cyan stroke.
+    // Rank and score use the same readable accent on dark water.
     textColor: palette.accentCyan,
     accentColor: palette.accentCyan,
-    secondaryTextColor: palette.lightRay,
     valueFormat: "Rank %d",
     maxEntries: NAMED_PLACES,
     moreLabel: options.moreLabel,

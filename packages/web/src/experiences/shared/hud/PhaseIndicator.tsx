@@ -48,10 +48,10 @@ export const PhaseIndicator = ({
   return (
     <div
       data-testid="hud-phase-indicator"
-      className={`inline-flex items-center gap-2 text-field-ink ${bare ? "" : "rounded-theme border border-hairline bg-surface px-4 py-2 shadow-flat"}`.trim()}
+      className={`inline-flex items-center gap-2 text-field-ink ${bare ? "" : "rounded-sm border-2 border-ink bg-surface px-4 py-2"}`.trim()}
     >
-      <span className="text-sm font-medium lg:text-stage-label lg:leading-tight">{nameText}</span>
-      <span className="text-lg font-bold tabular-nums lg:text-stage-value lg:leading-tight">
+      <span className="text-sm font-medium md:text-stage-ranking md:leading-tight">{nameText}</span>
+      <span className="text-lg font-bold tabular-nums md:text-stage-rank-value md:leading-tight">
         {`${safeCurrent} ${t("phaseIndicator.of")} ${safeTotal}`}
       </span>
     </div>

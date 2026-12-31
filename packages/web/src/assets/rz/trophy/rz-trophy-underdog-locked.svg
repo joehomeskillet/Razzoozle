@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="trophy">
+
+<path d="M58 246L200 224L62 196L196 172L80 146" fill="none" stroke="#6E828E" stroke-width="20" stroke-linejoin="miter"/><path d="M47.49 75.72Q44 54 65.67 50.21L182.33 29.79Q204 26 207.49 47.72L218.51 116.28Q222 138 200.33 141.79L83.67 162.21Q62 166 58.51 144.28Z" fill="#A3B3BC"/><g transform="translate(134 94) rotate(-10) scale(0.92)"><g data-rz-part="eyes"><g transform="translate(-37 0)"><circle cx="0" cy="0" r="35" fill="#F1F5F6"/><path d="M-21 -3C-13 13 13 13 21 -3" fill="none" stroke="#6E828E" stroke-width="9" stroke-linecap="round"/></g>
+<g transform="translate(37 0)"><circle cx="0" cy="0" r="35" fill="#F1F5F6"/><path d="M-21 -3C-13 13 13 13 21 -3" fill="none" stroke="#6E828E" stroke-width="9" stroke-linecap="round"/></g>
+</g>
+</g>
+<g data-rz-part="marks"><rect x="14" y="14" width="22" height="22" fill="#6E828E"/><rect x="45" y="14" width="22" height="22" fill="#6E828E"/><rect x="76" y="14" width="22" height="22" fill="#6E828E"/></g>
+
+</svg>

@@ -125,6 +125,10 @@ test("look_and_back_is_two_clicks", async ({ page }) => {
   await expect(stage.getByRole("timer")).toHaveCount(1)
   await expect(phone.getByRole("timer")).toHaveCount(1)
   await shoot(page, "ansehen-1366x768")
+  const board = stage.locator(".stage-board")
+  await expect.soft(board.locator(".stage-board-field").first().getByTestId("question-text")).toBeVisible()
+  await expect.soft(board.locator(".stage-board-below").getByTestId("answer-btn-1")).toHaveText("Bern", { useInnerText: true })
+  await expect.soft(stage.getByTestId("time-bar-track")).toHaveCSS("width", "1366px")
   await tile(phone, 1).click()
   await expect(phone.getByTestId("solo-note")).toHaveText(result.right, { useInnerText: true })
   await expect(phone.getByRole("timer")).toHaveCount(0)
@@ -326,7 +330,10 @@ test("goes back with Escape from inside the phone, and has no arrows with one qu
   await expect(questionField(page)).toBeFocused()
 })
 
-for (const viewport of [{ width: 1920, height: 1080 }, SIZES.presenter, { width: 820, height: 1180 }, SIZES.player]) {
+for (const viewport of [
+  { width: 1920, height: 1080 }, SIZES.presenter, { width: 1024, height: 768 },
+  { width: 960, height: 540 }, { width: 820, height: 1180 }, SIZES.player,
+]) {
   const size = `${viewport.width}x${viewport.height}`
   test(`both screens fit at ${size}`, async ({ page }) => {
     const { stage, phone } = await openEditor(page, four, { viewport })

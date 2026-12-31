@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#FFBCAB"/></g>
+<g transform="translate(128 128) rotate(-7)"><g data-rz-figure="raz"><g data-rz-part="body"><path d="M-77 97.1957V-20q0 -19 19 -19H58q19 0 19 19L77 97.1957 A124 124 0 0 1 -77 97.1957Z" fill="#2AB6B1" /></g>
+<g transform="translate(0 32) scale(0.79)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="4" data-rest-y="12"><g data-rz-iris=""><circle cx="2.92" cy="8.76" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="4" cy="12" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="4" data-rest-y="12"><g data-rz-iris=""><circle cx="2.92" cy="8.76" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="4" cy="12" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="hat"><rect x="-72" y="-55" width="144" height="47" rx="9" fill="#FFFEF7"/><circle cx="-51" cy="-62" r="34" fill="#FFFEF7"/><circle cx="51" cy="-62" r="34" fill="#FFFEF7"/><circle cx="0" cy="-76" r="43" fill="#FFFEF7"/><path d="M-33 -56Q-28 -46 -28 -34M33 -56Q28 -46 28 -34" fill="none" stroke="#C7E4EC" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="-77" y="-30" width="154" height="23" rx="8" fill="#C7E4EC"/><rect x="-77" y="-30" width="154" height="15" rx="6" fill="#FFFEF7"/></g>
+<g data-rz-part="scarf"><path d="M-77 76Q-3 107 77 76L77 97Q0 123 -77 97Z" fill="#EA5263" /><path d="M-13 102L-40 114L-18 118L1 107L22 118L40 114L14 99Z" fill="#EA5263" /><rect x="-16" y="90" width="32" height="25" rx="8" fill="#AB334A"/></g>
+</g>
+</g>
+</svg>

@@ -8,6 +8,6 @@ import type { TeamStanding } from "./TeamStanding";
 export type FinalResultsProjection = { playerRank?: number, displayResults: Array<GameResultPlayerProjection>, teamStandings?: Array<TeamStanding>, 
 /**
  * Flower Battle winners. Growth decides the battle, so they can have fewer
- * points than other teams.
+ * points than other teams. Deep Sea sends an empty list on failure.
  */
 winnerTeamIds?: Array<string>, };

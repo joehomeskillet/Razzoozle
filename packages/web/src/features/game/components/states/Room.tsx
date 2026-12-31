@@ -12,7 +12,8 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { buildJoinUrl, resolveJoinBase } from "@razzoozle/web/features/game/utils/joinUrl"
 import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalance"
-import { teamColor, teamDot } from "@razzoozle/web/features/game/utils/teams"
+import { useCharacters } from "@razzoozle/web/features/characters/useCharacters"
+import { teamColor, teamDot, TeamHead } from "@razzoozle/web/features/game/utils/teams"
 import { useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
@@ -20,30 +21,30 @@ import clsx from "clsx"
 import { Maximize2, X } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import QRCode from "@razzoozle/web/components/QRCode"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 // Low stages leave too little space for four rows of cards.
 const SHORT_STAGE_QUERY = "(max-height: 719px)"
 // Tailwind's `lg`, negated.
 const NARROW_STAGE_QUERY = "not all and (min-width: 1024px)"
+// Smaller stages have no room for team animals of 3 rem between the PIN and the QR code.
+const ANIMAL_STAGE_QUERY = "(min-width: 1280px) and (min-height: 768px)"
 
-// From the 21st player: two side columns of three cards per row. Six rows leave room for a
-// low landscape, the seventh takes it.
+// From the 21st player: two side columns of three cards per row. Six rows leave room for
+// a slightly smaller Raz and Zoo, the seventh takes it.
 const SIDE_COLS = 3
 const SIDE_ROWS = 6
 const FULL_SIDE_ROWS = 7
 
 // Used from lg when the stage leaves room for floating cards: five rows, two cards on each side.
-// The room fills from the QR code outwards. The first places clear the wide PIN card, the last
-// four stand beside the narrow one. --slot is the width of a place, see below.
+// The room fills from the QR code outwards. --slot is the width of a place.
 const LOBBY_SLOTS = [
   [70, 1.5], [50, 1.5], [90, 1.5], [70, 0.5], [50, 0.5], [90, 0.5], [30, 0.5], [10, 0.5], [30, 1.5], [10, 1.5],
 ].flatMap(([top, slots]) => [
   { top: `${top}%`, left: `calc(var(--slot) * ${slots})` },
   { top: `${top}%`, left: `calc(100% - var(--slot) * ${slots})` },
 ])
-const WIDE_CARD_PLACES = 16
 
 /**
  * A word that does not fit in a line breaks with a hyphen, three letters from either end at
@@ -56,6 +57,37 @@ const COLUMN_WORDS = new RegExp(`^${LETTER}{6,}|${LETTER}{10,}`, "gu")
 const hyphenated = (name: string, words: RegExp) => name.normalize("NFC").replace(words, (word) =>
   Array.from(word, (letter, i) => i > 2 && i < word.length - 2 ? `\u00AD${letter}` : letter).join(""),
 )
+
+function fitShortName(label: HTMLSpanElement | null) {
+  const card = label?.parentElement
+  if (!label || !card || typeof ResizeObserver === "undefined") return
+  const line = document.createRange()
+  line.selectNodeContents(label)
+  const measure = () => {
+    label.style.removeProperty("font-size")
+    label.style.removeProperty("min-height")
+    const { fontSize, minHeight } = getComputedStyle(label)
+    const size = parseFloat(fontSize)
+    label.style.whiteSpace = "nowrap"
+    const width = line.getBoundingClientRect().width
+    label.style.removeProperty("white-space")
+    if (width > card.clientWidth) {
+      const minimum = Math.max(size * .8, Math.min(size, 20 * innerWidth / 1366))
+      label.style.fontSize = `${Math.max(minimum, Math.floor(size * card.clientWidth / width))}px`
+      label.style.minHeight = minHeight
+    }
+  }
+  const observer = new ResizeObserver(measure)
+  observer.observe(card)
+  document.fonts?.addEventListener("loadingdone", measure)
+  measure()
+  return () => {
+    observer.disconnect()
+    document.fonts?.removeEventListener("loadingdone", measure)
+    label.style.removeProperty("font-size")
+    label.style.removeProperty("min-height")
+  }
+}
 
 /**
  * Lobby place per player id. A place stays with its player when others leave. A
@@ -87,7 +119,7 @@ function assignPlaces(
 function lobbyCapacity(count: number) {
   if (count > 2 * SIDE_COLS * SIDE_ROWS) return 2 * SIDE_COLS * FULL_SIDE_ROWS
   if (count > LOBBY_SLOTS.length) return 2 * SIDE_COLS * SIDE_ROWS
-  return count > WIDE_CARD_PLACES ? LOBBY_SLOTS.length : WIDE_CARD_PLACES
+  return LOBBY_SLOTS.length
 }
 
 interface Props {
@@ -108,6 +140,7 @@ const Room = ({ data, controls = true }: Props) => {
   const [qrOpen, setQrOpen] = useState(false)
   const shortStage = useMedia(SHORT_STAGE_QUERY)
   const narrowStage = useMedia(NARROW_STAGE_QUERY)
+  const animalStage = useMedia(ANIMAL_STAGE_QUERY)
   const needed = lobbyCapacity(playerList.length)
   const [peak, setPeak] = useState({ gameId, capacity: needed })
   const [showAllPlayers, setShowAllPlayers] = useState(false)
@@ -120,6 +153,7 @@ const Room = ({ data, controls = true }: Props) => {
   const showAllRef = useRef<HTMLButtonElement>(null)
   const showCompactRef = useRef<HTMLButtonElement>(null)
   const qrTriggerRef = useRef<HTMLButtonElement>(null)
+  const qrTriggerId = useId()
   const qrContentRef = useRef<HTMLDivElement>(null)
   const { t } = useTranslation()
   const { theme } = useThemeStore()
@@ -183,8 +217,31 @@ const Room = ({ data, controls = true }: Props) => {
   const sideColumns = sideColumnsFit && !expanded
   const useRosterGrid = shortStage || expanded
   const floating = !sideColumns && !useRosterGrid
-  // The PIN below the address leaves room for names on both sides.
-  const narrowCentre = sideColumns || (floating && sidePlaces > WIDE_CARD_PLACES)
+  const board = !narrowStage && !useRosterGrid
+  const slim = classLobby || (hasTeams && (data.teamCount ?? 4) === 4)
+  const animals = useCharacters("lobby") !== "off" && animalStage && board
+  const countsRef = useRef<HTMLDivElement>(null)
+  // Keep all heads or none, without squeezing translated names or the QR code.
+  useLayoutEffect(() => {
+    const counts = countsRef.current
+    const stage = counts?.closest("section")
+    if (!animals || !counts || !stage) return
+    const measure = () => {
+      counts.dataset.animals = ""
+      const tight = [...counts.children].some(cell => cell.scrollWidth > cell.clientWidth)
+      if (tight || stage.scrollHeight > stage.clientHeight) delete counts.dataset.animals
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(stage)
+    let active = true
+    void document.fonts.ready.then(() => { if (active) measure() })
+    return () => {
+      active = false
+      observer.disconnect()
+      delete counts.dataset.animals
+    }
+  })
   useLandscapeFit(hasTeams || expanded || rows === FULL_SIDE_ROWS ? "none" : classLobby ? "side" : "full")
 
   // The last side place turns into the "+ n" tile when it cannot hold everyone.
@@ -258,7 +315,7 @@ const Room = ({ data, controls = true }: Props) => {
     gridRowStart: Math.floor(place / (2 * SIDE_COLS)) + 1,
   })
   const overflowCount = (
-    <span className="flex h-[min(4.7vh,2.64vw)] items-center justify-center rounded-full bg-surface px-[0.5em] text-stage-label font-bold text-field-ink tabular-nums">
+    <span className="flex h-[min(4.7vh,2.64vw)] items-center justify-center rounded-sm bg-surface px-2 text-stage-label font-semibold text-field-ink tabular-nums">
       + {hiddenCount}
     </span>
   )
@@ -291,10 +348,11 @@ const Room = ({ data, controls = true }: Props) => {
             }
           />
           {player.teamId && teamDot(player.teamId) && (
-            <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-surface`} aria-hidden />
+            <span className={`absolute -right-0.5 -bottom-0.5 size-4 ${teamDot(player.teamId)} ring-2 ring-surface`} aria-hidden />
           )}
         </span>
         <span
+          ref={!floating && /^[^\s]{1,12}$/u.test(player.username.normalize("NFC")) ? fitShortName : undefined}
           className={clsx(
             "max-w-full text-center font-bold line-clamp-2 wrap-anywhere",
             sideColumns
@@ -311,7 +369,7 @@ const Room = ({ data, controls = true }: Props) => {
     return (
       <motion.div
         key={cardKeysRef.current.get(player.id) ?? player.id}
-        className={clsx("min-w-0", floating && "max-lg:transform-none! lg:absolute lg:w-max lg:max-w-[calc(var(--slot)-0.25rem)] xl:max-w-[calc(var(--slot)-1rem)]")}
+        className={clsx("min-w-0", floating && "max-lg:transform-none! lg:absolute lg:w-max lg:max-w-[calc(var(--slot)-0.25rem)]")}
         style={
           sideColumns
             ? sideCell(place)
@@ -358,54 +416,53 @@ const Room = ({ data, controls = true }: Props) => {
   }
 
   // As large as the rest of the lobby leaves room for, and never wider than the names need.
-  const qrWidth = useRosterGrid
-    ? "lg:w-[clamp(10.5rem,40vh_-_8rem,26rem)]"
-    : clsx(
-        "lg:w-[clamp(10.5rem,min(100vh_-_34.6rem,22vw),28rem)]",
-        // A display has no toolbar.
-        controls ? "xl:w-[clamp(10.5rem,min(53vh_-_9.4rem,22vw),28rem)]" : "xl:w-[clamp(10.5rem,min(56vh_-_9.4rem,22vw),28rem)]",
-      )
+  const qrWidth = board
+    ? "flex min-h-[min(31.4vh,17.6vw)] w-full flex-1 flex-col items-center justify-center"
+    : "w-50 shrink-0 rounded-xl bg-surface p-3 lg:w-[clamp(10.5rem,40vh_-_8rem,26rem)] lg:p-2"
+  const code = (
+    <QRCode
+      className={board ? clsx("h-full! w-auto! min-h-0 [&>div]:absolute [&>div]:inset-0", slim ? "max-h-[22.7vw]" : "max-h-[26.8vw]") : controls ? "max-sm:w-40!" : undefined}
+      size={448}
+      value={buildJoinUrl(inviteCode, webUrl)}
+    />
+  )
+  const waiting = displayedTotalPlayers === 0 && (
+    <h2 className={board ? "order-last text-stage-label font-bold" : "my-4 text-4xl font-bold text-game-fg lg:mt-2 lg:mb-0 lg:text-stage-label lg:leading-tight"}>
+      {t(text)}
+    </h2>
+  )
 
   const centerLobby = (
     <>
       <h1
         className={clsx(
-          "mb-2 flex w-full max-w-lg shrink-0 items-center justify-center text-3xl font-extrabold text-game-fg select-none max-sm:h-10 sm:h-[max(2rem,5vh)]",
+          "flex w-full shrink-0 items-center text-3xl font-extrabold select-none",
+          board ? "h-[min(5.5vh,3.5vw)] [&>.brand-word]:w-[min(35vh,22.2vw)]! [&_.wort]:fill-field-ink!" : "mb-2 max-w-lg justify-center text-game-fg max-sm:h-10 sm:h-[max(2rem,5vh)]",
           // An uploaded logo may be dark. Its plate reaches into the margins around the heading.
-          "[&>img]:max-h-[calc(100%+0.5rem)] [&>img]:relative [&>img]:bottom-0.5 [&>img]:rounded-lg [&>img]:bg-surface [&>img]:px-2 [&>img]:py-1",
-          narrowCentre && "lg:max-w-[17rem] xl:max-w-xs",
+          !board && "[&>img]:max-h-[calc(100%+0.5rem)] [&>img]:relative [&>img]:bottom-0.5 [&>img]:rounded-lg [&>img]:bg-surface [&>img]:px-2 [&>img]:py-1",
         )}
       >
         <Brand theme={theme} />
       </h1>
       <div
-        className={clsx(
-          "flex shrink-0 flex-col items-center",
-          narrowCentre ? "gap-3 lg:gap-1 xl:gap-1.5" : "gap-3 lg:gap-2",
-          !sideColumns && (useRosterGrid ? "mb-4" : "max-lg:mb-4"),
-        )}
+        className={board ? "contents" : "mb-4 flex shrink-0 flex-col items-center gap-3 lg:gap-2"}
       >
-        <div className="flex flex-col gap-3 md:flex-row">
+        <div className={board ? "contents" : "flex flex-col gap-3 md:flex-row"}>
           <div
-            className={clsx(
-              "flex flex-col items-center justify-center rounded-xl bg-surface text-field-ink",
-              "px-6 py-4 leading-tight max-sm:py-3 md:flex-row",
-              narrowCentre ? "lg:flex-col lg:px-2 lg:py-1 lg:leading-[1.1] xl:px-4" : "lg:py-3",
-              floating && !narrowCentre && "lg:max-xl:flex-col lg:max-xl:py-2",
-            )}
+            className={board ? "shrink-0" : "flex flex-col items-center justify-center rounded-xl bg-surface text-field-ink px-6 py-4 leading-tight max-sm:py-3 md:flex-row lg:py-3"}
           >
-            <div className={clsx(narrowCentre && "lg:text-center", floating && "lg:max-xl:text-center")}>
+            <div>
               <p className="text-2xl/[inherit] font-bold lg:text-stage-label">
                 {t("game:joinInstruction")}
               </p>
-              <p className="max-w-64 text-lg/[inherit] font-extrabold break-words lg:max-w-[12em] lg:text-stage-label">
+              <p className={board ? "text-stage-label font-extrabold wrap-anywhere" : "max-w-64 text-lg/[inherit] font-extrabold break-words lg:max-w-[12em] lg:text-stage-label"}>
                 {webUrl.replace(/^https:\/\//, "")}
               </p>
             </div>
 
-            <div className={clsx("my-4 h-0.5 w-full max-sm:my-2 bg-hairline md:mx-4 md:h-full md:w-0.5", floating && "lg:max-xl:hidden", narrowCentre && "lg:hidden")} />
+            {!board && <div className="my-4 h-0.5 w-full max-sm:my-2 bg-hairline md:mx-4 md:h-full md:w-0.5" />}
 
-            <div className={clsx(narrowCentre && "lg:text-center", floating && "lg:max-xl:text-center")}>
+            <div className={board && !hasTeams ? "mt-[1vh]" : undefined}>
               <p className="text-2xl/[inherit] font-bold lg:text-stage-label">
                 {t("game:gamePinLabel")}
               </p>
@@ -414,8 +471,9 @@ const Room = ({ data, controls = true }: Props) => {
                 data-invite-code={inviteCode}
                 data-join-url={buildJoinUrl(inviteCode, webUrl)}
                 className={clsx(
-                  "text-5xl font-extrabold tabular-nums slashed-zero lg:text-[clamp(3rem,min(8.4vh,5.9vw),7rem)]",
-                  floating && narrowCentre ? "xl:text-[clamp(3rem,min(9vh,5.3vw),7rem)]" : "xl:text-[clamp(3rem,9vh,7rem)]",
+                  "font-extrabold tabular-nums slashed-zero",
+                  board ? clsx("leading-none tracking-tight", slim ? "text-[min(9.4vh,5.35vw)] max-xl:text-[min(9.4vh,5.8vw,4.25rem)]" : "text-[min(11.4vh,6.4vw)]")
+                    : "text-5xl lg:text-[clamp(3rem,min(8.4vh,5.9vw),7rem)] xl:text-[clamp(3rem,9vh,7rem)]",
                 )}
               >
                 {formattedPin}
@@ -424,16 +482,20 @@ const Room = ({ data, controls = true }: Props) => {
           </div>
         </div>
 
-        <div className={clsx("flex flex-col items-center gap-2", narrowCentre && "lg:gap-1 xl:gap-1.5")}>
-          <p data-testid="player-count" className="text-2xl font-bold text-game-fg max-sm:text-xl lg:text-stage-label lg:leading-tight">
+        <div className={board ? "contents" : "flex flex-col items-center gap-2"}>
+          <p data-testid="player-count" className={board ? "order-1 shrink-0 text-stage-label font-bold" : "text-2xl font-bold text-game-fg max-sm:text-xl lg:text-stage-label lg:leading-tight"}>
             {t("game:playersJoined")}
             {displayedTotalPlayers}
           </p>
 
           {hasTeams && (
             <div
+              ref={countsRef}
               data-testid="team-roster-counts"
-              className={clsx("flex flex-wrap items-center justify-center gap-2", !useRosterGrid && "lg:grid lg:grid-cols-2 lg:gap-y-1")}
+              className={clsx(
+                "group/counts text-stage-label",
+                board ? "grid shrink-0 grid-cols-2 gap-0.5 -mx-[1.4vw] max-xl:-mx-[0.6vw]" : "flex flex-wrap items-center justify-center gap-2",
+              )}
             >
               {TEAMS.slice(0, data.teamCount ?? 4).map((teamId) => {
                 const colors = teamColor(teamId)
@@ -442,12 +504,14 @@ const Room = ({ data, controls = true }: Props) => {
                   <span
                     key={teamId}
                     className={clsx(
-                      "rounded-full px-3 text-center text-stage-label leading-tight font-bold tabular-nums",
+                      "text-stage-label leading-tight font-bold tabular-nums",
+                      board ? "flex min-h-[5vh] items-center gap-1 px-3 whitespace-nowrap group-data-[animals]/counts:gap-0.5 group-data-[animals]/counts:px-1" : "rounded-sm px-3 text-center",
                       colors.bar,
                       colors.badgeText,
                     )}
                   >
-                    {t(`game:teams.${teamId}`)}: {count}
+                    {animals && <TeamHead team={teamId} className="hidden size-[max(3rem,1.5em)] shrink-0 group-data-[animals]/counts:block" />}
+                    {t(`game:teams.${teamId}`)}{board ? " " : ": "}{board ? <span className="ml-auto">{count}</span> : count}
                   </span>
                 )
               })}
@@ -455,15 +519,20 @@ const Room = ({ data, controls = true }: Props) => {
           )}
 
           {(teamsUnbalanced || showTeamControls) && (
-            <div className="flex items-center justify-center gap-3">
+            <div className={board ? "order-2 flex shrink-0 items-center justify-between gap-1" : "flex items-center justify-center gap-3"}>
               {teamsUnbalanced && (
                 <p
                   role="status"
                   data-testid="teams-unbalanced-badge"
-                  className="text-stage-label leading-tight font-semibold text-game-fg"
+                  className={clsx("text-stage-label font-semibold", board ? "flex-1 leading-[1.1] wrap-anywhere hyphens-auto" : "leading-tight text-game-fg")}
                 >
                   {t("game:teams.unbalanced")}
                 </p>
+              )}
+              {board && controls && !teamsUnbalanced && (
+                <label htmlFor={qrTriggerId} className="flex min-h-11 cursor-pointer items-center text-sm font-semibold underline decoration-2 underline-offset-4">
+                  {t("game:enlargeQr")}
+                </label>
               )}
               {showTeamControls && (
                 <Button
@@ -472,7 +541,7 @@ const Room = ({ data, controls = true }: Props) => {
                   size="sm"
                   data-testid="balance-teams-btn"
                   onClick={balanceTeams}
-                  className="shrink-0 border-[var(--entry-line)] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-scene-fg"
+                  className={board ? clsx("rounded-sm border-2 px-1 py-0", teamsUnbalanced && "max-w-[7em]") : "shrink-0 border-[var(--entry-line)] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-scene-fg"}
                 >
                   {t("manager:balanceTeams")}
                 </Button>
@@ -485,25 +554,25 @@ const Room = ({ data, controls = true }: Props) => {
           <AlertDialog.Trigger asChild>
             <button
               ref={qrTriggerRef}
+              id={qrTriggerId}
               type="button"
               data-testid="join-qr"
               aria-label={t("game:enlargeQr")}
               className={clsx(
-                "flex w-50 shrink-0 cursor-pointer flex-col items-center rounded-xl bg-surface p-3 text-field-ink transition-colors max-sm:gap-1 max-sm:p-2 lg:p-2 duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-scene-fg",
+                "cursor-pointer text-field-ink transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2",
+                board ? "focus-visible:outline-field-ink" : "flex flex-col items-center max-sm:gap-1 max-sm:p-2 focus-visible:outline-scene-fg",
+                board && teamsUnbalanced && "relative px-4",
                 qrWidth,
               )}
             >
               {/* The button sets the width, `size` is only its upper bound. On phones
                   the label below must fit on the first screen. */}
-              <QRCode
-                className="max-sm:w-40!"
-                size={448}
-                value={buildJoinUrl(inviteCode, webUrl)}
-              />
-              <span className="flex items-center gap-2 text-sm font-semibold lg:text-base">
-                <Maximize2 className="size-4" aria-hidden />
+              {code}
+              {board && teamsUnbalanced && <Maximize2 data-testid="join-qr-enlarge-icon" className="absolute right-0 bottom-0 size-4" strokeWidth={3} aria-hidden />}
+              {(!board || !hasTeams) && <span className="flex shrink-0 items-center gap-2 text-sm font-semibold lg:text-base">
+                <Maximize2 className="size-4" strokeWidth={3} aria-hidden />
                 {t("game:enlargeQr")}
-              </span>
+              </span>}
             </button>
           </AlertDialog.Trigger>
 
@@ -511,7 +580,7 @@ const Room = ({ data, controls = true }: Props) => {
             <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-overlay" />
             <AlertDialog.Content
               ref={qrContentRef}
-              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,44rem)] flex-col items-center gap-2 rounded-theme border border-hairline bg-surface p-6 text-field-ink shadow-flat"
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,44rem)] flex-col items-center gap-2 rounded-theme border-2 border-hairline bg-surface p-5.75 text-field-ink shadow-flat"
             >
               <AlertDialog.Title className="sr-only">
                 {t("game:joinInstruction")}
@@ -521,7 +590,7 @@ const Room = ({ data, controls = true }: Props) => {
                 <button
                   type="button"
                   aria-label={t("common:close")}
-                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-full bg-surface transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-sm bg-surface transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
                 >
                   <X className="size-6" aria-hidden />
                 </button>
@@ -542,11 +611,8 @@ const Room = ({ data, controls = true }: Props) => {
             </AlertDialog.Content>
           </AlertDialog.Portal>
         </AlertDialog.Root> : (
-          <div data-testid="join-qr" className={clsx(
-            "w-50 shrink-0 rounded-xl bg-surface p-3 lg:p-2",
-            qrWidth,
-          )}>
-            <QRCode size={448} value={buildJoinUrl(inviteCode, webUrl)} />
+          <div data-testid="join-qr" className={qrWidth}>
+            {code}
           </div>
         )}
       </div>
@@ -557,7 +623,7 @@ const Room = ({ data, controls = true }: Props) => {
     <div
       className="pointer-events-none grid w-full min-w-0 grid-cols-3 items-center gap-x-1 2xl:gap-x-2"
       // The same equal rows on both sides keep the cards level. Few rows do not drift apart.
-      style={{ gridTemplateRows: `repeat(${sideRows}, 1fr)`, height: `min(100%, ${sideRows * 20}vh)` }}
+      style={{ gridTemplateRows: `repeat(${sideRows}, 1fr)`, height: `min(calc(100% - var(--landscape-h, 0px)), ${sideRows * 20}vh)`, marginBottom: "var(--landscape-h, 0px)" }}
     >
       <AnimatePresence initial={false}>
         {sidePlayers
@@ -597,25 +663,26 @@ const Room = ({ data, controls = true }: Props) => {
   return (
     // Auto margins centre a short lobby and keep the top reachable on overflow.
     <section className={clsx(
-      "console-scroll relative mx-auto flex min-h-0 w-full flex-1 flex-col items-center before:mt-auto after:mb-auto",
-      !sideColumns && "max-w-7xl px-2",
+      "console-scroll flex min-h-0 w-full flex-col items-center",
+      board ? "absolute inset-0" : "relative mx-auto max-w-7xl flex-1 px-2 before:mt-auto after:mb-auto",
       !controls && (useRosterGrid ? "overflow-y-auto" : "max-lg:overflow-y-auto"),
     )}>
       {/* The centre keeps its place in the tree: an open QR dialog survives the
           change to side columns. */}
-      <div className={sideColumns ? "grid w-full grow grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-1.5 2xl:gap-x-6" : "contents"}>
+      <div className={sideColumns ? "grid h-full w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] grid-rows-1 items-center" : "contents"}>
         {sideColumns && sideGrid(0)}
-        <div className={sideColumns ? "flex min-w-0 flex-col items-center" : "contents"}>
+        <div data-testid={board ? "join-field" : undefined} className={board ? clsx(
+          "flex h-full min-w-0 shrink-0 flex-col border-t-(length:--stage-line) border-ink bg-surface text-left leading-[1.1] text-field-ink",
+          hasTeams ? "gap-[0.6vh] pt-[1.8vh] pb-[0.2vh] max-xl:gap-[0.35vh]" : "gap-[1vh] pt-[2.4vh] pb-[0.8vh]",
+          slim ? "w-[25.5vw] px-[1.4vw] max-xl:px-[0.6vw]" : "w-[30vw] px-[1.6vw]",
+        ) : "contents"}>
           {centerLobby}
+          {board && waiting}
         </div>
         {sideColumns && sideGrid(1)}
       </div>
 
-      {displayedTotalPlayers === 0 && (
-        <h2 className="my-4 text-4xl font-bold text-game-fg lg:mt-2 lg:mb-0 lg:text-stage-label lg:leading-tight">
-          {t(text)}
-        </h2>
-      )}
+      {!board && waiting}
 
       {expanded && (
         <Button
@@ -635,10 +702,9 @@ const Room = ({ data, controls = true }: Props) => {
       {!sideColumns && (
         <div className={clsx(
           "pointer-events-none grid w-full shrink-0 grid-cols-3 gap-3 pb-4 sm:grid-cols-5",
-          useRosterGrid ? "lg:grid-cols-10" : "lg:absolute lg:inset-y-0 lg:left-[calc(50%_-_50vw)] lg:z-0 lg:block lg:w-screen lg:pb-0",
-          // Half the stage without the half centre, for two places. The host's row about uneven
-          // teams is wider than the PIN card.
-          showTeamControls ? "[--slot:14.9vw] xl:[--slot:16vw]" : "[--slot:17.25vw] xl:[--slot:18.375vw]",
+          useRosterGrid ? "lg:grid-cols-10" : "lg:absolute lg:inset-x-0 lg:inset-y-0 lg:z-0 lg:mb-(--landscape-h) lg:block lg:w-screen lg:pb-0",
+          // Two places per side, from the outside edge to the white field.
+          slim ? "[--slot:18.625vw]" : "[--slot:17.5vw]",
         )}>
           <AnimatePresence initial={false}>
             {playerList.map((player) => playerCard(player, placesRef.current.get(player.id) ?? 0))}
@@ -663,7 +729,7 @@ const Room = ({ data, controls = true }: Props) => {
               const target = card?.isConnected ? card : qrTriggerRef.current
               target?.focus({ preventScroll: true })
             }}
-            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-theme border border-hairline bg-surface p-6 text-field-ink shadow-flat"
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-theme border-2 border-hairline bg-surface p-5.75 text-field-ink shadow-flat"
           >
             <AlertDialog.Title className="text-lg font-semibold">
               {t("manager:kickPlayer.title")}

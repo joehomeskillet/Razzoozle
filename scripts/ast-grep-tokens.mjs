@@ -43,8 +43,11 @@ const exceptions = {
     '#cfe8b5', '#2e6f4e', '#3f8a5a', '#256242', '#8a5527', '#b0763a', '#d9a15b',
     '#7a4a2b', '#ff7b3d', '#e9b949', '#57c4a3', '#ffd166', '#7fd4c5', '#2b1a12',
   ]],
+  'features/characters/figureAvatar.ts': ['Saved avatars must keep their colours when the design tokens change', [
+    '#2ab6b1', '#ff9a49', '#ffca3d', '#0d3046', '#00696c', '#2858a7', '#ec4899', '#a855f7',
+    '#3b82f6', '#22c55e', '#6366f1', '#ef4444', '#facc15', '#18445f', '#0c3149', '#ffffff',
+  ]],
   'features/game/achievements/AchievementBadge.tsx': ['Medal sheen and detached export icon', ['via-white/70', '#ffffff']],
-  'features/game/components/TrophySticker.tsx': ['Paper palette and compositing colours for PNG capture', ['#f4f1ea', '#1e293b', '#ffffff', '#000000']],
   'features/game/components/icons/Fire.tsx': ['Flame highlight colours', ['#ffce31', '#ffdf85']],
   'features/manager/components/configurations/theme/mainColor.ts': ['Main colours on offer in the design editor', [
     '#004f52', '#214e39', '#2d4267', '#583856', '#6e3624',

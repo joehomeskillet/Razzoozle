@@ -139,7 +139,7 @@ describe("AnswerDistributionDisplay", () => {
     expect(html).toContain("gap-4")
   })
 
-  it("renders both ShapeIcon and answer letter in every bar head (A–D)", () => {
+  it("names the shape in every bar without displaying the letter (A–D)", () => {
     const html = renderToStaticMarkup(
       <AnswerDistributionDisplay
         answers={["First", "Second", "Third", "Fourth"]}
@@ -155,9 +155,10 @@ describe("AnswerDistributionDisplay", () => {
     expect(html).toContain('<circle cx="12" cy="12" r="10"')
     expect(html).toContain('<rect x="3" y="3" width="18" height="18" rx="1.5"')
 
-    // Every letter A–D appears inside the bar head alongside its shape
+    // Every shape has a letter for screen readers.
     for (const letter of ["A", "B", "C", "D"]) {
-      expect(html).toContain(`<span>${letter}</span>`)
+      expect(html).toContain(`aria-label="${letter}"`)
+      expect(html).not.toContain(`>${letter}<`)
     }
   })
 

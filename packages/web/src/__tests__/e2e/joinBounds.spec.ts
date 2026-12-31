@@ -30,6 +30,7 @@ const ENTRY = "join-bounds-fixture"
 const SOCKET = "join-bounds-socket"
 
 const fixture = { js: "", css: "" }
+const avatarFiles = new Map<string, Buffer>()
 
 test.use({ contextOptions: { reducedMotion: "reduce" } })
 
@@ -168,7 +169,8 @@ test.beforeAll(async () => {
     ],
     build: {
       write: false,
-      assetsInlineLimit: Infinity,
+      // Preserve the drawing markup for the avatar generator, as in production.
+      assetsInlineLimit: file => !file.includes("/assets/rz/avatar/"),
       target: "esnext",
       rolldownOptions: { input: ENTRY, output: { codeSplitting: false } },
     },
@@ -177,6 +179,9 @@ test.beforeAll(async () => {
   for (const file of bundle.output) {
     if (file.type === "chunk") fixture.js += file.code
     else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
+    else if (file.fileName.startsWith("assets/rz-avatar-")) {
+      avatarFiles.set(FIXTURE_URL + file.fileName, Buffer.from(file.source))
+    }
   }
 })
 
@@ -212,6 +217,8 @@ async function openPage(
   await page.setViewportSize(viewport)
   await page.route(`${FIXTURE_URL}**`, (route) => {
     const url = route.request().url()
+    const drawing = avatarFiles.get(url)
+    if (drawing) return route.fulfill({ contentType: "image/svg+xml", body: drawing })
     if (url === `${FIXTURE_URL}api/emoji-pin-set`) return route.fulfill({ json: EMOJI_SET })
     if (url === `${FIXTURE_URL}api/quizz/long/solo`) {
       return route.fulfill({ json: { subject: "Winterlandschaften und Berufsbildungszusammenarbeit: Flüsse, Seen, Pässe, Gletscher und die Geschichte der grossen Alpenbahnen", studyAllowed: true, questions: [{ type: "choice", question: "Frage?", answers: ["Ja", "Nein"], time: 60, cooldown: 1 }] } })
@@ -387,6 +394,7 @@ for (const viewport of VIEWPORTS) {
     const empty = page.getByRole("heading", { name: copy.empty, level: 1 })
     await expect(empty).toBeVisible()
     await expect(page.getByText(copy.emptyHint)).toBeVisible()
+    if (viewport.height >= 640) await expect(page.getByTestId("phone-figure")).toHaveAttribute("data-place", "floor")
     await expect(versionLink(page)).toHaveCount(0)
     expect((await box(back)).height).toBeGreaterThanOrEqual(TOUCH)
     expect((await box(showOpen)).height).toBeGreaterThanOrEqual(TOUCH)
@@ -398,10 +406,13 @@ for (const viewport of VIEWPORTS) {
     const list = page.getByRole("list")
     const rows = list.getByRole("listitem")
     await expect(rows).toHaveCount(13)
-    await expect(rows.getByText(deGame.achievements.first_correct.name, { exact: true })).toBeVisible()
+    await expect(rows.first()).toHaveCSS("border-top-width", "2px")
+    await expect(rows.last()).toHaveCSS("border-bottom-width", "2px")
+    await expect(rows.getByText(`${deGame.achievements.first_correct.name}, ${deGame.locked}`, { exact: true })).toBeVisible()
     await shoot(page, `trophaeen-gesperrt-${size}`)
 
-    const names = rows.getByText(/\S/)
+    // Measure the label, not its nested screen-reader-only lock status.
+    const names = rows.locator(".phone-row")
     await expect(names).toHaveCount(13)
     for (const text of await names.all()) {
       expect(await contrast(text), (await text.textContent()) ?? "").toBeGreaterThanOrEqual(4.5)
@@ -429,6 +440,10 @@ test("PIN row stays inside the card on a 320 px phone", async ({ page }) => {
   const last = await box(row.getByRole("textbox").last())
   expect(last.right).toBeLessThan(card.right)
   expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  for (const [radius, expected] of [["0px", "0px"], ["4px", "4px"], ["40px", "13px"]] as const) {
+    await row.evaluate((el, value) => el.style.setProperty("--radius-theme", value), radius)
+    await expect(row.getByRole("textbox").first()).toHaveCSS("border-radius", expected)
+  }
 })
 
 test("display PIN fields keep their size while filling", async ({ page }) => {
@@ -503,6 +518,10 @@ for (const viewport of VIEWPORTS) {
       .toBe(1)
     const title = page.getByRole("heading", { name: sharedResult.subject })
     await expect(title).toBeVisible()
+    const standings = page.locator("ol > li")
+    await expect(standings.first()).toHaveCSS("border-top-width", "2px")
+    const fill = (row: Locator) => row.evaluate(el => getComputedStyle(el).backgroundColor)
+    expect(await fill(standings.nth(2))).not.toBe(await fill(standings.nth(3)))
     await expect.soft(page.getByText("10.", { exact: true })).toHaveCSS(
       "font-variant-numeric",
       "tabular-nums slashed-zero",
@@ -601,10 +620,10 @@ const receive = (page: Page, event: string, payload: unknown) =>
     receive: (name: string, payload: unknown) => number
   }).receive(name, data), [event, payload] as const)
 
-const replayPlayer = (page: Page, text: string, alreadyAnswered = false) => receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
+const replayPlayer = (page: Page, text: string, { avatar, alreadyAnswered = false }: { avatar?: string; alreadyAnswered?: boolean } = {}) => receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
   alreadyAnswered,
   gameId: "game-1",
-  player: { username: "Mia", points: 0 },
+  player: { username: "Mia", points: 0, avatar },
   currentQuestion: { current: 1, total: 3 },
   status: { name: "WAIT", data: { text } },
 })
@@ -1088,6 +1107,22 @@ for (const viewport of [PHONES[1], VIEWPORTS[4], VIEWPORTS[5]]) {
   })
 }
 
+test("both login fields have the bright outer PIN focus on night", async ({ page }) => {
+  await openPage(page, PHONES[1], "/manager")
+  const fields = page.locator("form input")
+  await expect(fields).toHaveCount(2)
+  for (const field of await fields.all()) {
+    await field.focus()
+    await expect(field).toBeFocused()
+    const style = await field.evaluate(el => {
+      const { outlineWidth, outlineOffset, outlineColor } = getComputedStyle(el)
+      return { outlineWidth, outlineOffset, outlineColor }
+    })
+    expect(style).toEqual({ outlineWidth: "5px", outlineOffset: "0px", outlineColor: "rgb(255, 229, 119)" })
+    expect(await ringContrast(field)).toBeGreaterThanOrEqual(3)
+  }
+})
+
 test("the active PIN field has a wide bright ring on the dark ground", async ({ page }) => {
   await openPage(page, PHONES[1], "/")
   const [active, other] = (await page.getByTestId("pin-input").getByRole("textbox").all()).slice(0, 2)
@@ -1178,10 +1213,10 @@ async function expectViewReadable(page: Page, name: string, expected: string[]) 
 }
 
 /** The landscape shows and no text or control lies on it. */
-async function expectFreeLandscape(page: Page, name: string) {
-  const landscape = page.locator(".landscape")
-  await expect(landscape, `${name}: landscape`).toBeVisible()
-  const cut = await landscape.evaluate((picture) => {
+async function expectFreeArtwork(page: Page, name: string, selector = ".landscape") {
+  const artwork = page.locator(selector)
+  await expect(artwork, `${name}: artwork`).toBeVisible()
+  const cut = await artwork.evaluate((picture) => {
     const { top, bottom } = picture.getBoundingClientRect()
     return [...document.querySelectorAll<HTMLElement>("h1, h2, p, button, a, input, label")]
       // sr-only texts and the closed skip link take no room.
@@ -1189,7 +1224,7 @@ async function expectFreeLandscape(page: Page, name: string) {
       .filter((el) => el.getBoundingClientRect().bottom > top + 0.5 && el.getBoundingClientRect().top < bottom - 0.5)
       .map((el) => el.textContent)
   })
-  expect.soft(cut, `${name}: nothing on the landscape`).toEqual([])
+  expect.soft(cut, `${name}: nothing on the artwork`).toEqual([])
 }
 
 const status = (page: Page, name: string, data: unknown) => receive(page, EVENTS.GAME.STATUS, { name, data })
@@ -1201,17 +1236,56 @@ async function openPlayer(page: Page, viewport: { width: number; height: number 
   await expect(page.getByTestId("waiting-room")).toBeVisible()
 }
 
+for (const viewport of PHONES) {
+  test(`"${deGame.avatar.title}" avatar choice survives closing, reopening and reconnect at ${viewport.width}px`, async ({ page }) => {
+    await openPlayer(page, viewport)
+    const change = page.getByRole("button", { name: deGame.avatar.change })
+    await change.click()
+    const cat = page.getByRole("button", { name: "Raz als Katze" })
+    const other = page.getByRole("button", { name: deGame.phone.avatar.other })
+    await other.click()
+    await expect(cat).toHaveCount(0)
+    await other.click()
+    await other.click()
+    await cat.click()
+    await expect(cat).toHaveAttribute("aria-pressed", "true")
+    await expect(cat.locator("img")).toHaveAttribute("src", /^data:image\/svg\+xml,/u)
+    const src = await cat.locator("img").getAttribute("src")
+    await other.click()
+    await expect(page.locator(".phone-board-above img")).toHaveAttribute("src", src!)
+    // No ring around the large preview.
+    await expect(page.locator(".phone-board-above img").locator("..")).toHaveCSS("border-top-width", "0px")
+    await page.getByRole("button", { name: deGame.avatar.done }).click()
+    const portrait = page.getByTestId("waiting-room").locator("img").first()
+    await expect(portrait).toHaveAttribute("src", src!)
+    await expect.poll(() => portrait.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+    await change.click()
+    await expect(cat).toHaveAttribute("aria-pressed", "true")
+    await shoot(page, `avatar-katze-${viewport.width}x${viewport.height}`)
+
+    // A different saved choice from the server wins, even with the picker open.
+    const variant = "dicebear:zoo:viking.b1.l4.c2.m"
+    await replayPlayer(page, "game:waitingForPlayers", { avatar: variant })
+    await expect(page.locator(`[data-face="${variant}"]`)).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator(".phone-board-above img")).toHaveAttribute("src", /^data:image\/svg\+xml,/u)
+    await replayPlayer(page, "game:waitingForPlayers", { avatar: "dicebear:zoo:viking" })
+    await expect(page.locator('[data-face="dicebear:zoo:viking"]')).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator(".phone-board-above img")).toHaveAttribute("src", /rz-avatar-zoo-viking-.*\.svg$/u)
+    expect((await emitted(page)).filter(event => event === EVENTS.PLAYER.SET_AVATAR)).toHaveLength(1)
+  })
+}
+
 for (const viewport of A020_PHONES) {
   const size = `${viewport.width}x${viewport.height}`
 
-  test(`A020 waiting room, avatar and team choice are readable at ${size}`, async ({ page }) => {
+  test(`A020 waiting room, avatar picker ("${deGame.avatar.title}") and team choice are readable at ${size}`, async ({ page }) => {
     await openPlayer(page, viewport)
     await expectViewReadable(page, "waiting", ["Mia", deGame.phone.lobby.joinedWord, deGame.phone.lobby.soon, deGame.avatar.change])
-    await expectFreeLandscape(page, "waiting")
+    await expectFreeArtwork(page, "waiting")
 
     await page.getByRole("button", { name: deGame.avatar.change }).click()
     await expect(page.getByRole("button", { name: deGame.avatar.done })).toBeVisible()
-    await expectViewReadable(page, "avatar", [deGame.avatar.done])
+    await expectViewReadable(page, "avatar", [deGame.avatar.title, deGame.avatar.done])
     // The open choice needs the whole screen.
     await expect(page.locator(".landscape")).toHaveCount(0)
     await page.getByRole("button", { name: deGame.avatar.done }).click()
@@ -1229,11 +1303,13 @@ for (const viewport of A020_PHONES) {
     await openPlayer(page, viewport)
     await status(page, "PAUSED", {})
     await expectViewReadable(page, "pause", [deGame.phone.notices.paused.word, deGame.phone.notices.paused.description])
-    await expectFreeLandscape(page, "pause")
+    // Raz and Zoo look in from below instead of the landscape.
+    await expect(page.getByTestId("phone-figure")).toBeVisible()
+    await expectFreeArtwork(page, "pause", '[data-testid="phone-figure"]')
 
     await status(page, "WAIT", { text: "game:waitingForAnswers" })
     await expectViewReadable(page, "wait-open", [deGame.phone.lobby.look])
-    await replayPlayer(page, "game:waitingForAnswers", true)
+    await replayPlayer(page, "game:waitingForAnswers", { alreadyAnswered: true })
     await expect(page.getByTestId("answer-submitted")).toBeVisible()
     await expectViewReadable(page, "wait-saved", [deGame.phone.lobby.saved, deGame.phone.lobby.look])
   })
@@ -1277,7 +1353,7 @@ test("A020 the solo name card leaves the landscape free", async ({ page }) => {
   await openPage(page, PHONES[1]!, "/quizz/learn/solo")
   await expect(page.getByRole("textbox")).toBeVisible()
   await expectViewReadable(page, "solo-name", ["Schweizer Geografie"])
-  await expectFreeLandscape(page, "solo-name")
+  await expectFreeArtwork(page, "solo-name")
 })
 
 test("A020 the solo name card is measured without a ResizeObserver too", async ({ page }) => {
@@ -1296,7 +1372,7 @@ for (const [viewport, fits] of [[VIEWPORTS[4]!, true], [PHONES[1]!, true], [PHON
     await expect(page.getByRole("textbox")).toBeVisible()
     await expectViewReadable(page, "solo-name-fit", [fits ? "Schweizer Geografie" : "Winterland"])
     const last = page.getByRole("button", { name: deGame.practice.action, exact: true })
-    if (fits) await expectFreeLandscape(page, "solo-name-fit")
+    if (fits) await expectFreeArtwork(page, "solo-name-fit")
     else await expect(page.locator(".landscape")).toHaveCount(0)
     // Nothing of the card waits below the fold.
     await expect(last).toBeInViewport({ ratio: 1 })

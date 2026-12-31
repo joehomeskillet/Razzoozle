@@ -3,9 +3,10 @@ import type { SharedResult } from "@razzoozle/common/types/game"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import Background, { Brand } from "@razzoozle/web/components/Background"
 import Button, { buttonClass } from "@razzoozle/web/components/Button"
-import Card from "@razzoozle/web/components/Card"
+import { FigureScene } from "@razzoozle/web/components/FigureScene"
 import GithubIcon from "@razzoozle/web/components/GithubIcon"
 import Loader from "@razzoozle/web/components/Loader"
+import { useCharactersOn } from "@razzoozle/web/features/characters/useCharacters"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
 import TeamLeaderboard from "@razzoozle/web/features/game/components/TeamLeaderboard"
@@ -20,7 +21,7 @@ import { gameNumberFormat } from "@razzoozle/web/features/game/utils/score"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import { useNavigate } from "@tanstack/react-router"
 import clsx from "clsx"
-import { Share2, Sparkles } from "lucide-react"
+import { Share2, Sticker } from "lucide-react"
 import { useReducedMotion } from "motion/react"
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PropsWithChildren, type ReactNode } from "react"
 import toast from "react-hot-toast"
@@ -88,7 +89,7 @@ const WinnerStickerButton = ({
         onClick={onCreate}
         disabled={isExporting}
       >
-        <Sparkles aria-hidden />
+        <Sticker aria-hidden />
         {isExporting
           ? t("game:recap.sticker.creating")
           : t("results:share.createSticker")}
@@ -146,9 +147,12 @@ export const SharedBoard = ({
   const format = gameNumberFormat(i18n.language)
   const ranks = competitionRanks(players)
   const rows = (from: number, to?: number) => (
-    <ol className="phone-row flex w-full shrink-0 flex-col">
+    <ol className="phone-row -mx-5 flex shrink-0 flex-col">
       {players.slice(from, to).map((player, index) => (
-        <li key={player.username + index} className="flex min-h-11 flex-wrap items-center gap-x-3 border-t border-current/20 py-1.5">
+        <li key={player.username + index} className={clsx(
+          "flex min-h-11 flex-wrap items-center gap-x-3 border-t-2 border-ink px-5 py-1.5",
+          ranks[from + index] <= 3 && "bg-accent text-accent-contrast-text",
+        )}>
           <span className="min-w-8 shrink-0 tabular-nums slashed-zero">{ranks[from + index]}.</span>
           <span className="min-w-16 flex-1 wrap-anywhere">{player.username}</span>
           <span className="ml-auto shrink-0 tabular-nums slashed-zero">{format(player.points)}</span>
@@ -160,7 +164,7 @@ export const SharedBoard = ({
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col">
       <Board
-        tone="scene"
+        tone="empty"
         above={
           <>
             <header className="mb-auto">
@@ -172,9 +176,11 @@ export const SharedBoard = ({
           </>
         }
         below={
-          <div className="flex flex-col gap-3">
+          <div className="phone-bleed flex flex-col px-5 pb-5">
             {players.length > 3 && rows(3)}
-            {actions}
+            <div className="-mx-5 flex flex-col gap-3 border-t-2 border-ink px-5 pt-3">
+              {actions}
+            </div>
           </div>
         }
       />
@@ -183,6 +189,7 @@ export const SharedBoard = ({
 }
 
 const SharePage = ({ id }: Props) => {
+  const figures = useCharactersOn("notice")
   const navigate = useNavigate()
   const { connect, isConnected, socket } = useSocket()
   const { t, i18n } = useTranslation()
@@ -295,9 +302,12 @@ const SharePage = ({ id }: Props) => {
 
   if (!result && (notFound || timedOut)) {
     return (
-      <Background field="cream" scrollable>
-        <Card className="max-w-md items-center text-center">
-          <p role="alert" className="text-base font-semibold leading-relaxed text-field-ink">
+      <Background field="light" scrollable>
+        <div className="flex w-full max-w-md flex-col gap-4 text-scene-fg">
+          {notFound && figures !== "off" && (
+            <div className="relative -mt-10 h-48 [@media(height<34rem)]:hidden"><FigureScene figures="duo" question /></div>
+          )}
+          <p role="alert" className="text-xl font-semibold">
             {t(notFound ? "results:share.notFound" : "results:share.timeout")}
           </p>
           {notFound ? (
@@ -308,14 +318,14 @@ const SharePage = ({ id }: Props) => {
               setAttempt((previous) => previous + 1)
             }}>{t("common:offlinePage.retry")}</Button>
           )}
-        </Card>
+        </div>
       </Background>
     )
   }
 
   if (!result) {
     return (
-      <Background field="cream">
+      <Background field="light">
         <div className="z-10 flex flex-col items-center gap-4">
           <Loader className="h-20" />
           <p className="text-xl font-bold lg:text-stage-value">
@@ -376,7 +386,7 @@ const SharePage = ({ id }: Props) => {
                 href="https://github.com/joehomeskillet/Razzoozle"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-11 items-center self-center text-base font-semibold underline underline-offset-4"
+                className="inline-flex min-h-11 items-center self-start text-base font-semibold underline decoration-2 underline-offset-4"
               >
                 {t("results:share.hostYourOwn")}
               </a>
@@ -386,7 +396,7 @@ const SharePage = ({ id }: Props) => {
                   href="https://github.com/joehomeskillet/Razzoozle"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center gap-1.5 self-center text-base font-semibold"
+                  className="inline-flex min-h-11 items-center gap-1.5 self-start text-base font-semibold underline decoration-2 underline-offset-4"
                 >
                   <GithubIcon size={16} />
                   {/* oxlint-disable-next-line no-undef */}

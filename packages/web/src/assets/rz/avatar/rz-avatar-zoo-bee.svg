@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#A7DCCA"/></g>
+<g transform="translate(128 128) rotate(10)"><g data-rz-figure="zoo"><g data-rz-part="wings"><path d="M79 57C152 -8 105 -55 78 -1Z" fill="#FFFDF8" /><g transform="scale(-1 1)"><path d="M79 57C152 -8 105 -55 78 -1Z" fill="#FFFDF8" /></g>
+</g>
+<g data-rz-part="feelers"><path d="M27 -57Q27 -95 55 -92" fill="none" stroke="#0D3046" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="57" cy="-92" r="12" fill="#0D3046"/><circle cx="55" cy="-95" r="4" fill="#FFCA3D"/><g transform="scale(-1 1)"><path d="M27 -57Q27 -95 55 -92" fill="none" stroke="#0D3046" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="57" cy="-92" r="12" fill="#0D3046"/><circle cx="55" cy="-95" r="4" fill="#FFCA3D"/></g>
+</g>
+<g data-rz-part="body"><path d="M-91 84.2318C-98 12 -60 -39 0 -39C60 -39 98 12 91 84.2318L91 84.2318A124 124 0 0 1 -91 84.2318Z" fill="#FF9A49" /></g>
+<g transform="translate(0 29) scale(0.79)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-7" data-rest-y="-11"><g data-rz-iris=""><circle cx="-5.11" cy="-8.03" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-7" cy="-11" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-7" data-rest-y="-11"><g data-rz-iris=""><circle cx="-5.11" cy="-8.03" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-7" cy="-11" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="hive"><path d="M-81 -16Q-71 -75 0 -76Q71 -75 81 -16Z" fill="#0D3046" /><path d="M-73 -40Q-70 -48 -58 -58Q0 -64 58 -58Q70 -48 73 -40Z" fill="#FFCA3D" /><rect x="-85" y="-29" width="170" height="21" rx="10" fill="#FFCA3D"/></g>
+<g data-rz-part="stripes"><path d="M-90 68Q0 97 90 68L90 84Q0 120 -90 84Z" fill="#0D3046" /><path d="M-69 95Q0 118 69 95L69 103Q0 130 -69 103Z" fill="#FFCA3D" /></g>
+</g>
+</g>
+
+</svg>

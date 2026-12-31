@@ -485,6 +485,7 @@
   },
   "lowLatency": {
     "title": "Schnellmodus-Status",
+    "degradedTitle": "Schnellmodus-Status: Schlechte Verbindung",
     "p50p95": "p50 / p95",
     "rtt": "Latenz (RTT)",
     "clockOffset": "Uhr-Versatz",
@@ -1402,7 +1403,7 @@
     "tooManyPixels": "Das Bild ist zu gross. Wähle ein Bild mit höchstens 4096 Pixeln pro Seite.",
     "unreadable": "Die Datei ist kein lesbares PNG, JPG oder WebP. Wähle ein anderes Bild.",
     "color": "Hauptfarbe",
-    "colorHint": "Färbt Hauptknöpfe und Zeitbalken und markiert Auswahl und Tastaturfokus. Landschaft und Antworten behalten ihre Farben.",
+    "colorHint": "Färbt Hauptknöpfe und Zeitbalken und markiert Auswahl und Tastaturfokus. Figuren und Antworten behalten ihre Farben.",
     "tones": {
       "night": "Nachtblau",
       "lake": "Tiefwasser",
@@ -1417,18 +1418,23 @@
     "soundHint": "Stellt die Spielgeräusche auf Beamer und Handys aus, leiser oder auf normale Lautstärke.",
     "motion": "Bewegung",
     "motionHint": "Schaltet Bewegung auf Beamer und Handys aus, blendet sanft ein oder zeigt Effekte wie gewohnt.",
+    "characters": "Figuren",
+    "charactersHint": "Raz und Zoo begleiten Einstieg, Pausen und Schluss. In den Fragen erscheinen sie nie.",
+    "charactersWithLogo": "Mit eigenem Logo oder Namen sind Raz und Zoo aus. Du kannst sie wieder einschalten.",
     "modes": {
       "off": "Aus",
       "quiet": "Leise",
       "calm": "Ruhig",
-      "normal": "Normal"
+      "normal": "Normal",
+      "reduced": "Reduziert",
+      "full": "Voll"
     },
     "test": "Ton und Bewegung testen",
     "status": "Ton {{sound}} · Bewegung {{motion}}",
     "deviceReduced": "Bewegung am Gerät reduziert",
     "reset": "Zurück zum Original",
     "resetTitle": "Zurück zum Original?",
-    "resetText": "Dein Logo, deine Hauptfarbe und deine Einstellungen für Ton und Bewegung gehen im Entwurf verloren. Gespeichert wird erst mit «Speichern».",
+    "resetText": "Dein Logo, deine Hauptfarbe und deine Einstellungen für Ton, Bewegung und Figuren gehen im Entwurf verloren. Gespeichert wird erst mit «Speichern».",
     "resetConfirm": "Original übernehmen",
     "scope": "Gilt für alle neuen Spiele",
     "save": "Speichern",

@@ -31,23 +31,34 @@ describe("themeValidator", () => {
     expect(result.success).toBe(true)
   })
 
-  it("back-compat: accepts old persisted theme with style:glass field and strips it", () => {
-    const oldThemeWithGlass = {
+  it("keeps a character choice optional and accepts only the three modes", () => {
+    expect(themeValidator.parse(DEFAULT_THEME)).not.toHaveProperty("characterMode")
+    for (const characterMode of ["off", "reduced", "full"]) {
+      const theme = { ...DEFAULT_THEME, characterMode }
+      expect(themeValidator.parse(theme)).toEqual(theme)
+    }
+    for (const characterMode of ["still", null, true, 0]) {
+      expect(themeValidator.safeParse({ ...DEFAULT_THEME, characterMode }).success).toBe(false)
+    }
+  })
+
+  it("accepts a stored theme and strips its obsolete style field", () => {
+    const storedTheme = {
       ...DEFAULT_THEME,
       style: "glass",
     }
-    const result = themeValidator.safeParse(oldThemeWithGlass)
+    const result = themeValidator.safeParse(storedTheme)
     expect(result.success).toBe(true)
     if (!result.success) return
     expect("style" in result.data).toBe(false)
   })
 
-  it("back-compat: parsed old theme with style:glass has no style property", () => {
-    const oldThemeWithGlass = {
+  it("omits the style property when parsing a stored theme", () => {
+    const storedTheme = {
       ...DEFAULT_THEME,
       style: "glass",
     }
-    const result = themeValidator.safeParse(oldThemeWithGlass)
+    const result = themeValidator.safeParse(storedTheme)
     expect(result.success).toBe(true)
     if (!result.success) return
     expect(result.data).not.toHaveProperty("style")

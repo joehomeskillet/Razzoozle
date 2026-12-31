@@ -15,6 +15,7 @@ export interface BrainstormBoardProps {
   examples?: boolean
   testIdPrefix?: string
   className?: string
+  stage?: boolean
 }
 
 export function BrainstormBoard({
@@ -22,6 +23,7 @@ export function BrainstormBoard({
   testIdPrefix = "",
   className,
   examples = false,
+  stage,
 }: BrainstormBoardProps) {
   const { t } = useTranslation()
   // Sort ideas by upvotes descending
@@ -33,14 +35,14 @@ export function BrainstormBoard({
   return (
     <div
       className={clsx(
-        ANSWER_TILE_SURFACE,
-        "mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-6 p-4 sm:p-6",
+        "flex w-full min-w-0 flex-col gap-6",
+        !stage && [ANSWER_TILE_SURFACE, "mx-auto max-w-4xl p-4 sm:p-6"],
         className,
       )}
       data-testid={`${testIdPrefix}brainstorm-board`}
     >
       {examples && sortedIdeas.length > 0 && (
-        <p className="text-sm font-semibold text-field-ink lg:text-stage-label">{t("game:examples")}</p>
+        <p className={clsx("font-semibold text-field-ink", stage ? "text-stage-label" : "text-sm lg:text-stage-label")}>{t("game:examples")}</p>
       )}
 
       {/* Ideas Grid */}
@@ -60,21 +62,22 @@ export function BrainstormBoard({
         >
           {sortedIdeas.map((idea, idx) => {
             const cardColor = examples
-              ? "border border-hairline bg-field-cream text-field-ink"
+              ? "border-2 border-hairline bg-field-cream text-field-ink"
               : ANSWERS_COLORS[idx % ANSWERS_COLORS.length]
 
             return (
               <div
                 key={idea.id}
                 className={clsx(
-                  "flex min-w-0 flex-col justify-between rounded-theme p-4",
-                  cardColor,
+                  "flex min-w-0 flex-col justify-between",
+                  stage ? "border-t border-ink py-2 text-field-ink" : ["rounded-theme p-4", cardColor],
                 )}
                 data-testid={`${testIdPrefix}brainstorm-card-${idea.id}`}
               >
                 <p
                   className={clsx(
-                    "text-base font-semibold leading-snug wrap-anywhere lg:text-stage-label",
+                    "leading-snug font-semibold wrap-anywhere",
+                    stage ? "text-stage-label" : "text-base lg:text-stage-label",
                     idea.authorName && "mb-4",
                   )}
                 >
@@ -82,7 +85,7 @@ export function BrainstormBoard({
                 </p>
 
                 {idea.authorName && (
-                  <div className="flex items-center justify-between border-t border-hairline pt-2 text-xs font-medium">
+                  <div className="flex items-center justify-between border-t-2 border-hairline pt-1.75 text-xs font-medium">
                     <span>{idea.authorName}</span>
                   </div>
                 )}

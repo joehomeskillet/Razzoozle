@@ -5,9 +5,9 @@ import {
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import ErrorBoundary from "@razzoozle/web/components/ErrorBoundary"
-import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import { ExperiencePauseNotice } from "@razzoozle/web/features/game/components/display/ExperiencePauseNotice"
+import { WaitingFigure } from "@razzoozle/web/features/game/components/display/WaitingFigure"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
   useEvent,
@@ -171,8 +171,8 @@ function SatelliteManagerPage() {
       <ErrorBoundary resetKey={experienceTransition ?? status}>
         {experienceTransition ? (
           <>
-            <ExperienceDisplay data={experienceTransition} />
-            {session.isPaused && <ExperiencePauseNotice />}
+            <ExperienceDisplay data={experienceTransition} paused={session.isPaused} />
+            {session.isPaused && <ExperiencePauseNotice overScene />}
           </>
         ) : status?.data && !isLobby ? (
           CurrentComponent && (
@@ -185,17 +185,7 @@ function SatelliteManagerPage() {
             />
           )
         ) : (
-          <div
-            role="status"
-            className="flex flex-1 flex-col items-center justify-center gap-[3vh] text-center text-scene-fg"
-          >
-            <Loader className="h-[12vh]" />
-            <p className="text-stage-value font-bold">
-              {t("display:waitingForGame", {
-                defaultValue: "Waiting for the game to start…",
-              })}
-            </p>
-          </div>
+          <WaitingFigure />
         )}
       </ErrorBoundary>
     </GameWrapper>

@@ -20,7 +20,8 @@ interface PhoneGame {
   playerCount: number | null
   seenTrophies: string[]
   grants: { question: number; counts: Partial<Record<ItemTypeId, number>> } | null
-  feedback: { text: string; error?: boolean } | null
+  /** `inItems`: the row of the items says it, in the place of its sentence. */
+  feedback: { text: string; error?: boolean; inItems?: boolean } | null
   setAnswered: (question: number, count?: number) => void
   reset: () => void
 }

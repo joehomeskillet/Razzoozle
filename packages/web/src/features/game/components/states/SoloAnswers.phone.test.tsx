@@ -2,7 +2,7 @@ import { cleanup, findAll } from "@razzoozle/web/features/quizz/components/__tes
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { loadAnswerField } from "../../phone/answers/PhoneAnswers"
 import { PhoneSoloQuestion } from "../../phone/solo/PhoneSoloQuestion"
-import { ask, byId, cities, open, replies, settle, setupSolo, show, tap, text, visibility } from "../../phone/solo/__tests__/soloHarness"
+import { ask, byId, cities, open, replies, settle, setupSolo, showQuestion as show, tap, text, visibility } from "../../phone/solo/__tests__/soloHarness"
 import { useSoloStore } from "../../stores/solo"
 
 beforeEach(setupSolo)

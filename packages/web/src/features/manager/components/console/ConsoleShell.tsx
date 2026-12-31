@@ -133,8 +133,8 @@ const NAV_GROUPS: { labelKey: string; keys: readonly string[] }[] = [
 
 /**
  * Desktop top-nav order: `operations` minus `achievements` (moved into the
- * Verwaltung menu — not a daily-driver tab) + `content` without `quiz`
- * (star-brand.md §Navigation). Icons/labels come from the live `nav` prop.
+ * Verwaltung menu — not a daily-driver tab) + `content` without `quiz`.
+ * Icons/labels come from the live `nav` prop.
  */
 const TOP_TAB_KEYS = [
   "play",
@@ -226,7 +226,7 @@ const groupAdminMenuItems = (nav: ConsoleNavItem[]): NavSection[] => {
 }
 
 /**
- * The admin-console frame (spec §2 / star-brand.md §Navigation): branded
+ * The admin-console frame (spec §2): branded
  * header band with a horizontal top-tab strip on wide viewports (≥920px) plus
  * a "Verwaltung" gear menu for secondary destinations; below 920px a
  * hamburger-triggered Drawer still shows the full D12-grouped nav. ActionFooter
@@ -662,7 +662,7 @@ const ConsoleShell = ({
         <Dialog.Content
           aria-describedby={undefined}
           // Portaled out of the shell: re-pin the console tokens.
-          className="console-shell data-[state=open]:animate-drawer-in data-[state=closed]:animate-drawer-out fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 bg-surface p-3 shadow-xl focus-visible:outline-none"
+          className="console-shell data-[state=open]:animate-drawer-in data-[state=closed]:animate-drawer-out fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 bg-surface border-r-2 border-hairline p-3 pr-2.5 focus-visible:outline-none"
         >
           <div className="flex items-center justify-between px-1">
             <Dialog.Title className="text-sm font-semibold text-ink-muted">

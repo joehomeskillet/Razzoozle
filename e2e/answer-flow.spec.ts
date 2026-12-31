@@ -1068,7 +1068,7 @@ test.describe("Answer flow — E2E All Types", () => {
           host.getByTestId(`distribution-bar-${key}`).locator("..")
         for (const [key, count] of [1, 1, 0, 0].entries()) {
           await expect(votes(key), `Votes for answer ${key}`).toHaveText(
-            new RegExp(`\\D${count}$`),
+            String(count),
           )
         }
         expect(errors, "The second click raises no error message").toEqual([])

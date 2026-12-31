@@ -124,7 +124,7 @@ const ResultModal = ({ result, onClose, onCloseAutoFocus, ...view }: Props) => (
         onCloseAutoFocus={onCloseAutoFocus}
         data-person-dialog={view.person === undefined ? undefined : ""}
         // Portaled out of .console-shell: re-pin the console tokens here.
-        className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog dialog-sized dialog-xl overflow-hidden rounded-theme border border-hairline bg-surface shadow-flat focus:outline-none"
+        className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog dialog-sized dialog-xl overflow-hidden rounded-theme border-2 border-hairline bg-surface focus:outline-none"
       >
         <ResultModalProvider result={result} onClose={onClose}>
           <ResultModalContent {...view} />

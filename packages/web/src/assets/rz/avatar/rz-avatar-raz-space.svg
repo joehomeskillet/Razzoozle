@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#262E65"/></g>
+<g transform="translate(128 128) rotate(-9)"><g data-rz-figure="raz"><g data-rz-part="stars"><circle cx="64" cy="-85" r="4" fill="#FFFEF7"/><circle cx="-101" cy="-39" r="4" fill="#FFFEF7"/></g>
+<g data-rz-part="suit"><path d="M-75 99Q-73 62 0 60Q73 62 75 99L75 98.7472 A124 124 0 0 1 -75 98.7472Z" fill="#C7E4EC" /><rect x="-35" y="87" width="70" height="26" rx="9" fill="#0D3046"/><circle cx="-17" cy="100" r="6" fill="#FF795E"/><rect x="-3" y="95" width="26" height="10" rx="5" fill="#91E2D0"/></g>
+<g data-rz-part="helmet"><rect x="-107" y="-16" width="214" height="61" rx="18" fill="#FFFEF7"/><rect x="-102" y="-5" width="204" height="39" rx="13" fill="#FF795E"/><circle cx="0" cy="2" r="93" fill="#FFFEF7"/><circle cx="0" cy="2" r="81" fill="#0D3046"/><path d="M-47 71Q0 104 47 71" fill="none" stroke="#C7E4EC" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g data-rz-part="body"><path d="M-64 18V-29Q-64 -46 -47 -46H47Q64 -46 64 -29V18A64 52 0 0 1 -64 18Z" fill="#2AB6B1" /></g>
+<g transform="translate(0 7) scale(0.73)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="7" data-rest-y="-11"><g data-rz-iris=""><circle cx="5.11" cy="-8.03" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="7" cy="-11" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="7" data-rest-y="-11"><g data-rz-iris=""><circle cx="5.11" cy="-8.03" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="7" cy="-11" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="reflection"><path d="M-49 -47Q-30 -67 -7 -67" fill="none" stroke="#C7E4EC" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="-66" r="4" fill="#C7E4EC"/></g>
+</g>
+</g>
+</svg>

@@ -37,6 +37,22 @@ const renderWithI18n = async (component: React.ReactNode) => {
 }
 
 describe("FillBlankDisplay — Value Display Component", () => {
+  it("renders the whole stage sentence with single spaces and the authored punctuation", async () => {
+    const markup = await renderWithI18n(
+      <FillBlankDisplay stage correctOptions={["Bern ", " Schweiz"]} segments={["", " liegt in der ", "."]} />,
+    )
+    expect(markup).toContain("Bern liegt in der Schweiz.")
+  })
+
+  it("preserves separate options for an incomplete stored sentence", async () => {
+    const markup = await renderWithI18n(
+      <FillBlankDisplay stage correctOptions={["Bern", "Schweiz"]} segments={["In "]} />,
+    )
+    expect(markup).toContain("Bern")
+    expect(markup).toContain("Schweiz")
+    expect(markup).not.toContain("In ")
+  })
+
   it("renders correct options", async () => {
     const markup = await renderWithI18n(
       <FillBlankDisplay correctOptions={["apple", "orange", "banana"]} />,

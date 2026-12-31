@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 390" data-rz-character="crest">
+<g transform="translate(180 191)"><path d="M-144 -142Q0 -193 144 -142V23Q133 123 0 177Q-133 123 -144 23Z" fill="#0D3046" /><path d="M-136 -136Q0 -183 136 -136V20Q125 115 0 168Q-125 115 -136 20Z" fill="#FFF3D5" /><path d="M-128 -129Q0 -171 128 -129V21Q114 110 0 159Q-114 110 -128 21Z" fill="var(--crest-dark, #2955AC)" /><path d="M-120 -91L0 -129L120 -91V22Q100 104 0 149Q-100 104 -120 22Z" fill="var(--crest-light, #7DC6F4)" /><path d="M-119 -42L0 -108L119 -42V29L0 112L-119 29Z" fill="var(--crest, #2955AC)" /><path d="M-123 45L0 113L0 123L-117 57Z" fill="#FFF3D5" /><g transform="scale(-1 1)"><path d="M-123 45L0 113L0 123L-117 57Z" fill="#FFF3D5" /></g>
+<g transform="translate(0 -14) scale(1.05)"><path d="M-83 15Q-103 -62 -31 -79L-44 -96L8 -88L29 -103L34 -88Q87 -75 85 4L102 45L73 43L65 75L36 62L7 99L-23 71L-57 87L-63 52L-99 57Z" fill="#FFF9EA" stroke="#0D3046" stroke-width="6" stroke-linejoin="round"/><path d="M-79 16L-60 32L-87 42L-56 41L-49 73L-20 58L7 88L33 51L58 63L67 31L91 34L80 9Q7 54 -79 16Z" fill="#9AD5EF" /><g transform="translate(0 -12) scale(1.01)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="9" data-rest-y="0"><g data-rz-iris=""><circle cx="6.57" cy="0" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="9" cy="0" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="9" data-rest-y="0"><g data-rz-iris=""><circle cx="6.57" cy="0" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="9" cy="0" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<path d="M-28 44C-20 4 19 3 51 31Q70 48 49 71Q46 52 26 54Q-18 63 -28 44Z" fill="#FFCA3D" stroke="#0D3046" stroke-width="5" stroke-linejoin="round"/><circle cx="27" cy="34" r="4" fill="#0D3046"/><path d="M-22 44Q-3 24 20 23Q-8 13 -22 44Z" fill="#FFF3D5" /></g>
+<g transform="translate(0 124) scale(0.39)"><g transform="translate(0 0)"><path d="M-7 -40Q0 -53 7 -40L17 -20L39 -17Q53 -15 43 -5L27 10L31 33Q33 46 20 40L0 30L-20 40Q-33 46 -31 33L-27 10L-43 -5Q-53 -15 -39 -17L-17 -20Z" fill="#FFF3D5" /></g>
+</g>
+</g>
+
+</svg>

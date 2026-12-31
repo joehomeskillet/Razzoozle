@@ -22,6 +22,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-a" }),
   useSearch: () => ({ gameId: "game-a" }),
+  useRouterState: () => "stage",
   useBlocker: () => ({ status: "idle" }),
 }))
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", async () => {
@@ -68,7 +69,7 @@ const FINISHED = {
       superlatives: [
         { key: "fastest_finger", winnerName: "Fuchs", value: 1200 },
         { key: "most_correct", winnerName: "Igel", value: 2 },
-        { key: "most_wrong", winnerName: "Dachs", value: 3 },
+        { key: "longest_streak", winnerName: "Dachs", value: 3 },
       ],
     },
   },
@@ -98,6 +99,22 @@ afterEach(() => {
 })
 
 describe.each(DISPLAYS)("final awards on the %s", (_name, Page) => {
+  it("skips a retired card when restored to its original position", () => {
+    const [first, second] = FINISHED.data.recap.superlatives
+    render(<Page />)
+    recap(1, true)
+    fire(EVENTS.GAME.STATUS, {
+      ...FINISHED,
+      data: {
+        ...FINISHED.data,
+        recap: { superlatives: [first, { key: "most_wrong", winnerName: "Dachs", value: 3 }, second] },
+      },
+    })
+    expect(hasText("2 / 2")).toBe(true)
+    expect(hasText("game:recap.superlative.most_correct")).toBe(true)
+    expect(hasText("game:recap.superlative.most_wrong")).toBe(false)
+  })
+
   it("follows the card, the pause and the end on the host's device without buttons", async () => {
     render(<Page />)
     fire(EVENTS.GAME.STATUS, FINISHED)

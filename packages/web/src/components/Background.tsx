@@ -29,11 +29,7 @@ export const Brand = ({ theme, compact = false }: {
   return <span className="brand-word" dangerouslySetInnerHTML={{ __html: wordmark }} />
 }
 
-// `plain` is kept for API compatibility but no longer changes the visuals: the
-// page background is now painted exclusively by the single cream gradient on
-// <body>. Background never paints a full-bleed page background of its own —
-// neither the themed photo wallpaper, the brand gradient, nor the dark scrim —
-// so the one body bg shows through consistently on every screen.
+// The scene paints the background. Keep `plain` for existing callers.
 const Background = ({
   children,
   field = "ink",
@@ -41,12 +37,11 @@ const Background = ({
   scrollable = false,
 }: PropsWithChildren<{
   plain?: boolean
-  field?: "cream" | "ink"
+  field?: "light" | "ink"
   align?: "center" | "top"
   scrollable?: boolean
 }>) => {
   const { theme } = useThemeStore()
-  const isCream = field === "cream"
 
   return (
     // h-dvh keeps scrolling inside this root or its children because the
@@ -61,7 +56,7 @@ const Background = ({
       } ${
         align === "top" ? "pt-8" : "before:mt-auto after:mb-auto"
       }`}
-      style={isCream ? { color: "var(--color-field-ink)" } : undefined}
+      style={field !== "ink" ? { color: "var(--color-field-ink)" } : undefined}
     >
       <h1 className="z-10 mb-10 flex min-h-24 w-4/5 max-w-md items-center justify-center text-center text-3xl font-extrabold tracking-tight text-scene-fg wrap-anywhere hyphens-auto *:whitespace-normal sm:text-4xl md:min-h-28 md:text-5xl">
         <Brand theme={theme} />

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="trophy">
+
+<path d="M134 256C126.08 203.8 152.48000000000002 166 200 166C247.51999999999998 166 273.92 203.8 266 256Z" fill="#FF9A49"/><g transform="translate(201 212) scale(0.8)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><circle cx="-10.22" cy="-3.65" r="21.5" fill="#FFCA3D"/><circle cx="-14" cy="-5" r="15.5" fill="#0D3046"/></g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><circle cx="-10.22" cy="-3.65" r="21.5" fill="#FFCA3D"/><circle cx="-14" cy="-5" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+<g transform="translate(-14 82) scale(0.66)"><path d="M140 14L208 102L208 182L164 242L92 242L48 182L48 108L82 70L104 112Z" fill="#0D3046"/><path d="M130 136L164 180L148 218L108 218L92 182Z" fill="#FFCA3D"/></g>
+<g data-rz-part="marks"><rect x="14" y="14" width="22" height="22" fill="#0D3046"/><rect x="45" y="14" width="22" height="22" fill="#0D3046"/></g>
+
+</svg>

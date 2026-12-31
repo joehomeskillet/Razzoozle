@@ -8,7 +8,7 @@ type Props = React.InputHTMLAttributes<HTMLInputElement> & {
 }
 
 export const fieldClasses =
-  "min-h-11 max-w-full rounded-theme border border-hairline bg-surface py-2 text-base font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-60"
+  "min-h-11 max-w-full rounded-theme border-2 border-hairline bg-surface py-1.75 text-base font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-60"
 
 const Input = ({
   className,
@@ -20,7 +20,7 @@ const Input = ({
   <input
     ref={ref}
     type={type}
-    className={twMerge(fieldClasses, "px-3 placeholder:font-normal", className)}
+    className={twMerge(fieldClasses, "px-2.75 placeholder:font-normal", className)}
     // Chrome counts a focused number field up and down with the wheel, but not a
     // read-only one: there the page scrolls. React could not cancel the wheel here.
     onWheel={type === "number" ? ({ currentTarget: field }) => {

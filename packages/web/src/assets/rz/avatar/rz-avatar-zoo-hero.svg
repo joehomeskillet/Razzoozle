@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="avatar">
+<g data-rz-part="backdrop"><circle cx="128" cy="128" r="124" fill="#88C4FB"/></g>
+<g transform="translate(128 128) rotate(6)"><g data-rz-figure="zoo"><g data-rz-part="action"><path d="M59 -43L77 -83L81 -60L103 -63L69 -23Z" fill="#FFE577" /><g transform="scale(-1 1)"><path d="M59 -43L77 -83L81 -60L103 -63L69 -23Z" fill="#FFE577" /></g>
+</g>
+<g data-rz-part="body"><path d="M-91 84.2318C-98 12 -60 -66 0 -66C60 -66 98 12 91 84.2318L91 84.2318A124 124 0 0 1 -91 84.2318Z" fill="#FF9A49" /></g>
+<g data-rz-part="mask"><path d="M-91 -28Q-58 -43 0 -30Q58 -43 91 -28L82 27C78 71 24 63 0 43C-24 63 -78 71 -82 27Z" fill="#7651BC" /><path d="M-91 -28L-59 -29L-70 -17ZM91 -28L59 -29L70 -17Z" fill="#59306D" /></g>
+<g transform="translate(0 15) scale(0.79)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-9" data-rest-y="-1"><g data-rz-iris=""><circle cx="-6.57" cy="-0.73" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-9" cy="-1" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-9" data-rest-y="-1"><g data-rz-iris=""><circle cx="-6.57" cy="-0.73" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-9" cy="-1" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g transform="translate(1 -38) scale(0.94)"><path d="M-3 -21H13L2 -4H16L-10 23L-4 5H-17Z" fill="#FFE577" /></g>
+<g data-rz-part="cape"><path d="M-88 73Q0 93 88 73L88 87Q0 120 -88 87Z" fill="#ED4D63" /><circle cx="0" cy="94" r="19" fill="#59306D"/><circle cx="0" cy="94" r="14" fill="#FFE577"/><g transform="translate(0 93) scale(0.46)"><path d="M-3 -21H13L2 -4H16L-10 23L-4 5H-17Z" fill="#59306D" /></g>
+</g>
+</g>
+</g>
+
+</svg>

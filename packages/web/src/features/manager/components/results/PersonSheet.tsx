@@ -220,7 +220,7 @@ const PersonSheet = ({ result, rowKey, onSelect, onBack }: Props) => {
                           <Check role="img" aria-hidden={false} aria-label={t("manager:result.table.correct").trim()} className="mt-0.5 size-4 shrink-0 text-ink-subtle" />
                         )}
                         {verdict === "wrong" && (
-                          <X role="img" aria-hidden={false} aria-label={t("manager:result.table.incorrect").trim()} className="mt-0.5 size-4 shrink-0 stroke-3 text-status-offline-text" />
+                          <X role="img" aria-hidden={false} aria-label={t("manager:result.table.incorrect").trim()} className="mt-0.5 size-4 shrink-0 text-status-offline-text" />
                         )}
                         <span className="min-w-0"><RichText text={answer} /></span>
                       </span>

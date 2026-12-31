@@ -14,7 +14,8 @@ declare module "@razzoozle/common/types/game/socket" {
   }
 }
 
-export function usePlayTheme(path: string) {
+/** Loads the design of the game or quiz on this path and returns the id of the game, if there is one. */
+export function usePlayTheme(path: string): string | undefined {
   const { socket, isConnected } = useSocket()
   const [pairedId, setPairedId] = useState<string>()
   const queryId = useRouterState({ select: (s) => s.location.search.gameId })
@@ -95,4 +96,6 @@ export function usePlayTheme(path: string) {
       clearTimeout(retry)
     }
   }, [gameId, ready, socket, soloId])
+
+  return gameId
 }

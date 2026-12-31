@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next"
 import { readStoredAchievements } from "../../components/TrophyGallery"
 import TrophySticker from "../../components/TrophySticker"
 import { usePlayerStore } from "../../stores/player"
+import { ACHIEVEMENT_META } from "../../utils/achievements"
 import { persistAchievements } from "../../utils/achievementsStore"
 import { competitionRanks } from "../../utils/rank"
 import { gameNumberFormat } from "../../utils/score"
@@ -13,6 +14,7 @@ import useStickerExport from "../../utils/useStickerExport"
 import { Board } from "../Board"
 import { FitText } from "../FitText"
 import { finishKind, teamRows } from "../finishModel"
+import { PhoneFigure } from "../PhoneFigure"
 import { useKeyboard } from "../useKeyboard"
 import { FinishDetails } from "./FinishDetails"
 import { FinishRanking } from "./FinishRanking"
@@ -54,7 +56,7 @@ export function PhoneFinish({ data }: { data: Partial<Finished> }) {
   const name = player?.username ?? ""
   const recap = data.recap && "myRecap" in data.recap ? data.recap.myRecap : undefined
   const total = recap ? recap.correct + recap.wrong + (recap.partial ?? 0) + (recap.missed ?? 0) : 0
-  const ids = useMemo(() => [...new Set(recap?.achievements)], [recap?.achievements])
+  const ids = useMemo(() => [...new Set(recap?.achievements)].filter(id => Object.hasOwn(ACHIEVEMENT_META, id)), [recap?.achievements])
   useEffect(() => {
     if (!gameId || !ids.length) return
     const stored = readStoredAchievements()
@@ -139,6 +141,7 @@ export function PhoneFinish({ data }: { data: Partial<Finished> }) {
     return (
       <Board
         tone={view === "trophies" ? "accent" : "empty"} edge={33} testId="finale-container"
+        figure={view === "trophies" && <PhoneFigure name="trophies" />}
         above={<h1 className="phone-word mb-auto wrap-anywhere">{title}</h1>}
         below={view === "details" ? (
           <FinishDetails
@@ -212,6 +215,7 @@ export function PhoneFinish({ data }: { data: Partial<Finished> }) {
     <>
       <Board
         tone={podium ? "accent" : "main"} edge={56} testId="finale-container"
+        figure={<PhoneFigure name={!podium ? "finish" : rank === 1 ? "first" : "second"} end={gameId} />}
         above={
           <h1 className="flex flex-auto flex-col justify-end gap-4">
             <span className={`phone-word wrap-anywhere ${podium || kind === "lower" ? "mb-auto" : ""}`}>{lead} </span>

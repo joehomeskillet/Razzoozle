@@ -850,6 +850,9 @@ mod tests {
             !recap.superlatives.is_empty(),
             "Should have superlatives after round 1"
         );
+        assert!(!recap.superlatives.iter().any(
+            |award| award.key == razzoozle_protocol::results_display::SuperlativeKey::MostWrong
+        ));
     }
 
     #[test]

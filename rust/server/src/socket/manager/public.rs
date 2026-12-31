@@ -418,6 +418,23 @@ mod tests {
         // Only old clients read the style.
         theme.as_object_mut().unwrap().remove("style");
         assert_eq!(theme, shared);
+        assert_eq!(theme.get("characterMode"), None);
+    }
+
+    #[test]
+    fn theme_with_defaults_keeps_only_an_explicit_character_mode() {
+        for mode in ["off", "reduced", "full"] {
+            let theme = with_default_keys(&json!({ "characterMode": mode }));
+            let typed: razzoozle_protocol::theme::Theme = serde_json::from_value(theme).unwrap();
+            assert_eq!(serde_json::to_value(typed).unwrap()["characterMode"], mode);
+        }
+        let old = with_default_keys(&json!({ "logo": "/theme/school.svg" }));
+        assert_eq!(old.get("characterMode"), None);
+        let typed: razzoozle_protocol::theme::Theme = serde_json::from_value(old).unwrap();
+        assert_eq!(
+            serde_json::to_value(typed).unwrap().get("characterMode"),
+            None
+        );
     }
 
     #[test]

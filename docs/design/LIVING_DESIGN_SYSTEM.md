@@ -55,6 +55,16 @@
 |---|---|---|---|---|
 | `sceneConsole.bg` | `--scene-console-bg` | `#F5F8F8` | `color` | Ground of the console (data-surface). |
 
+### Group: `figure`
+
+| Token Name | CSS Custom Property | Value | Type | Description |
+|---|---|---|---|---|
+| `figure.cream` | `--figure-cream` | `#FFF3D5` | `color` | Eyes of Raz and Zoo, outline of the team heads. |
+| `figure.gold` | `--figure-gold` | `#FFCA3D` | `color` | Irises, rays and props. |
+| `figure.line` | `--figure-line` | `#0D3046` | `color` | Pupils and dark lines. Invisible on the night blue main colour. |
+| `figure.raz` | `--figure-raz` | `#2AB6B1` | `color` | --raz in index.css. Body of Raz. The same in every scene and theme. Only on night, a dark main colour or white. |
+| `figure.zoo` | `--figure-zoo` | `#FF9A49` | `color` | --zoo in index.css. Body of Zoo. Same rules as for Raz. |
+
 ### Group: `surfaces`
 
 | Token Name | CSS Custom Property | Value | Type | Description |
@@ -80,6 +90,11 @@
 | `text.accent-contrast-text` | `--text-accent-contrast-text` | `#0F2639` | `color` | Ink text on accent fills. STATIC (:root-only). Never white-on-accent on cream surfaces. |
 | `text.answer-text` | `--text-answer-text` | `#0B0B12` | `color` | Uniform ink label on answer tiles (all 4 colors). RUNTIME-themeable. Runtime default is ink #0B0B12; previously drifted to white. |
 | `text.game-fg` | `--text-game-fg` | `var(--scene-fg)` | `color` | In-game foreground text on the scene ground. STATIC (no theme field). Text on a surface is --color-field-ink. |
+| `text.stage-hero` | `--text-stage-hero` | `clamp(3rem, min(12vh, 7vw), 12rem)` | `dimension` | Titles, pause headings and featured names in stage recaps. |
+| `text.stage-number` | `--text-stage-number` | `min(72vh, 40vw)` | `dimension` | Countdown numeral on the stage board. |
+| `text.stage-question` | `--text-stage-question` | `clamp(2.5rem, min(9vh, 5.6vw), 9rem)` | `dimension` | Stage board questions of up to 64 characters without media. |
+| `text.stage-row` | `--text-stage-row` | `clamp(1.5rem, min(7vh, 4vw), 7rem)` | `dimension` | Short answers, ranking rows and counters on the stage board. |
+| `text.stage-solution` | `--text-stage-solution` | `min(34vh, 22vw)` | `dimension` | Numeric solutions and short calculations on the stage board. |
 
 ### Group: `console`
 
@@ -208,6 +223,13 @@
 | Token Name | CSS Custom Property | Value | Type | Description |
 |---|---|---|---|---|
 | `spacing.note` | `--spacing-note` | `Tailwind defaults apply. No custom spacing ladder defined in tokens. Console row density: default p-4 / compact px-4 py-2.` | `other` | Spacing note. |
+
+### Group: `stage`
+
+| Token Name | CSS Custom Property | Value | Type | Description |
+|---|---|---|---|---|
+| `stage.line` | `--stage-line` | `max(3px, .4vh)` | `dimension` | Thickness of the ink dividers on a stage board. |
+| `stage.pad` | `--stage-pad` | `clamp(1rem, 4vw, 6rem)` | `dimension` | Horizontal inset for content inside a stage board field. |
 
 ### Group: `scrim`
 

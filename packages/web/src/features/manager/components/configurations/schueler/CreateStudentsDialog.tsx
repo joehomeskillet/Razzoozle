@@ -199,7 +199,7 @@ const CreateStudentsDialog = ({
                 aria-describedby={
                   tooMany ? "schueler-create-many-error" : "schueler-create-many-hint"
                 }
-                className="mt-1 w-full resize-y rounded-theme border border-hairline bg-surface px-3 py-2 text-base font-semibold text-ink"
+                className="mt-1 w-full resize-y rounded-theme border-2 border-hairline bg-surface px-2.75 py-1.75 text-base font-semibold text-ink"
               />
               {tooMany ? (
                 <p
@@ -226,7 +226,7 @@ const CreateStudentsDialog = ({
                     {t("manager:schueler.createManyDuplicates", { count: duplicates })}
                   </p>
                 )}
-                <ol className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-theme border border-hairline p-3 text-sm text-ink">
+                <ol className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-theme border-2 border-hairline p-2.75 text-sm text-ink">
                   {preview.map(({ label, note }, i) => (
                     <li key={i} className="wrap-anywhere">
                       {label}

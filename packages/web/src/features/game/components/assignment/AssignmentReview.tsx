@@ -101,7 +101,7 @@ function verdictOf({ correct, points }: ReviewAnswer) {
   if (correct === null) return null
   if (correct) return { key: "correct", tone: "bg-state-correct text-state-correct-text" }
   return points
-    ? { key: "partial", tone: "border border-hairline bg-surface text-field-ink" }
+    ? { key: "partial", tone: "border-2 border-hairline bg-surface text-field-ink" }
     : { key: "wrong", tone: "bg-state-wrong text-state-wrong-text" }
 }
 
@@ -130,7 +130,7 @@ const ReviewCard = ({ question, answer }: { question: ReviewQuestion; answer?: R
   } : null
 
   return (
-    <li className="flex flex-col gap-3 rounded-theme border border-hairline bg-surface p-4 shadow-flat">
+    <li className="flex flex-col gap-3 rounded-theme border-2 border-hairline bg-surface p-3.75">
       <h2 className="text-lg font-bold hyphens-auto"><Markdown>{question.question}</Markdown></h2>
       {question.type === "wortarten" && question.sentence && <p><Markdown>{question.sentence}</Markdown></p>}
       {question.media && !reveal && <QuestionMedia media={question.media as Media} alt={question.question} autoPlayAudio={false} />}
@@ -168,7 +168,7 @@ const AssignmentReview = ({ review, onBack }: { review: Review; onBack: () => vo
         ))}
       </ol>
       {/* In reach without scrolling through a long quiz. Same bar as below the questions. */}
-      <div className="sticky bottom-0 z-10 mt-auto flex justify-center border-t border-hairline bg-surface px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div className="sticky bottom-0 z-10 mt-auto flex justify-center border-t-2 border-hairline bg-surface px-4 pt-1.75 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <Button size="lg" className="w-full max-w-2xl" onClick={onBack}>{t("game:assignments.back")}</Button>
       </div>
     </section>

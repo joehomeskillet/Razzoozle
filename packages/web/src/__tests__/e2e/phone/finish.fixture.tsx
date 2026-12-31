@@ -6,20 +6,12 @@ import { PhoneHead } from "../../../features/game/phone/PhoneHead"
 import { PhoneFinish } from "../../../features/game/phone/states/PhoneFinish"
 import { usePlayerStore } from "../../../features/game/stores/player"
 import { useScene } from "../../../features/theme/scene"
-import deCommon from "../../../locales/de/common.json"
-import de from "../../../locales/de/game.json"
-import deSubmit from "../../../locales/de/submit.json"
-import frCommon from "../../../locales/fr/common.json"
-import fr from "../../../locales/fr/game.json"
-import frSubmit from "../../../locales/fr/submit.json"
+import { resources } from "./locales"
 
 const { lang, dataset } = document.documentElement
 const long = dataset.phoneRun === "long"
 const i18n = createInstance()
-void i18n.init({
-  lng: lang, initAsync: false,
-  resources: { de: { game: de, common: deCommon, submit: deSubmit }, fr: { game: fr, common: frCommon, submit: frSubmit } },
-})
+void i18n.init({ lng: lang, initAsync: false, resources })
 const top = ["Nuria", "Samuel", "Elif", "Amadou"].map((username, i): Player => ({
   id: String(i), clientId: username, username, points: [9840, 9415, 8960, 8720][i], connected: true, streak: 0,
 }))

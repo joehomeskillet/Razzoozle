@@ -42,8 +42,8 @@ vi.mock("@razzoozle/web/features/game/hooks/useManagerGameSession", () => ({
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", async () => {
   const { AutoModeContext } = await import("@razzoozle/web/features/game/audience")
   return {
-    default: ({ children, countdown }: { children?: ReactNode; countdown?: ReactNode }) => (
-      <AutoModeContext.Provider value={session.auto}>{children}{countdown}</AutoModeContext.Provider>
+    default: ({ children, toolbarAction }: { children?: ReactNode; toolbarAction?: ReactNode }) => (
+      <AutoModeContext.Provider value={session.auto}>{toolbarAction}{children}</AutoModeContext.Provider>
     ),
   }
 })

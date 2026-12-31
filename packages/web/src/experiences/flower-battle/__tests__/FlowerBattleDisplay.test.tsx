@@ -364,7 +364,7 @@ describe("FlowerBattleDisplay", () => {
     // absolute inset-0 of its closest positioned ancestor (the content area,
     // which fills the section when `fullBleedCanvas` removes the toolbar-h
     // padding) so the Pixi canvas paints behind the floating flow toolbar
-    // (no body cream / page bg strip behind it). Previously `relative h-full
+    // (no strip of page background behind it). Previously `relative h-full
     // w-full` sized the root to the area below the 4rem padding and left the
     // toolbar's vertical band empty.
     const rootMatch =

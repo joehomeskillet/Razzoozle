@@ -287,6 +287,7 @@
   },
   "lowLatency": {
     "title": "Estado de baja latencia",
+    "degradedTitle": "Estado de baja latencia: Conexión deficiente",
     "p50p95": "p50 / p95",
     "rtt": "Latencia (RTT)",
     "clockOffset": "Desfase de reloj",
@@ -1406,7 +1407,7 @@
     "tooManyPixels": "La imagen es demasiado grande. Elige una imagen con un máximo de 4096 píxeles por lado.",
     "unreadable": "El archivo no es un PNG, JPG o WebP legible. Elige otra imagen.",
     "color": "Color principal",
-    "colorHint": "Colorea los botones principales y la barra de tiempo y marca la selección y el foco del teclado. El paisaje y las respuestas conservan sus colores.",
+    "colorHint": "Colorea los botones principales y la barra de tiempo y marca la selección y el foco del teclado. Los personajes y las respuestas conservan sus colores.",
     "tones": {
       "night": "Azul noche",
       "lake": "Agua profunda",
@@ -1421,18 +1422,23 @@
     "soundHint": "Desactiva, baja o pone a volumen normal los sonidos del juego en el proyector y los móviles.",
     "motion": "Movimiento",
     "motionHint": "Desactiva el movimiento en el proyector y los móviles, hace fundidos suaves o muestra los efectos como siempre.",
+    "characters": "Personajes",
+    "charactersHint": "Raz y Zoo aparecen al inicio, durante las pausas y al final. Nunca aparecen durante las preguntas.",
+    "charactersWithLogo": "Con tu propio logotipo o nombre, Raz y Zoo están desactivados. Puedes volver a activarlos.",
     "modes": {
       "off": "Desactivado",
       "quiet": "Bajo",
       "calm": "Suave",
-      "normal": "Normal"
+      "normal": "Normal",
+      "reduced": "Reducido",
+      "full": "Completo"
     },
     "test": "Probar sonido y movimiento",
     "status": "Sonido {{sound}} · Movimiento {{motion}}",
     "deviceReduced": "Movimiento reducido en el dispositivo",
     "reset": "Volver al original",
     "resetTitle": "¿Volver al original?",
-    "resetText": "En el borrador se pierden tu logotipo, tu color principal y tus ajustes de sonido y movimiento. No se guarda nada hasta que pulses «Guardar».",
+    "resetText": "En el borrador se pierden tu logotipo, tu color principal y tus ajustes de sonido, movimiento y personajes. No se guarda nada hasta que pulses «Guardar».",
     "resetConfirm": "Usar el original",
     "scope": "Se aplica a todas las partidas nuevas",
     "save": "Guardar",

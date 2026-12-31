@@ -60,6 +60,18 @@ it("board_reserves_the_landscape_only_where_it_is_drawn", () => {
       theme: { ...theme, backgrounds: { ...theme.backgrounds, animated: { playerGame: { type: "none" } } } } as typeof theme,
     }))
     expect(reserves()).toBe(false)
+    // Without Raz and Zoo the place stays: no text of the board moves with the setting.
+    for (const change of [{ characterMode: "off" }, { characterMode: "reduced" }, { logo: "/theme/school.svg" }] as const) {
+      perform(() => useThemeStore.setState({ theme: { ...theme, ...change } }))
+      expect(reserves()).toBe(true)
+    }
+    // An upright tablet had no picture before. It gets one, and no place without it.
+    size(768, 1024)
+    perform(() => useThemeStore.setState({ theme: { ...theme } }))
+    show("iPad")
+    expect(reserves()).toBe(true)
+    perform(() => useThemeStore.setState({ theme: { ...theme, characterMode: "off" } }))
+    expect(reserves()).toBe(false)
   } finally {
     useThemeStore.setState({ theme })
     cleanup()

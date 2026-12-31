@@ -23,7 +23,7 @@ interface TypingBoardProps extends PhoneAnswerProps {
 }
 
 export function TypingBoard(props: TypingBoardProps) {
-  const { question, value, locked, offline, verdict, testId, hint, placeholder, inputMode, maxLength, unit, side } = props
+  const { question, value, locked, offline, sending, verdict, testId, hint, placeholder, inputMode, maxLength, unit, side } = props
   const { t } = useTranslation()
   const { empty = t("game:phone.typing.empty") } = props
   const input = useRef<HTMLInputElement>(null)
@@ -58,7 +58,7 @@ export function TypingBoard(props: TypingBoardProps) {
       above={<div className="phone-typing">
         {!verdict && <AnswerHint id={`${id}-hint`}>{hint}</AnswerHint>}
         <div data-field
-          className={clsx("flex items-stretch rounded-xl border-3 border-ink focus-within:outline-3 focus-within:outline-offset-2", closed ? "bg-surface-3 text-ink-muted" : "bg-surface text-ink")}
+          className={clsx("flex items-stretch rounded-xl border-2 border-ink p-px focus-within:outline-3 focus-within:outline-offset-2", closed ? "bg-surface-3 text-ink-muted" : "bg-surface text-ink")}
           style={{ outlineColor: "var(--field-fg)" }}>
           <label className="phone-strip flex min-w-0 flex-1 flex-wrap content-center items-center gap-x-2 px-3 py-1">
             <span id={`${id}-label`} className="phone-strip-label w-full text-base/tight font-medium text-ink-muted">{t("game:phone.typing.label")}</span>
@@ -96,7 +96,7 @@ export function TypingBoard(props: TypingBoardProps) {
         <Button type="button" className="phone-button grow disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100"
           data-testid={`${testId}-submit`} disabled={cannotSubmit}
           onMouseDown={event => event.preventDefault()} onClick={submit}>
-          {t("game:phone.typing.submit")}
+          {t(sending ? "game:sending" : "game:phone.typing.submit")}
         </Button>
       </>}
     />

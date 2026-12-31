@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="sign">
+<rect x="0" y="0" width="256" height="256" fill="#91E2D0"/><circle cx="56" cy="56" r="92" fill="#0D3046"/><circle cx="56" cy="56" r="62" fill="#FFCA3D"/><g transform="translate(56 56) rotate(8)"><path d="M112 -16L216 -30L216 30L112 16Z" fill="#0D3046"/></g>
+<g transform="translate(56 56) rotate(45)"><path d="M112 -16L216 -30L216 30L112 16Z" fill="#0D3046"/></g>
+<g transform="translate(56 56) rotate(82)"><path d="M112 -16L216 -30L216 30L112 16Z" fill="#0D3046"/></g>
+
+</svg>

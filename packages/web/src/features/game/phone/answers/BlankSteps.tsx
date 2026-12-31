@@ -28,8 +28,8 @@ export function BlankSteps({ question, value, locked, verdict, prefix, ...answer
                 data-state={state}
                 className={clsx(
                   "inline-block max-w-full min-w-12 text-center",
-                  state === "active" ? `px-1.5 ${EMPTY_PLACE}`
-                    : state === "open" ? "border-3 border-dashed border-current" : "border-b-3 border-current",
+                  state === "active" ? `px-1.75 py-px ${EMPTY_PLACE}`
+                    : state === "open" ? "border-2 border-dashed border-current p-px" : "border-b-2 border-current pb-px",
                 )}
               >
                 {chosen === undefined

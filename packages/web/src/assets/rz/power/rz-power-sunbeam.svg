@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="power">
+<g data-rz-part="beam"><path d="M46 229L89 111L155 112L206 229Z" fill="#FFE577" stroke="#0D3046" stroke-width="8" stroke-linejoin="round"/><path d="M103 220L118 111L133 111L153 220Z" fill="#FFFDF1" /></g>
+<g data-rz-part="sun"><g transform="translate(125 91)"><g transform="translate(0 0)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(30)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(60)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(90)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(120)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(150)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(180)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(210)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(240)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(270)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(300)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+<g transform="translate(0 0) rotate(330)"><rect x="-5.5" y="-84" width="11" height="19" rx="5.5" fill="#FF9A49"/></g>
+</g>
+<circle cx="125" cy="91" r="56" fill="#0D3046"/><circle cx="125" cy="91" r="49" fill="#FFCA3D"/><path d="M91 81Q99 57 122 57" fill="none" stroke="#FFF3D5" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

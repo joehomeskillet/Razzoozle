@@ -104,7 +104,7 @@ const ResultExportMenu = () => {
           sideOffset={4}
           collisionPadding={8}
           // Portaled out of the dialog: re-pin the console tokens.
-          className="console-shell console-scroll animate-menu-in z-60 max-h-(--radix-dropdown-menu-content-available-height) min-w-52 overflow-y-auto rounded-theme border border-hairline bg-surface p-1 shadow-flat"
+          className="console-shell console-scroll animate-menu-in z-60 max-h-(--radix-dropdown-menu-content-available-height) min-w-52 overflow-y-auto rounded-theme border-2 border-hairline bg-surface p-0.75"
         >
           <DropdownMenu.Item className={itemClass} onSelect={exportTable}>
             {t("manager:resultView.exportTable")}

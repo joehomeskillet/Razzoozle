@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280" data-rz-character="raz">
+<g transform="translate(180 252)"><g data-rz-figure="raz"><g data-rz-part="body"><path d="M-110.4 0 L-122.56 -86.51 Q-125.9 -110.27 -102.13 -113.61 L74.13 -138.39 Q97.9 -141.73 101.24 -117.96 L117.82 0Z" fill="#2AB6B1" /></g>
+<g data-rz-part="eyes"><g transform="translate(-3.28 -49.75) rotate(-8)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="14.85" data-rest-y="2.09"><g data-rz-iris=""><circle cx="10.84" cy="1.53" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="14.85" cy="2.09" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="14.85" data-rest-y="2.09"><g data-rz-iris=""><circle cx="10.84" cy="1.53" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="14.85" cy="2.09" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+<g data-rz-part="hand-left"><g transform="translate(-73 -2)"><path d="M-31 1C-31 -32 30 -32 31 1C32 16 17 24 10 15C7 23 -7 23 -10 15C-18 24 -32 16 -31 1Z" fill="#2AB6B1" stroke="#0D3046" stroke-width="3.6" stroke-linejoin="round"/></g>
+</g>
+<g data-rz-part="hand-right"><g transform="translate(91 -2)"><path d="M-31 1C-31 -32 30 -32 31 1C32 16 17 24 10 15C7 23 -7 23 -10 15C-18 24 -32 16 -31 1Z" fill="#2AB6B1" stroke="#0D3046" stroke-width="3.6" stroke-linejoin="round"/></g>
+</g>
+</g>
+</g>
+
+</svg>

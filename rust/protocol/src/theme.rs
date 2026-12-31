@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// Animated background type for a theme slot (auth, managerGame, playerGame).
-/// "none" disables animation; "creamBackdrop" enables the cream-colored floating-icon effect.
+/// Retains the animation choices stored by earlier clients.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -23,8 +23,7 @@ pub enum AnimatedBackgroundType {
 }
 
 /// Per-slot animated background configuration (applied to auth, managerGame, playerGame).
-/// Defaults reproduce the current look (CreamBackdrop, full speed/intensity, 12 icons).
-/// This is a visual no-op until the manager UI changes it.
+/// Defaults preserve the saved settings for clients that use them.
 ///
 /// Sent/received in: Theme.backgrounds.animated.*
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -236,11 +235,19 @@ pub enum MotionMode {
     Normal,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum CharacterMode {
+    Off,
+    Reduced,
+    Full,
+}
+
 /// The complete theme configuration for the application.
 /// Persisted as config/theme.json and sent on manager:theme and game:status updates.
 /// A single source of truth is the zod validator; a parsed/persisted theme IS a Theme.
-/// The deprecated "glass" visual style is no longer supported; old persisted themes
-/// with style:"glass" are accepted by the validator but the field is removed.
+/// The client validator ignores the optional style field from older saves.
 ///
 /// Sent/received in: manager:theme, manager:setTheme, manager:setThemeSuccess,
 /// themeTemplate:data (via ThemeTemplate), themeRevision:data (via ThemeRevision),
@@ -258,6 +265,9 @@ pub struct Theme {
     pub sound_mode: SoundMode,
     #[serde(default)]
     pub motion_mode: MotionMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub character_mode: Option<CharacterMode>,
     /// Primary brand color (hex)
     pub color_primary: String,
     /// Secondary brand color (hex)
@@ -437,6 +447,13 @@ pub struct RestoreRevisionPayload {
 mod tests {
     use super::*;
 
+    fn theme_fixture() -> Theme {
+        serde_json::from_str(include_str!(
+            "../../../packages/common/src/validators/__fixtures__/theme-default.json"
+        ))
+        .unwrap()
+    }
+
     #[test]
     fn test_animated_background_type_serialization() {
         let bg_type = AnimatedBackgroundType::CreamBackdrop;
@@ -468,120 +485,32 @@ mod tests {
             design_version: Some(2),
             sound_mode: SoundMode::Quiet,
             motion_mode: MotionMode::Calm,
-            color_primary: "#7c3aed".to_string(),
-            color_secondary: "#2e1065".to_string(),
-            color_text: "#ffffff".to_string(),
-            answer_colors: [
-                "#E69F00".to_string(),
-                "#56B4E9".to_string(),
-                "#3DBFA0".to_string(),
-                "#CC79A7".to_string(),
-            ],
-            answer_text_color: "#0B0B12".to_string(),
-            accent_color: "#ff9900".to_string(),
-            radius: 16,
-            scrim: 0,
-            app_title: None,
-            logo: None,
-            show_branding: true,
-            backgrounds: ThemeBackgrounds {
-                auth: None,
-                manager_game: None,
-                player_game: None,
-                animated: AnimatedBackgroundsConfig {
-                    auth: AnimatedBackgroundConfig {
-                        r#type: AnimatedBackgroundType::CreamBackdrop,
-                        speed: 1.0,
-                        intensity: 1.0,
-                        icon_count: 12,
-                        color: String::new(),
-                    },
-                    manager_game: AnimatedBackgroundConfig {
-                        r#type: AnimatedBackgroundType::CreamBackdrop,
-                        speed: 1.0,
-                        intensity: 1.0,
-                        icon_count: 12,
-                        color: String::new(),
-                    },
-                    player_game: AnimatedBackgroundConfig {
-                        r#type: AnimatedBackgroundType::CreamBackdrop,
-                        speed: 1.0,
-                        intensity: 1.0,
-                        icon_count: 12,
-                        color: String::new(),
-                    },
-                },
-                animated_css: String::new(),
-            },
-            team_colors: TeamColors {
-                red: "#ef4444".to_string(),
-                blue: "#3b82f6".to_string(),
-                green: "#22c55e".to_string(),
-                yellow: "#facc15".to_string(),
-            },
-            tier_colors: TierColors {
-                bronze: "#b45309".to_string(),
-                silver: "#9ca3af".to_string(),
-                gold: "#eab308".to_string(),
-                diamant: "#38bdf8".to_string(),
-            },
-            state_colors: StateColors {
-                correct: "#22c55e".to_string(),
-                wrong: "#ef4444".to_string(),
-            },
-            rank_colors: RankColors {
-                up: "#10b981".to_string(),
-                down: "#f43f5e".to_string(),
-            },
-            timer_urgent: "#ff3b30".to_string(),
-            streak_color: "#b45309".to_string(),
-            surface_muted: "#374151".to_string(),
-            footer_colors: FooterColors {
-                bg: "#ffffff".to_string(),
-                text: "#1f2937".to_string(),
-            },
-            animation: AnimationConfig {
-                spring_stiffness: 300.0,
-                spring_damping: 24.0,
-                duration_scale: 1.0,
-                stagger_scale: 1.0,
-            },
-            sounds: SoundsConfig {
-                answers_music: None,
-                answers_sound: None,
-                podium_three: None,
-                podium_second: None,
-                podium_first: None,
-                podium_snear_roll: None,
-                results: None,
-                show: None,
-                boump: None,
-                tier_bronze: None,
-                tier_silver: None,
-                tier_gold: None,
-                tier_diamant: None,
-            },
-            custom_css_enabled: false,
-            custom_js_enabled: false,
-            skeleton_version: 0,
+            character_mode: Some(CharacterMode::Reduced),
+            ..theme_fixture()
         };
 
         let json = serde_json::to_string(&theme).unwrap();
         let deserialized: Theme = serde_json::from_str(&json).unwrap();
         assert_eq!(theme, deserialized);
-        assert_eq!(theme.color_primary, "#7c3aed");
+        assert_eq!(deserialized.color_primary, theme_fixture().color_primary);
         assert_eq!(theme.radius, 16);
 
         let mut old = serde_json::to_value(&theme).unwrap();
         let fields = old.as_object_mut().unwrap();
         fields.remove("soundMode");
         fields.remove("motionMode");
+        fields.remove("characterMode");
         let restored: Theme = serde_json::from_value(old).unwrap();
+        assert!(serde_json::to_value(&restored)
+            .unwrap()
+            .get("characterMode")
+            .is_none());
         assert_eq!(
             restored,
             Theme {
                 sound_mode: SoundMode::Normal,
                 motion_mode: MotionMode::Normal,
+                character_mode: None,
                 ..theme
             }
         );
@@ -594,104 +523,7 @@ mod tests {
             name: "Classic Blue".to_string(),
             theme: Theme {
                 design_version: None,
-                sound_mode: SoundMode::Normal,
-                motion_mode: MotionMode::Normal,
-                color_primary: "#7c3aed".to_string(),
-                color_secondary: "#2e1065".to_string(),
-                color_text: "#ffffff".to_string(),
-                answer_colors: [
-                    "#E69F00".to_string(),
-                    "#56B4E9".to_string(),
-                    "#3DBFA0".to_string(),
-                    "#CC79A7".to_string(),
-                ],
-                answer_text_color: "#0B0B12".to_string(),
-                accent_color: "#ff9900".to_string(),
-                radius: 16,
-                scrim: 0,
-                app_title: None,
-                logo: None,
-                show_branding: true,
-                backgrounds: ThemeBackgrounds {
-                    auth: None,
-                    manager_game: None,
-                    player_game: None,
-                    animated: AnimatedBackgroundsConfig {
-                        auth: AnimatedBackgroundConfig {
-                            r#type: AnimatedBackgroundType::CreamBackdrop,
-                            speed: 1.0,
-                            intensity: 1.0,
-                            icon_count: 12,
-                            color: String::new(),
-                        },
-                        manager_game: AnimatedBackgroundConfig {
-                            r#type: AnimatedBackgroundType::CreamBackdrop,
-                            speed: 1.0,
-                            intensity: 1.0,
-                            icon_count: 12,
-                            color: String::new(),
-                        },
-                        player_game: AnimatedBackgroundConfig {
-                            r#type: AnimatedBackgroundType::CreamBackdrop,
-                            speed: 1.0,
-                            intensity: 1.0,
-                            icon_count: 12,
-                            color: String::new(),
-                        },
-                    },
-                    animated_css: String::new(),
-                },
-                team_colors: TeamColors {
-                    red: "#ef4444".to_string(),
-                    blue: "#3b82f6".to_string(),
-                    green: "#22c55e".to_string(),
-                    yellow: "#facc15".to_string(),
-                },
-                tier_colors: TierColors {
-                    bronze: "#b45309".to_string(),
-                    silver: "#9ca3af".to_string(),
-                    gold: "#eab308".to_string(),
-                    diamant: "#38bdf8".to_string(),
-                },
-                state_colors: StateColors {
-                    correct: "#22c55e".to_string(),
-                    wrong: "#ef4444".to_string(),
-                },
-                rank_colors: RankColors {
-                    up: "#10b981".to_string(),
-                    down: "#f43f5e".to_string(),
-                },
-                timer_urgent: "#ff3b30".to_string(),
-                streak_color: "#b45309".to_string(),
-                surface_muted: "#374151".to_string(),
-                footer_colors: FooterColors {
-                    bg: "#ffffff".to_string(),
-                    text: "#1f2937".to_string(),
-                },
-                animation: AnimationConfig {
-                    spring_stiffness: 300.0,
-                    spring_damping: 24.0,
-                    duration_scale: 1.0,
-                    stagger_scale: 1.0,
-                },
-                sounds: SoundsConfig {
-                    answers_music: None,
-                    answers_sound: None,
-                    podium_three: None,
-                    podium_second: None,
-                    podium_first: None,
-                    podium_snear_roll: None,
-                    results: None,
-                    show: None,
-                    boump: None,
-                    tier_bronze: None,
-                    tier_silver: None,
-                    tier_gold: None,
-                    tier_diamant: None,
-                },
-                custom_css_enabled: false,
-                custom_js_enabled: false,
-                skeleton_version: 0,
+                ..theme_fixture()
             },
         };
 
@@ -709,104 +541,7 @@ mod tests {
             created_at: "2024-07-05T10:00:00Z".to_string(),
             theme: Theme {
                 design_version: None,
-                sound_mode: SoundMode::Normal,
-                motion_mode: MotionMode::Normal,
-                color_primary: "#7c3aed".to_string(),
-                color_secondary: "#2e1065".to_string(),
-                color_text: "#ffffff".to_string(),
-                answer_colors: [
-                    "#E69F00".to_string(),
-                    "#56B4E9".to_string(),
-                    "#3DBFA0".to_string(),
-                    "#CC79A7".to_string(),
-                ],
-                answer_text_color: "#0B0B12".to_string(),
-                accent_color: "#ff9900".to_string(),
-                radius: 16,
-                scrim: 0,
-                app_title: None,
-                logo: None,
-                show_branding: true,
-                backgrounds: ThemeBackgrounds {
-                    auth: None,
-                    manager_game: None,
-                    player_game: None,
-                    animated: AnimatedBackgroundsConfig {
-                        auth: AnimatedBackgroundConfig {
-                            r#type: AnimatedBackgroundType::CreamBackdrop,
-                            speed: 1.0,
-                            intensity: 1.0,
-                            icon_count: 12,
-                            color: String::new(),
-                        },
-                        manager_game: AnimatedBackgroundConfig {
-                            r#type: AnimatedBackgroundType::CreamBackdrop,
-                            speed: 1.0,
-                            intensity: 1.0,
-                            icon_count: 12,
-                            color: String::new(),
-                        },
-                        player_game: AnimatedBackgroundConfig {
-                            r#type: AnimatedBackgroundType::CreamBackdrop,
-                            speed: 1.0,
-                            intensity: 1.0,
-                            icon_count: 12,
-                            color: String::new(),
-                        },
-                    },
-                    animated_css: String::new(),
-                },
-                team_colors: TeamColors {
-                    red: "#ef4444".to_string(),
-                    blue: "#3b82f6".to_string(),
-                    green: "#22c55e".to_string(),
-                    yellow: "#facc15".to_string(),
-                },
-                tier_colors: TierColors {
-                    bronze: "#b45309".to_string(),
-                    silver: "#9ca3af".to_string(),
-                    gold: "#eab308".to_string(),
-                    diamant: "#38bdf8".to_string(),
-                },
-                state_colors: StateColors {
-                    correct: "#22c55e".to_string(),
-                    wrong: "#ef4444".to_string(),
-                },
-                rank_colors: RankColors {
-                    up: "#10b981".to_string(),
-                    down: "#f43f5e".to_string(),
-                },
-                timer_urgent: "#ff3b30".to_string(),
-                streak_color: "#b45309".to_string(),
-                surface_muted: "#374151".to_string(),
-                footer_colors: FooterColors {
-                    bg: "#ffffff".to_string(),
-                    text: "#1f2937".to_string(),
-                },
-                animation: AnimationConfig {
-                    spring_stiffness: 300.0,
-                    spring_damping: 24.0,
-                    duration_scale: 1.0,
-                    stagger_scale: 1.0,
-                },
-                sounds: SoundsConfig {
-                    answers_music: None,
-                    answers_sound: None,
-                    podium_three: None,
-                    podium_second: None,
-                    podium_first: None,
-                    podium_snear_roll: None,
-                    results: None,
-                    show: None,
-                    boump: None,
-                    tier_bronze: None,
-                    tier_silver: None,
-                    tier_gold: None,
-                    tier_diamant: None,
-                },
-                custom_css_enabled: false,
-                custom_js_enabled: false,
-                skeleton_version: 0,
+                ..theme_fixture()
             },
         };
 

@@ -142,7 +142,10 @@ async function submit(page: Page, number: number) {
   const correct = number === 1 ? 12 : 11
   expect(result.outcome).toMatchObject({ number, correctCount: correct, score: correct * 1000, answeredCount: questions.length })
   await expect(page.getByRole("heading", { name: "Abgegeben" })).toBeVisible()
-  await expect(page.getByText(`${correct} von 12 richtig · ${number === 1 ? 100 : 92} %`)).toBeVisible()
+  const score = page.getByText("von 12 richtig", { exact: true })
+  await expect(score).toBeVisible()
+  await expect(score.locator("..").getByText(String(correct), { exact: true })).toBeVisible()
+  await expect(page.getByText(`${number === 1 ? 100 : 92} %`, { exact: true })).toBeVisible()
   await expect(button(page, "Lösungen ansehen")).toHaveCount(0)
   return result.outcome
 }

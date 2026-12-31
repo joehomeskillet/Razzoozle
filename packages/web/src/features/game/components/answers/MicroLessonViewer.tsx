@@ -17,12 +17,14 @@ export interface MicroLessonViewerProps {
   slides: MicroLessonSlide[]
   testIdPrefix?: string
   className?: string
+  stage?: boolean
 }
 
 export function MicroLessonViewer({
   slides,
   testIdPrefix = "",
   className,
+  stage,
 }: MicroLessonViewerProps) {
   const currentSlide = slides[0]
   if (!currentSlide) {
@@ -32,8 +34,8 @@ export function MicroLessonViewer({
   return (
     <div
       className={clsx(
-        ANSWER_TILE_SURFACE,
-        "mx-auto flex w-full max-w-6xl flex-col gap-6 p-6",
+        "flex w-full flex-col gap-6",
+        !stage && [ANSWER_TILE_SURFACE, "mx-auto max-w-6xl p-6"],
         className,
       )}
       data-testid={`${testIdPrefix}microlesson-container`}

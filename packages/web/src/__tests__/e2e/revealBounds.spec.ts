@@ -52,6 +52,7 @@ test.beforeAll(async () => {
             import "@razzoozle/web/index.css"
             import { createElement as h } from "react"
             import { createRoot } from "react-dom/client"
+            import { createRootRoute, createRouter, createMemoryHistory, RouterContextProvider } from "@tanstack/react-router"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
             import Responses from "@razzoozle/web/features/game/components/states/Responses"
             import RoundRecap from "@razzoozle/web/features/game/components/states/RoundRecap"
@@ -69,11 +70,13 @@ test.beforeAll(async () => {
             }
 
             const root = createRoot(document.getElementById("root"))
+            const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players: [] })
             useQuestionStore.setState({ questionStates: { current: 1, total: 6 } })
             window.showReveal = async ({ status, data, beamer, lang, presenter }) => {
               await i18n.changeLanguage(lang)
               await i18n.loadNamespaces(["errors", "game", "quizz", "manager", "display"])
+              document.documentElement.lang = lang
               if (status === "preview") return root.render(h(QuestionPreview, { question: data }))
               const manager = status === "SHOW_RESPONSES" || presenter
               const view = { SHOW_RESPONSES: Responses, SHOW_ROUND_RECAP: RoundRecap, SELECT_ANSWER: Answers }[status]
@@ -82,7 +85,7 @@ test.beforeAll(async () => {
                 key: status + data.type, statusName: status,
                 manager, controls: !beamer, managerKioskFullBleed: beamer, onNext: () => {},
               }, content)
-              root.render(beamer ? h(Kiosk, null, stage) : stage)
+              root.render(h(RouterContextProvider, { router }, beamer ? h(Kiosk, null, stage) : stage))
             }
           `
         },
@@ -137,9 +140,9 @@ const dropPin = {
 
 /** Colours as painted: the ground is the nearest fill below the element. */
 const paint = (target: Locator) => target.evaluate((element) => {
-  const { color, backgroundColor, borderTopColor, borderTopWidth } = getComputedStyle(element)
+  const { color, backgroundColor, borderTopWidth } = getComputedStyle(element)
   const hex = (css: string) => `#${css.match(/[\d.]+/g)!.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`
-  const clear = (css: string) => /, 0\)$/.test(css)
+  const clear = (css: string) => css === "transparent" || /^rgba\(.*, 0\)$/.test(css)
   let below: Element | null = element
   while (below && clear(getComputedStyle(below).backgroundColor)) below = below.parentElement
   const probe = document.body.appendChild(document.createElement("i"))
@@ -149,9 +152,9 @@ const paint = (target: Locator) => target.evaluate((element) => {
   }
   const painted = {
     text: hex(color), ground: hex(getComputedStyle(below ?? document.documentElement).backgroundColor),
-    fill: backgroundColor, clear: clear(backgroundColor),
-    edge: borderTopColor, edgeClear: clear(borderTopColor), edgeWidth: parseFloat(borderTopWidth),
-    ink: token("--ink"), answer1: token("--answer-1"), answer2: token("--answer-2"),
+    fill: backgroundColor, edgeWidth: parseFloat(borderTopWidth),
+    surface: token("--surface"), answer1: token("--answer-1"), answer2: token("--answer-2"),
+    answers: [1, 2, 3, 4].map(i => token(`--answer-${i}`)), accent: token("--color-accent"),
   }
   probe.remove()
   return painted
@@ -231,17 +234,19 @@ for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080], [3840, 21
         await expect(correctBar.locator("..")).toHaveCSS("opacity", "1")
         const correctTile = page.getByText("Saturn", { exact: true }).locator("xpath=ancestor::div[@data-tile]")
         const wrongTile = page.getByText("Mars", { exact: true }).locator("xpath=ancestor::div[@data-tile]")
-        await expect(correctTile.getByText("B", { exact: true })).toBeVisible()
+        await expect(correctTile.getByRole("img", { name: "B", exact: true })).toBeVisible()
+        await expect(correctTile.getByText("B", { exact: true })).toHaveCount(0)
         await expect(correctTile.locator(".lucide-check")).toBeVisible()
         await expect(correctTile.locator("..")).toHaveCSS("opacity", "1")
-        await expect(wrongTile.getByText("A", { exact: true })).toBeVisible()
+        await expect(wrongTile.getByRole("img", { name: "A", exact: true })).toBeVisible()
+        await expect(wrongTile.getByText("A", { exact: true })).toHaveCount(0)
         await expect(wrongTile.locator(".lucide-x")).toBeVisible()
-        // The right tile keeps its colour inside a thick frame, the wrong one has neither.
+        // The grid supplies the dividers. The tiles have no individual outlines.
         const [right, wrong] = [await paint(correctTile), await paint(wrongTile)]
         expect(right.fill).toBe(right.answer2)
-        expect(right.edge).toBe(right.ink)
-        expect(right.edgeWidth).toBeGreaterThanOrEqual(5)
-        expect([wrong.clear, wrong.edgeClear]).toEqual([true, true])
+        expect(right.edgeWidth).toBe(0)
+        expect(wrong.edgeWidth).toBe(0)
+        expect(wrong.fill).toBe(wrong.surface)
         for (const tile of [right, wrong]) expect(contrastRatio(tile.text, tile.ground)).toBeGreaterThanOrEqual(4.5)
         await shot(page, `${name}-choice`)
         await show(page, "SHOW_RESPONSES", {
@@ -263,7 +268,8 @@ for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080], [3840, 21
           const title = page.getByText(heading, { exact: true })
           await expect(title.locator("..").locator(".lucide-check")).toBeInViewport({ ratio: 1 })
           await expect(title.locator("../../..")).toHaveCSS("opacity", "1")
-          await expect(page.getByText(chunks[1], { exact: true })).toBeInViewport({ ratio: 1 })
+          const solutionText = type === "sentence-builder" ? chunks.join(" ") : chunks[1]
+          await expect(page.getByText(solutionText, { exact: true })).toBeInViewport({ ratio: 1 })
           await shot(page, `${name}-${type}`)
         }
       })
@@ -274,6 +280,7 @@ for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080], [3840, 21
 const POSITIONS = ["Artikel", "Adjektiv", "Nomen", "Verb", "Adverb"]
 const IDEAS = { "ist gesund": 6, "spart geld": 6, "keine abgase und kein lärm im quartier": 4, bewegung: 3, "man kommt schneller an als mit dem bus": 1 }
 /** One reveal of each question type, filled as a class would. */
+const sentenceChunks = ["Im Winter", "fahren wir", "mit dem Zug", "in die Berge"]
 const REVEALS: Record<string, object> = {
   choice: { question: "Wie heisst die Bundesstadt der Schweiz?", answers: ["Zürich", "Bern", "Genf", "Basel"], solutions: [1], responses: { 0: 12, 1: 114, 2: 4, 3: 1 } },
   boolean: { question: "Die Schweiz hat vier offizielle Landessprachen.", answers: ["Wahr", "Falsch"], solutions: [0], responses: { 0: 21, 1: 3 } },
@@ -283,7 +290,7 @@ const REVEALS: Record<string, object> = {
   slider: { question: "Wie viele Kantone hat die Schweiz?", correct: 26, averageGuess: 22.4, unit: "Kantone" },
   mathematik: { question: "Was ist 6 mal 7?", correctAnswer: "42" },
   "type-answer": { question: "Wie heisst der höchste Berg der Schweiz?", acceptedAnswers: ["Dufourspitze", "Monte Rosa"], matchMode: "normalized", textResponses: { dufourspitze: 9, matterhorn: 5, eiger: 2, dom: 1, "monte rosa": 1 } },
-  "sentence-builder": { question: "Bilde einen Satz aus den Wörtern.", correctChunks: ["Im Winter", "fahren wir", "mit dem Zug", "in die Berge"], textResponses: { "im winter fahren wir mit dem zug in die berge": 14, "fahren wir im winter mit dem zug in die berge": 7 } },
+  "sentence-builder": { question: "Bilde einen Satz aus den Wörtern.", correctChunks: sentenceChunks, textResponses: { "im winter fahren wir mit dem zug in die berge": 14, "fahren wir im winter mit dem zug in die berge": 7 } },
   wortarten: { question: "Bestimme die Wortarten im Satz.", correctTokenPos: ["Der", "kleine", "Hund", "bellt", "laut"].map((token, i) => ({ token, pos: POSITIONS[i] })) },
   sequencing: { question: "Bringe die Schritte beim Teekochen in die richtige Reihenfolge.", items: ["Wasser aufkochen", "Tee in die Tasse geben", "Wasser darüber giessen", "Fünf Minuten warten"].map((label, i) => ({ id: String(i), label })), correctOrder: ["0", "1", "2", "3"] },
   "fill-blank": { question: "Ergänze den Satz.", correctOptions: ["Graubünden", "Nordsee"] },
@@ -294,6 +301,21 @@ const REVEALS: Record<string, object> = {
   "micro-lesson": { question: "Wusstest du das?", answers: ["Der Aletschgletscher ist der grösste Gletscher der Alpen.", "Er ist rund zwanzig Kilometer lang und liegt im Wallis."] },
 }
 
+const SPECIAL_ANSWERS = [
+  { type: "slider", question: "Wie viele Kantone hat die Schweiz?", fields: { min: 1, max: 50, unit: "Kantone" } },
+  { type: "mathematik", question: "Was ist 6 mal 7?", fields: {} },
+  { type: "type-answer", question: "Wie heisst der höchste Berg der Schweiz?", fields: {} },
+  { type: "wortarten", question: "Bestimme die Wortarten im Satz.", fields: { tokens: ["Der", "kleine", "Hund", "bellt", "laut."], disabledTokens: [0], posSet: ["Nomen", "Adjektiv", "Verb", "Adverb"] } },
+  { type: "sentence-builder", question: "Bilde einen Satz.", fields: { shuffledChunks: ["in die Berge", "mit dem Zug", "fahren wir", "Im Winter"] } },
+  { type: "sequencing", question: "Bringe die Schritte beim Teekochen in die richtige Reihenfolge.", fields: { shuffledItems: [{ id: "c", label: "Tee ziehen lassen" }, { id: "a", label: "Wasser aufkochen" }, { id: "b", label: "Tee aufgiessen" }] } },
+  { type: "fill-blank", question: "Ergänze den Satz.", fields: { segments: ["Die Hauptstadt ist ", "."], slotOptions: [["Bern", "Rom"]] } },
+  { type: "matching", question: "Ordne jedem Land seine Hauptstadt zu.", fields: { matchItems: [{ label: "Schweiz", options: ["Bern", "Paris"] }, { label: "Frankreich", options: ["Bern", "Paris"] }] } },
+  { type: "drop-pin", question: "Markiere beide Seen auf der Karte.", fields: { media: { type: "image", url: dropPin.imageUrl } } },
+  { type: "brainstorm", question: "Nenne einen Vorteil von Velofahren.", fields: { answers: Object.keys(IDEAS).slice(0, 3) } },
+  { type: "word-cloud", question: "Nenne ein Wort, das dir zum Sommer einfällt.", fields: { answers: ["Badi", "Glace", "Ferien"] } },
+  { type: "micro-lesson", question: "Wusstest du das?", fields: { answers: ["Der Aletschgletscher ist der grösste Gletscher der Alpen.", "Er ist rund zwanzig Kilometer lang und liegt im Wallis."] } },
+]
+
 /** What the last row cannot read: small, cut off or covered texts. Sizes in px of a picture 1366 wide. */
 const unreadable = (page: Page) => page.evaluate(() => {
   const texts: { text: string; owner: Element; boxes: DOMRect[] }[] = []
@@ -302,7 +324,7 @@ const unreadable = (page: Page) => page.evaluate(() => {
   while (walker.nextNode()) {
     const owner = walker.currentNode.parentElement!
     const text = walker.currentNode.textContent!.trim()
-    if (!text || !owner.checkVisibility() || owner.closest('[data-testid="presenter-toolbar"], .sr-only, button')) continue
+    if (!text || !owner.checkVisibility({ visibilityProperty: true }) || owner.closest('[data-testid="presenter-toolbar"], .sr-only, button')) continue
     const size = parseFloat(getComputedStyle(owner).fontSize) * 1366 / innerWidth
     if (size < 25.95) found.push(`${text}: ${Math.round(size)}px`)
     const range = document.createRange()
@@ -329,7 +351,7 @@ const unreadable = (page: Page) => page.evaluate(() => {
   return [...new Set(found)]
 })
 
-for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+for (const [width, height] of [[1366, 768], [1920, 1080], [1024, 768], [960, 540]]) {
   for (const beamer of [false, true]) {
     test.describe(`reveal on the ${beamer ? "beamer" : "host"} at ${width}x${height}`, () => {
       test.use({ viewport: { width, height } })
@@ -339,22 +361,223 @@ for (const [width, height] of [[1366, 768], [1920, 1080]]) {
         test(`the last row reads the whole ${type} reveal`, async ({ page }) => {
           await show(page, "SHOW_RESPONSES", { ...responses, type, ...data }, beamer)
           await expect(page.getByRole("heading").first()).toBeInViewport({ ratio: 1 })
+          if (type === "drop-pin") await expect(page.getByTestId("drop-pin-reveal").locator("img")).toBeInViewport({ ratio: 1 })
           await shot(page, `a014-${beamer ? "beamer" : "host"}-${type}`)
+          if (type === "word-cloud") {
+            const word = page.getByText("sonne", { exact: true })
+            expect(await word.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(width * 0.05)
+          }
+          if (type === "drop-pin") {
+            const image = await page.getByTestId("drop-pin-reveal").locator("img").boundingBox()
+            expect(image!.height).toBeGreaterThan(height * 0.5)
+          }
+          if (type === "confidence") {
+            for (const label of [de.confidence.medium, de.confidence.low]) {
+              expect(await page.getByText(label, { exact: true }).evaluate(el => {
+                const range = document.createRange()
+                range.selectNodeContents(el)
+                return range.getBoundingClientRect().height / parseFloat(getComputedStyle(el).fontSize)
+              })).toBeLessThan(1.5)
+            }
+          }
           expect(await unreadable(page)).toEqual([])
           expect(await page.getByTestId("responses-view").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+          for (const board of await page.getByTestId("responses-view").locator(".stage-board").all()) {
+            expect(await board.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+          }
         })
       }
+
+      test("Z042C shows the entire option bank at the editor limits", async ({ page }) => {
+        const words = ["Bern", "Chur", "Uri", "Zug", "Basel", "Genf", "Thun", "Olten", "Luzern", "Brig", "Biel", "Aarau"]
+        const chunks = ["auf dem Weg zur Schule", "heute", "früh", "wir", "hören", "die", "Vögel", "und",
+          "im Wald", "sehen", "drei", "kleine", "Füchse", "hinter", "den", "Bäumen"]
+        const items = Array.from({ length: 16 }, (_, i) => ({ id: String(i), label: `Tasse ${i + 1} mit Tee füllen` }))
+        const blanks = { segments: ["In ", " und ", ", bei ", " sowie ", ", in ", ", bei ", ", in ", " und ", "."], slotOptions: Array(8).fill(words) }
+        const question = "Welche Antwort passt?"
+        for (const media of [undefined, { type: "image", url: dropPin.imageUrl }]) {
+          for (const [type, fields, count] of [
+            ["sentence-builder", { shuffledChunks: chunks }, 16],
+            ["sequencing", { shuffledItems: items }, 16],
+            ["fill-blank", blanks, 96],
+            ["matching", { matchItems: words.map((_, i) => ({ label: `Ort ${i + 1}`, options: words })) }, 24],
+            ["sequencing", { shuffledItems: items.slice(0, 8) }, 8],
+          ] as const) {
+            const name = `${beamer ? "beamer" : "host"}-${type}-${count}-${media ? "bild" : "text"}`
+            await show(page, "SELECT_ANSWER", { type, question, time: 125, totalPlayer: 40, media, ...fields }, beamer, "de", true)
+            const options = page.locator(".stage-board-below li")
+            await expect(options).toHaveCount(count)
+            await shot(page, name)
+            expect.soft(await unreadable(page), name).toEqual([])
+            expect.soft(await options.evaluateAll(nodes => nodes.filter(node => {
+              const rect = node.getBoundingClientRect()
+              return !rect.width || !rect.height || rect.top < 0 || rect.bottom > innerHeight + 1 || rect.left < 0 || rect.right > innerWidth + 1
+                || getComputedStyle(node).visibility !== "visible"
+            }).length), name).toBe(0)
+            expect.soft(await options.last().evaluate(node => node.getBoundingClientRect().right), name).toBeCloseTo(width, 0)
+            if (media) {
+              const image = (await page.getByRole("img", { name: question }).boundingBox())!
+              const board = (await page.locator(".stage-board").boundingBox())!
+              expect.soft(image.height, name).toBeGreaterThanOrEqual(count === 8 ? board.height / 3 : 48)
+            }
+          }
+        }
+        for (const [type, solution, count] of [
+          ["sequencing", { items, correctOrder: items.map(item => item.id) }, 16],
+          ["matching", { correctMatchPairs: words.map((word, i) => [`Ort ${i + 1}`, word]) }, 12],
+          ["fill-blank", { correctOptions: words.slice(0, 8) }, 8],
+        ] as const) {
+          await show(page, "SHOW_RESPONSES", { ...responses, question, type, ...solution }, beamer)
+          await expect(page.locator(".stage-board-below li:visible")).toHaveCount(count)
+          await shot(page, `${beamer ? "beamer" : "host"}-${type}-loesung`)
+          expect.soft(await unreadable(page), type).toEqual([])
+        }
+        await show(page, "SHOW_RESPONSES", { ...responses, question, type: "sentence-builder", correctChunks: chunks }, beamer)
+        await expect(page.locator(".stage-board-below").getByText(chunks.join(" "), { exact: true })).toBeInViewport({ ratio: 1 })
+        await shot(page, `${beamer ? "beamer" : "host"}-sentence-builder-loesung`)
+        expect(await unreadable(page)).toEqual([])
+        await show(page, "SELECT_ANSWER", {
+          type: "fill-blank", question, time: 30, ...blanks,
+          slotOptions: Array(8).fill(words.map(word => `Eine sehr lange Antwort aus der Stadt ${word}`)),
+        }, beamer, "de", true)
+        await expect(page.getByText("Alle Wörter stehen auf dem Handy")).toBeInViewport({ ratio: 1, timeout: 1000 })
+        await shot(page, `${beamer ? "beamer" : "host"}-hinweis`)
+        expect(await unreadable(page)).toEqual([])
+      })
+
+      test("special answer phases show the same readable stage header", async ({ page }) => {
+        const optionSelectors: Partial<Record<string, string>> = {
+          "sentence-builder": ".stage-board-below li",
+          sequencing: ".stage-board-below li",
+          matching: '[data-testid="slot-board"] ul:last-child li',
+          "fill-blank": ".stage-board-below li",
+          wortarten: ".stage-board-below li",
+        }
+        for (const { type, question, fields } of SPECIAL_ANSWERS) {
+          await show(page, "SELECT_ANSWER", { ...fields, type, question, cooldown: 125, time: 125, totalPlayer: 40, answeredCount: 19 }, beamer, "fr", true)
+          await expect(page.getByRole("heading", { name: question }), type).toBeInViewport({ ratio: 1 })
+          await shot(page, `z042-answers-${beamer ? "beamer" : "host"}-${type}`)
+          await expect(page.getByRole("timer"), type).toHaveText("125 s")
+          await expect(page.getByTestId("time-bar-track"), type).toHaveCSS("width", `${width}px`)
+          expect.soft(await unreadable(page), type).toEqual([])
+          const field = page.locator(".stage-board-below")
+          if (type === "drop-pin") {
+            expect.soft((await field.boundingBox())!.height).toBeLessThanOrEqual(5)
+          }
+          if (["mathematik", "type-answer", "brainstorm", "word-cloud"].includes(type)) {
+            expect.soft(await field.innerText(), type).toContain("téléphone")
+          }
+          if (type === "slider") {
+            expect.soft(await field.getByText("26", { exact: true }).evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(height * 0.06 - 0.1)
+          }
+          if (type === "fill-blank") {
+            const blank = field.getByText("?", { exact: true })
+            await expect.soft(blank).toBeVisible({ timeout: 500 })
+            if (await blank.count()) expect((await paint(blank)).fill).toBe((await paint(blank)).accent)
+          }
+          if (type === "wortarten") {
+            await expect.soft(field.getByText("Hund", { exact: true })).toHaveCSS("text-decoration-line", "underline", { timeout: 500 })
+            await expect.soft(field.getByText("Der", { exact: true })).toHaveCSS("text-decoration-line", "none", { timeout: 500 })
+            expect.soft(await field.locator("li").allTextContents()).toEqual(["Nom", "Adjectif", "Verbe", "Adverbe"])
+          }
+          const options = optionSelectors[type]
+          if (options) {
+            const items = page.locator(options)
+            expect(await items.count(), type).toBeGreaterThan(0)
+            for (const [index, item] of (await items.all()).entries()) {
+              await expect.soft(item, type).toHaveCSS("border-top-left-radius", "0px", { timeout: 500 })
+              const colours = await paint(item)
+              expect.soft(colours.fill, type).toBe(colours.answers[index % 4])
+            }
+            const last = (await items.last().boundingBox())!
+            expect.soft(last.y + last.height, type).toBeCloseTo(height, 0)
+            expect.soft(last.x + last.width, type).toBeCloseTo(width, 0)
+          }
+        }
+      })
+
+      test("projector solution is a field and tile symbols match the capital letters", async ({ page }) => {
+        await show(page, "SHOW_RESPONSES", { ...responses, type: "slider", ...REVEALS.slider }, beamer)
+        const value = page.getByText("26 Kantone", { exact: true })
+        const question = page.getByRole("heading").first()
+        await expect(value).toBeInViewport({ ratio: 1 })
+        expect(await value.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(
+          2 * await question.evaluate(el => parseFloat(getComputedStyle(el).fontSize)),
+        )
+        expect((await value.boundingBox())!.x).toBeCloseTo((await question.boundingBox())!.x, 0)
+        const solutionField = page.locator(".stage-board-below")
+        await expect(solutionField.getByText(de.slider.correctAnswer)).toBeVisible()
+        const field = await paint(solutionField)
+        expect(contrastRatio(field.text, field.ground)).toBeGreaterThanOrEqual(4.5)
+
+        await show(page, "SHOW_RESPONSES", { ...responses, type: "choice", ...REVEALS.choice }, beamer)
+        for (const tile of await page.getByTestId("response-tiles").locator("[data-tile]").all()) {
+          const ratio = await tile.evaluate(el => {
+            const shape = el.querySelector("svg")!
+            const letter = el.querySelector("[data-tile-text]")!
+            return shape.getBoundingClientRect().height / parseFloat(getComputedStyle(letter).fontSize)
+          })
+          expect(ratio).toBeCloseTo(0.94, 1)
+        }
+      })
+
+      test("a stored order and a stored pin still reveal in Chinese", async ({ page }) => {
+        const labels = ["烧水", "把茶叶放进杯里", "倒入热水", "等五分钟", "取出茶叶"]
+        await show(page, "SHOW_RESPONSES", {
+          ...responses, type: "sequencing", question: "按照正确的顺序泡茶。",
+          items: labels.map((label, i) => ({ id: String(i), label })).reverse(),
+          correctOrder: labels.map((_, i) => String(i)),
+        }, beamer, "zh")
+        const ordered = page.locator(".stage-board-below ol li")
+        await expect(ordered).toHaveText(labels.map((label, i) => `${i + 1}${label}`))
+        expect(await unreadable(page)).toEqual([])
+        await shot(page, `z042-zh-${beamer ? "beamer" : "host"}-sequencing`)
+
+        await show(page, "SHOW_RESPONSES", {
+          ...responses, type: "drop-pin", question: "在图上选出正确的位置。",
+          media: { url: dropPin.imageUrl }, correctAnswer: "2 zone(s)", correctHotspotIndex: 0,
+        }, beamer, "zh")
+        const image = page.locator(".stage-board-below img")
+        await expect(image).toHaveJSProperty("naturalWidth", 200)
+        await expect(image).toBeInViewport({ ratio: 1 })
+        const picture = await image.boundingBox()
+        expect(picture!.x + picture!.width / 2).toBeCloseTo(width / 2, 0)
+        await expect(page.locator(".stage-board-below")).not.toContainText("zone(s)")
+        expect(await unreadable(page)).toEqual([])
+        await shot(page, `z042-zh-${beamer ? "beamer" : "host"}-drop-pin`)
+        await show(page, "SHOW_RESPONSES", {
+          ...responses, type: "drop-pin", question: "在图上选出正确的位置。",
+          dropPin: { ...dropPin, hotspotSpace: "frame" },
+        }, beamer, "zh")
+        const zone = page.getByTestId("drop-pin-reveal-zone-0")
+        await expect(zone).toBeInViewport({ ratio: 1 })
+        const frame = (await page.getByTestId("drop-pin-reveal").locator("img").boundingBox())!
+        expect(frame.width / frame.height).toBeCloseTo(16 / 9, 2)
+        expect((await zone.boundingBox())!.x).toBeCloseTo(frame.x + frame.width * 0.1, 0)
+      })
 
       test("a whole class of different answers leaves the question and the solution on screen", async ({ page }) => {
         const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`Antwort Nummer ${i + 1} der Klasse`, 1]))
         const sentence = "Der Aletschgletscher ist der grösste Gletscher der Alpen und liegt im Wallis. "
-        for (const [type, solution] of [["type-answer", "Dufourspitze"], ["sentence-builder", "in die Berge"], ["brainstorm"], ["word-cloud"], ["micro-lesson"]] as const) {
+        for (const [type, solution] of [["type-answer", "Dufourspitze"], ["sentence-builder", sentenceChunks.join(" ")], ["brainstorm"], ["word-cloud"], ["micro-lesson"]] as const) {
           await show(page, "SHOW_RESPONSES", { ...responses, type, ...REVEALS[type], textResponses: many, ...(type === "micro-lesson" && { answers: Array(6).fill(sentence.repeat(3)) }) }, beamer)
           await expect(page.getByText(type === "micro-lesson" ? /Aletschgletscher/ : "Antwort Nummer 1 der Klasse", { exact: type !== "micro-lesson" }).first(), type).toBeInViewport()
           await expect(page.getByRole("heading").first(), type).toBeInViewport({ ratio: 1 })
           if (solution) await expect(page.getByText(solution, { exact: true }), type).toBeInViewport({ ratio: 1 })
           expect((await page.getByRole("heading").first().boundingBox())!.y, type).toBeGreaterThanOrEqual(beamer ? 0 : 76)
           await shot(page, `a014-viele-${beamer ? "beamer" : "host"}-${type}`)
+          if (type === "word-cloud" || type === "brainstorm") {
+            expect(await unreadable(page)).toEqual([])
+            const visible = await page.locator("[data-ranking-row]:visible").count()
+            expect.soft(visible, type).toBeGreaterThanOrEqual(7)
+            await expect(page.locator(".stage-board-below p")).toContainText(`und ${30 - visible} weitere Antworten`)
+            const short = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`Wort ${i + 1}`, 1]))
+            await show(page, "SHOW_RESPONSES", { ...responses, type, ...REVEALS[type], textResponses: short }, beamer)
+            await expect(page.getByText("Wort 1", { exact: true })).toBeVisible()
+            await shot(page, `${beamer ? "beamer" : "host"}-kurz-${type}`)
+            expect.soft(await page.locator("[data-ranking-row]:visible").count(), type).toBe(30)
+            expect.soft(await unreadable(page)).toEqual([])
+          }
         }
       })
 
@@ -395,24 +618,50 @@ for (const [width, height] of [[1366, 768], [1920, 1080]]) {
         }
       })
 
-      test("Höhepunkte der Runde: ruhig, ein Symbol in der Farbe der Szene", async ({ page }) => {
+      if (width >= 1366) test("Höhepunkte der Runde: Motiv mit stabilem Glyphenrückfall", async ({ page }) => {
         await show(page, "SHOW_ROUND_RECAP", { round: 1, roundRecap: [
           { key: "fastest_finger", winnerName: "Lena", value: 1500 }, { key: "rank_climber", winnerName: "Mia", value: 3 },
         ] }, beamer, "de", true)
         const recap = page.getByTestId("recap-sequence")
         await expect(recap.getByText("Lena", { exact: true })).toBeInViewport({ ratio: 1 })
-        await expect(recap.locator("svg")).toHaveCount(1)
-        const ink = await recap.locator("svg").evaluate((el) => {
+        const motif = recap.locator('img[alt=""]')
+        await expect(motif).toBeVisible()
+        await expect.poll(() => motif.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+        const size = await motif.boundingBox()
+        expect(size!.width).toBeCloseTo(height * 0.36, 1)
+        const glyph = recap.locator("svg:visible")
+        await expect(glyph).toHaveCount(0)
+        await shot(page, `a014-${beamer ? "beamer" : "host"}-rueckblick`)
+        expect(await unreadable(page)).toEqual([])
+
+        if (width === 1366) {
+          await page.setViewportSize({ width: 844, height: 390 })
+          const label = recap.getByText(de.roundRecap.fastest_finger, { exact: true })
+          const winner = recap.getByText("Lena", { exact: true })
+          await expect(motif).toBeVisible()
+          await expect(motif).toHaveCSS("width", "128px")
+          await expect(motif).toHaveCSS("height", "128px")
+          expect(Math.abs((await label.boundingBox())!.y - (await winner.boundingBox())!.y)).toBeLessThanOrEqual(1)
+          await page.setViewportSize({ width: 375, height: 450 })
+          await expect(motif).toHaveCSS("width", "64px")
+          await expect(motif).toHaveCSS("height", "64px")
+          await page.setViewportSize({ width, height })
+          await expect(motif).toBeVisible()
+        }
+
+        await motif.dispatchEvent("error")
+        await expect(motif).toHaveCount(0)
+        await expect(glyph).toHaveCount(1)
+        expect(await glyph.boundingBox()).toEqual(size)
+        const ink = await glyph.evaluate((el) => {
           const probe = document.createElement("i")
-          probe.style.color = "var(--scene-fg)"
+          probe.style.color = "var(--color-field-ink)"
           el.parentElement!.append(probe)
           const expected = getComputedStyle(probe).color
           probe.remove()
           return { colour: getComputedStyle(el).color, expected }
         })
         expect(ink.colour).toBe(ink.expected)
-        await shot(page, `a014-${beamer ? "beamer" : "host"}-rueckblick`)
-        expect(await unreadable(page)).toEqual([])
       })
     })
   }
@@ -443,13 +692,13 @@ test.describe("richtig ist ohne Farbe erkennbar", () => {
     const right = page.getByTestId("distribution-bar-1")
     await expect(right).toBeVisible()
     const bar = await colours(page, '[data-testid="distribution-bar-1"]')
-    expect(bar.border).toBe(`2px ${bar.ink}`)
+    expect(bar.border).toMatch(/^0px/)
     expect(bar.opacity).toBe("1")
     const wrong = await colours(page, '[data-testid="distribution-bar-0"]')
     expect(wrong.border).toMatch(/^0px/)
     expect(wrong.opacity).toBe("0.34")
     const mark = await colours(page, ':has(> [data-testid="distribution-bar-1"]) .lucide-check')
-    expect(mark).toMatchObject({ background: mark.ink, color: mark.surface })
+    expect(mark).toMatchObject({ background: "rgba(0, 0, 0, 0)", color: mark.ink })
     // The mark stands beside the count, not on a line of its own.
     const label = right.locator("..").locator(":scope > span")
     const [count, check] = await Promise.all([label.getByText("114"), label.locator("svg.lucide-check")].map((part) => part.boundingBox()))
@@ -464,7 +713,7 @@ test.describe("richtig ist ohne Farbe erkennbar", () => {
       const right = await colours(page, row)
       expect(right).toMatchObject({ background: right.right, color: right.rightText })
       const mark = await colours(page, `${row} .lucide-check`)
-      expect(mark).toMatchObject({ background: mark.ink, color: mark.surface })
+      expect(mark).toMatchObject({ background: "rgba(0, 0, 0, 0)", color: right.rightText })
     })
   }
 
@@ -483,7 +732,10 @@ test.describe("richtig ist ohne Farbe erkennbar", () => {
       await show(page, "SHOW_RESPONSES", { ...responses, type, ...REVEALS[type] }, true)
       await expect(page.locator(".lucide-check")).toBeVisible()
       const mark = await colours(page, ".lucide-check")
-      expect(mark, type).toMatchObject({ background: mark.ink, color: mark.surface })
+      expect(mark, type).toMatchObject({
+        background: "rgba(0, 0, 0, 0)",
+        color: type === "drop-pin" ? mark.ink : mark.rightText,
+      })
     }
   })
 })

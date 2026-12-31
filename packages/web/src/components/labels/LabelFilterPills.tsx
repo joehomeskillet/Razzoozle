@@ -31,7 +31,7 @@ export default function LabelFilterPills({
           <span
             aria-hidden
             className={clsx(
-              "size-3 shrink-0 rounded-full",
+              "size-3 shrink-0",
               getLabelColor(label.color).dot,
             )}
           />

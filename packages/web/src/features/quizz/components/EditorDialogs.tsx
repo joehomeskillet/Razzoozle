@@ -66,7 +66,7 @@ export const EditorDialog = ({
             event.preventDefault()
             onRestoreFocus(opener.current)
           }}
-          className="console-shell console-scroll fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 max-h-dvh w-dialog max-w-2xl overflow-y-auto wrap-anywhere rounded-theme border border-hairline bg-surface p-6 shadow-flat"
+          className="console-shell console-scroll fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 max-h-dvh w-dialog max-w-2xl overflow-y-auto wrap-anywhere rounded-theme border-2 border-hairline bg-surface p-5.75"
         >
           <RadixAlertDialog.Title className="text-lg font-semibold text-ink">{t(title)}</RadixAlertDialog.Title>
           <RadixAlertDialog.Description

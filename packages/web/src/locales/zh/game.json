@@ -74,6 +74,36 @@
     "uploadFailed": "无法读取该图片",
     "previewSelected": "已选头像",
     "uploadHint": "可选。全班同学都能看到你的图片。",
+    "figures": {
+      "raz": {
+        "beanie": "戴毛线帽的 Raz",
+        "bunny": "兔子装的 Raz",
+        "cat": "猫咪装的 Raz",
+        "chef": "戴厨师帽的 Raz",
+        "dragon": "小龙装的 Raz",
+        "headphones": "戴耳机的 Raz",
+        "pirate": "海盗装的 Raz",
+        "punk": "朋克风的 Raz",
+        "robot": "机器人装的 Raz",
+        "snorkel": "戴呼吸管的 Raz",
+        "space": "穿太空服的 Raz",
+        "sport": "戴运动头带的 Raz"
+      },
+      "zoo": {
+        "bee": "蜜蜂装的 Zoo",
+        "crown": "戴王冠的 Zoo",
+        "explorer": "戴探险帽的 Zoo",
+        "flowers": "戴花环的 Zoo",
+        "hero": "超级英雄装的 Zoo",
+        "magic": "戴魔法帽的 Zoo",
+        "mushroom": "蘑菇装的 Zoo",
+        "pilot": "戴飞行眼镜的 Zoo",
+        "ramen": "端着拉面的 Zoo",
+        "shark": "鲨鱼装的 Zoo",
+        "sleepy": "戴睡帽的 Zoo",
+        "viking": "戴维京头盔的 Zoo"
+      }
+    },
     "style": {
       "bottts": "机器人",
       "thumbs": "拇指",
@@ -191,6 +221,8 @@
     "trophies": "我的奖杯"
   },
   "recap": {
+    "places_one": "{{count}} 个名次",
+    "places_other": "{{count}} 个名次",
     "myCard": {
       "seconds": "{{value}} 秒"
     },
@@ -432,7 +464,6 @@
         "label": "击退",
         "description": "让另一支队伍退下一层。"
       },
-      "collected": "已收集{{item}}！（{{amount}}）",
       "denied": "{{item}}未成功。",
       "applied": "已使用{{item}}！"
     },
@@ -460,7 +491,7 @@
     }
   },
   "finalResults": {
-    "pyramidRanking": "排名看全队总分，台阶看每个孩子的平均分。押分和道具也会影响台阶。",
+    "pyramidRanking": "排名看团队总分，台阶看人均分。押分和道具可改变台阶。",
     "flowerRanking": "游戏结束时，花长得最高的队伍获胜。等级相同时比答题分数，分数也相同就并列获胜。",
     "flowerNoWinner": "先比生长等级，再比答题分数。两项都相同就并列获胜。",
     "standings": "排行榜",
@@ -487,7 +518,9 @@
   },
   "assignments": {
     "quizAndClass": "{{quiz}} · {{className}}",
-    "quizQuestionCount": "{{quiz}} · {{count}} 道题",
+    "questionUnit_one": "道题",
+    "questionUnit_other": "道题",
+    "scorePercent": "{{percent}}%",
     "dueBy": "截止时间：{{date}}",
     "dueAt": "截止时间：{{time}}",
     "noDeadline": "无交作业截止时间",
@@ -532,6 +565,11 @@
     "overview": "返回概览"
   },
   "stage": {
+    "allWordsOnPhone": "所有词语都在手机上",
+    "typeAnswer": "在手机上输入你的答案。",
+    "typeNumber": "在手机上输入数字。",
+    "typeWord": "在手机上输入一个词。",
+    "typeIdea": "在手机上输入你的想法。",
     "choices": "可选项"
   },
   "phone": {
@@ -731,8 +769,8 @@
         }
       },
       "items": {
-        "joker": "你有 1 张跳过卡",
-        "jokers": "你有 {{count}} 张跳过卡"
+        "joker": "你有 1 张道具卡",
+        "jokers": "你有 {{count}} 张道具卡"
       },
       "result": {
         "flower": "你们的花：{{step}} / {{max}}"
@@ -814,7 +852,7 @@
       "number": "{{value}}",
       "rank": "第 {{rank}} 名",
       "rankUp": "从第 {{from}} 名升到第 {{to}} 名",
-      "jokers": "新获得 · {{items}}",
+      "jokers": "新获得：{{items}}",
       "newTrophy": "{{name}} · 新奖杯",
       "total_other": "{{n}} 分",
       "ahead": "在 {{name}} 后面",

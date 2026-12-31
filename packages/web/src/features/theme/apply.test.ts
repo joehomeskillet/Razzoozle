@@ -21,6 +21,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it("maps only the stored 16px default to the standard corner", () => {
+  const setProperty = vi.fn()
+  vi.stubGlobal("document", {
+    documentElement: { dataset: {}, style: { setProperty } },
+    getElementById: () => null,
+  })
+  for (const [radius, css] of [[0, "0px"], [20, "20px"], [16, ".25rem"]] as const) {
+    applyTheme({ ...DEFAULT_THEME, radius })
+    expect(setProperty).toHaveBeenCalledWith("--radius-theme", css)
+  }
+})
+
 it("keeps the countdown legible when switching between light and dark accents", () => {
   const tokens = new Map<string, string>()
   vi.stubGlobal("document", {

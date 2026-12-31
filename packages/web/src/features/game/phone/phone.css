@@ -36,6 +36,16 @@
   scroll-padding-bottom: 4.5rem;
 }
 
+/* The server has given the team, or the team has won: its animal grows once. */
+@keyframes phone-emblem { 50% { transform: scale(1.08); } }
+.phone-emblem > * { animation: phone-emblem .2s ease-in-out; }
+
+/* At the end Raz or Zoo comes in from its side of the board, once (PhoneFigure.tsx asks for motion). */
+@keyframes phone-figure-top { from { transform: translateY(-100%); } }
+@keyframes phone-figure-side { from { transform: translateX(100%); } }
+.phone-figure-top { animation: phone-figure-top .32s cubic-bezier(.25,.85,.35,1); }
+.phone-figure-side { animation: phone-figure-side .32s cubic-bezier(.25,.85,.35,1); }
+
 /* The edge gives way only when a field needs more room than its share. */
 .phone-board-above {
   display: flex;

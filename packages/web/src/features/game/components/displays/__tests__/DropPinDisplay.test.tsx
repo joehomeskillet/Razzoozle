@@ -92,7 +92,7 @@ describe("DropPinDisplay", () => {
     )
 
     expect(html).toContain("text-center")
-    expect(html).toContain("shadow-flat")
+    expect(html).toContain("bg-surface")
     expect(html).toContain("rounded-theme")
   })
 })

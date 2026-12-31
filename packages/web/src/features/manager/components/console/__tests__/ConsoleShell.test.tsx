@@ -1,4 +1,4 @@
-// Manager top-nav + Verwaltung menu (Gitea #1158 / star-brand.md §Navigation).
+// Manager top-nav + Verwaltung menu (Gitea #1158).
 // Vitest env is node (no jsdom): renderToStaticMarkup only. Force isDesktop via
 // a matchMedia stub so the desktop branch (top tabs + gear menu) is exercised.
 

@@ -47,7 +47,7 @@ export function RejectMenu(props: Props) {
         <Dropdown.Portal>
           <Dropdown.Content
             align="end" sideOffset={4}
-            className="console-shell z-40 max-w-64 rounded-theme border border-line bg-surface p-1 shadow-flat"
+            className="console-shell z-40 max-w-64 rounded-theme border border-line bg-surface p-1"
             onCloseAutoFocus={(event) => {
               if (openingDialog.current) event.preventDefault()
             }}

@@ -141,16 +141,15 @@ export function collectGardenExperienceLayoutDiagnostics(
     }
   }
 
-  // The generic Razzoozle cream field is the app background the immersive
-  // mode must hide. It is only "visible" when actually laid out.
-  const creamField = docQuery(".cream-field")
+  // Older shells can leave a visible underlay behind the immersive canvas.
+  const underlay = docQuery(".cream-field")
   const genericBackgroundVisible = (() => {
-    if (!creamField || !win || typeof win.getComputedStyle !== "function") {
+    if (!underlay || !win || typeof win.getComputedStyle !== "function") {
       return false
     }
-    const style = win.getComputedStyle(creamField)
+    const style = win.getComputedStyle(underlay)
     if (style.display === "none" || style.visibility === "hidden") return false
-    const rect = readRect(creamField)
+    const rect = readRect(underlay)
     return rect.width > 0 && rect.height > 0
   })()
 

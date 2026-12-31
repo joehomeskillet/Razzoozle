@@ -125,6 +125,35 @@ describe("what is sent", () => {
     expect(tab().changedElsewhere).toBe(false)
   })
 
+  it("sends only the character change on top of the latest design", async () => {
+    const tab = await open()
+    await change(tab, { characterMode: "reduced" })
+    const theirs = { ...own, characterMode: "off" as const, soundMode: "quiet" as const }
+    await saveElsewhere(theirs)
+    await save(tab)
+    expect(sent(SET_THEME)).toEqual([{ ...theirs, characterMode: "reduced" }])
+  })
+
+  it("keeps the latest character choice when only the sound was edited", async () => {
+    const tab = await open()
+    await change(tab, { soundMode: "quiet" })
+    const theirs = { ...DEFAULT_THEME, characterMode: "full" as const }
+    await saveElsewhere(theirs)
+    await save(tab)
+    expect(sent(SET_THEME)).toEqual([{ ...theirs, soundMode: "quiet" }])
+  })
+
+  it("removes the explicit character choice when saving the original", async () => {
+    const tab = await open({ ...DEFAULT_THEME, characterMode: "off" })
+    await act(async () => tab().restoreOriginal())
+    expect(tab()).toMatchObject({ isDirty: true, customized: false, losesMore: false })
+    expect(tab().draft).not.toHaveProperty("characterMode")
+    await save(tab)
+    expect(sent(SET_THEME)).toEqual([{ ...DEFAULT_THEME, resetCharacterMode: true }])
+    await answer(SET_THEME_SUCCESS, DEFAULT_THEME)
+    expect(tab()).toMatchObject({ isDirty: false, saveState: "saved" })
+  })
+
   it("does not take a value back that was only tried", async () => {
     const tab = await open()
     await change(tab, { motionMode: "off" })
@@ -132,6 +161,27 @@ describe("what is sent", () => {
     await saveElsewhere({ ...DEFAULT_THEME, motionMode: "calm" })
     await save(tab)
     expect(sent(SET_THEME)).toEqual([{ ...DEFAULT_THEME, motionMode: "calm", soundMode: "quiet" }])
+  })
+
+  it.each([
+    ["full", DEFAULT_THEME],
+    ["off", own],
+  ] as const)("discards a character trial when returning to the automatic mode %s", async (mode, theme) => {
+    const tab = await open(theme)
+    await change(tab, { characterMode: "reduced" })
+    expect(tab().isDirty).toBe(true)
+    await change(tab, { characterMode: mode })
+    expect(tab().isDirty).toBe(false)
+    expect(mocks.shouldBlock(leaving)).toBe(false)
+    expect(tab().draft).not.toHaveProperty("characterMode")
+    expect(sent(SET_THEME)).toEqual([])
+  })
+
+  it("keeps an explicit character choice that overrides the draft logo", async () => {
+    const tab = await open()
+    await choose(tab, picture())
+    await change(tab, { characterMode: "full" })
+    expect(tab().draft.characterMode).toBe("full")
   })
 
   it("follows a design saved elsewhere while nothing is changed here", async () => {
@@ -165,7 +215,7 @@ describe("what is sent", () => {
     expect(tab()).toMatchObject({ isDirty: true, customized: false })
     await change(tab, { soundMode: "quiet" })
     await save(tab)
-    expect(sent(SET_THEME)).toEqual([{ ...DEFAULT_THEME, soundMode: "quiet" }])
+    expect(sent(SET_THEME)).toEqual([{ ...DEFAULT_THEME, soundMode: "quiet", resetCharacterMode: true }])
   })
 
   it("counts the original as saved although the server keeps its CSS file in use", async () => {
@@ -175,7 +225,7 @@ describe("what is sent", () => {
     await save(tab)
     // Whatever is sent, the server sets the switches by the files it has.
     const kept = { ...DEFAULT_THEME, customCssEnabled: true, skeletonVersion: 3 }
-    await answer(SET_THEME_SUCCESS, { ...sent(SET_THEME)[0] as Theme, customCssEnabled: true })
+    await answer(SET_THEME_SUCCESS, kept)
     expect(stored()).toEqual(kept)
     expect(tab()).toMatchObject({ saveState: "saved", isDirty: false, draft: kept })
     expect(mocks.shouldBlock(leaving)).toBe(false)
@@ -227,7 +277,7 @@ describe("what is sent", () => {
 })
 
 describe("the answer of the server", () => {
-  it("replaces the old bundled violet everywhere and counts nothing as changed", async () => {
+  it("replaces the previous default primary color everywhere and counts nothing as changed", async () => {
     const tab = await open()
     await change(tab, { soundMode: "quiet" })
     await save(tab)

@@ -1,4 +1,5 @@
 import { mountHook, resetHarness } from "@razzoozle/web/features/manager/components/configurations/testHarness"
+import { LEGACY_THEME_DEFAULTS } from "@razzoozle/common/theme-legacy"
 import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -56,7 +57,7 @@ it("Aufkleber trägt die Grundwerte", () => {
   const sticker = renderToStaticMarkup(<TrophySticker rank={1} name="Leo" points={9081} subject="Quiz" />)
   expect(sticker).toContain(DEFAULT_THEME.colorPrimary)
   expect(sticker).toContain(DEFAULT_THEME.accentColor)
-  expect(sticker).not.toContain("#7c3aed")
+  expect(sticker).not.toContain(LEGACY_THEME_DEFAULTS.colorPrimary)
 })
 
 it("loads the exporter on the first tap and starts sharing synchronously on the second", async () => {

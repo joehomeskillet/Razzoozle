@@ -1,13 +1,12 @@
 import Background from "@razzoozle/web/components/Background"
 import Button from "@razzoozle/web/components/Button"
-import Card from "@razzoozle/web/components/Card"
+import { FigureScene } from "@razzoozle/web/components/FigureScene"
 import type { ErrorVariant } from "@razzoozle/web/components/ErrorPage"
+import { useCharactersOn } from "@razzoozle/web/features/characters/useCharacters"
 import { useNavigate } from "@tanstack/react-router"
 import clsx from "clsx"
-import { ChevronDown, Ghost, ServerCrash, Unplug, Bug } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
+import { ChevronDown } from "lucide-react"
 import {
-  type ReactElement,
   useEffect,
   useId,
   useRef,
@@ -30,133 +29,6 @@ type Props = {
   backTo?: "/" | "/manager"
 }
 
-/** Three runs, then the page rests. */
-const REPEAT = 2
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 404 — a ghost that floats. No letters around it: fading, they cannot be read.
-// ─────────────────────────────────────────────────────────────────────────────
-const NotFoundAnim = ({ reduced }: { reduced: boolean }) => {
-  if (reduced) {
-    return (
-      <div className="relative h-28 w-full" aria-hidden>
-        <Ghost className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-primary-readable opacity-80" />
-      </div>
-    )
-  }
-
-  return (
-    <div className="relative h-28 w-full overflow-hidden" aria-hidden>
-      <motion.div
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-        animate={{ y: [0, -8, 0], rotate: [0, -3, 3, 0] }}
-        transition={{ duration: 4, repeat: REPEAT, ease: "easeInOut" }}
-      >
-        <Ghost className="size-14 text-primary-readable" />
-      </motion.div>
-    </div>
-  )
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 4xx — "du hast (sanft) was kaputtgemacht": a wobbling, confused glitch.
-// ─────────────────────────────────────────────────────────────────────────────
-const ClientAnim = ({ reduced }: { reduced: boolean }) => {
-  if (reduced) {
-    return (
-      <div className="relative h-28 w-full" aria-hidden>
-        <Unplug className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-brand-accent opacity-90" />
-      </div>
-    )
-  }
-
-  return (
-    <div className="relative h-28 w-full" aria-hidden>
-      <motion.div
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-        animate={{
-          rotate: [0, -8, 8, -5, 6, 0],
-          x: [0, -3, 4, -2, 0],
-          scale: [1, 1.04, 0.97, 1.02, 1],
-        }}
-        transition={{
-          duration: 2.4,
-          repeat: REPEAT,
-          ease: "easeInOut",
-        }}
-      >
-        <Unplug className="size-14 text-brand-accent" />
-      </motion.div>
-    </div>
-  )
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 5xx — "Kernel Panic": flicker plus a short shake.
-// ─────────────────────────────────────────────────────────────────────────────
-const ServerAnim = ({ reduced }: { reduced: boolean }) => {
-  if (reduced) {
-    return (
-      <div className="relative h-28 w-full" aria-hidden>
-        <ServerCrash className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-state-wrong opacity-90" />
-      </div>
-    )
-  }
-
-  return (
-    <div className="relative h-28 w-full overflow-hidden" aria-hidden>
-      <motion.div
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-        animate={{
-          x: [0, -2, 3, -3, 2, 0],
-          y: [0, 1, -2, 2, -1, 0],
-          opacity: [1, 0.75, 1, 0.85, 1],
-        }}
-        transition={{
-          duration: 0.35,
-          repeat: REPEAT,
-          repeatDelay: 1.2,
-          ease: "easeInOut",
-        }}
-      >
-        <ServerCrash className="size-14 text-state-wrong" />
-      </motion.div>
-    </div>
-  )
-}
-
-const GenericAnim = ({ reduced }: { reduced: boolean }) => {
-  if (reduced) {
-    return (
-      <div className="relative h-28 w-full" aria-hidden>
-        <Bug className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-primary-readable opacity-90" />
-      </div>
-    )
-  }
-
-  return (
-    <div className="relative h-28 w-full" aria-hidden>
-      <motion.div
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-        animate={{ rotate: [0, 12, -12, 0], y: [0, -6, 0] }}
-        transition={{ duration: 3, repeat: REPEAT, ease: "easeInOut" }}
-      >
-        <Bug className="size-14 text-primary-readable" />
-      </motion.div>
-    </div>
-  )
-}
-
-const ANIMS: Record<
-  ErrorVariant,
-  (props: { reduced: boolean }) => ReactElement
-> = {
-  notFound: NotFoundAnim,
-  client: ClientAnim,
-  server: ServerAnim,
-  generic: GenericAnim,
-}
-
 const AnimatedErrorPage = ({
   variant,
   title,
@@ -167,7 +39,7 @@ const AnimatedErrorPage = ({
 }: Props) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const reduced = useReducedMotion() ?? false
+  const figures = useCharactersOn("notice")
 
   // Framing (title/description): explicit props win; otherwise fall back to the
   // per-variant i18n framing keys and startup `common` fallbacks if `errors` is absent.
@@ -186,8 +58,6 @@ const AnimatedErrorPage = ({
     headingRef.current?.focus()
   }, [])
 
-  const Anim = ANIMS[variant] ?? GenericAnim
-
   const handleBack = () => {
     if (onBack) {
       onBack()
@@ -198,51 +68,56 @@ const AnimatedErrorPage = ({
 
   return (
     <Background scrollable>
-      {/* Region semantics live on the inner <section> (Card takes no role
-          props); see aria-labelledby below. */}
-      <Card className="max-w-md items-center gap-4 text-center">
+      {/* Region semantics live on the inner <section>, see aria-labelledby below. */}
+      <div className="w-full max-w-md text-scene-fg">
         <section
           data-testid="error-page"
           aria-labelledby={headingId}
-          className="flex w-full flex-col items-center gap-4"
+          className="flex w-full flex-col gap-4"
         >
-          <Anim reduced={reduced} />
+          {figures !== "off" && (
+            <div className="relative -mt-10 h-48 [@media(height<34rem)]:hidden">
+              <FigureScene figures="duo" question={variant === "notFound" || variant === "client"} />
+            </div>
+          )}
 
           <div className="flex flex-col gap-1">
             <h1
               id={headingId}
               ref={headingRef}
               tabIndex={-1}
-              className="text-2xl font-bold text-balance text-field-ink outline-none"
+              className="text-3xl font-bold wrap-anywhere outline-none"
             >
               {resolvedTitle}
             </h1>
             {resolvedDescription && (
-              <p className="text-base text-field-ink/70">{resolvedDescription}</p>
+              <p className="text-lg font-medium">{resolvedDescription}</p>
             )}
           </div>
 
           {detail && (
             <div className="w-full">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => setDetailOpen((v) => !v)}
                 aria-expanded={detailOpen}
                 aria-controls={detailId}
-                className="mx-auto flex min-h-11 items-center gap-1 rounded-lg px-3 text-base text-field-ink/70 transition-colors hover:text-field-ink"
+                className="px-0 text-scene-fg hover:bg-transparent active:bg-transparent"
               >
                 <ChevronDown
+                  aria-hidden
                   className={clsx(
                     "size-4 transition-transform",
                     detailOpen && "rotate-180",
                   )}
                 />
                 {t(detailOpen ? "common:collapse" : "common:expand")}
-              </button>
+              </Button>
               {detailOpen && (
                 <pre
                   id={detailId}
-                  className="mt-2 max-h-48 overflow-auto rounded-lg bg-field-cream px-3 py-2 text-left font-mono text-base break-words whitespace-pre-wrap text-field-ink/70"
+                  className="mt-2 max-h-48 overflow-auto rounded-sm border-2 border-ink bg-surface px-3 py-2 font-mono text-base break-words whitespace-pre-wrap text-ink"
                 >
                   {detail}
                 </pre>
@@ -254,7 +129,7 @@ const AnimatedErrorPage = ({
             {backTo === "/manager" ? t("common:entry.teachers") : t(["errors:back", "common:home"])}
           </Button>
         </section>
-      </Card>
+      </div>
     </Background>
   )
 }

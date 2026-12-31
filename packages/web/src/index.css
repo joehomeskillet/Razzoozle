@@ -11,6 +11,28 @@
   .text-balance { text-wrap: balance; }
 }
 
+@theme static {
+  --stage-pad: clamp(1rem, 4vw, 6rem);
+  --stage-line: max(3px, .4vh);
+  --stage-ranking-hint: max(3rem, calc(var(--text-stage-ranking) + .5rem));
+  --text-stage-number: min(72vh, 40vw);
+  --text-stage-solution: min(34vh, 22vw);
+  --text-stage-hero: clamp(3rem, min(12vh, 7vw), 12rem);
+  --text-stage-question: clamp(2.5rem, min(9vh, 5.6vw), 9rem);
+  --text-stage-row: clamp(1.625rem, min(7vh, 4vw), 7rem);
+  --text-stage-ranking: max(1rem, 1.91vw);
+  --text-stage-rank-value: max(var(--text-stage-ranking), var(--text-stage-value));
+  --text-stage-team-points: max(var(--text-stage-ranking), min(5.4vh, 3vw));
+  --text-stage-standings: max(var(--text-stage-ranking), min(4vh, 2.2vw));
+  --spacing-stage-teams: 35vw;
+  --spacing-stage-trophy-slot: 2.5em;
+  --spacing-stage-standing-gap: .3em;
+  --spacing-podium-figures: 12.5vw;
+  --spacing-podium-list: 33vw;
+  --spacing-podium-row: 7vh;
+  --color-stage-night: #18445F;
+}
+
 /* Match Rubik Latin's advances and its 935/250 vertical metrics per 1000 units. */
 @font-face {
   font-family: "Rubik Arial";
@@ -50,6 +72,12 @@
 }
 
 @theme {
+  --radius-sm: .25rem;
+  --radius-md: .25rem;
+  --radius-lg: .25rem;
+  --radius-xl: .25rem;
+  --radius-2xl: .25rem;
+  --spacing-mark: .9em;
   --ease-console: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-console-enter: console-enter 220ms var(--ease-console) backwards;
   --animate-shell-in: overlay-in 160ms ease-out;
@@ -284,14 +312,14 @@
 :root {
   --primary-contrast-text: white;
   --primary-readable: var(--color-field-ink);
-  --entry-line: #546B7B;
+  --entry-line: var(--ink-subtle);
   --entry-error: #ad163f;
   --answer-1: #e69f00;
   --answer-2: #56b4e9;
   --answer-3: #22B189;
   --answer-4: #cc79a7;
   --answer-text: #0B0B12;
-  --radius-theme: 16px;
+  --radius-theme: .25rem;
   --bg-scrim: 0;
   --game-fg: var(--scene-fg);
 
@@ -299,7 +327,7 @@
   --surface: #FFFFFF;
   --surface-1: var(--surface);
   --surface-cream: #F5F8F8;
-  --border-hairline: #BDCCD1;
+  --border-hairline: var(--ink-subtle);
   --shadow-flat: none;
   /* Keep the public token overridable by a skeleton stylesheet. */
   --accent-contrast-text-computed: var(--color-field-ink);
@@ -398,17 +426,17 @@
   ));
 
   /* Status tokens (D3 console & player state badges). */
-  --status-online-bg: #dcfce7;
-  --status-online-text: #166534;
-  --status-offline-bg: #fee2e2;
-  --status-offline-text: #991b1b;
-  --status-pending-bg: #fef3c7;
-  --status-pending-text: #92400e;
+  --status-online-bg: rgb(227 241 234);
+  --status-online-text: rgb(25 88 64);
+  --status-offline-bg: rgb(251 233 234);
+  --status-offline-text: rgb(156 38 50);
+  --status-pending-bg: rgb(255 246 220);
+  --status-pending-text: rgb(107 74 0);
 }
 
 /* Scene colours: no scene, question and work first, then what the others change.
    Only routes write data-scene and data-surface on <html> (features/theme/scene.ts);
-   a preview card carries its own scene. The landscape names are those of the drawing. */
+   a preview card carries its own scene. */
 :root, .scene-preview {
   --scene-bg: #CFE7F0;
   --scene-fg: #0F2639;
@@ -416,25 +444,23 @@
   --wort: #0F2639;
   --sonne: #FFE577;
   --schaum: #CBE0E9;
-  --licht: #FFAF5B;
-  --saum: #FFD887;
-  --schnee: #FFF4D7;
-  --fern: #7AACBE;
-  --fels: #3D84A2;
-  --grat: #1A4E71;
+  /* The edge the figures lean on: footer of the entry and lower rim of the waiting room. */
   --ufer: #0C3149;
-  --see: #2D93A0;
-  --spiegel: #81CBC9;
+  /* Raz and Zoo, the same in every scene: the colours of assets/rz for what is drawn inline. */
+  --raz: #2AB6B1;
+  --zoo: #FF9A49;
+  --figure-cream: #FFF3D5;
+  --figure-gold: #FFCA3D;
+  --figure-line: #0D3046;
 }
 /* On the card itself: the value of :root is already that of the page. */
 .scene-preview { --game-fg: var(--scene-fg); }
 :root[data-scene="start"], .scene-preview[data-scene="start"],
 :root[data-scene="lobby"], .scene-preview[data-scene="lobby"] {
-  --scene-bg: #18445F;
+  --scene-bg: var(--color-stage-night);
   --scene-fg: #FFFFFF;
   --scene-fg-muted: #CBE0E9;
   --wort: #CBE0E9;
-  --schnee: #FFDBAD;
 }
 :root[data-scene="reveal"], .scene-preview[data-scene="reveal"],
 :root[data-scene="ranking"], .scene-preview[data-scene="ranking"] {
@@ -442,17 +468,32 @@
 }
 :root[data-scene="podium"], .scene-preview[data-scene="podium"] {
   --scene-bg: #BBD6E4;
-  --see: #1A4E71;
-  --spiegel: #3D84A2;
 }
 :root[data-surface="console"] { --scene-bg: #F5F8F8; }
 
-/* The ship of the landscape is away from the waiting room and keeps its shape in the
-   squeezed picture of the ranking and the podium. */
-[data-scene="lobby"] .landscape-ship { display: none; }
-@media (min-aspect-ratio: 1) { :root[data-scene="start"] .landscape-ship { display: none; } }
-[data-scene="ranking"] .landscape-ship { transform: translate(1042px, 151px) scale(1, 1.8); }
-[data-scene="podium"] .landscape-ship { transform: translate(1122px, 150px) scale(1, 1.47); }
+/* Raz and Zoo (components/FigureScene.tsx). Their eyes turn a moment after those of the logo,
+   around the middle of the eye so that the pupils stay inside. (auth)/layout.tsx sets --gaze. */
+.figure-gaze {
+  transform: rotate(var(--gaze, 0deg));
+  transition: transform 240ms cubic-bezier(.25,.85,.35,1) 60ms;
+}
+/* Entering a game: both come up over the edge once (data-rise in pages/__root.tsx). */
+@keyframes figure-rise { from { transform: translateY(100%); } }
+:root[data-scene="lobby"] .landscape[data-rise] svg { animation: figure-rise 320ms cubic-bezier(.25,.85,.35,1); }
+/* On a Beamertafel one of them looks in from the right and moves what it holds, once
+   (features/game/components/stage/StageFigure.tsx, which asks for motion). */
+@keyframes figure-look-in { from { transform: translateX(100%); } }
+@keyframes figure-flag { 30% { transform: rotate(-14deg); } 55% { transform: rotate(8deg); } 80% { transform: rotate(-4deg); } }
+@keyframes figure-steam { 45% { opacity: 0; transform: translateY(-12px); } 46% { opacity: 0; transform: translateY(8px); } }
+@keyframes figure-turn { from { transform: rotate(-180deg); } }
+.figure-plays { animation: figure-look-in 320ms cubic-bezier(.25,.85,.35,1); }
+.figure-plays .figure-flag { animation: figure-flag 900ms ease-in-out 240ms; }
+.figure-plays .figure-steam { animation: figure-steam 1600ms ease-in-out 320ms; }
+.figure-plays .figure-glass { animation: figure-turn 600ms cubic-bezier(.25,.85,.35,1) 320ms backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .figure-gaze { transition: none !important; }
+  .landscape[data-rise] svg { animation: none !important; }
+}
 
 /* Before applyTheme, ink is a safe interaction fill for the default white text. */
 :root {
@@ -481,6 +522,126 @@
 }
 
 @layer components {
+  .stage-ranking-head {
+    padding: 1.5vh var(--stage-pad);
+    border-bottom: var(--stage-line) solid var(--ink);
+  }
+
+  .stage-ranking-with-trophies {
+    display: flex;
+    gap: 1rem;
+  }
+
+  .stage-ranking-trophy { min-height: max(2.75rem, var(--spacing-stage-trophy-slot)); }
+
+  @media (max-width: 64rem) {
+    .stage-ranking-with-trophies {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: 0;
+      padding-block: 1vh;
+    }
+
+    .stage-ranking-trophy {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+
+  .stage-ranking-divider {
+    border-inline-start: var(--stage-line) solid var(--ink);
+  }
+
+  .stage-ranking-side {
+    border-inline-end: var(--stage-line) solid var(--ink);
+  }
+
+  .stage-ranking-band:not(:last-child) {
+    border-bottom: var(--stage-line) solid var(--ink);
+  }
+
+  .stage-trophy-tile {
+    width: clamp(1.75rem, 3vw, 2.75rem) !important;
+    height: clamp(1.75rem, 3vw, 2.75rem) !important;
+  }
+
+  .stage-podium-figures {
+    height: 45%;
+    max-height: 21vw;
+  }
+
+  .stage-podium-step { gap: .5rem; }
+
+  .stage-podium-step ~ .stage-podium-step > .bg-brand-accent {
+    border-inline-start: var(--stage-line) solid var(--ink);
+  }
+
+  .stage-podium-avatar {
+    width: min(9vh, 6vw) !important;
+    height: min(9vh, 6vw) !important;
+  }
+
+  .stage-podium-step[data-place="1"] .stage-podium-avatar {
+    width: min(11vh, 8vw) !important;
+    height: min(11vh, 8vw) !important;
+  }
+
+  .stage-podium-name-slot {
+    --podium-name-height: calc(2.2 * var(--text-stage-ranking));
+    min-height: var(--podium-name-height);
+  }
+
+  .stage-podium-name {
+    max-height: var(--podium-name-height);
+    font-size: max(1em, min(5.2vh, 3.05vw));
+    line-height: 1.1;
+  }
+
+  .stage-podium-step[data-place="1"] .stage-podium-name {
+    font-size: max(1em, min(5.8vh, 3.5vw));
+  }
+
+  .stage-podium-pedestal {
+    display: grid;
+    grid-template-rows: auto minmax(min-content, 1fr) auto auto;
+    align-items: start;
+    justify-items: center;
+    gap: .125rem;
+    padding-block: .5rem 1rem;
+  }
+
+  .stage-podium-pedestal > .stage-podium-trophies { grid-row: 2; align-self: end; }
+  .stage-podium-score { grid-row: 3; }
+  .stage-podium-pedestal > button { grid-row: 4; }
+
+  .stage-podium-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--spacing-podium-list);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .stage-podium-side {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+
+  @media (max-height: 40rem) {
+    .stage-podium-side { --stage-ranking-hint: max(2.5rem, calc(var(--text-stage-ranking) + .5rem)); }
+    .stage-podium-step { gap: .25rem; }
+    .stage-podium-pedestal { padding-block: .25rem .5rem; }
+    .stage-podium-step .stage-podium-avatar { width: min(8vh, 6vw) !important; height: min(8vh, 6vw) !important; }
+    .stage-podium-step[data-place="1"] .stage-podium-avatar { width: min(9vh, 8vw) !important; height: min(9vh, 8vw) !important; }
+  }
+
+  .stage-podium-spotlight > .spotlight { --spotlight-x: calc(-0.5 * var(--spacing-podium-list)); }
+
+  .stage-podium-rank[data-rank="1"] { font-size: 27vh; }
+  .stage-podium-rank[data-rank="2"] { font-size: 21vh; }
+  .stage-podium-rank[data-rank="3"] { font-size: 15vh; }
+  .stage-podium-rank[data-compact][data-rank="1"] { font-size: 14vh; }
+  .stage-podium-rank[data-compact][data-rank="2"] { font-size: 12vh; }
+  .stage-podium-rank[data-compact][data-rank="3"] { font-size: 8vh; }
+
   :focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
@@ -488,7 +649,25 @@
 
   /* Suppress the second ring from @tailwindcss/forms. */
   input:focus, select:focus, textarea:focus { box-shadow: none; }
+
+  [data-toolbar-variant] > div > button { @apply min-w-11; }
+
+  [data-toolbar-variant] button > div > svg.lucide {
+    stroke-width: 3;
+    stroke-linecap: square;
+    stroke-linejoin: miter;
+  }
 }
+
+.lucide {
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  stroke-width: 2;
+}
+:where([data-surface="stage"], [data-surface="phone"], [data-phone-board]) .lucide { stroke-width: 3; }
+.lucide-check, .lucide-x { stroke-width: 4; }
+/* A close action is a control. Verdict crosses on answer tiles keep their weight. */
+button[aria-label]:not([data-tile], [data-mark]) .lucide-x { stroke-width: 2; }
 
 /* Keep hover defaults above rest utilities and below explicit hover/active utilities. */
 @layer utilities {
@@ -503,7 +682,7 @@
 }
 
 .leaderboard-row {
-  @apply rounded-theme border border-hairline bg-surface font-bold;
+  @apply rounded-theme border-2 border-hairline bg-surface font-bold;
   color: var(--game-fg);
 }
 
@@ -514,9 +693,10 @@ body {
 }
 
 @utility w-dialog { width: calc(100% - 2rem); }
+@utility gap-stage-counter { column-gap: 0.25em; }
 
 /* Auto margins centre the dialog without a persistent transform on fixed menus. */
-.dialog-center { inset: 0; height: fit-content; margin: auto; }
+.dialog-center { inset: 0; height: fit-content; margin: auto; border: 2px solid var(--ink); }
 
 /* An explicit size keeps title and actions in place, only the middle scrolls.
    From m on the dialog fills a phone. */
@@ -539,11 +719,10 @@ body {
 /* Zur PIN. Only the PIN screen moves the pupils. */
 .brand-word, .brand-word svg { display: block; width: 100%; height: 100%; }
 .brand-word .wort { fill: var(--wort, var(--ink)); }
-/* The entry stands on the dark ground of its scene, which body paints behind the landscape.
+/* The entry stands on the dark ground of its scene, which body paints behind the figures.
    Fields, menu, card and window are light: ink on them, also for the focus. */
-.entry, .entry-preview { color: var(--scene-fg); }
-.entry-preview { background: var(--scene-bg); }
 .entry {
+  color: var(--scene-fg);
   height: 100vh;
   font-variant-numeric: tabular-nums slashed-zero;
 }
@@ -551,7 +730,7 @@ body {
 .entry header, .entry footer {
   padding: 1rem clamp(1.125rem, 4vw, 4.25rem);
   font-size: .9375rem;
-  font-weight: 530;
+  font-weight: 600;
   color: var(--schaum);
 }
 .entry header { padding-top: max(1rem, env(safe-area-inset-top)); }
@@ -570,6 +749,8 @@ body {
   font: inherit;
 }
 .entry a, .entry header button {
+  text-decoration: underline 2px;
+  text-underline-offset: .25rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -577,15 +758,14 @@ body {
   min-width: 2.75rem;
   min-height: 2.75rem;
   line-height: 1.25;
-  border-radius: .5rem;
+  border-radius: var(--radius-theme);
 }
 .entry header svg, .entry footer svg, .entry-error svg { width: 1.125rem; height: 1.125rem; flex: none; }
 .entry header button svg:last-child { width: .9375rem; }
 .entry-info { position: absolute; right: 3vw; }
 .entry dialog, .entry-languages, .entry-reveal { color: var(--ink); }
-.entry dialog a { text-decoration: underline; }
 @media (hover: hover) {
-  .entry a:hover, .entry-send:hover { text-decoration: underline; text-underline-offset: .25rem; }
+  .entry-send:hover { text-decoration: underline 2px; text-underline-offset: .25rem; }
 }
 .entry-languages [data-state="checked"] { background: var(--surface-3); }
 .entry-languages [data-highlighted] { outline: 2px solid var(--ink); }
@@ -615,7 +795,7 @@ body {
   text-align: center;
 }
 .entry-brand .truncate { white-space: normal; overflow-wrap: anywhere; }
-.entry-brand img, .entry-preview img { background: var(--surface); border-radius: .5rem; }
+.entry-brand img { background: var(--surface); border-radius: var(--radius-sm); }
 .entry-brand img { height: 4.5rem; padding: .5rem .875rem; }
 .entry-body[data-pin] .pupil {
   transform: translate(var(--gaze, -7.5px), 6px);
@@ -624,7 +804,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .entry-body[data-pin] .pupil { transition: none !important; }
 }
-.entry-heading { font-size: 1.875rem; font-weight: 680; text-align: center; letter-spacing: -.035em; line-height: 1.17; }
+.entry-heading { font-size: 1.875rem; font-weight: 700; text-align: center; letter-spacing: -.035em; line-height: 1.17; }
+.entry-login .entry-heading { text-align: left; }
 .entry-pin { margin-top: 1.5625rem; }
 .entry-pin input:nth-child(3) { margin-right: .4375rem; }
 .entry-pin input, .entry-login input {
@@ -650,9 +831,9 @@ body {
 .entry-pin input:focus, .entry-login input:focus {
   border-color: transparent;
   box-shadow: none;
+  outline: 5px solid var(--sonne);
+  outline-offset: 0;
 }
-.entry-pin input:focus { outline: 5px solid var(--sonne); outline-offset: 0; }
-.entry-login input:focus { outline: 3px solid var(--ink); outline-offset: -3px; }
 .entry-pin input[aria-invalid], .entry-login input[aria-invalid] { border-color: var(--entry-error); }
 .entry-pin input[aria-invalid] { color: var(--entry-error); }
 .entry-error {
@@ -661,9 +842,9 @@ body {
   margin-top: .875rem;
   font-size: .9375rem;
   line-height: 1.25rem;
-  font-weight: 510;
+  font-weight: 500;
   padding: .5rem .75rem;
-  border-radius: .5rem;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
 }
@@ -672,12 +853,12 @@ body {
   width: 100%;
   min-height: 3.875rem;
   margin-top: 1.5rem;
-  border-radius: 2rem;
+  border-radius: var(--radius-theme);
   box-shadow: none;
   background: var(--sonne);
   color: var(--ink);
   font-size: 1.1875rem;
-  font-weight: 620;
+  font-weight: 600;
   letter-spacing: -.02em;
   transition: none;
 }
@@ -688,8 +869,8 @@ body {
 .entry[data-login] .entry-brand { width: 76%; margin-bottom: 2.25rem; }
 .entry-login { width: 100%; }
 .entry-login .entry-heading { margin-bottom: 1.375rem; font-size: 1.75rem; }
-.entry-login label { display: block; margin: 1rem 0 .375rem; font-weight: 560; font-size: .9375rem; }
-.entry-login input { min-height: 3.375rem; padding: .5rem .875rem; font-weight: 450; border-width: 1.5px; }
+.entry-login label { display: block; margin: 1rem 0 .375rem; font-weight: 600; font-size: .9375rem; }
+.entry-login input { min-height: 3.375rem; padding: .4375rem .8125rem; font-weight: 500; }
 .entry-login input[name=password] { padding-right: 3.5rem; }
 .entry-reveal { position: absolute; top: 50%; right: .3125rem; transform: translateY(-50%); }
 .entry-login .entry-send { min-height: 3.5rem; }
@@ -706,7 +887,7 @@ body {
   .entry-heading { font-size: 1.625rem; }
   .entry-login .entry-heading { font-size: 1.5rem; }
   .entry-pin { gap: .375rem; margin-top: 1.25rem; }
-  .entry-pin input { height: 4.125rem; border-radius: min(.8125rem, var(--radius-theme)); font-size: 2rem; }
+  .entry-pin input { height: 4.125rem; font-size: 2rem; border-radius: min(.8125rem, var(--radius-theme)); }
   .entry-pin input:nth-child(3) { margin-right: .3125rem; }
   .entry-send { margin-top: 1.25rem; min-height: 3.5rem; font-size: 1.125rem; }
 }
@@ -768,6 +949,61 @@ button:not(:disabled, [aria-disabled="true"]),
 .display-stage > section {
   width: 100%;
   height: 100%;
+}
+
+@layer components {
+  .stage-board {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    flex: 1 1 0%;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    /* Each field gets half unless the other needs more room to show its content. */
+    grid-template-rows: repeat(2, minmax(min-content, 1fr));
+    overflow: auto;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  .stage-board::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: var(--stage-line);
+    background: var(--ink);
+    pointer-events: none;
+  }
+
+  .stage-board[data-edge="auto"] {
+    grid-template-rows: auto minmax(min-content, 1fr);
+  }
+
+  .stage-board-field {
+    display: flex;
+    flex-direction: column;
+    gap: 1.6vh;
+    padding: 3vh var(--stage-pad);
+  }
+
+  .stage-board-below {
+    border-block-start: var(--stage-line) solid var(--ink);
+  }
+
+  .stage-board[data-orientation="vertical"] {
+    grid-template-columns: repeat(2, minmax(min-content, 1fr));
+    grid-template-rows: minmax(min-content, 1fr);
+  }
+
+  .stage-board[data-orientation="vertical"][data-edge="auto"] {
+    grid-template-columns: auto minmax(min-content, 1fr);
+  }
+
+  .stage-board[data-orientation="vertical"] > .stage-board-below {
+    border-block-start: 0;
+    border-inline-start: var(--stage-line) solid var(--ink);
+  }
 }
 
 /* Honour `prefers-reduced-motion` on the kiosk (e.g. photosensitive venues). */
@@ -885,6 +1121,15 @@ button:not(:disabled, [aria-disabled="true"]),
   }
 }
 
+.stage-podium-name.anim-balanced {
+  animation-name: stage-podium-cheer;
+}
+
+@keyframes stage-podium-cheer {
+  30% { transform: translateY(-4px); }
+  60% { transform: translateY(-8px); }
+}
+
 /*
  * Player slider (quiz range input). `appearance-none` on the input strips the
  * native track + thumb, so we must redraw both for every engine. Without these
@@ -904,7 +1149,7 @@ button:not(:disabled, [aria-disabled="true"]),
 /* WebKit / Blink (Safari, iOS, Chrome, old Android WebView) */
 .quiz-range::-webkit-slider-runnable-track {
   height: 0.75rem;
-  border-radius: 9999px;
+  border-radius: 0;
   background: var(--quiz-range-track);
 }
 .quiz-range::-webkit-slider-thumb {
@@ -915,14 +1160,13 @@ button:not(:disabled, [aria-disabled="true"]),
   border-radius: 9999px;
   background: var(--quiz-range-thumb, var(--answer-1));
   border: 3px solid var(--color-field-ink);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
   /* Vertically centre the thumb on the 0.75rem track. */
   margin-top: calc((0.75rem - var(--quiz-range-size)) / 2);
 }
 /* Firefox / Gecko */
 .quiz-range::-moz-range-track {
   height: 0.75rem;
-  border-radius: 9999px;
+  border-radius: 0;
   background: var(--quiz-range-track);
 }
 .quiz-range::-moz-range-thumb {
@@ -931,7 +1175,6 @@ button:not(:disabled, [aria-disabled="true"]),
   border: 3px solid var(--color-field-ink);
   border-radius: 9999px;
   background: var(--quiz-range-thumb, var(--answer-1));
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
 }
 .quiz-range:disabled {
   cursor: not-allowed;
@@ -966,7 +1209,6 @@ button:not(:disabled, [aria-disabled="true"]),
 }
 .console-scroll::-webkit-scrollbar-thumb,
 .nav-scroll::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
   background-color: var(--accent-tint);
   border: 2px solid transparent;
   background-clip: content-box;
@@ -1215,6 +1457,7 @@ button:not(:disabled, [aria-disabled="true"]),
 
 @supports not (translate: 0) {
   .-translate-x-1\/2,
+  .translate-x-0,
   .translate-x-0\.5,
   .translate-x-1,
   .translate-x-4,

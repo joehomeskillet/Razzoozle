@@ -8,6 +8,7 @@ import common from "../../../../../locales/de/common.json"
 import errors from "../../../../../locales/de/errors.json"
 import game from "../../../../../locales/de/game.json"
 import quizz from "../../../../../locales/de/quizz.json"
+import { PhoneSoloFrame } from "../PhoneSoloFrame"
 import { useSoloStore } from "../../../stores/solo"
 
 const i18n = createInstance()
@@ -43,6 +44,8 @@ export const show = (ui: ReactNode) => render(
     <div ref={node => { if (node) screen = node as unknown as Node }}>{ui}</div>
   </I18nextProvider>,
 )
+
+export const showQuestion = (ui: ReactNode) => show(ui && <PhoneSoloFrame current={1} total={2}>{ui}</PhoneSoloFrame>)
 
 /** Lets replies arrive. */
 export const settle = (run: () => unknown = () => {}) => act(async () => {

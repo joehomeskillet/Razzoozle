@@ -1,5 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { SharedResult } from "@razzoozle/common/types/game"
+import { gestureArt } from "@razzoozle/web/features/characters/art/gesture"
+import { recapArt } from "@razzoozle/web/features/characters/art/recap"
 import {
   cleanup,
   click,
@@ -11,9 +13,12 @@ import {
   setupDom,
   socketContextMock,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { avatarArt } from "@razzoozle/web/features/characters/art/avatar"
+import bee from "@razzoozle/web/assets/rz/avatar/rz-avatar-zoo-bee.svg?raw"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import SharePage, { shouldFireAwardReveal } from "./SharePage"
 
 // SSR regression suite for WP-KIT-14 (issue 917) — SharePage.tsx used to
@@ -41,7 +46,10 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useRouterState: () => "phone",
+}))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
   const { socketContextMock } = await import(
     "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
@@ -96,6 +104,8 @@ it("only reports a missing result for the matching server reply", async () => {
     expect(hasText("results:share.notFound")).toBe(false)
     await fire(EVENTS.RESULTS.SHARED_NOT_FOUND, "share-1")
     expect(hasText("results:share.notFound")).toBe(true)
+    // Raz and Zoo search for the missing result, and only for that one.
+    expect(findAll((props) => props["aria-hidden"] === "true" && props["data-figures"] === "duo")).toHaveLength(1)
   } finally {
     cleanup()
   }
@@ -152,26 +162,64 @@ describe("shouldFireAwardReveal (Confetti-Trigger-Bedingung)", () => {
   })
 })
 
-it("anchors the recap to the result area below the wordmark", async () => {
+it.each(["dicebear:people:ada", "dicebear:zoo:bee", "dicebear:zoo:bee.b3.l2.c1.m"])("shows a saved %s in the shared recap below the wordmark", async (winnerAvatar) => {
   const result: SharedResult = {
     id: "share-1",
     subject: "Quiz",
     date: "2026-12-25",
     players: [],
-    recap: { superlatives: [{ key: "most_correct", winnerName: "Ada", value: 3 }] },
+    recap: { superlatives: [{ key: "most_correct", winnerName: "Ada", winnerAvatar, value: 3 }] },
   }
   setupDom()
   try {
+    vi.stubGlobal("fetch", async () => new Response(bee))
     await renderDom(<SharePage id={result.id} />)
     await fire(EVENTS.RESULTS.SHARED_DATA, result)
 
     expect(hasText("Auszeichnungen")).toBe(true)
+    await act(() => vi.dynamicImportSettled())
+    const src = winnerAvatar === "dicebear:zoo:bee"
+      ? avatarArt.find(a => a.costume === "bee")!.src
+      : expect.stringContaining("data:image/svg+xml")
+    expect(findAll(p => p.src).map(p => p.src)).toContainEqual(src)
     const page = findAll(({ className }) => className?.startsWith?.("relative flex h-dvh"))[0]
     const [logo, content] = page.children.flat()
     expect(logo.type).toBe("h1")
     expect(content.props?.className?.split(" ")).toContain("relative")
   } finally {
     cleanup()
+  }
+})
+
+it("plays a masked shared recap with its supplied name and no victory gesture", async () => {
+  const result: SharedResult = {
+    id: "share-1",
+    subject: "Quiz",
+    date: "2026-12-25",
+    players: [],
+    recap: { superlatives: [{ key: "most_correct", winnerName: "Person 1", value: 3 }] },
+  }
+  setupDom()
+  const load = vi.spyOn(gestureArt.victory, "load")
+  try {
+    await renderDom(<SharePage id={result.id} />)
+    await fire(EVENTS.RESULTS.SHARED_DATA, result)
+
+    const images = findAll(({ src }) => src === recapArt.most_correct)
+    expect(images.map(({ alt }) => alt)).toEqual([""])
+    expect(hasText("Person 1")).toBe(true)
+    expect(findAll(({ src, alt }) => !!src && alt === "Person 1")).toHaveLength(0)
+
+    const next = button("game:recap.advance")
+    await act(() => next.onClick())
+    expect(hasText("Und jetzt: Das Podium")).toBe(true)
+    expect(load).not.toHaveBeenCalled()
+    const finish = button("game:recap.advance")
+    await act(() => finish.onClick())
+    expect(hasText("results:share.copyLink")).toBe(true)
+  } finally {
+    cleanup()
+    load.mockRestore()
   }
 })
 
@@ -190,6 +238,9 @@ it("shows the Flower Battle team ranks alongside the individual podium", async (
     },
   }
   setupDom()
+  // The team list measures its pictures, and this DOM has no layout.
+  const { theme } = useThemeStore.getState()
+  useThemeStore.setState({ theme: { ...theme, characterMode: "off" } })
   try {
     await renderDom(<SharePage id={result.id} />)
     await fire(EVENTS.RESULTS.SHARED_DATA, result)
@@ -202,6 +253,7 @@ it("shows the Flower Battle team ranks alongside the individual podium", async (
     expect(hasText("Red")).toBe(true)
     expect(hasText("Ada")).toBe(true)
   } finally {
+    useThemeStore.setState({ theme })
     cleanup()
   }
 })
@@ -227,6 +279,7 @@ it("renders the same rank for a four-way tie in a legacy shared result", async (
 
     const places = findAll(({ children }) => Array.isArray(children) && children[1] === "." && typeof children[0] === "number")
     expect(places.map(({ children }) => children[0])).toEqual([1, 1, 1, 1])
+    expect(findAll((props) => props.className?.includes?.("bg-accent text-accent-contrast-text"))).toHaveLength(4)
   } finally {
     cleanup()
   }

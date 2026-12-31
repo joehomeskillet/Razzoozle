@@ -440,7 +440,6 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
                 },
                 streak_after: result.streak,
                 last_points: result.points,
-                answered: result.answered,
             })
         })
         .collect();
@@ -463,7 +462,6 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
             &game.engine.last_round_rank_before,
             first_correct_id_for_manager,
             has_prior_round_for_manager,
-            razzoozle_engine::state::is_scored_question(question),
         )
     };
     let round_recap_opt_for_manager = if round_recap_for_manager.is_empty() {
@@ -523,6 +521,7 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
         } else {
             None
         },
+        segments: question.segments.clone(),
         correct_options: format_correct_options(question),
         correct_matches,
         correct_match_pairs,
@@ -750,7 +749,6 @@ pub async fn perform_reveal_and_broadcast(
                         },
                         streak_after: result.streak,
                         last_points: result.points,
-                        answered: result.answered,
                     })
                 })
                 .collect();
@@ -777,7 +775,6 @@ pub async fn perform_reveal_and_broadcast(
                     &game.engine.last_round_rank_before,
                     first_correct_id,
                     has_prior_round,
-                    razzoozle_engine::state::is_scored_question(&question),
                 )
             };
             let round_recap_opt = (!round_recap.is_empty()).then_some(round_recap);
@@ -1041,8 +1038,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reveal_counts_wrong_answers_only_for_scored_questions() {
-        for (kind, scored) in [("poll", false), ("confidence", false), ("choice", true)] {
+    async fn reveal_does_not_single_out_slow_or_wrong_players() {
+        for kind in ["poll", "confidence", "choice"] {
             let quiz = serde_json::json!({
                 "subject": "Recap",
                 "questions": [{
@@ -1074,18 +1071,14 @@ mod tests {
             };
             for awards in [&game.temp_round_recap, &manager.round_recap] {
                 let awards = awards.as_deref().unwrap_or_default();
-                assert_eq!(
-                    awards
-                        .iter()
-                        .any(|award| award.key
-                            == razzoozle_protocol::status::RoundRecapKey::MostWrong),
-                    scored,
+                use razzoozle_protocol::status::RoundRecapKey;
+                assert!(
+                    !awards.iter().any(|award| matches!(
+                        award.key,
+                        RoundRecapKey::MostWrong | RoundRecapKey::SlowestPlayer
+                    )),
                     "{kind}: {awards:?}"
                 );
-                assert!(awards
-                    .iter()
-                    .any(|award| award.key
-                        == razzoozle_protocol::status::RoundRecapKey::SlowestPlayer));
             }
         }
     }
@@ -1593,6 +1586,21 @@ mod tests {
     }
 
     #[test]
+    fn stage_fill_blank_reveal_keeps_authored_segments() {
+        use serde_json::json;
+
+        let game = game_with_quiz(
+            r#"{"subject":"Gaps","questions":[{"question":"Complete","type":"fill-blank","segments":[""," is ","."],"slots":[{"options":["Bern","Paris"],"correctIndex":0},{"options":["here","there"],"correctIndex":1}],"time":30,"cooldown":5}]}"#,
+        );
+        let GameStatus::ShowResponses(reveal) = build_manager_show_responses(&game) else {
+            panic!("expected ShowResponses");
+        };
+        let wire = json!(reveal);
+        assert_eq!(wire["segments"], json!(["", " is ", "."]));
+        assert_eq!(wire["correctOptions"], json!(["Bern", "there"]));
+    }
+
+    #[test]
     fn format_correct_matches_returns_matching_labels() {
         let q: Question = serde_json::from_str(
             r#"{"question":"Match","type":"matching","leftItems":[{"label":"France","options":["Paris","Lyon"],"correctIndex":0},{"label":"Italy","options":["Milan","Rome"],"correctIndex":1}],"time":30,"cooldown":5}"#,
@@ -1953,7 +1961,7 @@ mod tests {
 
         // Player answers correctly
         game.engine
-            .record_answer("client-1", None, None, None)
+            .record_answer("client-1", Some(1), None, None)
             .unwrap();
 
         let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));

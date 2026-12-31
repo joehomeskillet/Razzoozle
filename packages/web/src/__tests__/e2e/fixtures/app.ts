@@ -26,6 +26,7 @@ const PATHS = {
   player: `/party/${GAME_ID}`,
 }
 export const app = { html: "", js: "", css: "", offline: "" }
+const emittedSvg = new Map<string, string>()
 export const COLOR_MIX = "(color: color-mix(in srgb, red, blue))"
 /** Says on every page which branch of @supports is in force. */
 const PROBE = `<style>@supports ${COLOR_MIX} { :root { --contrast-pass: modern } }
@@ -124,9 +125,13 @@ export async function buildApp() {
   // A worker that has already built for another file starts over.
   app.js = ""
   app.css = ""
+  emittedSvg.clear()
   for (const file of bundle.output) {
     if (file.type === "chunk") app.js += file.code
     else if (file.fileName.endsWith(".css")) app.css += String(file.source)
+    else if (file.fileName.endsWith(".svg")) {
+      emittedSvg.set(`/${file.fileName}`, typeof file.source === "string" ? file.source : Buffer.from(file.source).toString())
+    }
   }
   app.html = (await readFile(join(WEB, "index.html"), "utf8")).replace("/src/main.tsx", "/app.js")
     .replace("</head>", `<link rel="stylesheet" href="/app.css">${PROBE}</head>`)
@@ -151,6 +156,8 @@ export async function serve(page: Page | BrowserContext) {
     const { pathname } = new URL(route.request().url())
     const file = files[pathname]
     if (file) return route.fulfill(file)
+    const svg = emittedSvg.get(pathname)
+    if (svg) return route.fulfill({ contentType: "image/svg+xml", body: svg })
     if (route.request().resourceType() === "document") {
       // Like rust/server/src/http/security_headers.rs: only our own pages may hold a page in a frame.
       return route.fulfill({ contentType: "text/html", headers: { "X-Frame-Options": "SAMEORIGIN" }, body: app.html })
@@ -184,16 +191,16 @@ function withoutWebgl(mode: Ansicht["webgl"]) {
 }
 
 /** Opens the view and waits until it is ready to be measured. */
-export async function open(page: Page, view: Ansicht, css = "", viewport = SIZES[view.audience]) {
+export async function open(page: Page, view: Ansicht, css = "", viewport = SIZES[view.audience], language = "de") {
   const { audience, status, data = {}, players = [], teams = false } = view
   await page.setViewportSize(viewport)
   await page.addInitScript(preparePage)
   await page.addInitScript(withoutWebgl, view.webgl)
   await view.beforeOpen?.(page)
-  await page.addInitScript((css) => {
-    localStorage.setItem("i18nextLng", "de")
+  await page.addInitScript(({ css, language }) => {
+    localStorage.setItem("i18nextLng", language)
     if (css) document.addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: css })))
-  }, css)
+  }, { css, language })
   await serve(page)
   await page.goto(ORIGIN + (view.path ?? PATHS[audience]))
 

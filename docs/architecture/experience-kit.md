@@ -39,7 +39,7 @@ packages/web/src/experiences/shared/
 │   └── *.test.ts                    # Preset + lifecycle tests
 │
 ├── hud/                     # HUD overlays (countdown, phase indicator, progress)
-│   ├── CountdownDisplay.tsx         # Circular timer (CSS + motion animation)
+│   ├── CountdownDisplay.tsx         # Shared TimeBar in a game-world HUD
 │   ├── PhaseIndicator.tsx           # Round/phase label display
 │   ├── StatusBanner.tsx             # Toast-style status messages
 │   ├── RoundProgress.tsx            # Round progress bar
@@ -184,6 +184,15 @@ await celebrationService.dispatch(
 - `"center-salvo"` → center burst with custom colors
 - `"award-reveal"` → full-screen non-recycling burst
 - `"game-win"` → podium full-screen celebration
+
+### Game-world results on the projector
+
+[`FinalePresenter`](../../packages/web/src/features/game/components/display/FinalePresenter.tsx)
+switches between the game-world results and the overall standings. Flower
+Battle, Pyramid Climb and Deep Sea use the same
+[`WorldStandings`](../../packages/web/src/features/game/components/display/WorldStandings.tsx)
+board to show place, name and the points that decide the ranking. Equal scores
+share a place. Classic keeps its own podium and awards recap.
 
 ### `EffectRegistry.register(presetId, handler)`
 
@@ -450,8 +459,8 @@ pnpm tokens:ai-audit
 
 **Suites:**
 - `e2e/achievement-unlock.e2e.ts` — Badge animation + confetti integration
-- `e2e/podium.e2e.ts` — Countdown sequence, leaderboard stagger
-- `e2e/result.e2e.ts` — Result reveal + medal sequence
+- [`e2e/game-end.spec.ts`](../../e2e/game-end.spec.ts) — Final results, standings and classic podium
+- [`standingsBounds.spec.ts`](../../packages/web/src/__tests__/e2e/standingsBounds.spec.ts) — Layout of standings and trophy tiles on the host and projector
 
 ---
 

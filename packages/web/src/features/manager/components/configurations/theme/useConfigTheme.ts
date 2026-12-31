@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import { DEFAULT_THEME, getCustomAppTitle, type Theme } from "@razzoozle/common/types/theme"
+import { resolveCharacterMode } from "@razzoozle/web/features/characters/useCharacters"
 import {
   useEvent,
   useSocket,
@@ -15,7 +16,7 @@ import { useTranslation } from "react-i18next"
 import { sendFile, UPLOAD_TIMEOUT_MS, useAckQueue, type AckRequest } from "../useAckQueue"
 import { effectiveMainColor } from "./mainColor"
 
-type Settings = Pick<Theme, "logo" | "colorPrimary" | "soundMode" | "motionMode">
+type Settings = Pick<Theme, "logo" | "colorPrimary" | "soundMode" | "motionMode" | "characterMode">
 
 /** What this editor changes on the design of the server, or on the original once that is chosen. */
 interface Edit {
@@ -45,9 +46,9 @@ const isSame = (a: unknown, b: unknown): boolean => {
 
 /** Whether something differs from the original that this editor does not show. */
 const isCustomized = (theme: Theme) => {
-  const { logo, colorPrimary, soundMode, motionMode, designVersion, skeletonVersion } = DEFAULT_THEME
+  const { logo, colorPrimary, soundMode, motionMode, characterMode, designVersion, skeletonVersion } = DEFAULT_THEME
   return !isSame({
-    ...theme, logo, colorPrimary, soundMode, motionMode, designVersion,
+    ...theme, logo, colorPrimary, soundMode, motionMode, characterMode, designVersion,
     // Only counts how often the files were saved. The switches say whether they are in use.
     skeletonVersion,
     appTitle: getCustomAppTitle(theme.appTitle),
@@ -143,6 +144,12 @@ export const useConfigTheme = () => {
       for (const key of Object.keys(changes) as (keyof Settings)[]) {
         if (isSame(changes[key], base[key])) delete changes[key]
       }
+      if (
+        base.characterMode === undefined &&
+        patch.characterMode === resolveCharacterMode({ ...base, ...changes, characterMode: undefined })
+      ) {
+        delete changes.characterMode
+      }
       return { ...current, changes }
     })
   }
@@ -204,7 +211,12 @@ export const useConfigTheme = () => {
         if (signal.aborted) return
         // Leaving has discarded what was not sent yet.
         if (left.current) fail("errors:connection.interrupted")
-        else if (sending) socket.emit(EVENTS.MANAGER.SET_THEME, withEdit(newest, sending))
+        else if (sending) {
+          const theme = withEdit(newest, sending)
+          socket.emit(EVENTS.MANAGER.SET_THEME, sending.original && theme.characterMode === undefined
+            ? { ...theme, resetCharacterMode: true }
+            : theme)
+        }
         else fail("errors:theme.uploadFailed")
       },
       // The queue outlives the editor, so the store follows even after a tab change.

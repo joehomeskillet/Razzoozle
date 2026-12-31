@@ -111,7 +111,7 @@ const ResultModalTable = ({ onOpenPerson }: { onOpenPerson?: (key: string) => vo
         <div
           ref={headRef}
           role="rowgroup"
-          className="sticky top-0 z-20 overflow-hidden bg-surface-2 shadow-flat"
+          className="sticky top-0 z-20 overflow-hidden bg-surface-2"
         >
           <table role="presentation" className={tableClass}>
             {columns}

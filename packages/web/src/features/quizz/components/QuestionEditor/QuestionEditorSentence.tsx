@@ -151,7 +151,7 @@ const QuestionEditorSentence = () => {
             {filledChunks.map((chunk, i) => (
               <span
                 key={i}
-                className="inline-flex max-w-full items-center rounded-full wrap-anywhere bg-surface-3 px-3 py-1 text-sm text-ink-muted"
+                className="inline-flex max-w-full items-center rounded-sm wrap-anywhere bg-surface-3 px-3 py-1 text-sm text-ink-muted"
               >
                 <RichText text={chunk} plainFallback />
               </span>

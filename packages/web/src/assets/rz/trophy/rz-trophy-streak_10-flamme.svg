@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" data-rz-character="trophy">
+
+<path d="M96 256C85.91999999999999 121.44 119.52000000000001 24 180 24C240.48 24 274.08000000000004 121.44 264 256Z" fill="#FF9A49"/><g transform="translate(180 76) scale(0.92)"><g data-rz-part="eyes"><g transform="translate(0 0)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><path d="M-21 6C-13 -12 13 -12 21 6" fill="none" stroke="#0D3046" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><path d="M-21 6C-13 -12 13 -12 21 6" fill="none" stroke="#0D3046" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+</g>
+</g>
+<g transform="translate(-14 82) scale(0.66)"><path d="M140 14L208 102L208 182L164 242L92 242L48 182L48 108L82 70L104 112Z" fill="#0D3046"/><path d="M130 136L164 180L148 218L108 218L92 182Z" fill="#FFCA3D"/></g>
+<g data-rz-part="marks"><rect x="14" y="14" width="22" height="22" fill="#0D3046"/><rect x="45" y="14" width="22" height="22" fill="#0D3046"/><rect x="76" y="14" width="22" height="22" fill="#0D3046"/><rect x="107" y="14" width="22" height="22" fill="#0D3046"/></g>
+
+</svg>

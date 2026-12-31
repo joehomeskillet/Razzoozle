@@ -240,7 +240,11 @@ fn cache_final_results(game: &mut Game) {
     };
     game.final_results_projection = Some(project_final_results(
         &finished,
-        game.flower_battle_winner_team_ids.clone(),
+        if game.deep_sea_failed {
+            Some(Vec::new())
+        } else {
+            game.flower_battle_winner_team_ids.clone()
+        },
     ));
     game.terminal_view = Some(TerminalViewKind::FinalResults);
 }
@@ -2486,6 +2490,7 @@ pub(crate) mod tests {
                 match_mode: None,
                 chunks: None,
                 correct_chunks: None,
+                segments: None,
                 correct_options: None,
                 correct_matches: None,
                 correct_match_pairs: None,
@@ -2739,6 +2744,7 @@ pub(crate) mod tests {
             match_mode: None,
             chunks: None,
             correct_chunks: None,
+            segments: None,
             correct_options: None,
             correct_matches: None,
             correct_match_pairs: None,

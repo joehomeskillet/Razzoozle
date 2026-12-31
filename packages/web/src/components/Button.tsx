@@ -1,4 +1,3 @@
-import clsx from "clsx"
 import type { ButtonHTMLAttributes, PropsWithChildren } from "react"
 import { Children, forwardRef, isValidElement } from "react"
 import { twMerge } from "@razzoozle/web/utils/twMerge"
@@ -25,11 +24,11 @@ const variantClasses: Record<ButtonVariant, string> = {
     "in-[.console-shell]:disabled:bg-surface-3 in-[.console-shell]:disabled:text-ink-medium " +
     "in-[.console-shell]:disabled:opacity-100",
   secondary:
-    "button-secondary border border-hairline bg-surface text-ink-muted active:bg-surface-3",
+    "button-secondary border-2 border-hairline bg-surface text-ink-muted active:bg-surface-3",
   // Neutral action on the player stage. secondary's console ink and surface
   // washes stay off the field (design.md 8.D).
   stage:
-    "button-stage border border-hairline bg-surface text-field-ink active:brightness-95",
+    "button-stage border-2 border-hairline bg-surface text-field-ink active:brightness-95",
   // The console uses its pinned status pair for destructive actions (D6).
   danger:
     "button-danger bg-button-danger text-surface in-[.console-shell]:text-status-offline-text active:bg-danger-pressed",
@@ -47,9 +46,17 @@ const sizeClasses: Record<ButtonSize, string> = {
   icon: "size-11 p-0",
 }
 
+// Keep the same text box when the border grows from 1 to 2 px.
+const borderedPadding = { sm: "px-2.75 py-1.75", md: "px-3.75 py-1.75", lg: "px-5.75 py-1.75", icon: "" }
+
 /** The look of a Button for a link, which stays a link. */
 export const buttonClass = (variant: ButtonVariant, size: ButtonSize, className?: string) =>
-  twMerge(baseClasses, "text-center", variantClasses[variant], sizeClasses[size], className)
+  twMerge(
+    baseClasses, "text-center", variantClasses[variant], sizeClasses[size],
+    variant === "ghost" && size !== "icon" && "underline decoration-2 underline-offset-4",
+    (variant === "secondary" || variant === "stage") && !className?.split(/\s+/).includes("border-0") && borderedPadding[size],
+    className,
+  )
 
 const Button = forwardRef<HTMLButtonElement, Props>(
   (
@@ -67,15 +74,12 @@ const Button = forwardRef<HTMLButtonElement, Props>(
     return (
       <button
         ref={ref}
-        className={twMerge(
-          clsx(
-            baseClasses,
-            variantClasses[variant],
-            sizeClasses[size],
-            otherProps.disabled || String(otherProps["aria-disabled"]) === "true"
-              ? className?.split(/\s+/).filter((name) => !name.includes("hover:")).join(" ")
-              : className,
-          ),
+        className={buttonClass(
+          variant,
+          size,
+          otherProps.disabled || String(otherProps["aria-disabled"]) === "true"
+            ? className?.split(/\s+/).filter((name) => !name.includes("hover:")).join(" ")
+            : className,
         )}
         {...otherProps}
       >

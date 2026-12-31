@@ -413,7 +413,7 @@ const QuestionEditorAIAssist = () => {
             )}
 
             {!pendingResult && DISTRACTOR_TYPES.includes(currentType) && (
-              <section className="flex flex-col items-start gap-2 border-t border-hairline pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
+              <section className="flex flex-col items-start gap-2 border-t-2 border-hairline pt-3.75 sm:border-t-0 sm:border-l-2 sm:pt-0 sm:pl-3.75">
                 <h3 className="text-base font-semibold text-ink">{t("manager:ai.generate.distractors")}</h3>
                 <p className="text-sm text-ink-subtle">
                   {freeSlots.length === 0

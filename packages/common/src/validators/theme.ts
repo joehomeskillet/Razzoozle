@@ -17,9 +17,7 @@ const assetRef = z
   )
   .nullable()
 
-// Per-slot animated background config. Defaults reproduce the current look
-// (CreamBackdrop, full speed/intensity, all 12 floating icons) so this is a
-// visual no-op until the manager UI changes it.
+// Keep the per-slot animation defaults compatible with saved themes.
 const animatedBg = z
   .object({
     type: z.enum(["none", "creamBackdrop"]).default("creamBackdrop"),
@@ -36,6 +34,7 @@ export const themeValidator = z.object({
   designVersion: z.number().int().optional(),
   soundMode: z.enum(["off", "quiet", "normal"]).default("normal"),
   motionMode: z.enum(["off", "calm", "normal"]).default("normal"),
+  characterMode: z.enum(["off", "reduced", "full"]).optional(),
   colorPrimary: hexColor,
   colorSecondary: hexColor,
   colorText: hexColor.default("#ffffff"),

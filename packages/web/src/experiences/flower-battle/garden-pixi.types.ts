@@ -179,7 +179,7 @@ export interface GardenBattleCanvasHostProps {
 
 /**
  * Semantic canvas clear color — sky token so any uncovered pixel matches the
- * garden sky (avoids cream/white flash between layers or on cover-crop edges).
+ * garden sky (avoids a flash between layers or on cover-crop edges).
  * Resolved to a Pixi 0xRRGGBB via resolveThemeTokenColor before Application init.
  * Explicit numeric `options.background` bypasses this lookup.
  */

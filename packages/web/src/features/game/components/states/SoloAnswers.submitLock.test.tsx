@@ -3,7 +3,7 @@ import { cleanup, findAll } from "@razzoozle/web/features/quizz/components/__tes
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { loadAnswerField } from "../../phone/answers/PhoneAnswers"
 import { PhoneSoloQuestion } from "../../phone/solo/PhoneSoloQuestion"
-import { allById, ask, byId, cities, open, settle, setupSolo, show, tap, text } from "../../phone/solo/__tests__/soloHarness"
+import { allById, ask, byId, cities, open, settle, setupSolo, showQuestion as show, tap, text } from "../../phone/solo/__tests__/soloHarness"
 import { useSoloStore, type CheckAnswerOutcome } from "../../stores/solo"
 import errors from "../../../../locales/de/errors.json"
 

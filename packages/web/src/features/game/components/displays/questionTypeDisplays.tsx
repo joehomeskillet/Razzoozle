@@ -20,6 +20,7 @@ import { WordCloudResponsesDisplay } from "./WordCloudResponsesDisplay"
 import { SequencingDisplay } from "./SequencingDisplay"
 
 export interface ResponsesDisplayProps {
+  stage?: boolean
   question: string
   responses: Record<number, number>
   solutions: number[]
@@ -37,6 +38,7 @@ export interface ResponsesDisplayProps {
   correctOrder?: string[]
   items?: SequencingItem[]
   correctTokenPos?: { token: string; pos: string }[]
+  segments?: string[]
   correctOptions?: string[]
   correctMatches?: string[]
   correctMatchPairs?: [left: string, right: string][]
@@ -60,15 +62,17 @@ export type QuestionTypeDisplay = (
  */
 function ResultShell({
   children,
+  stage,
   maxWidthClass = "max-w-3xl lg:max-w-[max(48rem,56vw)]",
 }: {
   children: ReactNode
+  stage?: boolean
   maxWidthClass?: string
 }) {
   const reveal = useReveal()
   return (
     <motion.div
-      className={`mx-auto flex w-full ${maxWidthClass} flex-col items-center gap-4 px-4`}
+      className={stage ? "flex min-h-0 w-full flex-1 flex-col" : `mx-auto flex w-full ${maxWidthClass} flex-col items-center gap-4 px-4`}
       variants={reveal.container()}
       initial="hidden"
       animate="visible"
@@ -97,7 +101,7 @@ const answerDistribution: QuestionTypeDisplay = (props) => (
 // fallback for this edge case is unchanged.
 const mathematikWortarten: QuestionTypeDisplay = (props) =>
   props.correctAnswer ? (
-    <MathematikWortartenDisplay correctAnswer={props.correctAnswer} />
+    <MathematikWortartenDisplay correctAnswer={props.correctAnswer} stage={props.stage} />
   ) : (
     answerDistribution(props)
   )
@@ -113,6 +117,7 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
       correctChunks={props.correctChunks}
       isTypeAnswer={true}
       isSentenceBuilder={false}
+      stage={props.stage}
     />
   ),
   "sentence-builder": (props) => (
@@ -123,10 +128,11 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
       correctChunks={props.correctChunks}
       isTypeAnswer={false}
       isSentenceBuilder={true}
+      stage={props.stage}
     />
   ),
   brainstorm: (props) => (
-    <BrainstormDisplay textResponses={props.textResponses} />
+    <BrainstormDisplay textResponses={props.textResponses} stage={props.stage} />
   ),
   // SliderValueDisplay.correct is required (number | string); the server
   // always populates `correct` on SHOW_RESPONSES for slider questions (the
@@ -137,47 +143,50 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
       correct={props.correct!}
       unit={props.unit}
       averageGuess={props.averageGuess}
+      stage={props.stage}
     />
   ),
   mathematik: mathematikWortarten,
   wortarten: (props) => props.correctTokenPos?.length ? (
-    <ResultShell maxWidthClass="max-w-7xl lg:max-w-[85vw]">
-      <AnswerRevealPanel variant="tokenPos" tokenPos={props.correctTokenPos} />
+    <ResultShell stage={props.stage} maxWidthClass="max-w-7xl lg:max-w-[85vw]">
+      <AnswerRevealPanel variant="tokenPos" tokenPos={props.correctTokenPos} stage={props.stage} />
     </ResultShell>
   ) : mathematikWortarten(props),
   "fill-blank": (props) => (
-    <ResultShell>
-      <FillBlankDisplay correctOptions={props.correctOptions} />
+    <ResultShell stage={props.stage}>
+      <FillBlankDisplay correctOptions={props.correctOptions} segments={props.segments} stage={props.stage} />
     </ResultShell>
   ),
   matching: (props) => (
-    <ResultShell>
+    <ResultShell stage={props.stage}>
       <MatchingDisplay
         correctMatches={props.correctMatches}
         correctMatchPairs={props.correctMatchPairs}
         correctAnswer={props.correctAnswer}
+        stage={props.stage}
       />
     </ResultShell>
   ),
   "drop-pin": (props) => (
-    <ResultShell>
+    <ResultShell stage={props.stage}>
       <DropPinDisplay
         dropPin={props.dropPin}
         media={props.media}
         correctAnswer={props.correctAnswer}
         correctHotspotIndex={props.correctHotspotIndex}
+        stage={props.stage}
       />
     </ResultShell>
   ),
   sequencing: (props) => (
-    <ResultShell>
-      <SequencingDisplay correctOrder={props.correctOrder} items={props.items} />
+    <ResultShell stage={props.stage}>
+      <SequencingDisplay correctOrder={props.correctOrder} items={props.items} stage={props.stage} />
     </ResultShell>
   ),
   "word-cloud": (props) => (
-    <WordCloudResponsesDisplay textResponses={props.textResponses} />
+    <WordCloudResponsesDisplay textResponses={props.textResponses} stage={props.stage} />
   ),
-  "micro-lesson": (props) => <MicroLessonDisplay answers={props.answers} />,
+  "micro-lesson": (props) => <MicroLessonDisplay answers={props.answers} stage={props.stage} />,
   // Classic answer-array + bar-chart types (today's ternary catch-all).
   choice: answerDistribution,
   boolean: answerDistribution,

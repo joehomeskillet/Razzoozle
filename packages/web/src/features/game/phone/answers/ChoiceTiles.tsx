@@ -122,13 +122,13 @@ export function AnswerTiles({
                   own && "bg-ink",
                 )}
               >
-                {own && <Check aria-hidden className="size-full stroke-4 text-surface" />}
+                {own && <Check aria-hidden className="size-full text-surface" />}
               </span>
             ) : Mark && (
               <Mark
                 aria-hidden
                 className={clsx(
-                  "absolute inset-y-0 right-2 my-auto size-5 stroke-4 group-data-stacked/tiles:right-5 group-data-stacked/tiles:size-6.5",
+                  "absolute inset-y-0 right-2 my-auto size-5 group-data-stacked/tiles:right-5 group-data-stacked/tiles:size-6.5",
                   wrong && "text-state-wrong",
                 )}
               />

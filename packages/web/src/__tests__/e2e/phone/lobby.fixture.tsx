@@ -11,18 +11,14 @@ import { PhoneWait } from "../../../features/game/phone/states/PhoneWait"
 import { usePlayerStore } from "../../../features/game/stores/player"
 import { useQuestionStore } from "../../../features/game/stores/question"
 import { useScene, type Scene } from "../../../features/theme/scene"
-import commonDe from "../../../locales/de/common.json"
-import gameDe from "../../../locales/de/game.json"
-import commonFr from "../../../locales/fr/common.json"
-import gameFr from "../../../locales/fr/game.json"
+import { resources } from "./locales"
 
 const { lang, dataset } = document.documentElement
 const french = lang === "fr"
 const long = dataset.phoneRun === "long"
 const i18n = createInstance()
 void i18n.init({
-  lng: lang, initAsync: false, interpolation: { escapeValue: false },
-  resources: { de: { game: gameDe, common: commonDe }, fr: { game: gameFr, common: commonFr } },
+  lng: lang, initAsync: false, interpolation: { escapeValue: false }, resources,
 })
 
 const name = long ? "W".repeat(40) : "Lena"
@@ -65,6 +61,8 @@ const media = {
 const animal = french ? "Quel animal vois-tu sur cette image ?" : "Welches Tier ist hier abgebildet?"
 
 const refuse = () => document.querySelector<HTMLButtonElement>('[data-team="yellow"]')!.click()
+/** The server has given a team while the choice is open. */
+const give = () => answer({ leaderboard: [...teamRoster, { username: name, teamId: "yellow" }].map((player, i, all) => ({ ...player, id: i === all.length - 1 ? "me" : player.username })) })
 /** A photo that is still being read. */
 const upload = () => {
   HTMLImageElement.prototype.decode = () => new Promise(() => {})
@@ -105,6 +103,7 @@ export const boards = {
   "44-uploading": board("lobby", <AvatarPicker board onDone={() => {}} />, { act: upload }),
   "45-teams": board("lobby", <PhoneWait data={teams} />),
   "45-refused": board("lobby", <PhoneWait data={teams} />, { act: refuse }),
+  "45-own": board("lobby", <PhoneWait data={teams} />, { act: give }),
   "46-team": board("lobby", <PhoneWait data={{ ...teams, teamAssignment: "auto" }} />, { teamId: "yellow" }),
   "47-countdown": board("lobby", <PhoneStart data={{ time: 3, subject, questionCount: 12 }} />),
   "48-read": board("question", <PhoneRead data={{ question, cooldown: 3, bonus: true }} />),

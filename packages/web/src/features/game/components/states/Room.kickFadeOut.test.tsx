@@ -1,10 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import { STATUS } from "@razzoozle/common/types/game/status"
-import RejoinQrDialog from "@razzoozle/web/features/game/components/GameWrapper/RejoinQrDialog"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { reply, sent as emitted } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import {
-  button,
   cleanup,
   click,
   find,
@@ -47,6 +44,7 @@ vi.mock("react-i18next", async () =>
   (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock)
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
   (await import("@razzoozle/web/features/manager/components/configurations/testHarness")).socketContext)
+vi.mock("@razzoozle/web/features/characters/useCharacters", () => ({ useCharacters: () => "off" }))
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({ theme: {} }),
 }))
@@ -101,9 +99,4 @@ it("removes the child on their new connection when the dialog was already open",
   void click(byTestId("kick-confirm-btn"))
 
   expect(emitted(EVENTS.MANAGER.KICK_PLAYER)).toEqual([{ gameId: "game-1", playerId: "p2" }])
-})
-
-it("resumes the game only from the open rejoin dialog", () => {
-  render(<RejoinQrDialog inviteCode="123456" statusName={STATUS.PAUSED} />)
-  expect(button("game:pause.resumeGame").disabled).toBe(true)
 })

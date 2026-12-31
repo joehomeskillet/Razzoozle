@@ -94,7 +94,7 @@ const MediaCard = ({
               : "border-line bg-surface/90 text-transparent",
           )}
         >
-          <Check className="size-4" strokeWidth={3} aria-hidden />
+          <Check className="size-4" aria-hidden />
         </span>
       </Button>
 

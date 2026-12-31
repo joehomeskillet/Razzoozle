@@ -196,7 +196,7 @@ export function PyramidConfidenceSelector({
               disabled={cardsDisabled}
               onClick={() => handleSelect(level)}
               className={clsx(
-                "relative rounded-theme border border-hairline px-2 py-3 text-sm font-semibold transition-colors",
+                "relative rounded-theme border-2 border-hairline px-1.75 py-2.75 text-sm font-semibold transition-colors",
                 // Stage ink, not the themeable accent: the ring must stay visible on white.
                 isSelected && "ring-2 ring-game-fg",
                 cardsDisabled ? "cursor-not-allowed bg-surface-3 text-ink-muted" : "bg-surface text-ink",
@@ -207,7 +207,6 @@ export function PyramidConfidenceSelector({
                 <Check
                   aria-hidden="true"
                   data-testid={`pyramid-confidence-${level}-check`}
-                  strokeWidth={3}
                   className="absolute top-1 right-1 size-3.5"
                 />
               )}

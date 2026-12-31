@@ -3,7 +3,6 @@
 //! Phase 1 of the TS->Rust port. Ground truth:
 //! - packages/common/src/constants.ts (event strings)
 //! - packages/common/src/types/game/{socket,status}.ts (payload shapes)
-//! - docs/rust-port-event-inventory.md (event inventory)
 
 pub mod constants;
 pub mod experience;

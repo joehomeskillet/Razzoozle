@@ -92,6 +92,36 @@
     "uploadFailed": "No se pudo leer esa imagen",
     "previewSelected": "Avatar seleccionado",
     "uploadHint": "Opcional. Toda la clase verá tu imagen.",
+    "figures": {
+      "raz": {
+        "beanie": "Raz con gorro de lana",
+        "bunny": "Raz de conejo",
+        "cat": "Raz de gato",
+        "chef": "Raz con gorro de chef",
+        "dragon": "Raz de dragón",
+        "headphones": "Raz con auriculares",
+        "pirate": "Raz de pirata",
+        "punk": "Raz de punk",
+        "robot": "Raz de robot",
+        "snorkel": "Raz con tubo de buceo",
+        "space": "Raz de astronauta",
+        "sport": "Raz con cinta deportiva"
+      },
+      "zoo": {
+        "bee": "Zoo de abeja",
+        "crown": "Zoo con corona",
+        "explorer": "Zoo con sombrero de explorador",
+        "flowers": "Zoo con corona de flores",
+        "hero": "Zoo de superhéroe",
+        "magic": "Zoo con sombrero de mago",
+        "mushroom": "Zoo de seta",
+        "pilot": "Zoo con gafas de aviador",
+        "ramen": "Zoo con ramen",
+        "shark": "Zoo de tiburón",
+        "sleepy": "Zoo con gorro de dormir",
+        "viking": "Zoo con casco vikingo"
+      }
+    },
     "style": {
       "bottts": "Robots",
       "thumbs": "Pulgares",
@@ -198,6 +228,8 @@
     "trophies": "Mis trofeos"
   },
   "recap": {
+    "places_one": "{{count}} puesto",
+    "places_other": "{{count}} puestos",
     "myCard": {
       "seconds": "{{value}} s"
     },
@@ -437,7 +469,6 @@
         "label": "Hacer bajar",
         "description": "Haz bajar un escalón a otro equipo."
       },
-      "collected": "¡Has recogido {{item}}! ({{amount}})",
       "denied": "{{item}}: no ha funcionado.",
       "applied": "{{item}}: ¡usado!"
     },
@@ -465,7 +496,7 @@
     }
   },
   "finalResults": {
-    "pyramidRanking": "El puesto depende de los puntos de todo el equipo. El escalón depende de la media por niño. Las apuestas y los objetos pueden cambiarlo.",
+    "pyramidRanking": "Puesto: puntos del equipo. Escalón: media por persona. Las apuestas y los objetos pueden cambiarlo.",
     "flowerRanking": "Al final gana la flor más alta. A igual nivel, deciden los puntos. Si empatan, ganan juntos.",
     "flowerNoWinner": "Nivel de la flor, luego puntos. Si empatan, ganan juntos.",
     "standings": "Clasificación",
@@ -492,7 +523,9 @@
   },
   "assignments": {
     "quizAndClass": "{{quiz}} · {{className}}",
-    "quizQuestionCount": "{{quiz}} · {{count}} preguntas",
+    "questionUnit_one": "pregunta",
+    "questionUnit_other": "preguntas",
+    "scorePercent": "{{percent}} %",
     "dueBy": "Entrega hasta el {{date}}",
     "dueAt": "Entrega hasta las {{time}}",
     "noDeadline": "Sin fecha de entrega",
@@ -537,6 +570,11 @@
     "overview": "Volver al resumen"
   },
   "stage": {
+    "allWordsOnPhone": "Todas las palabras están en tu móvil",
+    "typeAnswer": "Escribe tu respuesta en el móvil.",
+    "typeNumber": "Escribe el número en el móvil.",
+    "typeWord": "Escribe una palabra en el móvil.",
+    "typeIdea": "Escribe tu idea en el móvil.",
     "choices": "Para elegir"
   },
   "phone": {
@@ -829,7 +867,7 @@
       "number": "{{value}}",
       "rank": "Puesto {{rank}}",
       "rankUp": "Del puesto {{from}} al {{to}}",
-      "jokers": "Nuevos · {{items}}",
+      "jokers": "Nuevo: {{items}}",
       "newTrophy": "{{name}} · Nuevo trofeo",
       "total_one": "{{n}} punto",
       "total_other": "{{n}} puntos",

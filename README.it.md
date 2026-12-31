@@ -25,6 +25,8 @@
 
 Razzoozle è una piattaforma di quiz in tempo reale self-hosted per aule, eventi e serate di gioco. Un conduttore apre una partita sul grande schermo, i giocatori si uniscono dai loro telefoni con un PIN e le risposte corrette più veloci ottengono più punti. È un fork amichevole di [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) con una scheda Design per il conduttore, gamification, gioco in squadra e in solitaria, e immagini IA locali — mantenendo l'esperienza classica del presentatore di tessere colorate + telefono.
 
+Nella versione 10.4, Raz, la scheda delle domande turchese, e Zoo, la cupola arancione, sostituiscono il lago di montagna. Compaiono sul bordo della pagina iniziale, della sala d’attesa e di alcune schermate di gioco. Telefono e proiettore condividono superfici piatte, angoli netti e separatori ben visibili.
+
 > Progetto open source indipendente. Non affiliato a, approvato da, o collegato a Kahoot!® o qualsiasi altra piattaforma commerciale di quiz.
 
 ---
@@ -56,7 +58,7 @@ Apri `http://localhost:3000/manager` e accedi con l’amministratore iniziale. C
 Usa [docker-compose.yaml](docker-compose.yaml) per PostgreSQL (`postgres:16.4-alpine`), il servizio `migrate` da eseguire una sola volta e il servizio `app` (associato a una porta loopback effimera su `127.0.0.1` per la porta interna `3020`; verificabile con `docker compose port app 3020`). Segui la guida al **[self-hosting](docs/Self-Hosting.md)** per configurare l’account amministratore iniziale e il proxy inverso. Prima di avviare i servizi con un database esistente, eseguine il backup e [verifica il registro delle migrazioni](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases).
 
 <div align="center">
-<img src="docs/screenshots/start.webp" width="680" alt="Schermata di avvio dell'host che mostra il PIN della partita e il codice QR per i giocatori" />
+<img src="docs/screenshots/start.webp" width="680" alt="Sala d’attesa dell’host con il PIN della partita e il codice QR" />
 </div>
 
 Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socket.io/` come `/socket.io/`. L’accesso diretto alla porta del server può caricare la pagina. La riscrittura è necessaria per partecipare alle partite e gestirle in diretta.
@@ -67,11 +69,11 @@ Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socke
 
 | | Caratteristica |
 | --- | --- |
-| 🎨 | **Scheda Design** — logo, colore principale, suono e movimento con anteprima di proiettore e telefono. I colori troppo chiari per un testo leggibile vengono scuriti. |
+| 🎨 | **Scheda Design** — logo, colore principale, suono, movimento e personaggi con anteprima di proiettore e telefono. I colori troppo chiari per un testo leggibile vengono scuriti. |
 | ▲ ◆ ● ■ | Il [manifesto del design](docs/design/MANIFEST.md) spiega come riconoscere le stesse risposte sul telefono e sul grande schermo. |
-| 🎯 | **Schermi di gioco fedeli a Kahoot** — tessere di risposta con le icone di forma classiche (triangolo / diamante / cerchio / quadrato), conto alla rovescia, contatore di risposte ricevute e podio animato. |
-| 🧑‍🎨 | **Avatar dei giocatori** — ogni giocatore ottiene un avatar DiceBear generato (scegli uno stile + rinnova o carica il tuo); gli avatar circondano il codice QR nella lobby e appaiono su classifiche, podio e premi. |
-| 🏆 | **Gamification** — 13 successi, medaglie, serie, coriandoli e campanelli sonori, più una galleria di trofei personale. |
+| 🎯 | **Schermate di gioco** — il proiettore riprende la disposizione del telefono, con la domanda sopra le tessere di risposta e una barra del tempo. Nelle domande a scelta, le stesse forme identificano le risposte sui due schermi. |
+| 🧑‍🎨 | **Avatar dei giocatori** — per impostazione predefinita ogni giocatore riceve un avatar di Raz o Zoo, in vari colori e con accessori. Gli avatar appaiono nella sala d’attesa, nella classifica, sul podio e nei premi. |
+| 🏆 | **Trofei** — 13 traguardi rappresentati da tessere quadrate con un simbolo ciascuna. La raccolta personale distingue i trofei ottenuti da quelli ancora da conquistare. Il gioco include anche serie, coriandoli e segnali sonori. |
 | 🥇 | **Riepilogo premi di fine partita** — una sequenza animata di superlativi (dito più veloce, scalatore più grande, serie più lunga, bambino che ritorna…) che mostra avatar e nome di ogni vincitore, auto-ritmo in autoplay. |
 | 👥 | **Modalità di gioco e squadra** — quiz classico più 3 modalità visive (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), modalità squadra rosso / blu / verde / giallo (`self` o `auto` + bilanciamento), punteggio (`speed` vs `accuracy`), schermate finali (`full`/`top3`/`private`) e modalità bassa latenza (`lowLatencyMode`). |
 | 📱 | **Solitaria, pratica e studio** — gioca da solo in `/quizz/:id/solo` (con storico dei punteggi) o `/quizz/:id/practice`. Lo studio (`/quizz/:id/study`) mostra le soluzioni fin dall’inizio. In solitaria appaiono dopo un errore. Proprietari e amministratori hanno sempre accesso. Con l’ID di un quiz `public`, `link` o `org` puoi vedere le soluzioni senza accedere, salvo quando è aperto un compito con voto o è in corso una partita dal vivo, già dalla sala d’attesa. L’elenco pubblico mostra solo i quiz `public`. |
@@ -103,7 +105,7 @@ Le protezioni del server includono una allowlist contro il path traversal, limit
 
 ### Schermata di presentatore e host
 
-L'host controlla il gioco su uno schermo grande con le tessere di risposta in stile Kahoot classiche:
+Nella sala d’attesa del proiettore, l’indirizzo di accesso, il PIN e il codice QR sono al centro, con i nomi dei giocatori ai lati. Durante la partita, la soluzione mantiene la disposizione della domanda. Quando l’host mette in pausa la partita, il proiettore, lo schermo associato e i telefoni mostrano una schermata di pausa.
 
 <div align="center">
 <img src="docs/screenshots/presenter.webp" width="680" alt="Schermata del presentatore con grandi tessere di risposta, timer e contatore di risposte ricevute" />
@@ -123,10 +125,10 @@ I giocatori si uniscono da dispositivi mobili o desktop e rispondono su una sche
 
 ### Selezione avatar
 
-Ogni giocatore sceglie o genera un avatar prima di unirsi:
+Nella sala d’attesa, i giocatori possono cambiare avatar, vedere un’altra serie di volti o caricare una foto. Con i personaggi disattivati, il selettore propone volti DiceBear. Gli avatar salvati nelle partite precedenti restano visibili.
 
 <div align="center">
-<img src="docs/screenshots/avatar.webp" width="420" alt="Schermata di selezione avatar con opzioni di stile DiceBear e opzione di caricamento" />
+<img src="docs/screenshots/avatar.webp" width="420" alt="Selezione dell’avatar nella sala d’attesa del giocatore" />
 </div>
 
 ### Compiti per una classe
@@ -145,7 +147,7 @@ Assegna un quiz a una classe con una scadenza e un numero di tentativi. Gli alun
 
 ## Scheda Design
 
-Imposta logo, colore principale, suono e movimento, con anteprima di proiettore e telefono:
+Imposta logo, colore principale, suono e movimento, con un’anteprima del proiettore e del telefono. In **Personaggi** scegli la modalità completa, ridotta o disattivata. Con un logo o un nome dell’app personalizzato, i personaggi restano disattivati finché non scegli una modalità.
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Pannello di controllo della progettazione dell'host con impostazioni di tema e anteprima dal vivo" />

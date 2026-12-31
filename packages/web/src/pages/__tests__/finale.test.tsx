@@ -151,6 +151,7 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ gameId: "game-1" }),
   useSearch: () => ({ gameId: "game-1" }),
   useBlocker: () => ({ status: "idle" }),
+  useRouterState: ({ select }: { select: (_state: object) => unknown }) => select({ location: { pathname: "/party/manager/game-1" } }),
 }))
 
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({

@@ -5,10 +5,13 @@ import {
 } from "@razzoozle/common/constants"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
+import { costumes, parseFigureAvatar, randomFigureAvatar } from "@razzoozle/web/features/characters/avatarId"
+import { resolveCharacters } from "@razzoozle/web/features/characters/useCharacters"
 import { Board } from "@razzoozle/web/features/game/phone/Board"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { AVATAR_STYLES, type AvatarStyle } from "@razzoozle/web/features/game/utils/avatarStyles"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import { Bot, Smile, ThumbsUp, UserRound } from "lucide-react"
 import type { ReactNode } from "react"
@@ -25,6 +28,17 @@ const STYLE_ICONS: Record<AvatarStyle, ReactNode> = {
 
 // Preview must read clearly above the compact style bar (design: ≥128px).
 const PREVIEW_SIZE = 144
+
+function dealFigures(page: number, selected?: string) {
+  const saved = parseFigureAvatar(selected)
+  const figures = (["raz", "zoo"] as const).flatMap(figure =>
+    costumes[figure].slice(page * 4, page * 4 + 4).map(costume => ({
+      face: saved?.costume === costume ? selected! : randomFigureAvatar(figure, costume),
+      label: `game:avatar.figures.${figure}.${costume}` as const,
+    })),
+  )
+  return { page, figures }
+}
 
 const PHOTO_SIZE = 192
 // A detailed photo can exceed AVATAR_MAX_CHARS at the first quality.
@@ -103,6 +117,19 @@ const AvatarPicker = ({
   // Single source of truth — the stored avatar (auto-assigned on join, updated
   // by choose() / the lobby reconciler). No private copy to drift from it.
   const selected = player?.avatar
+  const showFigures = useThemeStore(({ theme }) => resolveCharacters(theme, "lobby", "phone") !== "off")
+  const preview = parseFigureAvatar(selected)
+  const selectedPage = preview
+    ? Math.floor(costumes[preview.figure].findIndex(key => key === preview.costume) / 4)
+    : -1
+  const [{ page, figures }, setDeal] = useState(() => dealFigures(Math.max(0, selectedPage), selected))
+  // Reopening and a reconnect both show the page of the stored choice.
+  useEffect(() => {
+    if (board && selectedPage >= 0) {
+      setDeal(current => current.figures.some(item => item.face === selected)
+        ? current : dealFigures(selectedPage, selected))
+    }
+  }, [board, selected, selectedPage])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
   // The shown avatar names its style. Initials and photos have none: nothing is
@@ -191,13 +218,19 @@ const AvatarPicker = ({
   }
 
   if (board) {
-    // Eight faces, two of each style. Another deal shows eight others and picks nothing.
-    const faces = Array.from(
-      { length: 8 },
-      (_, index) => `dicebear:${AVATAR_STYLES[index % AVATAR_STYLES.length]}:${seed}-${index}`,
-    )
+    // Another deal changes the offers and picks nothing.
+    const faces = showFigures
+      ? figures.map(({ face, label }) => ({ face, label: t(label) }))
+      : Array.from({ length: 8 }, (_, index) => ({
+        face: `dicebear:${AVATAR_STYLES[index % AVATAR_STYLES.length]}:${seed}-${index}`,
+        label: t("game:phone.avatar.face", { number: index + 1 }),
+      }))
     const deal = () => {
       supersedeUpload()
+      if (showFigures) {
+        setDeal(dealFigures((page + 1) % (costumes.raz.length / 4), selected))
+        return
+      }
       rollCount.current += 1
       setSeed(makeSeed(username, rollCount.current))
     }
@@ -211,6 +244,7 @@ const AvatarPicker = ({
           <>
             <h1 className="phone-word">{t("game:avatar.title")}</h1>
             <div className="flex justify-center">
+              {preview && <span className="sr-only">{t("game:avatar.previewSelected")} {t(`game:avatar.figures.${preview.figure}.${preview.costume}`)}</span>}
               {/* A low window keeps both rows of faces in view with a smaller preview. */}
               <Avatar src={selected} name={username} size={160} className="[@media(max-height:479px)]:size-16!" />
             </div>
@@ -222,12 +256,12 @@ const AvatarPicker = ({
             aria-label={t("game:avatar.choose")}
             className="phone-bleed grid auto-rows-fr grid-cols-4 gap-0.5 bg-ink pt-0.5"
           >
-            {faces.map((face, index) => (
+            {faces.map(({ face, label }) => (
               <button
                 key={face}
                 type="button"
                 data-face={face}
-                aria-label={t("game:phone.avatar.face", { number: index + 1 })}
+                aria-label={label}
                 aria-pressed={selected === face}
                 onClick={() => {
                   supersedeUpload()
@@ -235,7 +269,7 @@ const AvatarPicker = ({
                 }}
                 className={clsx(
                   "flex min-h-16 items-center justify-center bg-surface p-1",
-                  selected === face && "shadow-[inset_0_0_0_4px_var(--color-primary)]",
+                  selected === face && "inset-ring-4 inset-ring-primary",
                 )}
               >
                 <Avatar src={face} name={username} size={64} />

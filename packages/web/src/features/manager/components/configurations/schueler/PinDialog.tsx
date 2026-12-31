@@ -48,7 +48,7 @@ const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
               <div
                 role="img"
                 aria-label={label}
-                className="flex size-16 items-center justify-center rounded-theme border border-hairline bg-surface text-5xl text-ink"
+                className="flex size-16 items-center justify-center rounded-theme border-2 border-hairline bg-surface text-5xl text-ink"
               >
                 {emoji}
               </div>

@@ -2,6 +2,9 @@ import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
+import { powerArt } from "@razzoozle/web/features/characters/art/power"
+import { CharacterArt } from "@razzoozle/web/features/characters/CharacterArt"
+import { useCharactersOn } from "@razzoozle/web/features/characters/useCharacters"
 import { TimeBar } from "../display/TimeBar"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
@@ -9,7 +12,7 @@ import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLaten
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import clsx from "clsx"
-import { CircleAlert, LoaderCircle } from "lucide-react"
+import { Check, CircleAlert, LoaderCircle } from "lucide-react"
 import { type CSSProperties, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -150,14 +153,14 @@ export function FlowerPowerupVoteCards({
               data-testid={`flb-powerup-option-${id}`}
               onClick={() => onSelect(id)}
               className={clsx(
-                "flex min-h-16 w-full items-center gap-3 rounded-theme border border-hairline bg-surface p-3 text-left text-ink transition-colors",
+                "flex min-h-16 w-full items-center gap-3 rounded-theme border-2 border-hairline bg-surface p-2.75 text-left text-ink transition-colors",
                 "disabled:cursor-not-allowed disabled:opacity-60",
                 // Selection is never color-only: the amber ring plus the
                 // checkmark badge below are the non-color signals.
                 isSelected ? "ring-2 ring-accent" : "hover:bg-surface-2",
               )}
             >
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-accent text-accent-contrast-text">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-sm bg-brand-accent text-accent-contrast-text">
                 <Icon aria-hidden="true" className="size-6" />
               </span>
               <span className="min-w-0 flex-1">
@@ -171,19 +174,9 @@ export function FlowerPowerupVoteCards({
               {isSelected && (
                 <span
                   aria-hidden="true"
-                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast-text"
+                  className="flex size-6 shrink-0 items-center justify-center text-ink"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="size-3.5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={3}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M5 13l4 4L19 7" />
-                  </svg>
+                  <Check className="size-3.5" />
                 </span>
               )}
             </button>
@@ -241,6 +234,7 @@ export function FlowerPowerupVoteCards({
  * casting a vote (design.md D10).
  */
 export function FlowerPowerupVote({ mode, offer, board = false }: FlowerPowerupVoteProps & { board?: boolean }) {
+  const pictures = useCharactersOn("moment") !== "off"
   const { t } = useTranslation()
   const { socket } = useSocket()
   const { gameId, status, flowerBattlePlayerStatus } = usePlayerStore()
@@ -491,6 +485,7 @@ export function FlowerPowerupVote({ mode, offer, board = false }: FlowerPowerupV
           name: t(`${phoneCopy}.names.${id}`),
           note: t(`${phoneCopy}.${id}`),
           testId: `flb-powerup-option-${id}`,
+          art: pictures ? <CharacterArt src={powerArt[id]} className="size-full" /> : undefined,
         }))}
         status={{ selected, locked: cardsDisabled, message, error: errorMessage }}
         onPick={handleSubmit}
@@ -516,7 +511,7 @@ export function FlowerPowerupVote({ mode, offer, board = false }: FlowerPowerupV
           onCloseAutoFocus={returnFocusToGame}
           // The portal is outside the game shell, which sets the ink otherwise.
           style={{ "--game-fg": "var(--color-field-ink)" } as CSSProperties}
-          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 max-h-dvh w-[min(92vw,26rem)] overflow-y-auto rounded-theme border border-hairline bg-surface p-5 shadow-flat outline-none"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 max-h-dvh w-[min(92vw,26rem)] overflow-y-auto rounded-theme border-2 border-hairline bg-surface p-4.75 outline-none"
         >
           <FlowerPowerupVoteCards
             options={options}

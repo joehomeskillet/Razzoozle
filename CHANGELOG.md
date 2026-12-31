@@ -10,6 +10,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [Release 10.4] — 2026-12-31
+
+### Added
+
+- **Raz and Zoo.** The teal question card and the orange dome take the place of the mountain lake on the start page, in the waiting room, on phones and on the projector. They look in from an edge, never cover a word, and go away where there is no room.
+- **Figures setting.** The design tab offers full, reduced and off. A school with its own logo starts without figures.
+- **Avatars.** Every player gets a Raz or a Zoo, in several colours and with accessories. Photos and the faces of earlier games still work.
+- **Teams.** Fox, eagle, beaver and wolf show their heads in the waiting room, in the rankings and in the votes on phones.
+- **Pause.** The projector, the coupled screen and the phones share one picture for a break.
+
+### Changed
+
+- The projector speaks the language of the phones: the question on top, the answers as full tiles down to the edge, the solution in the same place. This holds for every question type, for the rankings, the recap, the podium and the end of all three game worlds.
+- The waiting room has a white field with address, PIN and QR code in the middle and the names on both sides.
+- Every answer stays on the projector, up to eight gaps with twelve words each and sixteen steps.
+- Trophies are tiles with one mark each.
+- One shape for everything: corners of 4 px, none at the edge of a screen, lines of 2 px, no shadows on controls.
+- The toolbar of the teacher has fewer frames and one main action.
+- Assignments look like the phone client.
+- All game worlds end with the points that decide the ranking. Equal points share a place.
+
+### Fixed
+
+- "All places" works while the awards are on screen, and "Back" returns to the same card.
+- A poor connection is recognisable in the toolbar without colour.
+- The preview in the question editor shows the projector as it is in the game.
+
+### Removed
+
+- The landscape with mountain, lake and ship, and the drawings that belonged to it.
+
 ## [Release 10.3.1] — 2026-12-31
 
 ### Added

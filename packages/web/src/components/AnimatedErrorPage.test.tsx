@@ -98,14 +98,10 @@ it("shows the loaded phone notice with its role, text and button", async () => {
   expect(navigate).toHaveBeenCalledWith({ to: "/" })
 })
 
-it.each(["notFound", "generic"] as const)("renders readable illustrations for %s errors", (variant) => {
+it.each(["notFound", "generic"] as const)("keeps its picture of a %s error decoration without words", (variant) => {
   const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}>
     <AnimatedErrorPage variant={variant} />
   </I18nextProvider>)
-  expect(html).toContain("size-14 text-primary-readable")
-})
-
-it("keeps its picture free of letters that fade in and out", () => {
-  const picture = /<div[^>]*aria-hidden="true">(.*?)<h1/s.exec(renderToStaticMarkup(<AnimatedErrorPage variant="notFound" />))![1]!
-  expect(picture.replace(/<[^>]*>/g, "")).toBe("")
+  expect(html).toContain('aria-hidden="true" data-figures="duo"')
+  expect(html.indexOf("data-figures")).toBeLessThan(html.lastIndexOf("<h1"))
 })

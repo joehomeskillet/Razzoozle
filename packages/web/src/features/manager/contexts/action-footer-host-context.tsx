@@ -289,7 +289,7 @@ export function ActionFooterHostSlot({ className }: { className?: string }) {
         "shrink-0 empty:hidden",
         ACTION_FOOTER_MIN_HEIGHT_CLASS,
         "bg-surface",
-        "border-t border-line shadow-flat",
+        "border-t border-line",
         "px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6",
         className,
       )}

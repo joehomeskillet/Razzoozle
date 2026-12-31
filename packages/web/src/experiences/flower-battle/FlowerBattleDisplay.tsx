@@ -22,7 +22,7 @@ export interface FlowerBattleDisplayProps extends ExperienceFinaleCallbacks {
  * Immersive stage: full-bleed Pixi canvas at z=0; React HUD as absolute
  * overlays (pointer-events only on interactive chips). Parent
  * GameWrapper `presenterLayout="experience-immersive"` removes flow chrome
- * so the body cream field never shows beside/under the game.
+ * so the page background never shows beside/under the game.
  *
  * The scene follows the latest envelope. Only the timer and live answer count
  * update between snapshots.

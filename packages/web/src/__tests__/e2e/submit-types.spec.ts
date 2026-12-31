@@ -372,6 +372,9 @@ for (const width of [390, 1366]) {
   test("thanks_start_at_the_left_without_the_type_list " + width, async ({ page }) => {
     const phone = width < 768
     await open(page, width)
+    const option = page.getByTestId("question-type-option-brainstorm")
+    await expect(option).toHaveCSS("border-bottom-width", "2px")
+    await expect(option).toHaveCSS("border-radius", "0px")
     await choose(page, "brainstorm")
     await field(page, "question").fill("Welche Tiere kennst du?")
     if (phone) for (const _ of ["preview", "name"]) await next(page)
@@ -380,6 +383,7 @@ for (const width of [390, 1366]) {
       { event: EVENTS.MANAGER.SUBMIT_SUCCESS, id })
     const heading = page.getByRole("heading", { name: "Danke, Anna!" })
     await expect(heading).toBeFocused()
+    await expect(phone ? page.getByTestId("phone-figure") : page.locator('[data-figures="duo"] svg')).toBeVisible()
     const again = page.getByRole("button", { name: "Weitere Frage einreichen" })
     const lefts = await Promise.all([
       heading, page.getByText("Deine Frage wurde eingereicht und wird geprüft."), again,

@@ -20,7 +20,7 @@ const TrophiesPage = () => {
         event.preventDefault()
         window.history.back()
       }}
-      className="inline-flex min-h-11 min-w-11 items-center rounded-lg text-base font-semibold underline underline-offset-4"
+      className="inline-flex min-h-11 min-w-11 items-center rounded-sm text-base font-semibold underline decoration-2 underline-offset-4"
     >
       {t("common:back")}
     </a>

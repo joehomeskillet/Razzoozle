@@ -60,7 +60,21 @@ vi.mock("motion/react", () => ({
 }))
 
 import type { ExperiencePayload } from "@razzoozle/common/types/game/experience"
-import { ExperienceDisplay } from "../ExperienceDisplay"
+import { ExperienceDisplay, showWorldIntroduction } from "../ExperienceDisplay"
+
+it.each([
+  ["intro", 0, false, true],
+  ["intro", 0, true, true],
+  ["question", 0, false, true],
+  ["question", 0, true, false],
+  ["answers_locked", 1, false, false],
+  ["intro", 1, false, false],
+  ["question", 1, false, false],
+  ["intro", undefined, false, false],
+  ["game_failed", 0, false, false],
+] as const)("world introduction in %s after %s completed questions (scene ready: %s)", (phase, answered, ready, expected) => {
+  expect(showWorldIntroduction({ mode: "pyramidClimb", phase, answered, total: 12 }, ready)).toBe(expected)
+})
 
 // WP-899-B2 (hardening, follow-up): the mode-specific Display components
 // (Pyramid/DeepSea/FlowerBattle) are React.lazy()-loaded (WP-939C+), so the

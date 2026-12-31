@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next"
 
 interface Props {
   data: CommonStatusDataMap["SELECT_ANSWER"]
+  inHeader?: boolean
 }
 
 function initialCooldown(time: number, serverNowMs?: number, deadline?: number) {
@@ -36,16 +37,15 @@ function deadlineHere(serverNowMs?: number, deadline?: number) {
 /**
  * Timer of the answer screen. Ticks update the bar independently of the tiles.
  */
-export const AnswersTimeBar = ({
-  data: {
+export const AnswersTimeBar = ({ data, inHeader }: Props) => {
+  const {
     time,
     timeLimit,
     serverSeq,
     serverNowMs,
     questionStartAtServerMs,
     answerDeadlineAtServerMs,
-  },
-}: Props) => {
+  } = data
   const { t } = useTranslation()
   const question = useQuestionStore((s) => s.questionStates)
   const { isConnected } = useSocket()
@@ -159,19 +159,22 @@ export const AnswersTimeBar = ({
       seconds={cooldown}
       total={timeLimit === false ? 0 : Math.max(totalTime, cooldown)}
       endsAt={endsAt}
-      placement="stage"
+      placement={inHeader ? "stage-header" : "stage"}
       label={label}
+      status={inHeader && <AnswersHud data={data} inHeader />}
     />
   )
 }
 
-export function PreviewTimeBar({ data, progress }: Props & { progress: { current: number; total: number } }) {
+export function PreviewTimeBar({ data, progress, inHeader }: Props & { progress: { current: number; total: number } }) {
   const { t } = useTranslation()
   const clock = useTimeBarClock(data.timeLimit === false || data.type === "micro-lesson" ? 0 : data.time)
-  return <TimeBar {...clock} placement="stage" label={<span>{t("game:hud.questionOf", progress)}</span>} />
+  return <TimeBar {...clock} placement={inHeader ? "stage-header" : "stage"}
+    label={<span>{t("game:hud.questionOf", progress)}</span>}
+    status={inHeader && <AnswersHud data={data} inHeader />} />
 }
 
-const AnswersHud = ({ data: { totalPlayer, answeredCount } }: Props) => {
+const AnswersHud = ({ data: { totalPlayer, answeredCount }, inHeader }: Props) => {
   const [totalAnswer, setTotalAnswer] = useState(answeredCount ?? 0)
   // A join can arrive before this counter mounts; the page already stored that broadcast.
   const roster = useManagerStore((state) => state.totalPlayers) ?? totalPlayer
@@ -187,7 +190,7 @@ const AnswersHud = ({ data: { totalPlayer, answeredCount } }: Props) => {
     sfxPop()
   })
 
-  return <GameHud answered={totalAnswer} total={roster} />
+  return <GameHud answered={totalAnswer} total={roster} inHeader={inHeader} />
 }
 
 export default AnswersHud

@@ -40,6 +40,12 @@ vi.mock("motion/react", async (original) => ({
   motion: { div: ({ initial, variants: _v, animate: _a, transition: _t, ...props }: Record<string, unknown>) =>
     <div {...props} data-initial={String(initial)} /> },
 }))
+// The two screens live in frames that do not load here: what matters is what they are given.
+vi.mock("./DesignPreview", () => ({
+  DesignPreview: ({ draft, playKey }: { draft: Theme, playKey: number }) => (
+    <div data-testid="design-preview" data-motion={draft.motionMode} data-logo={draft.logo ?? ""} data-play={String(playKey)} />
+  ),
+}))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   default: ({ open, title, description, confirmLabel, onConfirm, onOpenChange }: {
     open: boolean
@@ -127,10 +133,10 @@ afterEach(async () => {
   useThemeStore.setState(useThemeStore.getInitialState(), true)
 })
 
-it("offers four settings and no templates, with reset and save in the bar as before", async () => {
+it("offers five settings and no templates, with reset and save in the bar as before", async () => {
   await open()
   const titles = nodes().filter(({ tagName }) => tagName === "H2").map((node) => text(node).trim())
-  expect(titles).toEqual(["logo", "color", "sound", "motion"].map((key) => `manager:design.${key}`))
+  expect(titles).toEqual(["logo", "color", "sound", "motion", "characters"].map((key) => `manager:design.${key}`))
   expect(text()).not.toContain("manager:theme.templates")
   expect(io.emit).not.toHaveBeenCalled()
   expect(all("role", "switch")).toEqual([])
@@ -160,6 +166,16 @@ it("names the lock of the save button and every state of saving", async () => {
   await act(async () => vi.dynamicImportSettled())
   expect([label(), locked()]).toEqual(["manager:design.saved", true])
   expect(propsOf(one("data-testid", "design-settings")).disabled).toBe(false)
+})
+
+it("shows why the characters are off for a custom name until a mode is chosen", async () => {
+  await open({ ...DEFAULT_THEME, appTitle: "Schule Seeblick" })
+  expect(checked("design-characters")).toEqual(["off"])
+  expect(text()).toContain("manager:design.charactersWithLogo")
+
+  await pick("design-characters", "full")
+  expect(checked("design-characters")).toEqual(["full"])
+  expect(text()).not.toContain("manager:design.charactersWithLogo")
 })
 
 it("keeps the draft after an error and offers to save again", async () => {
@@ -196,12 +212,13 @@ it("previews without the network and without a tone when the sound is off", asyn
 
 it("plays the movement of the chosen mode, not that of the saved one", async () => {
   await open()
-  const entrances = () => all("data-initial").map((node) => node.getAttribute("data-initial"))
-  expect(new Set(entrances())).toEqual(new Set(["false"]))
+  const preview = () => one("data-testid", "design-preview")
+  const given = () => [preview().getAttribute("data-motion"), preview().getAttribute("data-play")]
+  expect(given()).toEqual(["normal", "0"])
   await pick("design-motion", "calm")
-  expect(new Set(entrances())).toEqual(new Set(["hidden"]))
+  expect(given()).toEqual(["calm", "1"])
   await pick("design-motion", "off")
-  expect(new Set(entrances())).toEqual(new Set(["false"]))
+  expect(given()).toEqual(["off", "2"])
   // The choice of a movement is silent.
   expect(startAudio).not.toHaveBeenCalled()
 })
@@ -225,7 +242,7 @@ it("keeps the draft when the question about the original is cancelled", async ()
   expect(text()).not.toContain("manager:design.legacy")
   expect(sent(SET_THEME)).toEqual([])
   await click(footer("save"))
-  expect(sent(SET_THEME)).toEqual([DEFAULT_THEME])
+  expect(sent(SET_THEME)).toEqual([{ ...DEFAULT_THEME, resetCharacterMode: true }])
 })
 
 it("names no older changes in the question when there are none", async () => {
@@ -268,14 +285,14 @@ it("says that a light colour of one's own gets darker", async () => {
 
 it("removes a logo and says what stands there instead", async () => {
   await open({ ...DEFAULT_THEME, logo: "/theme/school.svg" })
-  expect(all("src", "/theme/school.svg")).toHaveLength(2)
+  expect(all("data-logo", "/theme/school.svg")).toHaveLength(1)
   expect(text()).toContain("manager:design.logoChange")
   const focus = vi.fn()
   Object.assign(one("data-testid", "design-logo-choose"), { focus })
   await click(one("data-testid", "design-logo-remove"))
   // The button that had the focus is gone.
   expect(focus).toHaveBeenCalledOnce()
-  expect(all("src", "/theme/school.svg")).toEqual([])
+  expect(all("data-logo", "/theme/school.svg")).toEqual([])
   expect(text()).toContain("manager:design.logoEmpty")
   expect(text()).toContain("manager:design.logoChoose")
   expect(all("data-testid", "design-logo-remove")).toEqual([])

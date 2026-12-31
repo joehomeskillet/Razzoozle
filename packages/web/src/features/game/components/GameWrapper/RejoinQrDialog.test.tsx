@@ -232,7 +232,7 @@ function mount(node: ReactNode) {
 }
 
 function dialogButton(host: DomElement, label: string) {
-  return walk(host).find((element) => element.tagName === "BUTTON" && readText(element) === label)!
+  return walk(host).find((element) => element.tagName === "BUTTON" && element.getAttribute("aria-label") === label)!
 }
 
 describe("RejoinQrDialog", () => {
@@ -262,7 +262,7 @@ describe("RejoinQrDialog", () => {
       <RejoinQrDialog inviteCode="123456" statusName={statusName} />,
     )
     const buttons = walk(host).filter((node) => node.tagName === "BUTTON")
-    const labelsText = buttons.map(readText)
+    const labelsText = buttons.map((button) => button.getAttribute("aria-label"))
     expect(labelsText).not.toContain("Spiel pausieren")
     expect(labelsText).not.toContain("Spiel fortsetzen")
     expect(readText(host)).toContain("123456")
@@ -289,11 +289,7 @@ describe("RejoinQrDialog", () => {
     const host = mount(
       <RejoinQrDialog inviteCode="123456" statusName={statusName} />,
     )
-    click(dialogButton(host, "Open dialog"))
-    const pauseButton = walk(host).find(
-      (node) =>
-        node.tagName === "BUTTON" && readText(node).includes("Spiel pausieren"),
-    )
+    const pauseButton = dialogButton(host, "Spiel pausieren")
     expect(pauseButton).toBeTruthy()
 
     click(pauseButton!)
@@ -310,13 +306,9 @@ describe("RejoinQrDialog", () => {
     const host = mount(
       <RejoinQrDialog inviteCode="123456" statusName={STATUS.PAUSED} />,
     )
-    click(dialogButton(host, "Open dialog"))
     const buttons = walk(host).filter((node) => node.tagName === "BUTTON")
-    expect(buttons.map(readText)).not.toContain("Spiel pausieren")
-
-    const resumeButton = buttons.find((node) =>
-      readText(node).includes("Spiel fortsetzen"),
-    )
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).not.toContain("Spiel pausieren")
+    const resumeButton = dialogButton(host, "Spiel fortsetzen")
     expect(resumeButton).toBeTruthy()
 
     click(resumeButton!)
@@ -338,7 +330,6 @@ describe("RejoinQrDialog", () => {
     }
     const host = mount(<RejoinQrDialog inviteCode="123456" statusName={screen} />)
     const button = (label: string) => dialogButton(host, label)
-    click(button("Open dialog"))
     click(button(first))
     click(button(first), 0)
     const callsWhilePending = emit.mock.calls.length

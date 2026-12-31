@@ -325,8 +325,8 @@ export function ExperienceCanvasHost<
 
   useEffect(() => {
     if (!(isReady || useStatic) || !onSceneReady) return
-    onSceneReady(true)
-    return () => onSceneReady(false)
+    onSceneReady(useStatic ? "static" : "webgl")
+    return () => onSceneReady(null)
   }, [isReady, useStatic, onSceneReady])
 
   // index.css pauses the page backdrop behind a running scene.

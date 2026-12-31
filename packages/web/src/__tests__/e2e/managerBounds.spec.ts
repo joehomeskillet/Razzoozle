@@ -8,7 +8,10 @@ import { EVENTS } from "../../../../common/src/constants"
 import type { GameResult, GameSummary } from "../../../../common/src/types/game"
 import type { ManagerConfig } from "../../../../common/src/types/manager"
 import type { MediaMeta } from "../../../../common/src/types/media"
+import { DEFAULT_THEME } from "../../../../common/src/types/theme"
 import manager from "../../locales/de/manager.json" with { type: "json" }
+import managerEs from "../../locales/es/manager.json" with { type: "json" }
+import managerFr from "../../locales/fr/manager.json" with { type: "json" }
 import type { Ansicht, Game } from "./fixtures/ansichten"
 import { buildApp, open, SIZES } from "./fixtures/app"
 
@@ -71,7 +74,7 @@ const laptop = { name: "1366x768", viewport: SIZES.presenter, use: {}, target: 2
 type Device = Pick<typeof phone, "name" | "viewport" | "target">
 
 /** One page of the manager, filled like after a few weeks of use. */
-const openPage = (page: Page, tab: string, { viewport }: Pick<Device, "viewport"> = laptop, { data = config, role = "admin" } = {}) => {
+const openPage = (page: Page, tab: string, { viewport }: Pick<Device, "viewport"> = laptop, { data = config, role = "admin", language = "de" } = {}) => {
   const view: Ansicht = {
     id: tab, name: tab, audience: "presenter", path: `/manager/config/${tab}`, content: [],
     shows: '[role="tabpanel"] h1', settle: 500,
@@ -92,7 +95,7 @@ const openPage = (page: Page, tab: string, { viewport }: Pick<Device, "viewport"
       await (CONTENT[tab]?.(receive))
     },
   }
-  return open(page, view, "", viewport)
+  return open(page, view, "", viewport, language)
 }
 
 /** What the server sends to this page only. */
@@ -253,6 +256,73 @@ test.beforeAll(async () => {
   await buildApp()
 })
 test.beforeEach(() => test.setTimeout(90_000))
+
+test("the play options preview follows the selected world and preserves locked choices", async ({ page }) => {
+  await openPage(page, "play")
+  await page.getByTestId("play-options-btn").click()
+  const select = page.getByTestId("experience-mode-select")
+  const image = page.locator("#play-experience-mode-label img")
+  const sizes = []
+  const sources = []
+  for (const key of ["classic", "pyramid_climb", "deep_sea_escape", "flower_battle"] as const) {
+    await select.selectOption(key)
+    await expect(image).toHaveCount(1)
+    await expect(image).toHaveAttribute("alt", "")
+    await expect(image).toHaveAttribute("loading", "lazy")
+    await expect(select).toHaveAccessibleDescription(key === "classic" ? "" : manager.selectQuizz.experienceMode.options[key].description)
+    await image.scrollIntoViewIfNeeded()
+    await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
+    const { width, height } = (await image.boundingBox())!
+    expect(width / height).toBeCloseTo(16 / 9)
+    sizes.push(height)
+    sources.push(await image.getAttribute("src"))
+    await shoot(page, `spieloptionen-${key}`, laptop)
+  }
+  expect(new Set(sizes).size).toBe(1)
+  expect(new Set(sources).size).toBe(4)
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect((await image.boundingBox())!.height).toBeLessThan(sizes[0]!)
+  await image.scrollIntoViewIfNeeded()
+  await shoot(page, "spieloptionen-flower_battle", phone)
+
+  await openPage(page, "play", laptop, { data: { ...config, experienceModesEnabled: "classic,pyramidclimb" } })
+  await page.getByTestId("play-options-btn").click()
+  await expect(select.locator('option[value="deep_sea_escape"]')).toBeDisabled()
+  await expect(select).toHaveValue("classic")
+  expect(await image.getAttribute("src")).toBe(sources[0])
+})
+
+for (const [language, { design }] of Object.entries({ de: manager, fr: managerFr, es: managerEs })) {
+  test(`Design fits at 1366 × 768 with the character controls and branding hint (${language})`, async ({ page }) => {
+    await openPage(page, "design", laptop, { language })
+    await expect(page.locator("html")).toHaveAttribute("lang", language)
+    const panel = page.getByRole("tabpanel")
+    const characters = page.getByTestId("design-characters")
+    const hint = panel.getByText(design.charactersWithLogo)
+    const checkFit = async () => {
+      await expect(characters).toBeInViewport({ ratio: 1 })
+      await expect.poll(() => panel.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
+    }
+
+    await expect(characters.getByRole("radio", { name: design.modes.full })).toBeChecked()
+    await checkFit()
+    await shoot(page, `design-figuren-${language}`, laptop)
+
+    await page.evaluate(([event, data]) => {
+      (window as unknown as { game: { receive: (event: string, data: unknown) => void } }).game.receive(event, data)
+    }, [EVENTS.MANAGER.THEME, { ...DEFAULT_THEME, logo: "/theme/school.svg" }] as const)
+    await expect(hint).toBeInViewport({ ratio: 1 })
+    await expect(characters.getByRole("radio", { name: design.modes.off })).toBeChecked()
+    await checkFit()
+    await shoot(page, `design-figuren-logo-${language}`, laptop)
+
+    await characters.getByText(design.modes.reduced, { exact: true }).click()
+    await expect(characters.getByRole("radio", { name: design.modes.reduced })).toBeChecked()
+    await expect(page.getByTestId("design-save-btn")).not.toHaveAttribute("aria-disabled", "true")
+    await expect(hint).toHaveCount(0)
+    await checkFit()
+  })
+}
 
 for (const { use, ...device } of [laptop, phone]) {
   test.describe(device.name, () => {

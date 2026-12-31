@@ -63,6 +63,7 @@ test.beforeAll(async () => {
             import { useLandscapeHeight } from "@razzoozle/web/components/landscapeFit"
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
             import { sceneFromExperience } from "@razzoozle/web/features/theme/scene"
+            import { useThemeStore } from "@razzoozle/web/features/theme/store"
             import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
@@ -70,24 +71,28 @@ test.beforeAll(async () => {
             Application.prototype.init = async function (options) {
               window.pixiApp = this
               await window.sceneGate
+              if (window.noWebGL) throw new Error("WebGL unavailable")
               return init.call(this, options)
             }
             const DisplayLayout = ({ children }) => {
               useDisplayTypeScale()
-              return h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" }, children)
+              return h("div", { className: "display-kiosk relative h-dvh w-dvw overflow-hidden" }, children)
             }
             const LandscapeHeight = () => h("output", { "data-testid": "landscape-height", hidden: true }, useLandscapeHeight("stage"))
             window.probeLandscape = (scene) => {
               document.documentElement.dataset.scene = scene
               createRoot(document.body.appendChild(document.createElement("div"))).render(h(LandscapeHeight))
             }
+            window.showStandings = () => useManagerStore.setState({ terminalView: "recap_leaderboard" })
             window.applyDesign = (changes) => applyTheme({ ...DEFAULT_THEME, ...changes })
+            window.setDisplayTheme = (changes) => useThemeStore.getState().setTheme({ ...DEFAULT_THEME, ...changes })
             let root
             // The same props as pages/display/play.tsx and pages/party/manager/$gameId.tsx.
             window.renderScene = async ({ data, beamer, lang }) => {
               await i18n.changeLanguage(lang)
               await loadRouteTranslations("/party/manager/game-1")
               useManagerStore.setState({ gameId: "game-1", inviteCode: "123456" })
+              useManagerStore.getState().setExperienceTransition(data)
               document.documentElement.dataset.scene = sceneFromExperience(data)
               root ??= createRoot(document.getElementById("root"))
               const content = h(ExperienceDisplay, { data })
@@ -377,12 +382,7 @@ for (const [size, beamer] of [...sizes, ...ratios].flatMap(size => [[size, true]
         const ranks = await fontSize(page.getByTestId("pyramid-rank-row").locator("li").first())
         // The HTML of the host stops growing at 2.75rem.
         expect(ranks).toBeGreaterThanOrEqual(Math.min(stageLabel(size), beamer ? Infinity : 44))
-        const hint = page.getByText(deGame.finalResults.pyramidRanking)
-        expect(await fontSize(hint)).toBe(ranks)
-        const { x, y, width, height } = (await hint.boundingBox())!
-        const above = (await page.locator('[data-ready="true"] canvas').boundingBox())!.y
-        const bounds = { left: x, right: x + width, top: y - above, bottom: y + height - above }
-        expect(texts.filter(t => crossing(t, bounds))).toEqual([])
+        await expect(page.getByText(deGame.finalResults.pyramidRanking)).toHaveCount(0)
       }
       if (name.startsWith("sea")) {
         // With equal points nobody comes first. A screen narrower than 16:9 has no room for every long name then.
@@ -438,7 +438,7 @@ test("the host reads the standings of the teams from the last row", async ({ pag
     await shoot(page, "host-pyramid-mixed")
     const pills = page.getByTestId("pyramid-rank-row").locator("li")
     await expect(pills).toHaveCount(4)
-    for (const text of [pills.first(), page.getByText(deGame.finalResults.pyramidRanking)]) {
+    for (const text of [pills.first(), pills.last()]) {
       await expect(text).toBeInViewport({ ratio: 1 })
       expect(await text.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(readable(size))
     }
@@ -451,21 +451,31 @@ test("Titel statt leerer Fläche", async ({ page }) => {
     await page.setViewportSize(size)
     for (const [name, world, beamer] of [
       ["pyramid", pyramid([0, 0, 0, 0]), true], ["sea", field(24, () => 0), true], ["host-pyramid", pyramid([0, 0, 0, 0]), false],
+      ["garden", garden(), true],
     ] as const) {
       await page.goto("about:blank")
       await open(page)
       await page.evaluate(() => {
         Object.assign(window, { sceneGate: new Promise(resolve => Object.assign(window, { openGate: resolve })) })
       })
-      await render(page, { data: { ...world, phase: "intro", subject: "Schweizer Geografie" }, beamer, lang: "de" })
+      await render(page, { data: { ...world, answered: 0, phase: "intro", subject: "Schweizer Geografie" }, beamer, lang: "de" })
       const title = page.getByRole("heading", { name: "Schweizer Geografie" })
+      const image = title.locator("../..").locator('img[alt=""]')
       await expect(title).toBeInViewport({ ratio: 1 })
+      await expect(image).toBeInViewport({ ratio: 1 })
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
+      const { y, height, width } = (await image.boundingBox())!
+      expect(height).toBeGreaterThan(size.height / 3)
+      expect(width / height).toBeCloseTo(16 / 9)
+      const titleBounds = (await title.boundingBox())!
+      expect(titleBounds.x + titleBounds.width).toBeLessThanOrEqual(size.width - width)
+      expect(y + height).toBeCloseTo(size.height, 0)
       await expect(page.locator('[data-ready="false"] canvas')).toBeAttached()
       // The panels of the scene stand on their own surface, also over the dark ground.
       const colors = await title.evaluate(element => {
         const paint = (target: Element, property: "color" | "backgroundColor") => getComputedStyle(target)[property]
         return {
-          title: [paint(element, "color"), paint(element.parentElement!, "backgroundColor")],
+          title: [paint(element, "color"), paint(element.closest("section")!, "backgroundColor")],
           fontSize: parseFloat(getComputedStyle(element).fontSize),
         }
       })
@@ -474,13 +484,124 @@ test("Titel statt leerer Fläche", async ({ page }) => {
       await shoot(page, `${name}-title`)
       await page.evaluate(() => (window as unknown as { openGate: () => void }).openGate())
       await page.locator('[data-ready="true"] canvas').waitFor({ timeout: 60_000 })
+      await expect(image).toBeVisible()
+      await render(page, { data: { ...world, phase: "question", answered: 0, revision: 2 }, beamer, lang: "de" })
       await expect(title).toHaveCount(0)
+      await render(page, { data: { ...world, phase: "intro", answered: 1, revision: 3, subject: "Schweizer Geografie" }, beamer, lang: "de" })
+      await expect(title).toHaveCount(0)
+    }
+  }
+})
+
+for (const [name, settings] of [
+  ["off", { characterMode: "off" }],
+  ["reduced", { characterMode: "reduced" }],
+  ["custom logo", { logo: "/uploads/school.svg" }],
+] as const) {
+  test(`world art follows the display theme: ${name}`, async ({ page }) => {
+    await page.setViewportSize(sizes[1])
+    await open(page)
+    await page.evaluate(settings => {
+      (window as unknown as { setDisplayTheme: (theme: object) => void }).setDisplayTheme(settings)
+      Object.assign(window, { sceneGate: new Promise(resolve => Object.assign(window, { openGate: resolve })) })
+    }, settings)
+    const world = pyramid([0, 0, 0, 0])
+    await render(page, { data: { ...world, answered: 0, phase: "intro", subject: "Schweizer Geografie" }, beamer: true, lang: "de" })
+    const title = page.getByRole("heading", { name: "Schweizer Geografie" })
+    await expect(title).toBeVisible()
+    await expect(title.locator("../..").locator("img")).toHaveCount(0)
+    await page.evaluate(() => (window as unknown as { openGate: () => void }).openGate())
+    await page.locator('[data-ready="true"] canvas').waitFor({ timeout: 60_000 })
+    await expect(title).toHaveCount(0)
+
+    await page.goto("about:blank")
+    await open(page)
+    await page.evaluate(settings => {
+      (window as unknown as { setDisplayTheme: (theme: object) => void }).setDisplayTheme(settings)
+    }, settings)
+    await render(page, { data: {
+      ...world, terminalView: "final_results", phase: "game_complete",
+      resultsProjection: { displayResults: [{ username: "Mia", points: 10, rank: 1 }] },
+    }, beamer: true, lang: "de" })
+    const finale = page.getByTestId("finale-container")
+    await expect(finale.getByRole("heading", { name: "Rangliste" })).toBeVisible()
+    await expect(finale.locator("header img")).toHaveCount(0)
+  })
+}
+
+for (const reason of ["image error", "no WebGL"] as const) {
+  test(`intro board gives way to the scene: ${reason}`, async ({ page }) => {
+    await page.setViewportSize(sizes[1])
+    await open(page)
+    await page.evaluate(reason => {
+      if (reason === "image error") {
+        const policy = document.createElement("meta")
+        policy.httpEquiv = "Content-Security-Policy"
+        policy.content = "img-src 'none'"
+        document.head.append(policy)
+      }
+      Object.assign(window, {
+        noWebGL: reason === "no WebGL",
+        sceneGate: new Promise(resolve => Object.assign(window, { openGate: resolve })),
+      })
+    }, reason)
+    const data = { ...field(24, () => 0), phase: "intro", answered: 0, subject: "Schweizer Geografie" }
+    await render(page, { data, beamer: true, lang: "de" })
+    const title = page.getByRole("heading", { name: "Schweizer Geografie" })
+    const image = title.locator("../..").locator("img")
+    await expect(title).toBeVisible()
+    if (reason === "no WebGL") {
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
+    } else {
+      await expect(image).toBeHidden()
+    }
+    await page.evaluate(() => (window as unknown as { openGate: () => void }).openGate())
+    if (reason === "no WebGL") {
+      await expect(page.getByTestId("deep-sea-static-fallback")).toBeVisible()
+    } else {
+      await page.locator('[data-ready="true"] canvas').waitFor({ timeout: 60_000 })
+    }
+    await expect(title).toHaveCount(0)
+  })
+}
+
+test("world finales use a plain heading with no decorative image", async ({ page }) => {
+  for (const size of [sizes[1], sizes[2]]) {
+    for (const mode of ["deepSeaEscape", "pyramidClimb", "flowerBattle"]) {
+      await page.setViewportSize(size)
+      await open(page)
+      const data = {
+        mode, phase: "game_complete", terminalView: "final_results",
+        resultsProjection: {
+          displayResults: names.map((username, index) => ({ username, points: 900 - index * 20, rank: index + 1 })),
+          teamStandings: teamIds.map((teamId, index) => ({ teamId, points: 500 - index * 20, rank: index + 1, playerCount: 5 })),
+        },
+      }
+      await render(page, { data, beamer: true, lang: "de" })
+      const finale = page.getByTestId("finale-container")
+      const image = finale.locator('header img[alt=""]')
+      const list = finale.getByRole("list")
+      await expect(image).toHaveCount(0)
+      await expect(finale.getByRole("heading", { name: "Rangliste" })).toBeInViewport({ ratio: 1 })
+      await page.evaluate(() => document.fonts.ready)
+      const listBounds = await list.boundingBox()
+      await shoot(page, `${mode}-finale`)
+
+      await page.setViewportSize({ width: size.width, height: 650 })
+      await expect(image).toHaveCount(0)
+      await page.setViewportSize(size)
+      await expect(image).toHaveCount(0)
+
+      await render(page, { data: { ...data, phase: "game_failed" }, beamer: true, lang: "de" })
+      await expect(image).toHaveCount(0)
+      expect(await list.boundingBox()).toEqual(listBounds)
     }
   }
 })
 
 test("no landscape stands in a game world", async ({ page }) => {
   await page.setViewportSize(sizes[1])
+  await page.emulateMedia({ reducedMotion: "reduce" })
   await open(page)
   await page.evaluate(() => (window as unknown as { probeLandscape: (scene: string) => void }).probeLandscape("lobby"))
   const height = page.getByTestId("landscape-height")
@@ -490,12 +611,16 @@ test("no landscape stands in a game world", async ({ page }) => {
     await expect(height, phase).toHaveText("0")
   }
   // A classic game ends in the same component on a paired screen, and there the landscape belongs.
-  const displayResults = [{ username: "Mia", points: 900, rank: 1 }]
+  const displayResults = [["Mia", 900], ["Noah", 800], ["Lena", 700]].map(([username, points], i) => ({ username, points, rank: i + 1 }))
   await render(page, {
-    data: { mode: "classic", phase: "game_complete", terminalView: "recap_leaderboard", resultsProjection: { displayResults } },
+    data: { mode: "classic", phase: "game_complete", terminalView: "final_results", resultsProjection: { displayResults } },
     beamer: true, lang: "de",
   })
-  await expect(page.getByText("Mia")).toBeVisible()
+  await expect(page.getByText("Mia").first()).toBeVisible()
+  // The podium on a big screen draws Raz and Zoo itself, once all three steps stand.
+  await expect(page.getByTestId("podium-figures").locator("svg")).toHaveCount(2, { timeout: 20_000 })
+  await expect(height).toHaveText("0")
+  await page.evaluate(() => (window as unknown as { showStandings: () => void }).showStandings())
   await expect(height).toHaveText(/^119/)
 })
 
@@ -691,6 +816,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       for (const size of [sizes[3], ratios[0], ratios[5], sizes[1]]) {
         await page.setViewportSize(size)
         await page.waitForTimeout(800)
+        // Pixi updates the lanes on render and applies them to the fish on the next tick.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
         await (name === "garden" ? expectGarden : expectReadable)(page)
       }
     }
@@ -710,6 +837,8 @@ for (const size of [sizes[1], sizes[2], ratios[1]]) {
       await page.evaluate(() => (window as unknown as { receive: (event: string, payload: object) => void }).receive(
         "game:flowerBattle:powerupApplied", { gameId: "game-1", sourceTeamId: "green", optionId: "acid_rain", targetTeamId: "blue", applied: {} }))
       await page.waitForTimeout(400)
+      // AnimatePresence keeps the previous language's message mounted during its exit.
+      await expect(page.getByTestId("flower-event-bubble-card")).toHaveCount(1)
       const panels = await expectGarden(page)
       await shoot(page, `${beamer ? "" : "host-"}garden-${lang}-${"activeWeather" in state.season ? "regen" : "klar"}`)
       const text = (label: string) => panels.find(panel => panel.label === label)?.text.replace(/\s/g, " ")
@@ -835,14 +964,14 @@ test("the host shows the names as large as the paired screen does", async ({ pag
   }
 })
 
-test("the host pyramid ranking hint scales and clears the top-step team names", async ({ page }) => {
+test("the host pyramid rules scale at the start and leave the stage before play", async ({ page }) => {
   test.setTimeout(120_000)
   await page.emulateMedia({ reducedMotion: "no-preference" })
   const hint = page.getByText(deGame.finalResults.pyramidRanking)
   const hintSizes: number[] = []
   for (const size of [ratios[4], ratios[1], ratios[5]]) {
     await page.setViewportSize(size)
-    await show(page, scenes["pyramid-top"], { beamer: false })
+    await show(page, { ...pyramid([0, 0, 0, 0]), phase: "intro", answered: 0 }, { beamer: false })
     await expect(hint).toBeInViewport({ ratio: 1 })
     const { x, y, width, height } = (await hint.boundingBox())!
     const canvas = (await page.locator('[data-ready="true"] canvas').boundingBox())!
@@ -851,27 +980,27 @@ test("the host pyramid ranking hint scales and clears the top-step team names", 
     expect(names).toHaveLength(4)
     expect.soft(names.filter(name => crossing(name, bounds)), `${size.width}x${size.height}`).toEqual([])
     hintSizes.push(await hint.evaluate(element => parseFloat(getComputedStyle(element).fontSize)))
+    await show(page, { ...scenes["pyramid-top"], phase: "intro", answered: 1 }, { beamer: false })
+    await expect(hint).toHaveCount(0)
   }
   expect(hintSizes[2]).toBeGreaterThan(Math.max(hintSizes[0], hintSizes[1]))
 })
 
-test("the ranking hint leaves the climbers alone on every step", async ({ page }) => {
+test("the ranks clear the climbers and the rules stay out of every question", async ({ page }) => {
   test.setTimeout(240_000)
   for (const [size, lang] of [[sizes[0], "de"], [sizes[1], "de"], [sizes[1], "es"], [sizes[1], "fr"], [sizes[2], "it"], [ratios[1], "de"]] as const) {
     await page.setViewportSize(size)
     for (const beamer of [true, false]) {
       for (const step of [2, 4, 6, 8, 10, 12]) {
         await show(page, pyramid([step, step, step, step]), { beamer, lang })
-        const hint = (await page.getByTestId("pyramid-rank-row-slot").locator("p").boundingBox())!
-        const row = (await page.getByTestId("pyramid-rank-row").boundingBox())!
+        await expect(page.getByTestId("pyramid-rank-row-slot").locator("p")).toHaveCount(0)
+        const { x, y, width, height } = (await page.getByTestId("pyramid-rank-row").boundingBox())!
         const canvas = (await page.locator("canvas").first().boundingBox())!
         const { climbers, texts } = await readScene(page)
         expect(climbers.filter(({ label }) => label === "climber-label-plate")).toHaveLength(4)
-        const covered = [hint, row].flatMap(({ x, y, width, height }) => {
-          const bounds = { left: x - canvas.x, right: x + width - canvas.x, top: y - canvas.y, bottom: y + height - canvas.y }
-          return [...climbers, ...texts].filter(mark => crossing(mark, bounds)).map(mark => mark.label)
-        })
-        if (step === 4) await shoot(page, `${beamer ? "" : "host-"}pyramid-hint-${lang}`)
+        const bounds = { left: x - canvas.x, right: x + width - canvas.x, top: y - canvas.y, bottom: y + height - canvas.y }
+        const covered = [...climbers, ...texts].filter(mark => crossing(mark, bounds)).map(mark => mark.label)
+        if (step === 4) await shoot(page, `${beamer ? "" : "host-"}pyramid-ranks-${lang}`)
         expect.soft(covered, `${beamer ? "display" : "host"} ${size.width}x${size.height} ${lang} step ${step}`).toEqual([])
       }
     }

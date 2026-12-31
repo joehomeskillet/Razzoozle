@@ -310,7 +310,7 @@ it("Namen aus: in keinem Namensfeld der drei heruntergeladenen Dateien steht ein
   Object.assign(result, {
     id: "public-share-id", gameId: "live-game-id", quizId: "source-quiz-id", date: "2026-12-24T15:32:47.123Z",
   })
-  const avatars = { avatar: "avatar-for-Ada", clientId: "ada-id", studentId: "school-id", playerId: "player-id" }
+  const avatars = { avatar: "dicebear:people:ada", clientId: "ada-id", studentId: "school-id", playerId: "player-id" }
   Object.assign(result.players[0], avatars, { username: "Ada Beispiel" })
   result.players.push({ username: "Ada Beispiel", playerId: "other-id", rank: 2, points: 0 })
   const [question] = result.questions
@@ -323,7 +323,7 @@ it("Namen aus: in keinem Namensfeld der drei heruntergeladenen Dateien steht ein
     type: "confidence",
     playerAnswers: [{ playerName: "Ada Beispiel", answerId: 1 }],
   })
-  const fastestAward = { key: "fastest_finger" as const, winnerName: "Ada Beispiel", winnerPlayerId: "other-id", winnerAvatar: "avatar-for-Ada", value: 100 }
+  const fastestAward = { key: "fastest_finger" as const, winnerName: "Ada Beispiel", winnerPlayerId: "other-id", winnerAvatar: "dicebear:zoo:bee", value: 100 }
   result.recap = { superlatives: [
     fastestAward,
     { key: "most_correct", winnerName: "Ada Beispiel", value: 2 },
@@ -351,7 +351,7 @@ it("Namen aus: in keinem Namensfeld der drei heruntergeladenen Dateien steht ein
     await click(button("manager:resultView.exportJson"))
     const masked = await (createUrl.mock.calls[0][0] as Blob).text()
     expect(masked).not.toContain("Ada Beispiel")
-    expect(masked).not.toContain("avatar-for-Ada")
+    expect(masked).not.toContain("dicebear:")
     expect(masked).not.toContain("ada-id")
     expect(masked).not.toContain("Private submitter")
     expect(masked).not.toContain("public-share-id")
@@ -379,7 +379,7 @@ it("Namen aus: in keinem Namensfeld der drei heruntergeladenen Dateien steht ein
     expect(ranking).toContain('"Person 1"')
     expect(ranking).toContain('"2";"Person 2";"0";"game:recap.superlative.fastest_finger"')
     for (const file of [csv, ranking]) {
-      expect(file).not.toMatch(/Ada Beispiel|player-id|other-id|ada-id|school-id|public-share-id|live-game-id|source-quiz-id/)
+      expect(file).not.toMatch(/Ada Beispiel|dicebear:|player-id|other-id|ada-id|school-id|public-share-id|live-game-id|source-quiz-id/)
     }
     expect(filenames).toEqual(["quiz-2026-12-24.json", "quiz-2026-12-24-fragen.csv", "quiz-2026-12-24.csv"])
 
@@ -496,7 +496,7 @@ describe("ResultModalAnswers distribution", () => {
     expect(barOffsets(html)).toEqual(["0%", "-100%", "-100%"])
   })
 
-  it("pairs every check and cross with its status fill", () => {
+  it("shows bare checks and crosses in their status colours", () => {
     const choice = render(makeResult(10, 2), <ResultModalAnswers />)
     const freeText = render(makeFreeTextResult(), <ResultModalAnswers />)
 
@@ -505,13 +505,12 @@ describe("ResultModalAnswers distribution", () => {
         .map((match) => match[1])
         .filter((classes) => classes.includes("text-status-"))
 
-      expect(icons.some((c) => c.includes("text-status-online-text"))).toBe(true)
-      expect(icons.some((c) => c.includes("text-status-offline-text"))).toBe(true)
+      expect(icons.some((c) => c.includes("lucide-check") && c.includes("text-status-online-text"))).toBe(true)
+      expect(icons.some((c) => c.includes("lucide-x") && c.includes("text-status-offline-text"))).toBe(true)
 
       for (const classes of icons) {
-        const tone = /text-status-(online|offline)-text/.exec(classes)?.[1]
-
-        expect(classes.split(" ")).toContain(`bg-status-${tone}-bg`)
+        expect(classes.split(" ")).not.toContain("rounded-full")
+        expect(classes.split(" ").some(name => name.startsWith("bg-"))).toBe(false)
       }
     }
   })

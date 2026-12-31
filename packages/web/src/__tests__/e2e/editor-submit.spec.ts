@@ -82,7 +82,7 @@ test("phone types are rows across the screen with a line, an arrow and a pressed
     const rect = await box(row)
     expect([rect.x, rect.width]).toEqual([0, small.width])
     expect(rect.height).toBeGreaterThanOrEqual(56)
-    await expect(row).toHaveCSS("border-bottom-width", "1px")
+    await expect(row).toHaveCSS("border-bottom-width", "2px")
     const arrow = await box(row.locator("svg"))
     expect(arrow.x + arrow.width).toBe(small.width - 20)
   }
@@ -124,7 +124,7 @@ test("laptop marks the chosen type with a bar at the left, like the manager list
   const height = (await box(current)).height
   expect(height).toBeGreaterThanOrEqual(56)
   // Without the line below the row.
-  expect(bar).toEqual(["0px", "4px", `${height - 1}px`, ink])
+  expect(bar).toEqual(["0px", "4px", `${height - 2}px`, ink])
   expect(grey).not.toContain(back)
   await shoot(page, "submit-1366x768-type")
 })

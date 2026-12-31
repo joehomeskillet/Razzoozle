@@ -186,22 +186,17 @@ const DisplayControl = () => {
         aria-expanded={open}
         aria-controls="display-control-popover"
         aria-label={t("manager:satellite.title")}
-        // Paired keeps a green status fill (AA: green-800 on green-100) so the
-        // host can see the beamer is bound at a glance; otherwise it reads as a
-        // plain secondary control in the cluster. The status fill takes
-        // precedence over the secondary button's hover and pressed fills.
-        className={clsx({
-          "border-status-online-bg bg-status-online-bg! text-status-online-text hover:border-status-online-text":
-            paired,
-        })}
+        className={clsx(
+          "min-w-11 rounded-sm border-2 px-2.5",
+          paired ? "border-ink bg-accent-tint text-ink hover:bg-surface-3" : "border-ink-subtle",
+        )}
       >
         {paired ? (
           <MonitorCheck aria-hidden />
         ) : (
           <ScreenShare aria-hidden />
         )}
-        {/* The long paired label only fits beside the host controls from 2xl.
-            Below that the green fill and the check carry the state. */}
+        {/* Below 2xl the selected outline and the check carry the paired state. */}
         <span className={clsx("hidden sm:inline", paired && "2xl:hidden")}>
           {t("manager:tabs.satellite")}
         </span>

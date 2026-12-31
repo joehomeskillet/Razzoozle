@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="30 27 310 310" data-rz-character="recap">
+<g transform="translate(180 171)"><g transform="translate(97 -101) rotate(28) scale(0.76)"><path d="M-5 -6L-9 -42H9L5 -6ZM-25 0L-48 -25L-35 -34L-17 -4ZM25 0L48 -25L35 -34L17 -4Z" fill="#FFCA3D" /></g>
+<path d="M-88 13Q-143 86 -75 92" fill="none" stroke="#2AB6B1" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><g transform="scale(-1 1)"><path d="M-88 13Q-143 86 -75 92" fill="none" stroke="#2AB6B1" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g data-rz-part="body"><g transform="translate(0 -3) rotate(-12)"><rect x="-111" y="-99" width="222" height="198" rx="25" fill="#2AB6B1"/></g>
+</g>
+<g transform="translate(0 -27) scale(1.07)"><g data-rz-part="eyes"><g transform="translate(0 0) rotate(-9)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="3.22" data-rest-y="11.65"><g data-rz-iris=""><circle cx="2.35" cy="8.5" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="3.22" cy="11.65" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="3.22" data-rest-y="11.65"><g data-rz-iris=""><circle cx="2.35" cy="8.5" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="3.22" cy="11.65" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+</g>
+<g data-rz-part="award"><g transform="translate(0 85) scale(0.96)"><path d="M-4 -73Q7 -53 -25 -20L-43 -38C-112 70 36 102 54 24Q65 -8 27 -34Q31 -7 14 -6Q33 -56 -4 -73Z" fill="#F04F45" stroke="#0D3046" stroke-width="7" stroke-linejoin="round"/><path d="M-5 -13Q-7 3 -22 17C-50 60 16 74 30 38Q37 11 11 -1L10 24Q-4 12 -5 -13Z" fill="#FFCA3D" /></g>
+</g>
+<g data-rz-part="hands"><circle cx="-74" cy="88" r="24" fill="#0D3046"/><circle cx="-74" cy="88" r="18" fill="#2AB6B1"/><g transform="scale(-1 1)"><circle cx="-74" cy="88" r="24" fill="#0D3046"/><circle cx="-74" cy="88" r="18" fill="#2AB6B1"/></g>
+</g>
+</g>
+
+</svg>

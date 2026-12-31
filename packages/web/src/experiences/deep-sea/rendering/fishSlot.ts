@@ -3,8 +3,7 @@
  * (Deep-Sea scene, visual-polish WP DS-V2). Procedural fish: teardrop body
  * (bezier, not `drawEllipse`), separate wedel-swaying tail fin, dorsal/
  * ventral fins, an eye with pupil + glint, a gill line, and a rank-tone
- * flank streak — all Graphics/Alpha, no sprites/textures/filters
- * (docs/design/visual-polish-wps.md, WP DS-V2).
+ * flank streak — all Graphics/Alpha, no sprites/textures/filters.
  *
  * `FishReactionController` is exported so tests can spy on its trigger
  * methods (pattern: `GardenGrowthPuffController.prototype.spawn` spy in
@@ -285,6 +284,7 @@ interface FishEnsembleParts {
   lastStripeRank: number
   bodyColor: number
   inkColor: number
+  nameColor: number
   /** True when the fish is sprite-hydrated (no drawn tail/body/fins/face). */
   isSprite: boolean
   /** The vendor sprite (only set for sprite-hydrated slots). */
@@ -662,6 +662,7 @@ export function createFishSlot(
     lastStripeRank: -1,
     bodyColor: palette.fishBody,
     inkColor: palette.ink,
+    nameColor: palette.accentCyan,
     isSprite: ensemble.sprite !== undefined,
     sprite: ensemble.sprite,
   })
@@ -781,7 +782,9 @@ export function syncFishTransform(slot: FishSlot): void {
 
   parts.answeredCheckmark.visible = slot.lastAnswered === true
   parts.namePill.y = slot.nameLabel.position.y
-  const labelKey = shouldShowLabel ? slot.nameLabel.style.styleKey + slot.nameLabel.text : ""
+  const labelKey = shouldShowLabel
+    ? `${slot.nameLabel.style.styleKey}:${slot.nameLabel.text}:${parts.namePill.x}`
+    : ""
   if (parts.labelKey === labelKey) return
   parts.labelKey = labelKey
   // Der Text muss mit der Pill verschwinden. Nur die Fläche zu unterdrücken
@@ -792,7 +795,13 @@ export function syncFishTransform(slot: FishSlot): void {
   parts.namePill.clear()
   if (shouldShowLabel) {
     const pillHeight = nameHeight(slot.nameLabel.style.fontSize)
-    parts.namePill.roundRect(0, -pillHeight / 2, fishNamePillWidth(slot.nameLabel), pillHeight, pillHeight / 2)
+    const pillWidth = fishNamePillWidth(slot.nameLabel)
+    const ahead = parts.namePill.x > 0
+    const fishEdge = (parts.sprite ? parts.sprite.width / 2 : half.w) * (ahead ? 1 : -1)
+    parts.namePill.moveTo(fishEdge - parts.namePill.x, 0)
+      .lineTo(ahead ? 0 : pillWidth, 0)
+      .stroke({ color: parts.nameColor, width: 3 })
+    parts.namePill.roundRect(0, -pillHeight / 2, pillWidth, pillHeight, 4)
     // The name can stand on bright coral.
     parts.namePill.fill({ color: parts.inkColor, alpha: 0.75 })
   }

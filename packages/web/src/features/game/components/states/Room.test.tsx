@@ -5,7 +5,17 @@ import type { ComponentProps } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { TEAMS } from "@razzoozle/common/constants"
+import { teamArt } from "@razzoozle/web/features/characters/art/team"
 import Room from "./Room"
+
+const stage = vi.hoisted(() => ({ characters: "full", large: false }))
+vi.mock("@razzoozle/web/features/characters/useCharacters", () => ({
+  useCharacters: (place: string) => place === "lobby" ? stage.characters : "wrong place",
+}))
+vi.mock("@razzoozle/web/features/game/hooks/useMedia", () => ({
+  useMedia: (query: string) => query.startsWith("not all") ? !stage.large : stage.large && query.startsWith("(min-"),
+}))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useEvent: () => {},
@@ -68,6 +78,7 @@ const renderRoom = (data: Partial<ComponentProps<typeof Room>["data"]> = {}) =>
 describe("Room lobby layout and waiting state (AG-02)", () => {
   beforeEach(() => {
     useManagerStore.getState().reset()
+    Object.assign(stage, { characters: "full", large: false })
   })
 
   afterEach(() => {
@@ -185,5 +196,18 @@ describe("Room lobby layout and waiting state (AG-02)", () => {
     useManagerStore.getState().setPlayers([{ ...makePlayer(1), teamId: "red" }])
     const html = renderRoom({ teamCount })
     expect([...html.matchAll(/game:teams\.(\w+): \d/g)].map(([, team]) => team)).toEqual(teams)
+  })
+
+  it("puts the animals before the team counts of a large stage", () => {
+    const animals = () => [...renderRoom().replaceAll("&#x27;", "'").matchAll(/<img src="([^"]*)" alt=""/g)].flatMap(([, src]) => TEAMS.filter((team) => teamArt[team] === src))
+    stage.large = true
+    useManagerStore.getState().setPlayers([makePlayer(1)])
+    expect(animals()).toEqual([])
+    useManagerStore.getState().setPlayers([{ ...makePlayer(1), teamId: "red" }])
+    expect(animals()).toEqual(TEAMS)
+    stage.characters = "off"
+    expect(animals()).toEqual([])
+    Object.assign(stage, { characters: "still", large: false })
+    expect(animals()).toEqual([])
   })
 })

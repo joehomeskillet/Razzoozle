@@ -170,7 +170,7 @@ const Room = () => {
   return (
     <div ref={pinEntry} className="w-full" data-pin-keyboard={keyboardOpen || undefined}>
       <h1 className="entry-heading">{t("join:join.prompt")}</h1>
-      {!invalid && <p id="pin-hint" className="mt-1 text-center text-base">{t("common:phone.join.pinHint")}</p>}
+      {!invalid && <p id="pin-hint" className="mt-1 text-center text-base font-medium">{t("common:phone.join.pinHint")}</p>}
       <PinInput
         data-testid="pin-input"
         className="entry-pin join-pin"
@@ -197,7 +197,7 @@ const Room = () => {
           {t("common:offlinePage.action")}
         </Button>
       )}
-      <p role="status" className="mt-2 text-center text-base">
+      <p role="status" className="mt-2 text-center text-base font-medium">
         {!isConnected ? t("common:reconnecting") : request ? t("join:join.checking") : null}
       </p>
     </div>

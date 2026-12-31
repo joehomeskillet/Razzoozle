@@ -10,7 +10,7 @@ import {
 } from "./SettingRowMeta"
 
 export interface ToggleFieldProps {
-  /** Visible label text. */
+  /** Label text, also announced when the label is visually hidden. */
   label: string
   /** Optional muted help text shown below the row. */
   description?: string
@@ -36,6 +36,8 @@ export interface ToggleFieldProps {
   className?: string
   /** Place the label beside the switch (default) or above it at every width. */
   layout?: SettingRowLayout
+  /** Short label beside the compact toolbar switch, shown from sm up. */
+  compactLabel?: string
 }
 
 /**
@@ -65,6 +67,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
       id,
       className,
       layout = "side",
+      compactLabel,
     },
     ref
   ) => {
@@ -79,6 +82,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
     const reasonId = activeReason ? `${baseId}-reason` : undefined
     const describedBy = clsx(descId, statusId, reasonId)
     const side = layout === "side"
+    const compact = compactLabel !== undefined
 
     const isInteractionDisabled = disabled || pending
     const cursorClass = pending ? "cursor-wait" : disabled ? "cursor-not-allowed" : "cursor-pointer"
@@ -87,24 +91,30 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
       <div
         ref={ref}
         className={clsx(
-          side
+          compact ? "inline-flex items-center" : side
             ? clsx("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1", settingRowSideClass)
             : "flex flex-col gap-1",
           className
         )}
         id={id}
-        title={activeReason || undefined}
+        title={activeReason || (compact ? label : undefined)}
       >
         <label
           id={titleId}
           htmlFor={switchId}
           className={clsx(
-            "shrink-0 text-sm font-medium text-ink-muted",
-            "flex flex-wrap items-start gap-2",
-            cursorClass
+            cursorClass,
+            compact
+              ? "sr-only order-last text-sm font-semibold text-ink sm:not-sr-only"
+              : "flex shrink-0 flex-wrap items-start gap-2 text-sm font-medium text-ink-muted",
           )}
         >
-          {label}
+          {compact ? (
+            <>
+              <span className="sm:hidden">{label}</span>
+              <span className="hidden sm:inline">{compactLabel}</span>
+            </>
+          ) : label}
           {restartBadge && (
             <SettingRowRestartBadge
               restartBadgeLabel={restartBadgeLabel}
@@ -113,7 +123,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           )}
         </label>
 
-        <div className={side ? "contents sm:flex sm:min-h-11 sm:items-center sm:gap-3" : "flex min-h-11 flex-wrap items-center gap-x-3"}>
+        <div className={compact ? "contents" : side ? "contents sm:flex sm:min-h-11 sm:items-center sm:gap-3" : "flex min-h-11 flex-wrap items-center gap-x-3"}>
           <button
             id={switchId}
             type="button"
@@ -125,21 +135,36 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
             disabled={isInteractionDisabled}
             onClick={() => onChange(!checked)}
             className={clsx(
-              "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full",
-              // Extends the 28px track to a 44px touch target (D8).
-              "before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] max-sm:my-2",
-              "transition-colors",
+              "relative inline-flex shrink-0 items-center rounded-sm transition-colors",
+              compact
+                ? "size-11 justify-center bg-surface hover:bg-surface-3 focus-visible:outline-ink"
+                : [
+                  "h-7 w-12 border-2 px-0.5",
+                  // Extends the 28px track to a 44px touch target (D8).
+                  "before:absolute before:-inset-x-0.5 before:-inset-y-2.5 before:content-[''] max-sm:my-2",
+                  checked ? "border-ink bg-ink" : "border-hairline bg-surface",
+                ],
               cursorClass,
               isInteractionDisabled && "opacity-50",
-              checked ? "bg-brand-primary" : "bg-surface-5"
             )}
           >
+            {/* The toolbar shows the same switch, a size smaller inside its touch target. */}
             <span
-              className={clsx(
-                "inline-block size-5 rounded-full bg-surface shadow transition-transform",
-                checked ? "translate-x-6" : "translate-x-1"
-              )}
-            />
+              aria-hidden
+              className={compact ? clsx(
+                "flex h-5 w-9 items-center rounded-sm border-2 px-0.5 transition-colors",
+                checked ? "border-ink bg-ink" : "border-hairline bg-surface",
+              ) : "contents"}
+            >
+              <span
+                className={clsx(
+                  "inline-block rounded-xs transition-transform",
+                  compact ? "size-3" : "size-5",
+                  checked ? (compact ? "translate-x-4" : "translate-x-5") : "translate-x-0",
+                  checked ? "bg-surface" : "bg-ink-subtle",
+                )}
+              />
+            </span>
           </button>
           {reasonId && (
             <span id={reasonId} className="text-xs text-ink-medium max-sm:col-span-2">

@@ -17,21 +17,17 @@ import { PhoneResult } from "../../../features/game/phone/states/PhoneResult"
 import { PhoneTeamStanding } from "../../../features/game/phone/states/PhoneTeamStanding"
 import { worldExtra, type WorldStatus } from "../../../features/game/phone/worldExtra"
 import { useSocket } from "../../../features/game/contexts/socket-context"
+import type { TimeBarClock } from "../../../features/game/components/display/TimeBar"
 import { usePlayerStore } from "../../../features/game/stores/player"
+import { useQuestionStore } from "../../../features/game/stores/question"
 import { useScene, type Scene } from "../../../features/theme/scene"
-import deCommon from "../../../locales/de/common.json"
-import deGame from "../../../locales/de/game.json"
-import frCommon from "../../../locales/fr/common.json"
-import frGame from "../../../locales/fr/game.json"
+import { resources } from "./locales"
 
 const { lang, dataset } = document.documentElement
 const french = lang === "fr"
 const long = dataset.phoneRun === "long"
 const i18n = createInstance()
-void i18n.init({
-  lng: lang, initAsync: false,
-  resources: { de: { common: deCommon, game: deGame }, fr: { common: frCommon, game: frGame } },
-})
+void i18n.init({ lng: lang, initAsync: false, resources })
 
 const flower: NonNullable<WorldStatus["flower"]> = {
   gameId: "worlds", teamId: "yellow", questionIndex: 5, revision: "1",
@@ -50,10 +46,14 @@ const result: CommonStatusDataMap["SHOW_RESULT"] = {
   correct: true, message: "game:correct", points: 977, myPoints: 4310, rank: 5, playerCount: 24, aheadOfMe: "Elif",
 }
 
-function Preview({ scene, children, flowerStatus = null, both = false }: { scene: Scene; children: ReactNode; flowerStatus?: WorldStatus["flower"]; both?: boolean }) {
+/** The game has one head: a vote brings its own, and the time of a question stands in the head. */
+function Preview({ scene, children, flowerStatus = null, both = false, vote = false, clock }: {
+  scene: Scene; children: ReactNode; flowerStatus?: WorldStatus["flower"]; both?: boolean; vote?: boolean; clock?: TimeBarClock
+}) {
   const { clientId } = useSocket()
   useScene(scene, "phone")
   useLayoutEffect(() => {
+    useQuestionStore.getState().setQuestionStates({ current: 6, total: 12 })
     const store = usePlayerStore.getState()
     store.join("worlds")
     store.hydratePyramidPlayerStatus(both ? { ...pyramid, targetTeamIds: ["red"] } : pyramid, "worlds")
@@ -74,7 +74,7 @@ function Preview({ scene, children, flowerStatus = null, both = false }: { scene
   return (
     <I18nextProvider i18n={i18n}>
       <main data-audience="player" tabIndex={-1} className="flex h-dvh flex-col">
-        <PhoneHead current={6} total={12} />
+        {!vote && <PhoneHead current={6} total={12} clock={clock} />}
         {children}
       </main>
     </I18nextProvider>
@@ -92,7 +92,7 @@ function QuestionPreview({ items, lakes }: { items?: boolean; lakes?: boolean })
     answers: french ? ["Zurich", "Berne", "Genève", "Bâle"] : ["Zürich", "Bern", "Genf", "Basel"],
   }
   const render = (extra?: ReactNode) => (
-    <PhoneQuestionBoard band="yellow" clock={lakes ? { seconds: 25, total: 30, endsAt: Date.now() + 25_000 } : null} progress={{ current: 9, total: 24 }} question={question} extra={extra}>
+    <PhoneQuestionBoard band="yellow" clock={null} progress={lakes ? undefined : { current: 9, total: 24 }} question={question} extra={extra}>
       <ChoiceTiles question={question} prefix="" value={null} onChange={() => {}} onSubmit={() => {}} locked={false} />
     </PhoneQuestionBoard>
   )
@@ -104,9 +104,9 @@ function WorldResultPreview({ world, band }: { world: WorldStatus; band?: Team }
   return <PhoneResult data={data} questionNumber={6} band={band} world={worldExtra(world)} />
 }
 
-function PowerPreview() {
+function PowerPreview({ offerType = "fertilizer,umbrella_shield,locust_swarm" }: { offerType?: string }) {
   const [offer] = useState(() => ({
-    id: "world-power", offerType: "fertilizer,umbrella_shield,locust_swarm", expiresAt: Date.now() + 11_000,
+    id: "world-power", offerType, expiresAt: Date.now() + 11_000,
   }))
   return <FlowerPowerupVote board mode="flowerBattle" offer={offer} />
 }
@@ -140,10 +140,11 @@ export const boards: Record<string, () => JSX.Element> = {
       <PhoneTeamStanding standing={standing} team="yellow" world={worldExtra({ ...quiet, flower })} />
     </Preview>
   ),
-  "77-power-vote": () => <Preview scene="reveal" flowerStatus={flower}><PowerPreview /></Preview>,
-  "78-target-vote": () => <Preview scene="reveal"><TargetPreview /></Preview>,
+  "77-power-vote": () => <Preview vote scene="reveal" flowerStatus={flower}><PowerPreview /></Preview>,
+  "77-power-vote-rest": () => <Preview vote scene="reveal" flowerStatus={flower}><PowerPreview offerType="sunbeam,acid_rain,umbrella_shield" /></Preview>,
+  "78-target-vote": () => <Preview vote scene="reveal"><TargetPreview /></Preview>,
   "78-pyramid-target": () => (
-    <Preview scene="question"><PyramidItemTargetPicker board isOpen candidates={[{ name: "red", effects: [] }]}
+    <Preview vote scene="question"><PyramidItemTargetPicker board isOpen candidates={[{ name: "red", effects: [] }]}
       onSelect={() => {}} onClose={() => {}} /></Preview>
   ),
   "79-pyramid-result": () => <Preview scene="reveal"><WorldResultPreview world={{ ...quiet, pyramid }} band="yellow" /></Preview>,
@@ -153,8 +154,8 @@ export const boards: Record<string, () => JSX.Element> = {
     </Preview>
   ),
   "80-joker": () => <Preview scene="question"><QuestionPreview items /></Preview>,
-  "80-joker-long": () => <Preview scene="question" both><QuestionPreview items lakes /></Preview>,
-  "81-confidence": () => <Preview scene="question"><PyramidConfidenceSelector board
+  "80-joker-long": () => <Preview scene="question" both clock={{ seconds: 25, total: 30, endsAt: Date.now() + 25_000 }}><QuestionPreview items lakes /></Preview>,
+  "81-confidence": () => <Preview vote scene="question"><PyramidConfidenceSelector board
     clock={{ seconds: 7, total: 12, endsAt: Date.now() + 7_000 }} /></Preview>,
   "82-deep-sea": () => <Preview scene="reveal"><WorldResultPreview world={{ ...quiet, deepSea, aheadOfMe: "Elif" }} /></Preview>,
 }

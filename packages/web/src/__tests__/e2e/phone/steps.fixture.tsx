@@ -41,8 +41,8 @@ function Preview({ field: Field, question, initial, verdict }: Pick<PhoneAnswerP
   return (
     <I18nextProvider i18n={i18n}>
       <div className="flex h-dvh flex-col pb-[env(safe-area-inset-bottom)]">
-        <PhoneHead current={6} total={12} />
-        <PhoneQuestionBoard question={question} clock={verdict ? null : clock}>
+        <PhoneHead current={6} total={12} clock={verdict ? null : clock} />
+        <PhoneQuestionBoard question={question} clock={null}>
           <Field {...{ question, value, onChange, verdict }} onSubmit={() => {}} locked={Boolean(verdict)} prefix="" />
         </PhoneQuestionBoard>
       </div>
@@ -121,5 +121,9 @@ export const boards: Record<string, () => JSX.Element> = {
   sentence: () => <Preview field={SentenceTiles} question={sentence} initial={[3, 4, 1]} />,
   sentencePicture: () => <Preview field={SentenceTiles} question={{ ...sentence, media: picture }} initial={[]} />,
   sentenceFull: () => <Preview field={SentenceTiles} question={sentence} initial={[3, 4, 1, 2, 0]} />,
-  sentenceMarks: () => <Preview field={SentenceTiles} question={sentence} initial={[3, 4, 1, 0, 2]} verdict={{ correct: false, right: null }} />,
+  // «Der kleine Hund laut bellt»: only the last two words stand in the wrong place.
+  sentenceMarks: () => <Preview field={SentenceTiles} question={sentence} initial={[3, 4, 1, 0, 2]} verdict={{ correct: false, right: [3, 4, 1] }} />,
+  sentenceRight: () => <Preview field={SentenceTiles} question={sentence} initial={[3, 4, 1, 2, 0]} verdict={{ correct: true, right: null }} />,
+  // An assignment keeps the solution back.
+  sentenceHidden: () => <Preview field={SentenceTiles} question={sentence} initial={[3, 4, 1, 0, 2]} verdict={{ correct: false, right: null }} />,
 }

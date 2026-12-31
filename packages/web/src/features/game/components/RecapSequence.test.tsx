@@ -8,6 +8,8 @@
 
 import { describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
+import { recapArt } from "@razzoozle/web/features/characters/art/recap"
+import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
 
 // Mock fireFeedback before importing RecapSequence
 vi.mock("@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService", () => ({
@@ -33,12 +35,18 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
 vi.mock("react-i18next", () => ({
   useTranslation: vi.fn(() => ({
     t: (key: string, { defaultValue }: { defaultValue?: string } = {}) => defaultValue || key,
+    i18n: { resolvedLanguage: "de" },
   })),
 }))
 
+vi.mock("@tanstack/react-router", () => ({ useRouterState: () => "stage" }))
+
 // Import after all mocks registered
 import RecapSequence from "./RecapSequence"
-import type { Superlative } from "@razzoozle/common/types/game"
+import type { RoundRecapKey, Superlative, SuperlativeKey } from "@razzoozle/common/types/game"
+
+const motifSource = (key: RoundRecapKey | SuperlativeKey) =>
+  /<img src="[^"]+" alt=""/u.exec(renderToStaticMarkup(<img src={recapArt[key]} alt="" />))?.[0]
 
 describe("RecapSequence", () => {
   const mockSuperlatives: Superlative[] = [
@@ -55,6 +63,24 @@ describe("RecapSequence", () => {
       value: 8,
     },
   ]
+
+  it.each(["presenter", "display"] as const)("skips retired awards in restored %s sequences", (audience) => {
+    const [allowed] = mockSuperlatives
+    const retired = { winnerName: "Retired award winner", value: 700 }
+    const scenes = [
+      <RecapSequence roundAwards={[
+        { ...retired, key: "slowest_player" },
+        { ...retired, key: "most_wrong" },
+        { ...allowed!, key: "streak" },
+      ]} progress={{ step: 1, paused: true }} />,
+      <RecapSequence superlatives={[{ ...retired, key: "most_wrong" }, mockSuperlatives[1]!]} />,
+    ]
+    for (const [index, scene] of scenes.entries()) {
+      const html = renderToStaticMarkup(<GameAudienceContext.Provider value={audience}>{scene}</GameAudienceContext.Provider>)
+      expect(html).not.toContain(retired.winnerName)
+      expect(html).toContain(index === 0 ? "Alice" : "Bob")
+    }
+  })
 
   it("renders recap section with accessibility attributes", () => {
     const html = renderToStaticMarkup(
@@ -95,15 +121,32 @@ describe("RecapSequence", () => {
     expect(html).toContain('data-testid="recap-sequence"')
   })
 
-  it("zeigt je Karte ein einziges ruhiges Symbol und den Stand als Zahl", () => {
+  it("zeigt je Karte ein einziges ruhiges Motiv und den Stand als Zahl", () => {
     const html = renderToStaticMarkup(
       <RecapSequence superlatives={mockSuperlatives} onComplete={() => {}} />
     )
-    expect(html.match(/<svg/g)).toHaveLength(1)
-    expect(html).not.toMatch(/animate-|perspective|rotate|\p{Extended_Pictographic}/u)
+    expect(html.match(/<img src="[^"]+" alt=""/gu)).toEqual([motifSource("fastest_finger")])
+    expect(html.replace(/(?:src|href)="[^"]*"/gu, "")).not.toMatch(/animate-|perspective|rotate|\p{Extended_Pictographic}/u)
     expect(html).toContain("1 / 2")
     // The number stands alone, without a dot for each card.
     expect(html).not.toContain("rounded-full border-2")
+  })
+
+  it.each<SuperlativeKey>([
+    "fastest_finger", "most_correct", "most_wrong", "longest_streak", "biggest_climber",
+    "lucky_guesser", "comeback_kid", "most_achievements", "hardest_question",
+  ])("shows the motif for the game award %s", (key) => {
+    const html = renderToStaticMarkup(<RecapSequence superlatives={[{ ...mockSuperlatives[0]!, key }]} />)
+    expect(html.match(/<img src="[^"]+" alt=""/gu)).toEqual([motifSource(key)])
+    if (key === "hardest_question") expect(html).not.toContain("alice.jpg")
+  })
+
+  it.each<RoundRecapKey>([
+    "fastest_finger", "most_wrong", "first_correct", "streak", "highest_round_score",
+    "rank_climber", "achievement_unlock", "slowest_player",
+  ])("shows the motif for the round award %s", (key) => {
+    const html = renderToStaticMarkup(<RecapSequence roundAwards={[{ ...mockSuperlatives[0]!, key }]} />)
+    expect(html.match(/<img src="[^"]+" alt=""/gu)).toEqual([motifSource(key)])
   })
 
   it("fireFeedback is mocked for call verification (progress-small, phase-complete)", () => {

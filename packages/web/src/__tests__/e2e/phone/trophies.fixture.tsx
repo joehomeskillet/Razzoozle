@@ -1,6 +1,7 @@
 import { ACHIEVEMENTS_REGISTRY } from "@razzoozle/common/achievements"
+import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router"
 import { createInstance } from "i18next"
-import { useEffect, useLayoutEffect, useRef, type ComponentType } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react"
 import { I18nextProvider } from "react-i18next"
 import deCommon from "../../../locales/de/common.json"
 import deGame from "../../../locales/de/game.json"
@@ -19,18 +20,26 @@ const Page = Route.options.component as ComponentType
 
 function TrophiesFixture({ state = "collected" }: { state?: "collected" | "open" | "empty" | "all" }) {
   const root = useRef<HTMLDivElement>(null)
+  const [ready, setReady] = useState(false)
+  const [router] = useState(() => createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory({ initialEntries: ["/trophies"] }),
+  }))
   useLayoutEffect(() => {
     const counts = state === "empty" ? {} : state === "all"
       ? Object.fromEntries(ACHIEVEMENTS_REGISTRY.map(({ id }) => [id, 1]))
       : { streak_3: 3, first_correct: dataset.phoneRun === "long" ? 1_234_567 : 4 }
     localStorage.setItem("rahoot_achievements", JSON.stringify(counts))
+    setReady(true)
     return () => localStorage.removeItem("rahoot_achievements")
   }, [state])
   useEffect(() => {
-    if (state === "open") root.current?.querySelector<HTMLButtonElement>('[data-testid="trophies-open"]')?.click()
-  }, [state])
+    if (ready && state === "open") root.current?.querySelector<HTMLButtonElement>('[data-testid="trophies-open"]')?.click()
+  }, [ready, state])
 
-  return <div ref={root}><I18nextProvider i18n={i18n}><Page /></I18nextProvider></div>
+  return <div ref={root}><I18nextProvider i18n={i18n}><RouterContextProvider router={router}>
+    {ready && <Page />}
+  </RouterContextProvider></I18nextProvider></div>
 }
 
 export const boards = {

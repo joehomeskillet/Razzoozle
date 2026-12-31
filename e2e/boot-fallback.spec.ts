@@ -89,14 +89,14 @@ test("die Startseite und das Manifest versionieren alle acht Marken-URLs", async
   await page.goto(origin)
   const head = page.locator("head")
   await expect(head.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#0C3149")
-  for (const [selector, attribute, filename] of [
+  for (const [selector, attribute, filename, version = "zurpin"] of [
     ['link[rel="icon"][type="image/png"]', "href", "favicon-64.png"],
     ['link[rel="apple-touch-icon"]', "href", "apple-touch-icon.png"],
     ['link[rel="icon"][type="image/svg+xml"]', "href", "icon.svg"],
-    ['meta[property="og:image"]', "content", "og-image.webp"],
-    ['meta[name="twitter:image"]', "content", "og-image.webp"],
+    ['meta[property="og:image"]', "content", "og-image.webp", "razzoo"],
+    ['meta[name="twitter:image"]', "content", "og-image.webp", "razzoo"],
   ]) {
-    await expect(head.locator(selector)).toHaveAttribute(attribute, `/${filename}?v=zurpin`)
+    await expect(head.locator(selector)).toHaveAttribute(attribute, `/${filename}?v=${version}`)
   }
   const manifestUrl = await head.locator('link[rel="manifest"]').getAttribute("href")
   const manifest = await page.evaluate(async (url) => (await fetch(url!)).json(), manifestUrl)

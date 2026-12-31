@@ -2,8 +2,7 @@
 // is validated. The editor seeds four empty answer slots (A–D) by default, so a
 // question saved/submitted with only two or three answers filled would otherwise
 // fail `errors:quizz.answerEmpty` on the untouched trailing slots. Trimming the
-// blanks here lets a user fill ≥2 and leave the rest empty — the classic Kahoot
-// behavior.
+// blanks here lets a user fill at least two slots and leave the rest empty.
 //
 // Only touches questions that carry an `answers` array (choice / poll /
 // multiple-select). Slider and type-answer have `answers` undefined and pass

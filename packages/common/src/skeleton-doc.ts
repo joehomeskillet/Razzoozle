@@ -1,5 +1,5 @@
 import type { Theme } from "@razzoozle/common/types/theme"
-import { THEME_TOKENS } from "@razzoozle/common/theme-tokens"
+import { THEME_TOKENS, themeRadius } from "@razzoozle/common/theme-tokens"
 
 // Read a dot-path ("stateColors.correct") off the theme without `any`. Returns
 // the value as `unknown`; callers stringify it for the doc table.
@@ -42,15 +42,8 @@ export function renderSkeletonCss(theme: Theme): string {
     ["--answer-3", theme.answerColors[2]],
     ["--answer-4", theme.answerColors[3]],
     ["--answer-text", theme.answerTextColor],
-    ["--radius-theme", `${theme.radius}px`],
+    ["--radius-theme", themeRadius(theme.radius)],
     ["--bg-scrim", `${theme.scrim / 100}`],
-    // Flat / cream-field tokens (static — added by the cream redesign).
-    ["--surface", "#FFFFFF"],
-    ["--border-hairline", "#E2DDD2"],
-    ["--color-field-cream", "#F4F1EA"],
-    ["--color-field-ink", "#0E1120"],
-    ["--accent-contrast-text", "#0E1120"],
-    ["--game-fg", "#0E1120"],
     // Registry tokens (teams / tiers / state / rank / timer / misc).
     ...THEME_TOKENS.map((tok): [string, string] => {
       const value = getPath(theme, tok.path)
@@ -179,9 +172,9 @@ export function renderSkeletonDoc(theme: Theme): string {
       fmt(theme.answerTextColor),
     ],
     [
-      "`--radius`",
+      "`--radius-theme`",
       "`radius`",
-      "Corner radius in px (0–40).",
+      "Corner radius in px (0–40). The stored default 16 uses the standard corner (4 px).",
       fmt(theme.radius),
     ],
     [
@@ -263,8 +256,7 @@ that only changes a few tokens stays visually consistent everywhere else.
 ## 2. Token table (CSS var · controls · current value)
 
 These tokens are set 1:1 from a hex value in \`skeleton.json\`'s \`theme\`. Editing
-the JSON value re-colors every place that reads the CSS var (rings/text/glow/soft
-tints are *derived* via \`color-mix\`, so you only set the base).
+the JSON value re-colors every place that reads the CSS var.
 
 | CSS var | Theme path | Controls | Current |
 |---|---|---|---|
@@ -284,34 +276,26 @@ ${bespokeRows}
 \`theme.css\` is injected as a stylesheet **after** the base styles, so it can
 override anything. Useful selectors a skeleton can target:
 
-- \`:root { --team-gold: #...; }\` — override any token var from §2 directly.
+- Use the theme fields in §2 for colors set by \`applyTheme\`.
 - \`[data-theme-style="flat"]\` — style gate on the document.
 - Answer button classes — the per-answer tiles (use the \`--answer-1..4\` vars
   rather than re-hardcoding).
-- Leaderboard / podium class names — banners, medals, climber/faller chips
-  (prefer the \`--tier-*\`, \`--rank-*\` tokens so glows stay derived).
+- Leaderboard and podium labels use \`--tier-*\` and \`--rank-*\`.
 
 Keep overrides scoped; \`!important\` is rarely needed since this sheet loads last.
 
-### Flat surfaces + single cream field
-
-The cream redesign adds these theme.css-overridable CSS vars. Override any of
-them in \`theme.css\` to retone the flat look:
+### Scene and surface colors
 
 | CSS var | Controls |
 |---|---|
-| \`--color-field-cream\` | The single page background base (warm cream). The whole page background is one body gradient derived from this. |
-| \`--color-field-ink\` | Ink text color on the cream field. |
+| \`--scene-bg\` | Page background for the current scene. |
+| \`--scene-fg\` | Text on the scene background. |
+| \`--color-field-cream\` | Hover and drop surfaces. |
+| \`--color-field-ink\` | Text on light surfaces. |
 | \`--surface\` | Flat card / panel fill (white). |
 | \`--border-hairline\` | 1px hairline on cards / answer tiles. |
-| \`--shadow-flat\` | Flat card shadow. |
 | \`--accent-contrast-text\` | Text / icon color placed on \`--color-accent\` fills. |
-| \`--game-fg\` | In-game foreground text color (ink on the cream play field). |
-
-> There is ONE page background: a warm cream radial gradient on \`<body>\`
-> derived from \`--color-field-cream\` (plus soft \`--color-primary\` /
-> \`--color-accent\` glows). Every surface is transparent — override
-> \`--color-field-cream\` in \`theme.css\` to retone the whole app background.
+| \`--game-fg\` | In-game text, inherited from \`--scene-fg\` by default. |
 
 ## 4. JS surface (\`theme.js\`) + ⚠️ SECURITY WARNING
 
@@ -361,15 +345,14 @@ value. Produce a single valid skeleton.json:
 
   { "formatVersion": 1, "name": "<short skin name>", "theme": { ...full Theme... } }
 
-Brief: <describe the vibe — e.g. "neon synthwave: deep purple background, hot-pink
-and cyan accents, gold podium, high-contrast answer tiles">.
+Brief: <describe the school colors, a clear accent and high-contrast answer tiles>.
 
 Rules:
 - Every color value MUST be a hex string (#rgb or #rrggbb).
 - Keep the same theme shape and field names as the current theme exactly.
 - "radius" is 0–40. "scrim" is 0–100.
 - Pick team colors (red/blue/green/yellow) that read as those names but match the
-  skin. Tier colors (bronze/silver/gold/diamant) should feel metallic/gem-like.
+  school colors. Keep tier labels legible on every fill.
 - Leave logo and backgrounds as their current values (or null) unless I provide
   assets.
 - Return ONLY the JSON, no prose.

@@ -33,8 +33,8 @@ export interface Ansicht {
   shows: string
   /** Texts only this view has. Unless all of them are measured, the view counts as not measured. */
   content: string[]
-  /** The clock of the question is on screen, its ring is measured too. */
-  ring?: true
+  /** Include the time bar in the contrast measurement. */
+  timeBar?: true
   /** Browser setup before route guards run. */
   beforeOpen?: (page: Page) => Promise<void>
   /** Last step before the view is ready. */
@@ -103,7 +103,7 @@ const ask = (type: QuestionType, data: Question<"SELECT_ANSWER">) =>
   state("SELECT_ANSWER", { type, time: 60, totalPlayer: 24, ...data })
 /** The question on the classic stage, with its clock. */
 const stage = (type: QuestionType, data: Question<"SELECT_ANSWER">, ...content: string[]) =>
-  ({ ...ask(type, data), shows: QUESTION, content: [data.question, ...content], ring: true as const })
+  ({ ...ask(type, data), shows: QUESTION, content: [data.question, ...content], timeBar: true as const })
 const solve = (type: QuestionType, data: Question<"SHOW_RESPONSES">, ...content: string[]) => ({
   ...state("SHOW_RESPONSES", { type, answers: [], solutions: [], responses: {}, ...data }), shows: ANSWERS, content: [data.question, ...content],
 })
@@ -158,12 +158,16 @@ const OVERALL = '[data-testid="final-standings"]'
 const PODIUM = '[data-testid="podium"] .anim-balanced'
 
 /** The end of the game reaches a running scene, which closes for two seconds before the results. */
-const finale = (mode: Mode, more: Partial<ExperienceTransition> = {}): Pick<Ansicht, "act" | "shows" | "settle"> => ({
+const finale = (mode: Mode, more: Partial<ExperienceTransition> = {}): Pick<Ansicht, "beforeOpen" | "act" | "shows" | "settle"> => ({
   shows: SCENE,
-  settle: 1000,
+  settle: 0,
+  beforeOpen: (page) => page.clock.install(),
   act: async (page, { receive }) => {
     await page.locator(SCENE).waitFor({ timeout: 60_000 })
+    // Hold the scene halfway through its finale even if the measurement is delayed.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
     await receive(EVENTS.EXPERIENCE.TRANSITION, world(mode, "game_complete", { ...results, ...more, revision: 2 }))
+    await page.clock.runFor(1000)
   },
 })
 
@@ -178,7 +182,8 @@ const managerSession = async (page: Page) => {
 export const DESIGN_VIEW: Ansicht = {
   id: "83", name: "Design", audience: presenter,
   path: "/manager/config/design", stage: false, shows: '[data-testid="design-save-btn"]',
-  content: [manager.design.logoHint, manager.design.colorHint, manager.design.test, "328 504", game.startGame],
+  // The screens in the two frames are measured in their own views.
+  content: [manager.design.logoHint, manager.design.colorHint, manager.design.test],
   beforeOpen: managerSession,
   act: (_page, { receive }) => receive(EVENTS.MANAGER.CONFIG, { quizz: [], results: [], submissions: [] }),
 }
@@ -208,11 +213,11 @@ export const ANSICHTEN: Ansicht[] = [
     data: { ...lobby.data, totalPlayers: 40, lobbyPlayers: roster(NAMES).map(({ id, username, avatar }) => ({ id, username, avatar, teamId: null })) } },
   // Start
   { id: "12", name: "Quiztitel", audience: presenter, ...state("SHOW_START", { time: 3, subject: "Schweizer Geografie" }), shows: "h2", content: ["Schweizer Geografie"] },
-  { id: "13", name: "Countdown", audience: display, ...state("SHOW_START", { time: 3, subject: "Schweizer Geografie" }), shows: ".bg-brand-accent + span", content: ["3"],
+  { id: "13", name: "Countdown", audience: display, ...state("SHOW_START", { time: 3, subject: "Schweizer Geografie" }), shows: '[data-testid="start-countdown"]', content: ["3"],
     act: (_page, { receive }) => receive(EVENTS.GAME.START_COOLDOWN) },
-  { id: "14", name: "Vorschau", audience: presenter, ...state("SHOW_PREPARED", { totalAnswers: 4, questionNumber: 1, type: "choice" }), shows: "h2", content: ["Frage 1"] },
+  { id: "14", name: "Vorschau", audience: presenter, ...state("SHOW_PREPARED", { totalAnswers: 4, questionNumber: 2, type: "choice" }), shows: "h2", content: ["Frage 2 von 6"] },
   // Question
-  { id: "15", name: "Lesezeit", audience: presenter, ...state("SHOW_QUESTION", { ...choice, cooldown: 60 }), shows: QUESTION, content: [choice.question], ring: true },
+  { id: "15", name: "Lesezeit", audience: presenter, ...state("SHOW_QUESTION", { ...choice, cooldown: 60 }), shows: QUESTION, content: [choice.question], timeBar: true },
   { id: "16", name: "Mehrfachwahl", audience: presenter, ...stage("choice", choice, "Zürich", "Basel") },
   { id: "16b", name: "Mehrfachwahl, kurz vor Ablauf", audience: presenter, ...stage("choice", choice, "5 s"),
     act: (_page, { receive }) => receive(EVENTS.GAME.COOLDOWN, 5) },
@@ -228,13 +233,13 @@ export const ANSICHTEN: Ansicht[] = [
   { id: "26", name: "Satz bauen", audience: presenter, ...stage("sentence-builder", { question: "Bilde einen Satz aus den Wörtern.", shuffledChunks: ["fahren wir", "Im Winter", "in die Berge", "mit dem Zug"] }, "in die Berge") },
   { id: "27", name: "Wortarten", audience: presenter, ...stage("wortarten", { question: "Bestimme die Wortarten im Satz.", sentence: "Der Hund läuft schnell", tokens: ["Der", "Hund", "läuft", "schnell"], posSet: ["Nomen", "Verb", "Adjektiv", "Artikel", "Adverb"] }, "schnell") },
   { id: "28", name: "Reihenfolge", audience: presenter, ...stage("sequencing", { question: "Bringe die Schritte beim Teekochen in die richtige Reihenfolge.", shuffledItems: [{ id: "c", label: "Fünf Minuten warten" }, { id: "a", label: "Wasser kochen" }, { id: "d", label: "Teebeutel herausnehmen" }, { id: "b", label: "Heisses Wasser eingiessen" }] }, "Wasser kochen") },
-  { id: "29", name: "Lücken", audience: presenter, ...stage("fill-blank", { question: "Ergänze den Satz.", segments: ["Der Rhein entspringt im Kanton ", " und mündet in die ", "."], slotOptions: [["Graubünden", "Bern", "Uri"], ["Nordsee", "Ostsee", "Adria"]] }, "und mündet in die", game.stage.choices, "Graubünden", "Adria") },
-  { id: "30", name: "Zuordnen", audience: presenter, ...stage("matching", { question: "Ordne jedem Land seine Hauptstadt zu.", matchItems: ["Frankreich", "Deutschland", "Italien"].map((label) => ({ label, options: ["Paris", "Berlin", "Rom"] })) }, "Italien", game.stage.choices, "Paris", "Berlin", "Rom") },
+  { id: "29", name: "Lücken", audience: presenter, ...stage("fill-blank", { question: "Ergänze den Satz.", segments: ["Der Rhein entspringt im Kanton ", " und mündet in die ", "."], slotOptions: [["Graubünden", "Bern", "Uri"], ["Nordsee", "Ostsee", "Adria"]] }, "und mündet in die", "Graubünden", "Adria") },
+  { id: "30", name: "Zuordnen", audience: presenter, ...stage("matching", { question: "Ordne jedem Land seine Hauptstadt zu.", matchItems: ["Frankreich", "Deutschland", "Italien"].map((label) => ({ label, options: ["Paris", "Berlin", "Rom"] })) }, "Italien", "Paris", "Berlin", "Rom") },
   { id: "31", name: "Ort markieren", audience: presenter, ...stage("drop-pin", { question: "Markiere Italien auf der Karte.", media: image, hotspotSpace: "image" }), shows: 'img[src$="karte.svg"]' },
-  { id: "32", name: "Ideen sammeln", audience: presenter, ...stage("brainstorm", { question: "Nenne einen Vorteil von Velofahren.", answers: ["Bewegung", "Keine Abgase"] }, "Bewegung", "Keine Abgase") },
+  { id: "32", name: "Ideen sammeln", audience: presenter, ...stage("brainstorm", { question: "Nenne einen Vorteil von Velofahren.", answers: ["Bewegung", "Keine Abgase"] }, "Bewegung") },
   { id: "33", name: "Sicherheit", audience: presenter, ...stage("confidence", { question: "Wie sicher bist du beim Bruchrechnen?", answers: ["Sehr sicher", "Unsicher", "Geraten"] }, "Unsicher", "Geraten") },
   { id: "34", name: "Merktext", audience: presenter, ...stage("micro-lesson", { question: "Wusstest du das?", answers: ["Der Aletschgletscher ist der grösste Gletscher der Alpen."] }, "Der Aletschgletscher ist der grösste Gletscher der Alpen.") },
-  { id: "35", name: "Wortwolke", audience: presenter, ...stage("word-cloud", { question: "Nenne ein Wort, das dir zum Sommer einfällt.", answers: ["Sonne", "Meer"] }, "Sonne", "Meer") },
+  { id: "35", name: "Wortwolke", audience: presenter, ...stage("word-cloud", { question: "Nenne ein Wort, das dir zum Sommer einfällt.", answers: ["Sonne", "Meer"] }, "Sonne") },
   // Reveal
   { id: "36", name: "Auflösung Balken und Kacheln", audience: presenter, ...solve("choice", { ...choice, solutions: [1], responses: { 0: 5, 1: 14, 2: 4, 3: 1 } }, "14", "Bern") },
   { id: "37a", name: "Auflösung Schätzwert", audience: presenter, ...solve("slider", { question: "Wie viele Kantone hat die Schweiz?", correct: 26, averageGuess: 22.4 }, "26") },
@@ -251,11 +256,11 @@ export const ANSICHTEN: Ansicht[] = [
   { id: "44", name: "Rangliste", audience: presenter, ...state("SHOW_LEADERBOARD", { ...board(24), view: "top5" }), shows: '[data-testid="leaderboard-table"]', content: ["Lena", "Noah", "und 19 weitere"] },
   { id: "45", name: "Rangliste nach Bewegung", audience: presenter, ...state("SHOW_LEADERBOARD", { ...board(24, true), leaderboard: board(24).leaderboard.map((p, i) => i ? p : { ...p, achievements: ["first_correct"] }) }), shows: '[data-testid="leaderboard-table"]',
     content: ["Lena", "21", game.achievementBanner.wins.replace("{{trophy}}", game.achievements.first_correct.name)] },
-  { id: "46", name: "Team-Rangliste", audience: presenter, teams: true, ...state("SHOW_LEADERBOARD", { ...board(12), view: "top5", teamStandings: standings }), shows: '[data-testid="leaderboard-table"]', content: [game.teams.teamLeaderboard, "Lena"] },
+  { id: "46", name: "Team-Rangliste", audience: presenter, teams: true, ...state("SHOW_LEADERBOARD", { ...board(12), view: "top5", teamStandings: standings }), shows: '[data-testid="leaderboard-table"]', content: [game.teams.red, "Lena"] },
   { id: "46b", name: "Rangliste, ganze Klasse in Teams", audience: presenter, teams: true, ...state("SHOW_LEADERBOARD", { ...board(24), teamStandings: standings }), shows: '[data-testid="team-strip"]', content: [game.teams.red, "Lena", "Finn"] },
   { id: "47a", name: "Pause", audience: presenter, ...state("PAUSED", {}), shows: '[data-testid="resume-game"]', content: [game.pause.paused, game.pause.resumeGame] },
   { id: "47b", name: "Pause, gekoppelt", audience: display, ...state("PAUSED", {}), shows: "h2", content: [game.pause.paused, game.pause.resumeHint] },
-  { id: "48", name: "Automatik", audience: presenter, ...state("SHOW_LEADERBOARD", { ...board(24), autoMode: true } as StatusDataMap["SHOW_LEADERBOARD"]), shows: '[data-testid="presenter-auto-countdown"] [role="timer"]', content: ["Lena", manager.auto.countdownLabel],
+  { id: "48", name: "Automatik", audience: presenter, ...state("SHOW_LEADERBOARD", { ...board(24), autoMode: true } as StatusDataMap["SHOW_LEADERBOARD"]), shows: '[data-testid="presenter-auto-countdown"] [role="timer"]', content: ["Lena"],
     act: (_page, { receive }) => receive(EVENTS.MANAGER.AUTO_ADVANCE_STATUS, { gameId: GAME_ID, screen: "SHOW_LEADERBOARD", remainingMs: 20_000, deadlineAtServerMs: Date.now() + 20_000 }) },
   { id: "49", name: "QR-Code während des Spiels", audience: presenter, ...ask("choice", choice), shows: '[role="alertdialog"]', content: [game.rejoin],
     act: (page) => page.getByTestId("presenter-toolbar").locator("button:has(.lucide-qr-code)").click() },
@@ -269,20 +274,20 @@ export const ANSICHTEN: Ansicht[] = [
     // A single step does not sway. It is up after six seconds.
     act: (page) => page.waitForTimeout(6000) },
   { id: "54", name: "Podest, Schluss «Privat»", audience: presenter, ...finished(12, { endScreen: "private" }), shows: PODIUM, content: ["Lena", "Jonas", "Mia"] },
-  { id: "55", name: "Podest mit Teams", audience: presenter, teams: true, ...finished(12, { teamStandings: standings }), shows: PODIUM, content: [game.teams.teamLeaderboard, "Lena", "Elif"] },
+  { id: "55", name: "Podest mit Teams", audience: presenter, teams: true, ...finished(12, { teamStandings: standings }), shows: PODIUM, content: [game.teams.red, "Lena", "Elif"] },
   { id: "56", name: "Gesamtrangliste", audience: presenter, ...finished(24), experience: { mode: "classic", phase: "game_complete", ...overall }, shows: OVERALL, content: [game.finalResults.overall, "Lena"] },
   // Game worlds
   { id: "57", name: "Spielwelt, Warteraum", audience: presenter, teams: true, ...lobby, players: NAMES.slice(0, 12), shows: '[data-testid="team-roster-counts"]', content: ["450", manager.balanceTeams] },
   { id: "58", name: "Spielwelt lädt", audience: presenter, teams: true, ...state("SHOW_START", { time: 3, subject: "Schweizer Geografie" }), experience: world("flowerBattle", "intro", { subject: "Schweizer Geografie" }), webgl: "pending", shows: '[data-ready="false"]', content: ["Schweizer Geografie"] },
-  { id: "58b", name: "Spielwelt lädt, gekoppelt", audience: display, ...state("SHOW_START", { time: 3, subject: "Schweizer Geografie" }), experience: world("deepSeaEscape", "intro", { subject: "Schweizer Geografie" }), webgl: "pending", shows: '[data-ready="false"]', content: ["von 12", "Schweizer Geografie"] },
+  { id: "58b", name: "Spielwelt lädt, gekoppelt", audience: display, ...state("SHOW_START", { time: 3, subject: "Schweizer Geografie" }), experience: world("deepSeaEscape", "intro", { subject: "Schweizer Geografie" }), webgl: "pending", shows: '[data-ready="false"]', content: ["Schweizer Geografie"] },
   { id: "59", name: "Blüten-Battle, Frage", audience: presenter, teams: true, ...ask("choice", choice), experience: world("flowerBattle"), shows: SCENE, content: [SUN, ANSWERED] },
   { id: "59b", name: "Blüten-Battle, gekoppelte Frage", audience: display, teams: true, ...ask("choice", choice), experience: world("flowerBattle"), shows: SCENE, content: ["von 12", SUN, ANSWERED] },
   { id: "60", name: "Blüten-Battle, Einsatz", audience: presenter, teams: true, ...solve("choice", { ...choice, solutions: [1] }), experience: world("flowerBattle", "resolution"),
     shows: '[data-testid="flower-event-bubble-card"]', content: [SUN, "Team Wolf: Saurer Regen"], settle: 0,
-    beforeOpen: (page) => page.clock.install(),
     act: async (page, { receive }) => {
       await page.locator(SCENE).waitFor({ timeout: 60_000 })
       // Play the entrance without letting the three-second message expire under load.
+      await page.clock.install()
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
       await receive(EVENTS.FLOWER_BATTLE.POWERUP_APPLIED, { gameId: GAME_ID, sourceTeamId: "green", optionId: "acid_rain", targetTeamId: "blue", applied: {} })
       const bubble = page.getByTestId("flower-event-bubble")
@@ -292,13 +297,14 @@ export const ANSICHTEN: Ansicht[] = [
     } },
   { id: "61", name: "Blüten-Battle, Jahreszeit", audience: presenter, teams: true, ...ask("choice", choice), experience: world("flowerBattle", "question", gardenIn("winter")), shows: SCENE, content: [hud.flowerBattlePresenter.season.name.winter, ANSWERED] },
   { id: "62", name: "Blüten-Battle, Finale", audience: presenter, teams: true, ...finished(12), experience: world("flowerBattle"), ...finale("flowerBattle", gardenIn("finale")), content: [SUN, hud.flowerBattlePresenter.season.name.finale] },
-  { id: "63", name: "Pyramide, Frage", audience: presenter, teams: true, ...ask("choice", choice), experience: world("pyramidClimb"), shows: SCENE, content: [game.finalResults.pyramidRanking, ANSWERED] },
-  { id: "63b", name: "Pyramide, gekoppelte Frage", audience: display, teams: true, ...ask("choice", choice), experience: world("pyramidClimb"), shows: SCENE, content: ["von 12", game.finalResults.pyramidRanking, ANSWERED] },
+  { id: "63", name: "Pyramide, Frage", audience: presenter, teams: true, ...ask("choice", choice), experience: world("pyramidClimb"), shows: SCENE, content: [ANSWERED] },
+  { id: "63b", name: "Pyramide, gekoppelte Frage", audience: display, teams: true, ...ask("choice", choice), experience: world("pyramidClimb"), shows: SCENE, content: ["von 12", ANSWERED] },
+  { id: "63c", name: "Pyramide, Spielbeginn", audience: display, teams: true, ...state("SHOW_START", { time: 3, subject: "Schweizer Geografie" }), experience: world("pyramidClimb", "intro", { answered: 0, subject: "Schweizer Geografie" }), shows: SCENE, content: [game.finalResults.pyramidRanking] },
   { id: "64", name: "Pyramide, Finale", audience: presenter, teams: true, ...finished(12), experience: world("pyramidClimb"), ...finale("pyramidClimb"), content: [game.finalResults.pyramidRanking] },
   { id: "65", name: "Tiefsee, Frage", audience: presenter, ...ask("choice", choice), experience: world("deepSeaEscape"), shows: SCENE, content: [ANSWERED] },
   { id: "65b", name: "Tiefsee, gekoppelte Frage", audience: display, ...ask("choice", choice), experience: world("deepSeaEscape"), shows: SCENE, content: ["von 12", ANSWERED] },
   { id: "66", name: "Tiefsee, Finale", audience: presenter, ...finished(20), experience: world("deepSeaEscape"), ...finale("deepSeaEscape"), content: [manager.after.allPlaces] },
-  { id: "67", name: "Spielwelt, Pause", audience: presenter, teams: true, ...state("PAUSED", {}), experience: world("flowerBattle"), shows: '[data-testid="resume-game"]', content: [game.pause.paused, SUN],
+  { id: "67", name: "Spielwelt, Pause", audience: presenter, teams: true, ...state("PAUSED", {}), experience: world("flowerBattle"), shows: '[data-testid="resume-game"]', content: [game.pause.paused, game.pause.resumeGame],
     act: async (page) => {
       // The pause button can appear while the garden still shows its loading cover.
       await page.locator(SCENE).waitFor({ timeout: 60_000 })

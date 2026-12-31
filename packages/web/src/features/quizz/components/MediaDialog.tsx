@@ -117,8 +117,8 @@ const MediaTile = ({ item, selected: wanted, onSelect, onReady }: MediaTileProps
         // Lies on the picture, which would cover an outline, and takes no room. The state is on aria-pressed.
         <span aria-hidden className="pointer-events-none absolute inset-0 rounded-lg border-3 border-brand-primary">
           {/* The check of SelectableRow. Its light ring sets it off from a dark picture. */}
-          <span className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full border-2 border-surface bg-accent-contrast text-surface">
-            <Check className="size-4" strokeWidth={3} />
+          <span className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-sm border-2 border-surface bg-accent-contrast text-surface">
+            <Check className="size-4" />
           </span>
         </span>
       )}

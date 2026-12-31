@@ -23,12 +23,20 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "de" } }),
 }))
 
+const characters = vi.hoisted(() => ({ mode: "full" }))
+vi.mock("@razzoozle/web/features/characters/useCharacters", () => ({
+  useCharacters: (place: string) => place === "moment" ? characters.mode : "wrong place",
+}))
+
+import { teamArt } from "@razzoozle/web/features/characters/art/team"
+import { teamColor } from "@razzoozle/web/features/game/utils/teams"
 import TeamLeaderboard, { TeamStrip } from "./TeamLeaderboard"
 
-const render = () =>
+const render = (props?: Partial<ComponentProps<typeof TeamLeaderboard>>) =>
   renderToStaticMarkup(
     <TeamLeaderboard
-      standings={[
+      {...props}
+      standings={props?.standings ?? [
         { teamId: "red", points: 200, playerCount: 2 },
         { teamId: "blue", points: 100, playerCount: 2 },
       ]}
@@ -37,6 +45,7 @@ const render = () =>
 
 beforeEach(() => {
   animated.length = 0
+  characters.mode = "full"
 })
 
 // A row that waited for its container's variant stayed at opacity 0 for good.
@@ -77,7 +86,7 @@ it("shows no bar for a team without points", () => {
   expect(targets(0, 0)).toEqual([{ x: "-100%" }, { x: "-100%" }])
 })
 
-it("uses each team's contrast token on its rank circle and formats points without locale commas", () => {
+it("shows the rank as a plain digit in the colour of the team and formats points without locale commas", () => {
   const html = renderToStaticMarkup(
     <TeamLeaderboard
       standings={[
@@ -91,8 +100,41 @@ it("uses each team's contrast token on its rank circle and formats points withou
 
   expect(html).toContain(">25’000<")
   expect(html).not.toContain("25,000")
-  expect(html).toContain("bg-team-red text-team-red-contrast")
-  expect(html).toContain("bg-team-blue text-team-blue-contrast")
-  expect(html).toContain("bg-team-green text-team-green-contrast")
-  expect(html).toContain("bg-team-yellow text-team-yellow-contrast")
+  for (const [index, id] of (["red", "blue", "green", "yellow"] as const).entries()) {
+    const classes = new RegExp(`<span class="([^"]*)">${index + 1}</span>`, "u").exec(html)![1].split(" ")
+    expect(classes).toContain(teamColor(id).text)
+    expect(classes.filter((name) => /^(?:bg-|rounded)/u.test(name))).toEqual([])
+  }
+})
+
+const teams = ["red", "blue", "green"].map((teamId, i) => ({ teamId, points: 300 - i * 100, playerCount: 2 }))
+it("puts the animal of each team before its name", () => {
+  const html = render({ standings: [...teams, { teamId: "old-team", points: 0, playerCount: 1 }] }).replaceAll("&#x27;", "'")
+  const order = teams.flatMap(({ teamId }) => [`src="${teamArt[teamId as "red"]}" alt=""`, `game:teams.${teamId}`]).map((part) => html.indexOf(part))
+  expect(order).not.toContain(-1)
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  // A team of a restored game that has no animal keeps its row.
+  expect(html.match(/<img /gu)).toHaveLength(3)
+  expect(html).toContain("game:teams.old-team")
+  expect(html).not.toContain('data-testid="winning-team-animal"')
+  characters.mode = "off"
+  expect(render({ standings: teams })).not.toContain("<img ")
+})
+
+it("gives a sole winner a larger animal on its team colour", () => {
+  const winners = (standings: ComponentProps<typeof TeamLeaderboard>["standings"]) =>
+    [...render({ standings, stage: true, winnerCrest: true }).matchAll(/data-testid="winning-team-animal" class="[^"]*bg-team-([a-z]+)/gu)].map(([, team]) => team)
+  expect(winners(teams)).toEqual(["red"])
+  expect(winners(teams.map((team) => ({ ...team, points: 0 })))).toEqual([])
+  // A shared first place is no reason to praise one team alone.
+  expect(winners(teams.map((team, i) => ({ ...team, points: i < 2 ? 300 : 100 })))).toEqual([])
+  // Flower Battle: the height of the flower decides, the server sends the rank.
+  expect(winners(teams.map((team, i) => ({ ...team, growthStage: [6, 9, 9][i], rank: [3, 1, 2][i] })))).toEqual(["blue"])
+  expect(winners(teams.map((team, i) => ({ ...team, points: 0, growthStage: [4, 2, 1][i], rank: i + 1 })))).toEqual(["red"])
+  characters.mode = "off"
+  expect(winners(teams)).toEqual([])
+})
+
+it("leaves the small line of teams without animals", () => {
+  expect(renderToStaticMarkup(<TeamStrip standings={teams} />)).not.toContain("<img ")
 })

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" data-rz-character="raz">
+<ellipse cx="210" cy="381" rx="111" ry="13" fill="#0D3046"/><g transform="translate(210 224)"><g data-rz-part="legs"><path d="M-34 55 Q-31 98 -41 146" fill="none" stroke="#2AB6B1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(-50 146)"><ellipse cx="0" cy="0" rx="28" ry="14" fill="#2AB6B1"/></g>
+<path d="M34 55 Q31 98 41 146" fill="none" stroke="#2AB6B1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(50 146)"><ellipse cx="0" cy="0" rx="28" ry="14" fill="#2AB6B1"/></g>
+</g>
+<g data-rz-part="body"><g transform="translate(0 0) rotate(-15)"><rect x="-112" y="-106" width="224" height="212" rx="25" fill="#2AB6B1"/></g>
+</g>
+<g data-rz-part="eyes"><g transform="translate(0 -25) rotate(-15)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-3.62" data-rest-y="13.52"><g data-rz-iris=""><circle cx="-2.64" cy="9.87" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-3.62" cy="13.52" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-3.62" data-rest-y="13.52"><g data-rz-iris=""><circle cx="-2.64" cy="9.87" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-3.62" cy="13.52" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+<g data-rz-part="envelope"><g transform="translate(0 82)"><path d="M-80 -48H80V48H-80Z" fill="#FFF3D5" stroke="#0D3046" stroke-width="4" stroke-linejoin="round"/><path d="M-77 44L-24 -3M77 44L24 -3" fill="none" stroke="#E8961E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M-80 -48H80L0 11Z" fill="#FFFDF3" stroke="#0D3046" stroke-width="4" stroke-linejoin="round"/><circle cx="0" cy="10" r="15" fill="#FF9A49"/><g transform="translate(0 10) scale(0.2)"><g transform="translate(0 0)"><path d="M-7 -40Q0 -53 7 -40L17 -20L39 -17Q53 -15 43 -5L27 10L31 33Q33 46 20 40L0 30L-20 40Q-33 46 -31 33L-27 10L-43 -5Q-53 -15 -39 -17L-17 -20Z" fill="#FFF3D5" /></g>
+</g>
+</g>
+</g>
+<circle cx="-84" cy="80" r="28" fill="#0D3046"/><circle cx="-84" cy="80" r="24" fill="#2AB6B1"/><circle cx="84" cy="80" r="28" fill="#0D3046"/><circle cx="84" cy="80" r="24" fill="#2AB6B1"/></g>
+
+</svg>

@@ -5,7 +5,6 @@ export const twMerge = extendTailwindMerge({
     theme: {
       radius: ["theme"],
       text: ["stage-title", "stage-value", "stage-label"],
-      shadow: ["flat"],
     },
   },
 })

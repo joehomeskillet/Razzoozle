@@ -3,7 +3,7 @@ import clsx from "clsx"
 import type { JSX } from "react"
 import { useTranslation } from "react-i18next"
 import { AnswerBoard, AnswerHint, AnswerPlace } from "../PhoneQuestionBoard"
-import { BarAction, Missing, placesOf, SubmitAnswer, tileEdge, TileGrid } from "./StepChoice"
+import { BarAction, Missing, placesOf, stepMark, SubmitAnswer, tileEdge, TileGrid } from "./StepChoice"
 import type { PhoneAnswerProps } from "./types"
 
 const LONG_SENTENCE = 60
@@ -34,10 +34,12 @@ export function SentenceTiles({ question, value, locked, verdict, prefix, ...ans
         <TileGrid
           tiles={chunks.map((text, index) => {
             const used = placed.includes(index)
+            const mark = used ? stepMark(verdict, index) : undefined
             return {
               text,
+              mark,
               // With the verdict there is nothing left to tap.
-              state: used || verdict ? "used" : undefined,
+              state: !mark && (used || verdict) ? "used" : undefined,
               "aria-pressed": used,
               // Stays focusable: the keyboard goes on from here.
               "aria-disabled": used,

@@ -20,6 +20,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const context = vi.hoisted(() => ({ socket: null as unknown, isConnected: true }))
 
+vi.mock("@tanstack/react-router", () => ({ useRouterState: () => "stage" }))
+
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ ...context }),
 }))

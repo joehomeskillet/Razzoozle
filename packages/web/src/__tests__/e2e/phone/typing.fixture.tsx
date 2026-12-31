@@ -44,7 +44,9 @@ const background = french
   : "Schau dir vor der Antwort die Karte der Region an. Stell dir vor, du folgst der Aare aus den Alpen durch die Hügel und vorbei an den Dörfern. Denk an die Flüsse und Seen auf dem Weg, an die Brücken und an die Schiffe. Erinnere dich dann an die Karte, die wir in der Klasse gemeinsam gezeichnet haben. Dort haben wir auch die Städte markiert, an denen der Fluss seine Richtung ändert. Schau in die Legende und suche die Symbole auf der Karte. Folge den Flüssen bis zu den Seen und lies dann die Frage noch einmal."
 const withBackground = (question: PhoneQuestion) => ({ ...question, question: `${background}\n\n**${question.question}**` })
 
-function Preview({ question, initial, locked = false }: { question: PhoneQuestion; initial: DraftValue; locked?: boolean }) {
+function Preview({ question, initial, locked = false, sending }: {
+  question: PhoneQuestion; initial: DraftValue; locked?: boolean; sending?: boolean
+}) {
   const [value, onChange] = useState(initial)
   const Field = question.type === "slider" ? SliderBoard : question.type === "mathematik" ? NumberField : TextField
   useScene("question", "phone")
@@ -53,7 +55,7 @@ function Preview({ question, initial, locked = false }: { question: PhoneQuestio
       <div className="flex h-dvh flex-col" data-testid="typing-frame">
         <PhoneHead current={6} total={12} sound={false} clock={question.media || question.type === "slider" ? clock : null} />
         <PhoneQuestionBoard question={question} clock={null} band={question.media ? "blue" : undefined}>
-          <Field {...{ question, value, onChange, locked }} prefix="" onSubmit={answer => {
+          <Field {...{ question, value, onChange, locked, sending }} prefix="" onSubmit={answer => {
             document.documentElement.dataset.answer = JSON.stringify(toPayload(question, answer))
           }} />
         </PhoneQuestionBoard>
@@ -75,5 +77,7 @@ export const boards = {
   picturedText: () => <Preview question={picturedText} initial={french ? "Bleu" : "Blau"} />,
   lockedText: () => <Preview question={text} initial="Vierwaldst" locked />,
   lockedNumber: () => <Preview question={number} initial="290" locked />,
+  sentText: () => <Preview question={text} initial="Vierwaldst" locked sending />,
+  sentNumber: () => <Preview question={number} initial="290" locked sending />,
   lockedSlider: () => <Preview question={slider} initial={4600} locked />,
 } satisfies Record<string, () => JSX.Element>

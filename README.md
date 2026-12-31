@@ -25,6 +25,8 @@
 
 Razzoozle is a self-hosted, real-time **quiz game** for classrooms, events and game nights. A host opens a game on the big screen, players join from their phones with a PIN, and faster correct answers score more. It's a friendly fork of [**Ralex91/Razzia**](https://github.com/Ralex91/Razzia) with a manager-driven design tab, gamification, team & solo play, and local AI images — keeping the classic colored-tile presenter + phone experience.
 
+In 10.4, Raz, the turquoise question card, and Zoo, the orange dome, replace the mountain lake. They appear at the edge of the start page, lobby and selected game screens. Phones and the projector share flat surfaces, crisp corners and clear dividers.
+
 > Independent open-source project. Not affiliated with, endorsed by, or connected to Kahoot!® or any other commercial quiz platform.
 
 ---
@@ -56,7 +58,7 @@ Open `http://localhost:3000/manager` and sign in with the bootstrap admin. Creat
 Use [docker-compose.yaml](docker-compose.yaml) for PostgreSQL (`postgres:16.4-alpine`), the one-shot `migrate` service, and `app` (bound to an ephemeral `127.0.0.1` loopback port for internal port `3020`; query with `docker compose port app 3020`). Follow **[Self-Hosting](docs/Self-Hosting.md)** to configure the bootstrap admin and reverse proxy. Before starting the stack with an existing database, back it up and [verify the migration ledger](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases).
 
 <div align="center">
-<img src="docs/screenshots/start.webp" width="680" alt="Host start screen displaying Game PIN and QR code for players to join" />
+<img src="docs/screenshots/start.webp" width="680" alt="Host lobby with the game PIN and QR code" />
 </div>
 
 Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket.io/` to `/socket.io/`. Opening the server port directly can load the page, but game joins and live controls require the rewrite.
@@ -67,11 +69,11 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 
 | | Feature |
 | --- | --- |
-| 🎨 | **Design tab** — logo, main colour, sound and motion with a preview of projector and phone. Colours too light for readable text are darkened. |
+| 🎨 | **Design tab** — logo, main colour, sound, motion and figures with a preview of projector and phone. Colours too light for readable text are darkened. |
 | ▲ ◆ ● ■ | The [design manifesto](docs/design/MANIFEST.md) explains how players recognise the same answers on their phones and on the big screen. |
-| 🎯 | **Kahoot-faithful game screens** — answer tiles with the classic shape icons (triangle / diamond / circle / square), a countdown, an answers-received counter, and an animated podium. |
-| 🧑‍🎨 | **Player avatars** — each player gets a generated DiceBear avatar (pick a style + reroll, or upload your own); avatars surround the QR code in the lobby and appear on leaderboards, the podium and the awards. |
-| 🏆 | **Gamification** — 13 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery. |
+| 🎯 | **Game screens** — the projector follows the phone layout, with the question above the answer tiles and a countdown bar. On choice questions, the same shapes identify answers on both screens. |
+| 🧑‍🎨 | **Player avatars** — the default is a Raz or Zoo avatar in different colours and with accessories. Avatars appear in the lobby, standings, podium and awards. |
+| 🏆 | **Trophies** — 13 achievements shown as square tiles, each with a symbol. The personal gallery separates earned trophies from those still to earn. Play also includes streaks, confetti and sound cues. |
 | 🥇 | **End-game awards recap** — an animated superlatives sequence (fastest finger, biggest climber, longest streak, comeback kid…) showing each winner's avatar + name, auto-paced in autoplay. |
 | 👥 | **Game & team modes** — classic presenter quiz plus 3 visual experience modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), red/blue/green/yellow team mode (`self` or `auto` assignment + balance), speed vs accuracy scoring, `full`/`top3`/`private` end screens, and optional low-latency mode (`lowLatencyMode`). |
 | 📱 | **Solo, practice & study** — play on your own in `/quizz/:id/solo` (with score history) or `/quizz/:id/practice`. Study (`/quizz/:id/study`) shows answers right away. Solo shows the answer after a miss. Owners and admins always have access. Anyone with the quiz ID can see answers for `public`, `link` and `org` quizzes without signing in, unless a class assignment is open or a live game is running, including the lobby. The public list only shows `public` quizzes. |
@@ -101,7 +103,7 @@ Server safeguards include path-traversal allowlisting, caps of 100 active games 
 
 ### Presenter & host screen
 
-The host controls the game on a large screen with the classic Kahoot-style answer tiles:
+The projector lobby puts the join address, PIN and QR code in the centre, with player names on either side. During play, the solution appears in the same layout as the question. When the host pauses, the projector, paired display and phones show a break screen.
 
 <div align="center">
 <img src="docs/screenshots/presenter.webp" width="680" alt="Presenter screen with large answer tiles, timer, and answers-received counter" />
@@ -121,10 +123,10 @@ Players join from mobile devices or desktops and answer on a screen of their own
 
 ### Avatar selection
 
-Each player chooses or generates an avatar before joining:
+Players can change their avatar in the lobby, ask for another set of faces or upload a photo. With figures off, the picker offers DiceBear faces. Avatars saved in earlier games still display.
 
 <div align="center">
-<img src="docs/screenshots/avatar.webp" width="420" alt="Avatar selection screen with DiceBear style options and upload option" />
+<img src="docs/screenshots/avatar.webp" width="420" alt="Avatar selection in the player lobby" />
 </div>
 
 ### Class assignments
@@ -143,7 +145,7 @@ Hand out a quiz to a class with a due date and a number of attempts. Children pi
 
 ## Design tab
 
-Set the logo, the main colour, sound and motion, with a preview of projector and phone:
+Set the logo, main colour, sound and motion, with a preview of projector and phone. Under **Characters**, choose Full, Reduced or Off. A custom logo or app name defaults to Off until you make a choice.
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Manager design control panel with theme settings and live preview" />

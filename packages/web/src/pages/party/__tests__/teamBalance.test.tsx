@@ -44,6 +44,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-a" }),
   useBlocker: () => ({ status: "idle" }),
+  useRouterState: ({ select }: { select: (_state: object) => unknown }) => select({ location: { pathname: "/party/game-a" } }),
 }))
 vi.mock("@razzoozle/web/features/game/components/PluginRenderSlot", () => ({
   default: () => null,

@@ -2,6 +2,7 @@
 // they arrive, also when both land before the lobby is mounted. Real page, session
 // hook, store and lobby; the socket and the presentation shell are stubbed.
 import { EVENTS } from "@razzoozle/common/constants"
+import cat from "@razzoozle/web/assets/rz/avatar/rz-avatar-raz-cat.svg?raw"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import type { Player } from "@razzoozle/common/types/game"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -14,7 +15,7 @@ import {
   render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
-import { type CSSProperties, type ReactNode, useEffect } from "react"
+import { act, type CSSProperties, type ReactNode, useEffect } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Route } from "@razzoozle/web/pages/satellite/$gameId"
 
@@ -25,6 +26,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   useParams: () => ({ gameId: "game-1" }),
   useNavigate: () => vi.fn(),
+  useRouterState: ({ select }: { select: (_state: object) => unknown }) => select({ location: { pathname: "/satellite/game-1" } }),
 }))
 
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
@@ -141,6 +143,19 @@ const sidePlaces = (): Record<string, string> =>
   )
 
 describe("lobby places", () => {
+  it("restores the variant from the projector snapshot and keeps it across a reconnect", async () => {
+    vi.stubGlobal("fetch", async () => new Response(cat))
+    const avatar = "dicebear:raz:cat.b3.l2.c1.m"
+    snapshot({ ...player(1), avatar })
+    await act(() => vi.dynamicImportSettled())
+    const portrait = () => findAll(p => p.src?.startsWith("data:image/svg+xml"))[0]?.src
+    const src = portrait()
+    expect(decodeURIComponent(src)).toContain('data-rz-figure="raz"')
+    fire(EVENTS.MANAGER.PLAYER_RECONNECTED, { id: "phone", oldId: "player-1" })
+    await act(() => vi.dynamicImportSettled())
+    expect(portrait()).toBe(src)
+  })
+
   it.each([3, 17, 21, 37])("builds each card once when a player joins a group of %i", (count) => {
     snapshot(...Array.from({ length: count }, (_, i) => player(i + 1)))
     tween.mockClear()

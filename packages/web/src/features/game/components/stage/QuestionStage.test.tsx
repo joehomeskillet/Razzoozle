@@ -101,7 +101,7 @@ describe("QuestionStage", () => {
     expect(html).not.toContain("max-sm:contents")
   })
 
-  it("shares row 1 with the timer on low phones without media and adds top ring clearance", () => {
+  it("shares row 1 with the timer on low phones without media and leaves space above the answers", () => {
     const html = renderToStaticMarkup(
       <QuestionStage
         fitContent

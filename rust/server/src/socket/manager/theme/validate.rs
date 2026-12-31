@@ -1,5 +1,5 @@
 use lazy_static::lazy_static;
-use razzoozle_protocol::theme::{MotionMode, SoundMode};
+use razzoozle_protocol::theme::{CharacterMode, MotionMode, SoundMode};
 use regex::Regex;
 use serde::Deserialize;
 
@@ -58,13 +58,14 @@ pub fn validate_theme(payload: &serde_json::Value) -> Result<(), String> {
         || obj
             .get("motionMode")
             .is_some_and(|mode| MotionMode::deserialize(mode).is_err())
+        || obj
+            .get("characterMode")
+            .is_some_and(|mode| CharacterMode::deserialize(mode).is_err())
     {
         return Err("errors:theme.invalidMode".to_string());
     }
 
-    // Validate style: accept "flat" or deprecated "glass" (but "glass" will be
-    // stripped by the TypeScript validator on wire serialization).
-    // Legacy themes with style:"glass" are gracefully accepted for back-compat.
+    // Keep accepting both stored values. The client validator drops this field.
     if let Some(style) = obj.get("style") {
         if let Some(s) = style.as_str() {
             if s != "flat" && s != "glass" {
@@ -286,10 +287,11 @@ mod tests {
     }
 
     #[test]
-    fn theme_rejects_unknown_motion_mode() {
+    fn theme_accepts_only_known_modes() {
         for (field, values) in [
             ("motionMode", ["off", "calm", "normal"]),
             ("soundMode", ["off", "quiet", "normal"]),
+            ("characterMode", ["off", "reduced", "full"]),
         ] {
             let mut theme = with_title("M007");
             assert!(validate_theme(&theme).is_ok());
@@ -297,7 +299,11 @@ mod tests {
                 theme[field] = serde_json::json!(value);
                 assert!(validate_theme(&theme).is_ok());
             }
-            for value in [serde_json::json!("unknown"), serde_json::Value::Null] {
+            for value in [
+                serde_json::json!("unknown"),
+                serde_json::Value::Null,
+                serde_json::json!(true),
+            ] {
                 theme[field] = value;
                 assert_eq!(
                     validate_theme(&theme),

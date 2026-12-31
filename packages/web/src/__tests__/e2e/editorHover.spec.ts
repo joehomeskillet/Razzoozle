@@ -193,7 +193,7 @@ const hover = async (page: Page, target: Locator, shown = target) => {
   return { rest, over: await look(shown) }
 }
 
-const REMOVE = { backgroundColor: "rgb(254, 226, 226)", color: "rgb(153, 27, 27)" }
+const REMOVE = { backgroundColor: "rgb(251, 233, 234)", color: "rgb(156, 38, 50)" }
 
 const expectLocked = async (page: Page, target: Locator) => {
   await expect(target).toBeDisabled()

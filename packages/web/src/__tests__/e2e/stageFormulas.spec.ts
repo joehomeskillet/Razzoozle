@@ -7,7 +7,7 @@ import { buildApp, open, SIZES } from "./fixtures/app"
 
 const question = ANSICHTEN.find(({ id }) => id === "16")!
 const QUESTIONS = [
-  { name: "bruch", tiles: 37,
+  { name: "bruch", tiles: 54,
     question: "Wie viel ist \\(\\frac{1}{2} + \\frac{1}{4}\\)?",
     answers: ["\\(\\frac{3}{4}\\)", "\\(\\frac{2}{6}\\)", "\\(\\frac{1}{6}\\)", "\\(\\frac{1}{8}\\)"] },
   // The long question takes the tiles back to their smaller letters.
@@ -53,6 +53,8 @@ for (const { audience, viewport } of VIEWS) {
       await expect(answers.locator(".katex")).toHaveCount(4)
       await page.evaluate(() => document.fonts.ready)
       const track = (await page.getByTestId("time-bar-track").boundingBox())!
+      expect(track.x).toBe(0)
+      expect(track.width).toBe(viewport.width)
       expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(track.y + track.height)
       const dir = process.env.STAGE_SHOTS_DIR
       if (dir) await page.screenshot({ path: join(dir, `formel-${name}-${audience}-${viewport.width}x${viewport.height}.png`) })

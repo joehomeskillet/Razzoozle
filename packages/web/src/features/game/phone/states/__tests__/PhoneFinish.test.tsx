@@ -1,5 +1,6 @@
 import type { Player, PlayerRecap, TeamStanding } from "@razzoozle/common/types/game"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
+import { teamArt } from "@razzoozle/web/features/characters/art/team"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { button, cleanup, click, find, findAll, focused, perform, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import common from "@razzoozle/web/locales/de/common.json"
@@ -13,6 +14,13 @@ import { PhoneFinish } from "../PhoneFinish"
 
 vi.mock("../../FitText", () => ({
   FitText: ({ text }: { text: string }) => <span>{text}</span>,
+}))
+
+const characters = vi.hoisted(() => ({ mode: "full" }))
+vi.mock("@razzoozle/web/features/characters/useCharacters", () => ({
+  resolveCharacterMode: () => characters.mode,
+  useCharacters: (place: string) => place === "moment" ? characters.mode : "wrong place",
+  useCharactersOn: (place: string) => place === "moment" ? characters.mode : "wrong place",
 }))
 
 const i18n = createInstance()
@@ -41,7 +49,8 @@ beforeEach(() => {
   setupDom()
   stored.clear()
   vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key), setItem: (key: string, value: string) => stored.set(key, value) })
-  Object.assign(window, { history: { pushState: pushState.mockClear(), back: back.mockClear() } })
+  characters.mode = "full"
+  Object.assign(window, { innerHeight: 844, history: { pushState: pushState.mockClear(), back: back.mockClear() } })
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")))
   usePlayerStore.setState({ gameId: "g15", player: { username: "Levin", points: 6480 }, experienceTransition: null, pyramidTeamSteps: null })
 })
@@ -241,4 +250,52 @@ it("missed_trophies_are_stored_once", () => {
   show({ recap: recap(8, ["first_correct", "streak_3"]) })
   expect(JSON.parse(stored.get("rahoot_achievements")!)).toEqual({ first_correct: 3, streak_3: 1 })
   expect(stored.get("rahoot_achievements_last_round")).toBe("g15:finished")
+})
+
+it("team_finish_shows_an_animal_in_every_row_and_the_crest_of_the_winner", () => {
+  const teamGame = (teamStandings: TeamStanding[]) => perform(() => usePlayerStore.setState({
+    gameId: crypto.randomUUID(),
+    experienceTransition: { mode: "classic", phase: "gameComplete", resultsProjection: { displayResults: [], teamStandings } },
+  }))
+  const emblems = (innerHeight = 844) => {
+    Object.assign(window, { innerHeight })
+    render(null)
+    show({ rank: 5 }, "Elif", 4310)
+    return findAll(p => p["data-emblem"] !== undefined).map(p => p["data-emblem"])
+  }
+  const heads = () => findAll(p => p.src !== undefined).map(p => p.src)
+  teamGame(teams)
+  expect(emblems()).toEqual(["crest", "head", "head", "head"])
+  expect(heads()).toEqual([teamArt.green, teamArt.red, teamArt.yellow])
+  expect(emblems(699)).toEqual(["head", "head", "head", "head"])
+  expect(heads()).toEqual([teamArt.blue, teamArt.green, teamArt.red, teamArt.yellow])
+  expect(emblems(479)).toEqual([])
+  teamGame(teams.map((team, i) => i < 2 ? { ...team, points: 48210 } : team))
+  // Two winners share the first place: no crest for one alone.
+  expect(emblems()).toEqual(["head", "head", "head", "head"])
+  teamGame(teams.map(team => ({ ...team, points: 0 })))
+  expect(emblems()).toEqual(["head", "head", "head", "head"])
+  characters.mode = "off"
+  expect(emblems()).toEqual([])
+  contains("Wolf", "Biber")
+})
+
+it("the_emblem_of_the_winners_grows_once_per_game", () => {
+  const growing = () => findAll(p => !!p.className?.includes?.("phone-emblem")).map(p => p["data-emblem"])
+  const finish = (gameId: string) => perform(() => usePlayerStore.setState({
+    gameId,
+    experienceTransition: { mode: "classic", phase: "gameComplete", resultsProjection: { displayResults: [], teamStandings: teams } },
+  }))
+  finish("first")
+  show({ rank: 5, recap: recap(8, medals) }, "Elif", 4310)
+  expect(growing()).toEqual(["crest"])
+  click(button("Trophäen"))
+  expect(findAll(p => p["data-emblem"] !== undefined)).toEqual([])
+  pop()
+  expect(findAll(p => p["data-emblem"] !== undefined)).toHaveLength(4)
+  expect(growing()).toEqual([])
+  render(null)
+  finish("second")
+  show({ rank: 5 }, "Elif", 4310)
+  expect(growing()).toEqual(["crest"])
 })

@@ -527,7 +527,7 @@ const ConfigSchueler = () => {
           {t("manager:schueler.assignOnlyActive")}
         </p>
 
-        <div className="mt-4 max-h-60 space-y-1 overflow-y-auto rounded-theme border border-hairline p-2">
+        <div className="mt-4 max-h-60 space-y-1 overflow-y-auto rounded-theme border-2 border-hairline p-1.75">
           {filteredActiveClasses.length === 0 ? (
             <p className="px-2 py-2 text-sm text-ink-subtle">
               {t("manager:schueler.noClasses")}

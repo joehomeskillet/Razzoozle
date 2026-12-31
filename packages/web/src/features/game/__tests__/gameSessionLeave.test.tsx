@@ -78,6 +78,7 @@ vi.mock("@tanstack/react-router", () => ({
 
     return h.blocker
   },
+  useRouterState: ({ select }: { select: (_state: object) => unknown }) => select({ location: { pathname: "/party/game" } }),
 }))
 
 vi.mock("react-i18next", () => {

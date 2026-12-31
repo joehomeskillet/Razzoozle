@@ -45,7 +45,7 @@ const rosterForm = (
 createRoot(root).render(
   <I18nextProvider i18n={i18n}>
     {new URLSearchParams(window.location.search).has("clipped") ? (
-      <Background field="cream" scrollable>
+      <Background field="light" scrollable>
         <Card>{rosterForm}</Card>
       </Background>
     ) : rosterForm}

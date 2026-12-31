@@ -23,14 +23,13 @@
  */
 
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
-import type { ExperienceFinaleCallbacks } from "@razzoozle/web/experiences/_core/pixi-host"
 import { ExperienceCanvasErrorBoundary } from "@razzoozle/web/experiences/_core/pixi-host/ExperienceCanvasErrorBoundary"
+import type { ExperienceSceneRenderer } from "@razzoozle/web/experiences/_core/pixi-host/experience-pixi.types"
 import {
   isChunkFailure,
   reloadWhenReachable,
 } from "@razzoozle/web/utils/chunkRecovery"
 import {
-  type ComponentType,
   lazy,
   Suspense,
   useCallback,
@@ -39,9 +38,12 @@ import {
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { useLandscapeFit } from "@razzoozle/web/components/landscapeFit"
+import { NoLandscape } from "@razzoozle/web/components/landscapeFit"
+import { CharacterArt } from "@razzoozle/web/features/characters/CharacterArt"
+import { worldArt, worldRatio } from "@razzoozle/web/features/characters/art/world"
+import { resolveCharacters } from "@razzoozle/web/features/characters/useCharacters"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
-import { STAGE_TITLE } from "@razzoozle/web/features/game/utils/answers"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { playFinaleFanfareSound, preloadFinaleFanfareSound } from "../../utils/finaleFanfareSound"
 import { FinalePresenter } from "./FinalePresenter"
 
@@ -63,7 +65,7 @@ const PyramidDisplay = lazy(() =>
   })),
 )
 
-const STAGES: Partial<Record<string, ComponentType<ExperienceDisplayProps & ExperienceFinaleCallbacks>>> = {
+const STAGES = {
   flowerBattle: FlowerBattleDisplay,
   deepSeaEscape: DeepSeaDisplay,
   pyramidClimb: PyramidDisplay,
@@ -71,6 +73,7 @@ const STAGES: Partial<Record<string, ComponentType<ExperienceDisplayProps & Expe
 
 export interface ExperienceDisplayProps {
   data: ExperienceTransition
+  paused?: boolean
 }
 
 /**
@@ -81,18 +84,38 @@ const SCENE_FINALE_MS = 2000
 /** The results must not depend on a scene that never gets ready. */
 const SCENE_FINALE_MAX_WAIT_MS = 10_000
 
-/** The scenes and results of a game world fill the screen. A classic game keeps its landscape. */
-const NoLandscape = () => {
-  useLandscapeFit("none")
-  return null
+/** SHOW_START and every SHOW_PREPARED map to intro; answered is the zero-based question index there and in question. */
+export function showWorldIntroduction(data: ExperienceTransition, sceneReady: boolean): boolean {
+  return data.answered === 0 && !data.terminalView &&
+    (data.phase === "intro" || (data.phase === "question" && !sceneReady))
 }
 
-export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
+export function ExperienceDisplay({ data, paused }: ExperienceDisplayProps) {
   const { t } = useTranslation("experience_hud")
+  const figures = useThemeStore(({ theme }) => resolveCharacters(theme, "moment", "stage") === "full")
   const { terminalView } = data
   // A screen that opens after the end has no scene to finish.
   const [sceneFinished, setSceneFinished] = useState(Boolean(terminalView))
-  const [sceneReady, setSceneReady] = useState(false)
+  const [renderer, setRenderer] = useState<ExperienceSceneRenderer | null>(null)
+  const sceneReady = renderer !== null
+  const [visibleIntroArt, setVisibleIntroArt] = useState<string | null>(null)
+  const measureIntroArt = useCallback((image: HTMLImageElement | null) => {
+    if (!image) return
+    const update = () => setVisibleIntroArt(
+      image.complete && image.naturalWidth > 0 && image.offsetWidth > 0 && image.offsetHeight > 0
+        ? image.getAttribute("src")
+        : null,
+    )
+    const observer = new ResizeObserver(update)
+    observer.observe(image)
+    image.addEventListener("load", update)
+    update()
+    return () => {
+      observer.disconnect()
+      image.removeEventListener("load", update)
+      setVisibleIntroArt(null)
+    }
+  }, [])
   const [finaleShown, setFinaleShown] = useState(false)
   const [failedStage, setFailedStage] = useState<ExperienceTransition["mode"]>()
   const fanfarePlayed = useRef(Boolean(terminalView))
@@ -104,10 +127,9 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const [quizTitle, setQuizTitle] = useState(data.subject)
   if (data.subject && data.subject !== quizTitle) setQuizTitle(data.subject)
 
-  const sceneFinishing =
-    (data.mode === "deepSeaEscape" || data.mode === "pyramidClimb" || data.mode === "flowerBattle") &&
-    terminalView === "final_results" &&
-    !sceneFinished
+  const { mode } = data
+  const hasStage = mode === "deepSeaEscape" || mode === "pyramidClimb" || mode === "flowerBattle"
+  const sceneFinishing = hasStage && terminalView === "final_results" && !sceneFinished
 
   // The victory cue can outlast the two-second scene and continue over the results.
   useEffect(() => () => {
@@ -183,7 +205,8 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   if (showFinale) {
     return (
       <>
-        {data.mode !== "classic" && <NoLandscape />}
+        {/* The overall standings already set their own landscape height. */}
+        {data.mode !== "classic" && (showFinalResults || !data.resultsProjection) && <NoLandscape />}
         <FinalePresenter data={data} />
       </>
     )
@@ -197,9 +220,9 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     <div className="display-stage flex h-full flex-col items-center justify-center gap-8 p-8 text-center text-game-fg">
       <div className="flex flex-col items-center gap-4">
         <p className="text-stage-label font-semibold">{t("roundProgress.label")}</p>
-        <div className="h-3 w-64 overflow-hidden rounded-full border border-hairline bg-surface">
+        <div className="h-3 w-64 overflow-hidden border-2 border-hairline bg-surface">
           <div
-            className="bg-primary h-full origin-left rounded-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
+            className="bg-primary h-full origin-left motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
             style={{ transform: `scaleX(${progressPct / 100})` }}
           />
         </div>
@@ -215,8 +238,12 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     </div>
   )
 
-  const Stage = STAGES[data.mode]
-  if (!Stage) return placeholder
+  if (!hasStage) return placeholder
+  const Stage = STAGES[mode]
+  const introducing = showWorldIntroduction(data, sceneReady)
+  const introArt = figures && introducing ? worldArt[mode] : undefined
+  const keepIntroduction = renderer === "webgl" && introArt === visibleIntroArt
+  const titleBoard = quizTitle && (!sceneReady || keepIntroduction)
 
   return (
     <>
@@ -231,18 +258,35 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
           return placeholder
         }}
       >
-        <Suspense fallback={null}>
-          <Stage
-            data={data}
-            onSceneReady={setSceneReady}
-            onFinaleShown={sceneFinishing ? handleFinaleShown : undefined}
-          />
-        </Suspense>
-        {/* Over the empty canvas, under the panels of the scene (z-20). */}
-        {quizTitle && !sceneReady && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-scene-bg px-[5vw]">
-            <h2 className={STAGE_TITLE}>{quizTitle}</h2>
-          </div>
+        <div className="absolute inset-0 isolate" aria-hidden={titleBoard || paused ? true : undefined}>
+          <Suspense fallback={null}>
+            <Stage
+              data={data}
+              onSceneReady={setRenderer}
+              onFinaleShown={sceneFinishing ? handleFinaleShown : undefined}
+            />
+          </Suspense>
+        </div>
+        {titleBoard && (
+          <section aria-hidden={paused || undefined} className="absolute inset-0 grid min-h-0 items-end overflow-y-auto bg-stage-night text-surface">
+            <div className="z-1 min-w-0 px-(--stage-pad) pt-[3vh] pb-[8vh] lg:max-w-[53vw] lg:pb-[12vh]">
+              <h2 className="text-stage-hero leading-[1.05] font-extrabold wrap-anywhere hyphens-auto">{quizTitle}</h2>
+              {mode === "pyramidClimb" && introducing && (
+                <p className="mt-[1.6vh] text-stage-label leading-tight font-medium">
+                  {t("game:finalResults.pyramidRanking")}
+                </p>
+              )}
+            </div>
+            {introArt && (
+              <CharacterArt
+                key={introArt}
+                ref={measureIntroArt}
+                src={introArt}
+                ratio={worldRatio}
+                className="row-start-1 mx-auto max-h-[45vh] w-auto max-w-full self-start object-contain lg:absolute lg:right-0 lg:bottom-0 lg:mx-0 lg:w-[49vw] lg:max-h-[75vh] lg:object-right-bottom"
+              />
+            )}
+          </section>
         )}
       </ExperienceCanvasErrorBoundary>
     </>

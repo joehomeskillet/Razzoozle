@@ -7,6 +7,7 @@ import de from "../../../../locales/de/game.json"
 import { ChoiceTiles } from "../answers/ChoiceTiles"
 import { MultiTiles } from "../answers/MultiTiles"
 import type { PhoneAnswerProps, PhoneQuestion } from "../answers/types"
+import { PhoneHead } from "../PhoneHead"
 import { AnswerBoard, PhoneQuestionBoard } from "../PhoneQuestionBoard"
 
 const question: PhoneQuestion = { question: "Welcher See ist das?", type: "choice", answers: ["Thunersee", "Walensee"] }
@@ -17,13 +18,14 @@ const i18n = createInstance()
 void i18n.init({ lng: "de", initAsync: false, resources: { de: { game: de } } })
 
 type Props = Partial<ComponentProps<typeof PhoneQuestionBoard>>
-const markup = ({ children, ...props }: Props = {}) => {
+const markup = ({ children, clock: timer = clock, progress, ...props }: Props = {}) => {
   const field: PhoneAnswerProps = {
     question: props.question ?? question, value: null, onChange: () => {}, onSubmit: () => {}, locked: false, prefix: "",
   }
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <PhoneQuestionBoard question={question} clock={clock} {...props}>{children ?? <ChoiceTiles {...field} />}</PhoneQuestionBoard>
+      <PhoneHead clock={timer} sound={false} />
+      <PhoneQuestionBoard question={question} clock={null} progress={timer ? undefined : progress} {...props}>{children ?? <ChoiceTiles {...field} />}</PhoneQuestionBoard>
     </I18nextProvider>,
   )
 }

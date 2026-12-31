@@ -2,12 +2,13 @@ import type { SoloScoreEntry } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
 import { useEffect, useRef, useState, type JSX } from "react"
 import { useTranslation } from "react-i18next"
-import type { SoloQuestionResult } from "../../stores/solo"
+import { useSoloStore, type SoloQuestionResult } from "../../stores/solo"
 import { competitionRanks } from "../../utils/rank"
 import { gameNumberFormat } from "../../utils/score"
 import { Board } from "../Board"
 import { finishKind } from "../finishModel"
 import { FitText } from "../FitText"
+import { PhoneFigure } from "../PhoneFigure"
 import { FinishRanking } from "../states/FinishRanking"
 import { useKeyboard } from "../useKeyboard"
 import { PhoneSoloFrame } from "./PhoneSoloFrame"
@@ -27,7 +28,7 @@ interface PhoneSoloFinishProps {
   onStudy?: () => void
 }
 
-const link = "inline-flex min-h-11 min-w-11 items-center font-semibold underline underline-offset-4 disabled:opacity-60"
+const link = "inline-flex min-h-11 min-w-11 items-center px-0 font-semibold text-primary-contrast-text underline decoration-2 underline-offset-4 hover:bg-transparent active:bg-transparent"
 
 /** The end of a round that was played alone. */
 export function PhoneSoloFinish({
@@ -35,6 +36,7 @@ export function PhoneSoloFinish({
 }: PhoneSoloFinishProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { height } = useKeyboard()
+  const submissionId = useSoloStore(s => s.submissionId)
   const lang = i18n.resolvedLanguage ?? i18n.language
   const format = gameNumberFormat(lang)
 
@@ -65,31 +67,32 @@ export function PhoneSoloFinish({
 
   if (ranking) {
     return (
-      <PhoneSoloFrame>
+      <PhoneSoloFrame className="mx-auto w-full max-w-3xl">
         <Board
           tone="empty"
           edge={33}
           testId="solo-finished-leaderboard"
           above={<h1 className="phone-word mb-auto">{t("game:solo.soloLeaderboard")}</h1>}
           below={<FinishRanking rows={rows} own={own} format={format} />}
-          bar={<button ref={back} type="button" className={link} onClick={() => window.history.back()}>{t("common:back")}</button>}
+          bar={<Button ref={back} variant="ghost" className="min-w-11 px-0 text-ink" onClick={() => window.history.back()}>{t("common:back")}</Button>}
         />
       </PhoneSoloFrame>
     )
   }
 
-  const primary = "phone-button w-full phone-sideways:w-auto"
+  const primary = "phone-button w-full border-0 text-ink phone-sideways:w-auto"
   const lead = few
     ? t(name ? "game:phone.finish.thanks" : "game:phone.solo.thanks", { name })
     : t(name ? "game:phone.finish.youGot" : "game:phone.solo.youGot", { name })
   const counts = { correct: format(correct), total: format(scored.length) }
   return (
-    <PhoneSoloFrame>
+    <PhoneSoloFrame className="bg-brand-primary *:mx-auto *:w-full *:max-w-3xl">
       <Board
         tone="main"
         // The message and the second button need the room. The score keeps what it takes.
         edge={problem ? 33 : 56}
         testId="solo-finished"
+        figure={<PhoneFigure name="finish" end={submissionId} />}
         above={
           <h1 className="flex flex-auto flex-col justify-end gap-4">
             <span className="phone-word wrap-anywhere">{lead} </span>
@@ -127,13 +130,14 @@ export function PhoneSoloFinish({
               )}
               <div className="flex flex-wrap items-center gap-x-4 text-base">
                 {onReplay && onRetry && (
-                  <button type="button" className={link} data-testid="solo-finished-restart" disabled={sending} onClick={onReplay}>
+                  <Button variant="ghost" className={link} data-testid="solo-finished-restart" disabled={sending} onClick={onReplay}>
                     {t("game:phone.solo.replay")}
-                  </button>
+                  </Button>
                 )}
                 <a href="/trophies" className={link}>{t("game:phone.finish.trophies")}</a>
                 {rows.length > 0 && (
-                  <button
+                  <Button
+                    variant="ghost"
                     ref={opener}
                     type="button"
                     className={link}
@@ -143,9 +147,9 @@ export function PhoneSoloFinish({
                     }}
                   >
                     {t("game:solo.soloLeaderboard")}
-                  </button>
+                  </Button>
                 )}
-                {onStudy && <button type="button" className={link} disabled={sending} onClick={onStudy}>{t("game:study.badge")}</button>}
+                {onStudy && <Button variant="ghost" className={link} disabled={sending} onClick={onStudy}>{t("game:study.badge")}</Button>}
                 <a href="/" className={link}>{t("common:home")}</a>
               </div>
             </div>

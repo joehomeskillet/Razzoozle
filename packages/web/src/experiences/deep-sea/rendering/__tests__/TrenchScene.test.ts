@@ -3,7 +3,7 @@
  * Node env + real Pixi Containers/Graphics (no WebGL Application required).
  * Pattern: flower-battle/rendering/__tests__/GardenScene.test.ts.
  */
-import { Container, Text } from "pixi.js"
+import { Container, type Graphics, Text } from "pixi.js"
 import { describe, expect, it, vi } from "vitest"
 
 import type {
@@ -211,6 +211,17 @@ describe("createTrenchScene", () => {
     const [glow, body] = fish.children as Container[]
     expect(glow.label).toBe("bioGlow")
     expect(body.children.map((c) => c.label)).toContain("fishBody")
+    scene.destroy()
+  })
+
+  it("connects the visible name badge to its own fish", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
+    scene.updateSnapshot({ players: [player({ progress: 0.3 })], background: BACKGROUND })
+    renderDisplay(scene)
+    const fish = fishLayer(scene).getChildByLabel("fish-p1")!
+    const label = fish.getChildByLabel("fishNameLabelPill") as Graphics
+    expect(label.context.instructions.map(({ action }) => action)).toEqual(["stroke", "fill"])
     scene.destroy()
   })
 

@@ -176,7 +176,7 @@ it("follows status changes in quick succession", async () => {
   await expectOnly(STATUS.SELECT_ANSWER)
 })
 
-type ButtonProps = { onClick: (event?: { detail: number }) => void; "aria-pressed"?: boolean; "aria-disabled"?: boolean }
+type ButtonProps = { onClick: (event?: { detail: number }) => void; "aria-checked"?: boolean; "aria-disabled"?: boolean }
 
 /** React props of the first host button whose props match. */
 const hostButton = (name: string, node: DomElement = container, value?: string): ButtonProps | undefined => {
@@ -201,14 +201,14 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
       root.render(<GameWrapper statusName={STATUS.SHOW_LEADERBOARD} manager onNext={onNext} />),
     )
   }
-  const auto = () => hostButton("aria-pressed")!
+  const auto = () => hostButton("aria-checked")!
   const next = () => hostButton("data-testid")!
   const nextBlocked = () => next()["aria-disabled"]
 
   await showHost(false)
   await act(async () => auto().onClick())
   expect(connection.socket.emit).not.toHaveBeenCalled()
-  expect(auto()["aria-pressed"]).toBe(false)
+  expect(auto()["aria-checked"]).toBe(false)
   await act(async () => next().onClick())
   expect(onNext).toHaveBeenCalledOnce()
   expect(nextBlocked()).toBe(false)
@@ -216,7 +216,7 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   await showHost(true)
   await act(async () => auto().onClick())
   expect(connection.socket.emit).toHaveBeenCalledOnce()
-  expect(auto()["aria-pressed"]).toBe(true)
+  expect(auto()["aria-checked"]).toBe(true)
   const callsBefore = onNext.mock.calls.length
   await act(async () => {
     next().onClick()
@@ -268,9 +268,9 @@ it("tells the screen inside whether the auto mode is on", async () => {
   }
   await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_LEADERBOARD} manager><Probe /></GameWrapper>))
   expect(seen.at(-1)).toBe(false)
-  await act(async () => hostButton("aria-pressed")!.onClick())
+  await act(async () => hostButton("aria-checked")!.onClick())
   expect(seen.at(-1)).toBe(true)
-  await act(async () => hostButton("aria-pressed")!.onClick())
+  await act(async () => hostButton("aria-checked")!.onClick())
   expect(seen.at(-1)).toBe(false)
 })
 
@@ -372,7 +372,7 @@ it("reads auto mode when the reconnect status mounts the toolbar", async () => {
   const data = { question: "Quiz", responses: {}, solutions: [], answers: [], autoMode: true }
   useManagerStore.getState().setStatus(STATUS.SHOW_RESPONSES, data)
   await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_RESPONSES} manager />))
-  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(true)
+  expect(hostButton("aria-checked")?.["aria-checked"]).toBe(true)
   useManagerStore.getState().reset()
 })
 
@@ -384,12 +384,12 @@ it("restores auto mode on reconnect so the first click switches it off", async (
     .filter(([event]) => event === EVENTS.MANAGER.SUCCESS_RECONNECT)
     .at(-1)?.[1] as unknown as (_state: { gameId: string; autoMode: boolean }) => void
   await act(async () => handler({ gameId: "game-a", autoMode: true }))
-  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(true)
-  await act(async () => hostButton("aria-pressed")!.onClick())
+  expect(hostButton("aria-checked")?.["aria-checked"]).toBe(true)
+  await act(async () => hostButton("aria-checked")!.onClick())
   expect(connection.socket.emit).toHaveBeenCalledWith(
     EVENTS.MANAGER.SET_AUTO, expect.objectContaining({ auto: false }), expect.any(Function),
   )
-  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(false)
+  expect(hostButton("aria-checked")?.["aria-checked"]).toBe(false)
   useManagerStore.getState().reset()
 })
 

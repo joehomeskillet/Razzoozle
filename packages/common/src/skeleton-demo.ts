@@ -1,18 +1,18 @@
 /**
- * skeleton-demo.ts — pure generator for the preview/test artifacts shipped inside
- * the downloadable "skeleton" theming ZIP.
+ * Offline theme previews for the skeleton examples.
  *
- * The skeleton ZIP lets an LLM (or human) author a theme and *visually* test it by
- * opening these files in a browser. Everything here is:
+ * Open the files directly in a browser. Each preview is:
  *   (a) themed by the SAME CSS variables the real game uses (see theme-tokens.ts +
  *       the live applyTheme), built into a :root block from the `theme` argument,
  *   (b) animated with CSS that mirrors the real in-game Motion presets
  *       (packages/web/src/features/game/animation/presets.ts), and
  *   (c) filled with realistic German demo data.
  *
- * Pure: no I/O, no side effects. Returns the file list; the caller writes the ZIP.
+ * Pure: no I/O, no side effects. Returns the file list.
  */
+import { themeRadius } from "@razzoozle/common/theme-tokens"
 import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
+import { console as consoleTokens, fields, scene, surfaces } from "../../../design.tokens.json"
 
 // HTML-escape for any value interpolated into text/attribute positions. Theme
 // values are colors/numbers (no markup), but we escape demo strings defensively.
@@ -41,7 +41,7 @@ function rootVars(theme: Theme): string {
     `--answer-3: ${a[2]};`,
     `--answer-4: ${a[3]};`,
     `--answer-text: ${theme.answerTextColor};`,
-    `--radius-theme: ${theme.radius}px;`,
+    `--radius-theme: ${themeRadius(theme.radius)};`,
     `--bg-scrim: ${theme.scrim / 100};`,
     `--tier-bronze: ${theme.tierColors.bronze};`,
     `--tier-silver: ${theme.tierColors.silver};`,
@@ -61,15 +61,12 @@ function rootVars(theme: Theme): string {
     `--surface-muted: ${theme.surfaceMuted};`,
     `--footer-bg: ${theme.footerColors.bg};`,
     `--footer-text: ${theme.footerColors.text};`,
-    ``,
-    `/* Flat surfaces + single cream field — override --color-field-cream to retone the whole page background */`,
-    `--surface: #FFFFFF;`,
-    `--border-hairline: #E2DDD2;`,
-    `--shadow-flat: 0 1px 2px rgba(20,18,43,.06), 0 8px 24px rgba(20,18,43,.07);`,
-    `--color-field-cream: #F4F1EA;`,
-    `--color-field-ink: #0E1120;`,
-    `--accent-contrast-text: #0E1120;`,
-    `--game-fg: #0E1120;`,
+    `--surface: ${surfaces.surface.$value};`,
+    `--border-hairline: ${surfaces["border-hairline"].$value};`,
+    `--color-field-cream: ${fields.cream.$value};`,
+    `--color-field-ink: ${fields.ink.$value};`,
+    `--accent-contrast-text: var(--color-field-ink);`,
+    `--game-fg: ${scene.fg.$value};`,
   ]
   return `  :root {\n${lines.map((l) => `    ${l}`).join("\n")}\n  }`
 }
@@ -240,7 +237,7 @@ function animationsCss(): string {
 // ===========================================================================
 
 const SYSTEM_FONT =
-  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"'
+  '"Rubik Variable", system-ui, sans-serif'
 
 /** Structural CSS shared by every demo page. */
 function baseStyle(theme: Theme): string {
@@ -555,7 +552,6 @@ function lobbyHtml(theme: Theme): string {
     padding-bottom: 10px;
     font-weight: 800;
     color: #fff;
-    text-shadow: 0 1px 3px rgba(0,0,0,0.45);
     cursor: pointer;
   }
   .swatch.red { background: var(--team-red); }
@@ -564,7 +560,7 @@ function lobbyHtml(theme: Theme): string {
   .swatch.yellow { background: var(--team-yellow); }
   .swatch.selected {
     border-color: var(--color-text);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 70%, transparent);
+    outline: 4px solid var(--color-accent);
   }`
 
   const body = `  <div class="lobby">
@@ -700,7 +696,6 @@ function presentationHtml(theme: Theme): string {
     border-radius: var(--radius-theme);
     background: color-mix(in srgb, var(--tier-gold) 30%, var(--surface-muted));
     border: 2px solid var(--tier-gold);
-    box-shadow: 0 0 28px color-mix(in srgb, var(--tier-gold) 75%, transparent);
     font-size: 22px;
     font-weight: 800;
   }
@@ -804,9 +799,9 @@ function adminHtml(): string {
 <style>
   :root {
     --brand: ${DEFAULT_THEME.colorPrimary}; --brand-tint: ${DEFAULT_THEME.surfaceMuted}; --brand-deep: ${DEFAULT_THEME.colorSecondary};
-    --ink: #111827; --text: #374151; --muted: #6b7280;
-    --panel: #ffffff; --app: #f9fafb; --line: #e5e7eb;
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --ink: ${consoleTokens.ink.$value}; --text: ${consoleTokens["ink-medium"].$value}; --muted: ${consoleTokens["ink-muted"].$value};
+    --panel: ${surfaces.surface.$value}; --app: ${consoleTokens["surface-2"].$value}; --line: ${consoleTokens.line.$value};
+    font-family: ${SYSTEM_FONT};
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--app); color: var(--text); }
@@ -817,13 +812,13 @@ function adminHtml(): string {
   }
   .shell {
     margin: .75rem; background: var(--app); border-radius: 1rem; overflow: hidden;
-    box-shadow: 0 10px 30px rgb(17 24 39 / .12); border: 1px solid var(--line);
+    border: 1px solid var(--line);
     animation: rise .32s cubic-bezier(.16,1,.3,1) both;
   }
   .head {
     display: flex; align-items: center; gap: 1rem;
     padding: .85rem 1.25rem; border-bottom: 1px solid var(--line);
-    background: linear-gradient(90deg, var(--brand-tint), var(--panel));
+    background: var(--panel);
   }
   .wordmark { font-weight: 800; color: var(--brand); font-size: 1.15rem; }
   .head .sep { width: 1px; height: 1.25rem; background: var(--line); }
@@ -890,13 +885,13 @@ function adminHtml(): string {
           <div class="swatches">
             <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.colorPrimary}"></span> Primär <span class="hex">${DEFAULT_THEME.colorPrimary}</span></div>
             <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.accentColor}"></span> Akzent <span class="hex">${DEFAULT_THEME.accentColor}</span></div>
-            <div class="swatch"><span class="chip" style="background:#ef4444"></span> Team Rot <span class="hex">#EF4444</span></div>
-            <div class="swatch"><span class="chip" style="background:#3b82f6"></span> Team Blau <span class="hex">#3B82F6</span></div>
-            <div class="swatch"><span class="chip" style="background:#22c55e"></span> Team Grün <span class="hex">#22C55E</span></div>
-            <div class="swatch"><span class="chip" style="background:#facc15"></span> Team Gelb <span class="hex">#FACC15</span></div>
-            <div class="swatch"><span class="chip" style="background:#eab308"></span> Tier Gold <span class="hex">#EAB308</span></div>
-            <div class="swatch"><span class="chip" style="background:#9ca3af"></span> Tier Silber <span class="hex">#9CA3AF</span></div>
-            <div class="swatch"><span class="chip" style="background:#b45309"></span> Tier Bronze <span class="hex">#B45309</span></div>
+            <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.teamColors.red}"></span> Team Rot <span class="hex">${DEFAULT_THEME.teamColors.red}</span></div>
+            <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.teamColors.blue}"></span> Team Blau <span class="hex">${DEFAULT_THEME.teamColors.blue}</span></div>
+            <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.teamColors.green}"></span> Team Grün <span class="hex">${DEFAULT_THEME.teamColors.green}</span></div>
+            <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.teamColors.yellow}"></span> Team Gelb <span class="hex">${DEFAULT_THEME.teamColors.yellow}</span></div>
+            <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.tierColors.gold}"></span> Tier Gold <span class="hex">${DEFAULT_THEME.tierColors.gold}</span></div>
+            <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.tierColors.silver}"></span> Tier Silber <span class="hex">${DEFAULT_THEME.tierColors.silver}</span></div>
+            <div class="swatch"><span class="chip" style="background:${DEFAULT_THEME.tierColors.bronze}"></span> Tier Bronze <span class="hex">${DEFAULT_THEME.tierColors.bronze}</span></div>
           </div>
         </div>
         <div class="card">

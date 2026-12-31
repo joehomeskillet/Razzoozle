@@ -5,6 +5,8 @@ import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import joinFr from "../../../../locales/fr/join.json"
 import joinDe from "../../../../locales/de/join.json"
 import joinIt from "../../../../locales/it/join.json"
@@ -415,6 +417,7 @@ afterEach(async () => {
   root = null
   container = null
   usePlayerStore.getState().reset()
+  useThemeStore.setState({ theme: DEFAULT_THEME })
   vi.unstubAllGlobals()
   if (i18n.language !== "de") {
     await i18n.changeLanguage("de")
@@ -852,6 +855,28 @@ describe("connection loss while joining", () => {
 })
 
 describe("Username", () => {
+  it.each([false, true])("sends the stored figure on login (class %s)", (school) => {
+    if (school) {
+      mountClassJoin()
+      submitClassJoin()
+    } else {
+      mount(<Username />)
+      typeName("Ada")
+      submit()
+    }
+    const avatar = usePlayerStore.getState().player?.avatar
+    expect(avatar).toMatch(/^dicebear:(raz|zoo):[a-z]+\.b\d+\.l\d\.c\d(\.m)?$/u)
+    expect(socketHarness.emit).toHaveBeenCalledWith(EVENTS.PLAYER.LOGIN,
+      expect.objectContaining({ data: expect.objectContaining({ avatar }) }))
+  })
+
+  it("keeps assigning DiceBear with a school logo", () => {
+    useThemeStore.setState({ theme: { ...DEFAULT_THEME, logo: "/theme/school.svg" } })
+    mountClassJoin()
+    submitClassJoin()
+    expect(usePlayerStore.getState().player?.avatar).toMatch(/^dicebear:(bottts|thumbs|fun|people):/u)
+  })
+
   it("shows the name prompt and preserves a duplicate name for editing", () => {
     mount(<Username />)
     expect(container!.textContent).toContain("Wie heisst du?")

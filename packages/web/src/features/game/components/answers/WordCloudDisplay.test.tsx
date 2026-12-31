@@ -17,7 +17,7 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
   const sampleWords = [
     { text: "Antigravity", count: 12 },
     { text: "Razzoozle", count: 8 },
-    { text: "Kahoot", count: 5 },
+    { text: "Musik", count: 5 },
   ]
 
   it("renders empty state hint when words array is empty", () => {
@@ -32,7 +32,7 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
     expect(html).toContain("(12)")
     expect(html).toContain("Razzoozle")
     expect(html).toContain("(8)")
-    expect(html).toContain("Kahoot")
+    expect(html).toContain("Musik")
     expect(html).toContain("(5)")
   })
 
@@ -57,7 +57,7 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
     )
     expect(html).toContain("Antigravity")
     expect(html).toContain("Razzoozle")
-    expect(html).not.toContain("Kahoot")
+    expect(html).not.toContain("Musik")
   })
 
   it("scales down long words and wraps long ideas without rounded-full clipping", () => {

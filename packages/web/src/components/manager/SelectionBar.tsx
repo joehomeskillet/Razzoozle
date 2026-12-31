@@ -142,6 +142,7 @@ export function SelectionBar({
             type="button"
             variant="ghost"
             size="sm"
+            aria-label={t("manager:bulk.clearSelection")}
             className="ml-auto shrink-0 max-sm:w-11 max-sm:px-0"
             onClick={() => {
               // This button disappears together with the selection.

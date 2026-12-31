@@ -318,9 +318,9 @@ describe("Badge — Tone system & markup (SDD §7, R8)", () => {
   it("chipBase contains padding, radius, text scale (shared with LabelChip)", () => {
     expect(chipBase).toContain("inline-flex")
     expect(chipBase).toContain("items-center")
-    expect(chipBase).toContain("rounded-full")
-    expect(chipBase).toContain("px-2.5")
-    expect(chipBase).toContain("py-0.5")
+    expect(chipBase).toContain("rounded-sm")
+    expect(chipBase).toContain("px-2")
+    expect(chipBase).toContain("min-h-6")
     expect(chipBase).toContain("text-xs")
     expect(chipBase).toContain("font-semibold")
   })
@@ -330,16 +330,16 @@ describe("Badge — Tone system & markup (SDD §7, R8)", () => {
       <Badge tone="primary">Label</Badge>
     )
     expect(markup).toContain("inline-flex")
-    expect(markup).toContain("rounded-full")
+    expect(markup).toContain('data-testid="badge"')
     expect(markup.includes("bg-accent-tint") || markup.includes("bg-[var(--accent-tint)]")).toBe(true)
     expect(markup).toContain("text-accent-contrast")
   })
 
-  it("Badge renders with tone=neutral: surface-4 bg + ink-muted text", () => {
+  it("Badge renders with tone=neutral: surface-3 bg + ink-muted text", () => {
     const markup = renderToStaticMarkup(
       <Badge tone="neutral">Neutral</Badge>
     )
-    expect(markup).toContain("bg-surface-4")
+    expect(markup).toContain("bg-surface-3")
     expect(markup).toContain("text-ink-muted")
   })
 
@@ -359,11 +359,11 @@ describe("Badge — Tone system & markup (SDD §7, R8)", () => {
     expect(markup.includes("text-status-offline-text") || markup.includes("text-[var(--status-offline-text)]")).toBe(true)
   })
 
-  it("Badge without tone uses defaultTone (surface-4 bg)", () => {
+  it("Badge without tone uses defaultTone (surface-3 bg)", () => {
     const markup = renderToStaticMarkup(
       <Badge>Unspecified</Badge>
     )
-    expect(markup).toContain("bg-surface-4")
+    expect(markup).toContain("bg-surface-3")
     expect(markup).toContain("text-ink-muted")
   })
 
@@ -383,20 +383,20 @@ describe("FilterPill — Active/inactive markup (SDD §7, R10)", () => {
     )
     expect(markupActive).toContain('aria-pressed="true"')
     expect(markupActive.includes("bg-accent-tint") || markupActive.includes("bg-[var(--accent-tint)]")).toBe(true)
-    expect(markupActive).toContain("text-accent-contrast")
-    expect(markupActive).toContain("outline-2")
-    expect(markupActive).toContain("-outline-offset-2")
-    expect(markupActive).toContain("outline-brand-primary")
+    expect(markupActive).toContain('data-testid="filter-pill"')
+    expect(markupActive).toContain("border-2")
+    expect(markupActive).toContain("border-ink")
+    expect(markupActive).toContain("text-ink")
   })
 
-  it("FilterPill inactive renders surface-3 bg with surface-4 hover", () => {
+  it("FilterPill inactive keeps the border and uses the secondary surface", () => {
     const markup = renderToStaticMarkup(
       <FilterPill active={false} onClick={() => {}} count={0}>Inactive</FilterPill>
     )
     expect(markup).toContain('aria-pressed="false"')
-    expect(markup).toContain("bg-surface-3")
+    expect(markup).toContain("border-hairline")
     expect(markup).toContain("text-ink-medium")
-    expect(markup).toContain("hover:bg-surface-4")
+    expect(markup).toContain("hover:bg-surface-2")
   })
 
   it("FilterPill renders count in tabular-nums span when count is defined", () => {
@@ -414,11 +414,11 @@ describe("FilterPill — Active/inactive markup (SDD §7, R10)", () => {
     expect(markup).not.toContain("tabular-nums")
   })
 
-  it("FilterPill min-h-9 (36px baseline per toolbar-density token-ok, R10)", () => {
+  it("FilterPill keeps a 44px target at every width", () => {
     const markup = renderToStaticMarkup(
       <FilterPill active={false} onClick={() => {}}>Height</FilterPill>
     )
-    expect(markup).toContain("min-h-9")
+    expect(markup).toContain("min-h-11")
     expect(markup).toContain("inline-flex")
   })
 
@@ -443,9 +443,9 @@ describe("assignTriggerClass — Pseudo-element structure (SDD §7, R9)", () => 
     expect(assignTriggerClass).not.toContain("min-h-11")
   })
 
-  it("assignTriggerClass contains text-ink-medium and font-medium", () => {
+  it("assignTriggerClass contains text-ink-medium and font-semibold", () => {
     expect(assignTriggerClass).toContain("text-ink-medium")
-    expect(assignTriggerClass).toContain("font-medium")
+    expect(assignTriggerClass).toContain("font-semibold")
   })
 
   it("assignTriggerClass contains relative, border, gap-1, and hover colors", () => {
@@ -453,8 +453,8 @@ describe("assignTriggerClass — Pseudo-element structure (SDD §7, R9)", () => 
     expect(assignTriggerClass).toContain("inline-flex")
     expect(assignTriggerClass).toContain("items-center")
     expect(assignTriggerClass).toContain("gap-1")
-    expect(assignTriggerClass).toContain("rounded-full")
-    expect(assignTriggerClass).toContain("border")
+    expect(assignTriggerClass).toContain("rounded-sm")
+    expect(assignTriggerClass).toContain("border-2")
     expect(assignTriggerClass).toContain("border-hairline")
     expect(assignTriggerClass).toContain("px-2")
     expect(assignTriggerClass).toContain("py-0.5")

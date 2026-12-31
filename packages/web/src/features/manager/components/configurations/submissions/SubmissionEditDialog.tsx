@@ -244,7 +244,7 @@ function SubmissionEditor({ submission, target, onTarget, onClose, onApproved, o
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay" />
         <Dialog.Content
-          className="console-shell fixed inset-0 z-50 flex min-h-0 flex-col overflow-hidden bg-surface shadow-flat"
+          className="console-shell fixed inset-0 z-50 flex min-h-0 flex-col overflow-hidden bg-surface"
           aria-describedby={undefined}
           onInteractOutside={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => {

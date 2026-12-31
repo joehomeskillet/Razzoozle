@@ -2,7 +2,8 @@ import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
 import { TimeBar } from "../display/TimeBar"
 import { VoteBoard } from "@razzoozle/web/features/game/phone/states/VoteBoard"
-import { teamDot } from "@razzoozle/web/features/game/utils/teams"
+import { teamDot, TeamHead } from "@razzoozle/web/features/game/utils/teams"
+import { useCharactersOn } from "@razzoozle/web/features/characters/useCharacters"
 import clsx from "clsx"
 import { Check, CircleAlert, LoaderCircle, Umbrella } from "lucide-react"
 import type { CSSProperties } from "react"
@@ -59,7 +60,7 @@ export interface TargetTeamChipsProps {
  * `RadixAlertDialog.Content`'s `aria-labelledby`/`aria-describedby` in
  * {@link TargetTeamVote} — standard, valid ARIA labelling either way.
  *
- * Cream-white restyle (FLB-T4): the team is a small round colour chip next to
+ * The team is a small round colour chip next to
  * an ink label, never a full-colour card fill (design.md §2 guardrail #6 /
  * #5 — a team's raw base colour fails contrast for a label and must never be
  * the surface itself). Selection is a non-colour signal (amber ring + check
@@ -130,7 +131,7 @@ export function TargetTeamChips({
                 data-testid={`flb-target-option-${team.teamId}`}
                 onClick={() => onSelect(team.teamId)}
                 className={clsx(
-                  "flex min-h-16 w-full items-center gap-3 rounded-theme border border-hairline bg-surface p-3 text-left transition-colors",
+                  "flex min-h-16 w-full items-center gap-3 rounded-theme border-2 border-hairline bg-surface p-2.75 text-left transition-colors",
                   "disabled:cursor-not-allowed disabled:opacity-60",
                   // Selection is never color-only: the accent ring plus the
                   // checkmark badge below are the non-color signals — same
@@ -140,7 +141,7 @@ export function TargetTeamChips({
               >
                 <span
                   aria-hidden="true"
-                  className={clsx("size-2.5 shrink-0 rounded-full", teamDot(team.teamId))}
+                  className={clsx("size-2.5 shrink-0", teamDot(team.teamId))}
                 />
                 <span className="min-w-0 flex-1 font-semibold text-ink">
                   {t(`game:teams.${team.teamId}`)}
@@ -148,7 +149,7 @@ export function TargetTeamChips({
                 {isSelected && (
                   <span
                     aria-hidden="true"
-                    className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast-text"
+                    className="flex size-6 shrink-0 items-center justify-center text-ink"
                   >
                     <Check className="size-3.5" />
                   </span>
@@ -156,7 +157,7 @@ export function TargetTeamChips({
                 {team.shielded && (
                   <span
                     data-testid={`target-team-${team.teamId}-shield`}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-tint px-2 py-0.5 text-xs font-semibold text-accent-contrast"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-accent-tint px-2 py-0.5 text-xs font-semibold text-accent-contrast"
                   >
                     <Umbrella aria-hidden="true" className="size-3.5" />
                     {t("game:flowerBattle.targetVote.shieldBadge")}
@@ -244,6 +245,7 @@ export function TargetTeamVote({ board = false, ...props }: TargetTeamVoteProps 
     pickTeam,
     dismiss,
   } = useTargetTeamVote(props, board)
+  const pictures = useCharactersOn("moment") !== "off"
 
   if (board) {
     if (!isOpen) return null
@@ -266,6 +268,7 @@ export function TargetTeamVote({ board = false, ...props }: TargetTeamVoteProps 
           note: shielded ? t(`${copy}.shielded`) : undefined,
           disabledReason: selectable ? undefined : t(`${copy}.recentlyAttacked`),
           testId: `flb-target-option-${teamId}`,
+          art: pictures ? <TeamHead team={teamId} className="size-full" /> : undefined,
         }))}
         onPick={pickTeam}
         status={{ selected: selectedTeam, locked: chipsDisabled, message, error: errorMessage }}
@@ -296,7 +299,7 @@ export function TargetTeamVote({ board = false, ...props }: TargetTeamVoteProps 
           onCloseAutoFocus={returnFocusToGame}
           // The portal is outside the game shell, which sets the ink otherwise.
           style={{ "--game-fg": "var(--color-field-ink)" } as CSSProperties}
-          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 max-h-dvh w-[min(92vw,26rem)] overflow-y-auto rounded-theme border border-hairline bg-surface p-5 shadow-flat outline-none"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 max-h-dvh w-[min(92vw,26rem)] overflow-y-auto rounded-theme border-2 border-hairline bg-surface p-4.75 outline-none"
         >
           <TargetTeamChips
             candidates={candidates}

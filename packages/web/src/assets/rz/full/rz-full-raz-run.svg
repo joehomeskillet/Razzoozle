@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" data-rz-character="raz">
+<ellipse cx="210" cy="381" rx="111" ry="13" fill="#0D3046"/><g transform="translate(210 224)"><g data-rz-part="legs"><path d="M-34 55 Q-31 98 -85 126" fill="none" stroke="#2AB6B1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(-94 126) rotate(-34)"><ellipse cx="0" cy="0" rx="28" ry="14" fill="#2AB6B1"/></g>
+<path d="M34 55 Q31 139 85 112" fill="none" stroke="#2AB6B1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(94 112) rotate(34)"><ellipse cx="0" cy="0" rx="28" ry="14" fill="#2AB6B1"/></g>
+</g>
+<g data-rz-part="arms"><path d="M-75 20 Q-142 55 -160 -8" fill="none" stroke="#2AB6B1" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><circle cx="-160" cy="-8" r="25" fill="#2AB6B1"/></g>
+<g data-rz-part="body"><g transform="translate(0 0) rotate(-15)"><rect x="-112" y="-106" width="224" height="212" rx="25" fill="#2AB6B1"/></g>
+</g>
+<g data-rz-part="eyes"><g transform="translate(0 -25) rotate(-15)"><g transform="translate(-37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-13.45" data-rest-y="-6.65"><g data-rz-iris=""><circle cx="-9.82" cy="-4.85" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-13.45" cy="-6.65" r="15.5" fill="#0D3046"/></g>
+</g>
+<g transform="translate(37 0)" data-rz-eye=""><circle cx="0" cy="0" r="35" fill="#FFF3D5"/><g data-rz-gaze="" data-rest-x="-13.45" data-rest-y="-6.65"><g data-rz-iris=""><circle cx="-9.82" cy="-4.85" r="21.5" fill="#FFCA3D"/></g>
+<circle cx="-13.45" cy="-6.65" r="15.5" fill="#0D3046"/></g>
+</g>
+</g>
+</g>
+<path d="M92 11Q141 -4 151 38" fill="none" stroke="#0D3046" stroke-width="33" stroke-linecap="round" stroke-linejoin="round"/><path d="M88 11Q141 -4 151 38" fill="none" stroke="#2AB6B1" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/><circle cx="151" cy="38" r="24" fill="#2AB6B1"/><path d="M113 -74H172M132 -45H188" fill="none" stroke="#FFCA3D" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g>
+
+</svg>

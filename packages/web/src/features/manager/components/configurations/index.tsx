@@ -329,7 +329,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
   return (
     <ConsoleShell
       brand={
-        // Brand mark jumps to the Spielen tab (star-brand.md §Navigation).
+        // Brand mark jumps to the Spielen tab.
         // Plain button — no react-router Link import in this file.
         <button
           type="button"

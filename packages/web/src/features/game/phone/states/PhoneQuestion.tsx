@@ -41,6 +41,7 @@ export function PhoneQuestion({ data, band, withItems }: PhoneQuestionProps): JS
   const { value, setValue } = useAnswerDraft(question, questionKey)
   const { state, locked, send } = useLiveAnswer(question, questionKey)
   const offline = locked && state === "open"
+  const sending = state === "pending"
 
   const pop = useSfx(useSoundUrl("answersSound"), 0.1)
   // The clip of the question itself plays alone.
@@ -60,6 +61,7 @@ export function PhoneQuestion({ data, band, withItems }: PhoneQuestionProps): JS
         value={value}
         locked={locked}
         offline={offline}
+        sending={sending}
         prefix=""
         onChange={(next) => {
           // Letters, the slider and the pin come in many small steps.
@@ -69,7 +71,7 @@ export function PhoneQuestion({ data, band, withItems }: PhoneQuestionProps): JS
         onSubmit={(next) => { if (latest.current.send(next)) touch() }}
       />
     )
-  }, [question, value, locked, offline])
+  }, [question, value, locked, offline, sending])
 
   // A text to read has neither a clock nor a count.
   const reading = type === "micro-lesson"
