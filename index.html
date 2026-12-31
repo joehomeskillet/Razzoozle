@@ -1,1033 +1,450 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Razzoozle — self-hosted live quiz platform</title>
-<meta name="description" content="Razzoozle is a self-hosted, open-source, real-time Kahoot-style quiz platform. Host on the big screen, players join by PIN on their phones — live leaderboards, achievements, teams, solo share-links, themable skeletons, PWA." data-i18n="metaDesc" data-i18n-attr="content" />
-<meta name="color-scheme" content="light" />
-
-<!-- Social preview (relative, served under /Razzoozle/) -->
-<meta property="og:type" content="website" />
-<meta property="og:title" content="Razzoozle — self-hosted live quiz platform" />
-<meta property="og:description" content="A self-hosted, open-source, real-time Kahoot-style quiz platform." />
-<meta property="og:image" content="og-image.webp" />
-<meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:image" content="og-image.webp" />
-
-<link rel="icon" type="image/svg+xml" href="favicon.svg" />
-
-<!-- Allowed external origins only: Google Fonts (Rubik). -->
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&display=swap" rel="stylesheet" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="title">Razzoozle — Self-hosted live quizzes</title>
+<meta name="description" data-i18n="intro" data-attr="content" content="Run Razzoozle on your server. Show questions on the big screen. Players join with a PIN and answer on their phones.">
+<meta property="og:type" content="website">
+<meta property="og:title" data-i18n="title" data-attr="content" content="Razzoozle — Self-hosted live quizzes">
+<meta property="og:description" data-i18n="intro" data-attr="content" content="Run Razzoozle on your server. Show questions on the big screen. Players join with a PIN and answer on their phones.">
+<meta property="og:image" content="https://joehomeskillet.github.io/Razzoozle/og-image.webp?v=10.5">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=10.5">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
 
 <style>
-  /* ===== Brand tokens (read from packages/web/src/index.css :root) ===== */
   :root {
-    --cream: #F4F1EA;          /* --color-field-cream */
-    --cream-page: #FBF7EF;     /* warm paper-cream canvas fallback */
-    --ink: #0E1120;            /* --color-field-ink */
-    --ink-deep: #0B0B12;       /* --answer-text */
-    --ink-soft: #4A4A57;       /* derived muted ink (AA on cream) */
-    --primary: #7c3aed;        /* --color-primary */
-    --primary-deep: #5b21b6;   /* darker violet for AA text on cream */
-    --accent: #ff9900;         /* canonical amber accent */
-    --accent-ink: #6b3d00;     /* amber-toned ink for AA text */
-    --surface: #FFFFFF;        /* --surface */
-    --hairline: #E2DDD2;       /* --border-hairline */
-    --shadow-flat: 0 1px 2px rgba(20,18,43,.06), 0 8px 24px rgba(20,18,43,.07);
-    --shadow-lift: 0 2px 4px rgba(20,18,43,.07), 0 18px 40px rgba(20,18,43,.11);
-    --radius: 16px;            /* --radius-theme */
-    --radius-sm: 12px;
-    --maxw: 1120px;
-    --font: "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --scene-bg: #18445F;
+    --day: #CFE7F0;
+    --surface: #FFFFFF;
+    --wort: #CBE0E9;
+    --ufer: #0C3149;
+    --ink: #0F2639;
+    --ink-muted: #314A5A;
+    --accent: #FFD264;
+    --sonne: #FFE577;
+    --raz: #2AB6B1;
+    --zoo: #FF9A49;
+    --figure-cream: #FFF3D5;
+    --figure-gold: #FFCA3D;
+    --figure-line: #0D3046;
+    --line: 2px solid var(--ink);
+    --focus: var(--ink);
+    --gap: clamp(1rem, 2vw, 1.75rem);
+    --space: clamp(2.25rem, 5vw, 4.5rem);
   }
-
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-
+  body, h1, h2, h3, p, dl, dd, figure { margin: 0; }
   body {
-    margin: 0;
-    font-family: var(--font);
+    background: var(--surface);
     color: var(--ink);
-    line-height: 1.6;
-    /* warm paper-cream canvas with soft brand glows (mirrors body{} in index.css) */
-    background:
-      radial-gradient(120% 90% at 12% -10%, color-mix(in srgb, var(--primary) 10%, transparent), transparent 46%),
-      radial-gradient(110% 90% at 100% 6%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 42%),
-      radial-gradient(135% 105% at 50% -8%, color-mix(in srgb, var(--cream), white 55%), var(--cream-page) 54%, color-mix(in srgb, var(--cream-page), black 5%));
-    background-attachment: fixed;
-    min-height: 100dvh;
+    font: 400 1rem/1.5 Rubik, Arial, sans-serif;
+    overflow-wrap: anywhere;
   }
+  h1, h2, h3 { line-height: 1.1; }
+  h1 { font-size: clamp(2.625rem, 8vw, 4rem); font-weight: 800; letter-spacing: -.035em; }
+  h2 { font-size: clamp(2rem, 3.5vw, 3.25rem); letter-spacing: -.025em; }
+  h3, dt, figcaption { font-size: 1.125rem; font-weight: 600; }
+  p { margin-top: 1rem; }
+  img, svg { display: block; }
+  img { width: 100%; height: auto; }
+  a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 4px; font-weight: 600; }
+  a, button, select { min-height: 44px; cursor: pointer; }
+  a { display: inline-flex; align-items: center; gap: .625rem; }
+  button, select { font: inherit; font-weight: 600; color: inherit; background: transparent; border: 2px solid; border-radius: 4px; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+  .wrap { width: min(90%, 75rem); margin-inline: auto; }
+  .night { --focus: var(--sonne); color: var(--surface); background: var(--scene-bg); }
+  .day { background: var(--day); }
+  .band { padding-block: var(--space); border-top: var(--line); }
+  .skip { position: absolute; z-index: 1; top: .5rem; left: 5%; background: var(--surface); padding: .5rem 1rem; }
+  .skip:not(:focus) { transform: translateY(-200%); }
+  header .wrap, nav, .actions, .links { display: flex; align-items: center; gap: var(--gap); }
+  header .wrap { justify-content: space-between; padding-block: 1rem; }
+  .wordmark { width: min(45vw, 14rem); min-width: 0; }
+  nav { display: none; }
+  nav a { min-width: 44px; justify-content: center; text-decoration: none; }
+  nav a:hover { text-decoration: underline 2px; text-underline-offset: 4px; }
+  .language { position: relative; }
+  select { appearance: none; padding: .5rem 2rem .5rem 2.375rem; border-color: var(--wort); }
+  option { color: var(--ink); background: var(--surface); }
+  .language svg { position: absolute; top: 50%; transform: translateY(-50%); pointer-events: none; }
+  .globe { left: .625rem; }
+  .down { right: .5rem; }
+  select:hover { background: var(--ufer); }
 
-  a { color: var(--primary-deep); }
-  img { max-width: 100%; display: block; }
+  .hero { overflow: hidden; }
+  .duo { display: none; }
+  .hero::after { content: ""; display: block; height: clamp(1rem, 2vw, 2rem); background: var(--ufer); }
+  .pitch { padding-top: 1.5rem; }
+  .pitch p { font-size: clamp(1.125rem, 1.6vw, 1.375rem); max-width: 46ch; color: var(--wort); }
+  .actions, .links { flex-wrap: wrap; }
+  .actions { margin-top: 1.5rem; gap: .5rem 1rem; }
+  .actions a { min-height: 48px; }
+  .primary { color: var(--ink); background: var(--sonne); border-radius: 4px; padding: .75rem 1rem; text-decoration: none; }
+  .primary svg { width: 1.375rem; }
+  .primary:hover { background: var(--accent); }
+  .friends { width: min(108%, 29rem); margin: 1.75rem auto 0; overflow: visible; }
+  @media (max-width: 30rem) { .friends { margin-inline: -4%; } }
+  @media (max-height: 479px) { .friends { display: none; } .pitch { padding-bottom: 2rem; } }
 
-  /* Focus rings — visible, brand-violet */
-  :focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 3px;
-    border-radius: 6px;
+  .split, .gallery, .phones, .workspace, .screens { display: grid; gap: var(--gap); }
+  .split { align-items: center; gap: 2rem; }
+  .screens { grid-template-columns: 3.46fr 1fr; gap: 2.5%; }
+  .shot { display: block; border-radius: 4px; }
+  .shot img { border-radius: 4px; border: var(--line); }
+  .shot:hover img { outline: 2px solid var(--ink); }
+  .demo p, .players p { font-size: clamp(1rem, 1.6vw, 1.125rem); }
+  .gallery, .workspace { margin-top: 1.75rem; row-gap: 2rem; }
+  figcaption, .workspace h3 { margin-top: .75rem; }
+  .phones { grid-template-columns: repeat(2, 1fr); }
+  .workspace p { margin-top: .5rem; }
+  .agents { align-items: start; }
+  .agents h2 { margin-top: .5rem; }
+  .agents p:first-child { margin: 0; font-weight: 600; }
+  dl > div { padding-block: .875rem; border-top: var(--line); }
+  dd { color: var(--ink-muted); }
+  .links { gap: .5rem 1.5rem; margin-top: 1rem; }
+  footer p { color: var(--wort); }
+  dialog { background: var(--surface); color: var(--ink); padding: 0; border: var(--line); border-radius: 4px; max-width: 100%; }
+  dialog::backdrop { background: var(--ufer); }
+  dialog img { width: auto; max-width: 100%; max-height: 70vh; margin: auto; object-fit: contain; }
+  dialog div { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: .75rem; }
+  dialog button { display: grid; place-items: center; min-width: 44px; }
+  dialog button:hover { background: var(--day); }
+
+  @media (min-width: 38rem) {
+    .gallery { grid-template-columns: repeat(2, 1fr); }
+    .phones { grid-template-columns: .94fr repeat(3, 1fr); gap: 1rem; }
+    dl > div { display: grid; grid-template-columns: 2fr 3fr; gap: var(--gap); }
   }
-
-  .wrap { max-width: var(--maxw); margin-inline: auto; padding-inline: clamp(1.1rem, 4vw, 2rem); }
-
-  .skip-link {
-    position: absolute; left: 0; top: 0; transform: translateY(-130%);
-    background: var(--ink); color: #fff; padding: .7rem 1.1rem;
-    border-radius: 0 0 10px 0; z-index: 100; font-weight: 600; text-decoration: none;
-    transition: transform .18s ease;
+  @media (min-width: 48rem) {
+    header .wrap { padding-block: 1.5rem; }
+    .hero .wrap { display: grid; grid-template-columns: 51% 49%; align-items: end; }
+    .pitch { padding-block: 2.25rem var(--space); }
+    h1 { font-size: clamp(3rem, 5.6vw, 5rem); }
+    .duo { display: block; }
+    .pair { display: none; }
+    .friends { margin: 0; width: 108%; }
+    .split { grid-template-columns: 2fr 3fr; gap: 4%; }
+    .gallery, .workspace { grid-template-columns: repeat(3, 1fr); }
+    .agents { grid-template-rows: auto 1fr; row-gap: 0; }
+    .agents dl { grid-area: 1 / 2 / 3 / 3; }
   }
-  .skip-link:focus { transform: translateY(0); }
-
-  /* ===== Header ===== */
-  header.site {
-    position: sticky; top: 0; z-index: 40;
-    background: color-mix(in srgb, var(--cream-page) 86%, white);
-    border-bottom: 1px solid var(--hairline);
+  @media (min-width: 58rem) {
+    nav { display: flex; margin-left: auto; gap: 2rem; }
+    .language { margin-left: 1rem; }
+    .actions { margin-top: 2rem; }
+    .actions a { min-height: 54px; font-size: 1.125rem; }
+    .primary { padding-inline: 1.5rem; }
+    .pitch { padding-block: 2.5rem 4rem; }
+    .pitch p { margin-top: 1.5rem; }
+    .demo, .players { grid-template-columns: 1fr 1.8fr; }
+    .agents p, footer p { font-size: 1.125rem; }
   }
-  .header-row { display: flex; align-items: center; gap: 1rem; min-height: 64px; }
-  .brandmark { display: flex; align-items: center; gap: .55rem; text-decoration: none; }
-  .brandmark img { height: 26px; width: auto; }
-  .brandmark .name { font-weight: 800; letter-spacing: -.02em; color: var(--ink); font-size: 1.06rem; }
-  .header-spacer { flex: 1; }
-
-  /* Language switcher */
-  .lang-switch { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; background: var(--surface); border: 1px solid var(--hairline); border-radius: 999px; padding: 3px; box-shadow: var(--shadow-flat); }
-  .lang-switch button {
-    font: inherit; font-size: .82rem; font-weight: 600;
-    border: 0; background: transparent; color: var(--ink-soft);
-    padding: .34rem .68rem; border-radius: 999px; cursor: pointer;
-    transition: background .16s ease, color .16s ease;
-  }
-  .lang-switch button:hover { color: var(--ink); }
-  .lang-switch button[aria-pressed="true"] { background: var(--primary); color: #fff; }
-  .gh-mini { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; font-size: .86rem; text-decoration: none; color: var(--ink); padding: .42rem .8rem; border: 1px solid var(--hairline); border-radius: 999px; background: var(--surface); transition: box-shadow .16s ease, transform .16s ease; }
-  .gh-mini:hover { box-shadow: var(--shadow-flat); transform: translateY(-1px); }
-  .gh-mini svg { width: 16px; height: 16px; }
-  @media (max-width: 600px) { 
-    .gh-mini .gh-label { display: none; }
-    .gh-mini { padding: .42rem .55rem; margin-left: auto; }
-    .header-row { flex-wrap: wrap; row-gap: 4px; padding-block: 8px; min-height: 0; }
-    .header-spacer { display: none; }
-    .lang-switch { order: 3; width: 100%; gap: 2px; padding: 3px; flex-wrap: nowrap; overflow-x: auto; justify-content: space-between; }
-    .lang-switch button { padding: .4rem .5rem; font-size: .78rem; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; flex: 1 0 auto; }
-  }
-
-  /* ===== Buttons ===== */
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; font: inherit; font-weight: 700; font-size: 1rem; text-decoration: none; border-radius: 999px; padding: .82rem 1.45rem; cursor: pointer; border: 1px solid transparent; transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
-  .btn svg { width: 18px; height: 18px; }
-  .btn-primary { background: var(--primary); color: #fff; box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 32%, transparent); }
-  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 14px 30px color-mix(in srgb, var(--primary) 38%, transparent); }
-  .btn-ghost { background: var(--surface); color: var(--ink); border-color: var(--hairline); box-shadow: var(--shadow-flat); }
-  .btn-ghost:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
-  @media (prefers-reduced-motion: reduce) { .btn:hover, .gh-mini:hover { transform: none; } }
-
-  /* ===== Hero band ===== */
-  .hero { padding: clamp(3rem, 8vw, 6rem) 0 clamp(2.5rem, 6vw, 4.5rem); }
-  .hero-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: clamp(2rem, 5vw, 4rem); align-items: center; }
-  @media (max-width: 880px) { .hero-grid { grid-template-columns: 1fr; text-align: center; } }
-
-  .eyebrow { display: inline-flex; align-items: center; gap: .5rem; font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 16%, white); border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--hairline)); padding: .34rem .8rem; border-radius: 999px; }
-  .hero-logo { height: clamp(54px, 9vw, 88px); width: auto; margin-bottom: 1.3rem; }
-  @media (max-width: 880px) { .hero-logo { margin-inline: auto; } }
-  .hero h1 { font-size: clamp(2.2rem, 5.4vw, 3.5rem); line-height: 1.04; letter-spacing: -.03em; font-weight: 800; margin: 0 0 1rem; color: var(--ink); }
-  .hero h1 .hl { color: var(--primary-deep); }
-  .hero p.lede { font-size: clamp(1.05rem, 2.2vw, 1.28rem); color: var(--ink-soft); max-width: 38ch; margin: 0 0 1.9rem; }
-  @media (max-width: 880px) { .hero p.lede { margin-inline: auto; } }
-  .hero-cta { display: flex; flex-wrap: wrap; gap: .85rem; }
-  @media (max-width: 880px) { .hero-cta { justify-content: center; } }
-
-  .hero-stats { display: flex; flex-wrap: wrap; gap: 1.8rem; margin-top: 2.4rem; }
-  @media (max-width: 880px) { .hero-stats { justify-content: center; } }
-  .stat .n { font-size: 1.6rem; font-weight: 800; color: var(--ink); letter-spacing: -.02em; }
-  .stat .l { font-size: .82rem; color: var(--ink-soft); }
-
-  /* Hero visual — phone-join mock card */
-  .hero-visual { position: relative; }
-  .mock {
-    background: var(--surface); border: 1px solid var(--hairline); border-radius: 22px;
-    box-shadow: var(--shadow-lift); padding: 1.6rem; max-width: 360px; margin-inline: auto;
-    position: relative; overflow: hidden;
-  }
-  .mock::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 6px; background: linear-gradient(90deg, var(--primary), var(--accent)); }
-  .mock .pin-label { font-size: .76rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
-  .mock .pin { font-size: clamp(2rem, 7vw, 2.6rem); font-weight: 800; letter-spacing: .22em; color: var(--ink); margin: .15rem 0 1.15rem; font-variant-numeric: tabular-nums; }
-  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
-  .tile { display: flex; align-items: center; gap: .55rem; color: #fff; font-weight: 700; padding: .7rem .8rem; border-radius: 12px; font-size: .92rem; }
-  .tile svg { width: 18px; height: 18px; flex: none; }
-  .tile.t1 { background: #e69f00; } /* answer-1 */
-  .tile.t2 { background: #56b4e9; } /* answer-2 */
-  .tile.t3 { background: #3dbfa0; } /* answer-3 */
-  .tile.t4 { background: #cc79a7; } /* answer-4 */
-  .mock-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 1.1rem; font-size: .82rem; color: var(--ink-soft); }
-  .live-dot { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; color: var(--primary-deep); }
-  .live-dot i { width: 8px; height: 8px; border-radius: 50%; background: var(--state-correct, #22c55e); animation: pulse 1.8s ease-in-out infinite; }
-  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { .live-dot i { animation: none; } }
-
-  /* ===== Section scaffolding ===== */
-  section { padding: clamp(3rem, 7vw, 5rem) 0; }
-  .section-head { max-width: 56ch; margin-bottom: 2.4rem; }
-  .section-head.center { margin-inline: auto; text-align: center; }
-  .kicker { font-size: .82rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--primary-deep); margin: 0 0 .5rem; }
-  h2 { font-size: clamp(1.6rem, 3.6vw, 2.3rem); line-height: 1.12; letter-spacing: -.025em; font-weight: 800; margin: 0 0 .7rem; color: var(--ink); }
-  .section-head p { font-size: 1.05rem; color: var(--ink-soft); margin: 0; }
-
-  /* ===== Rust backend section ===== */
-  .rust-band { background: color-mix(in srgb, var(--primary) 4%, white); border-block: 1px solid var(--hairline); }
-  .rust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem, 5vw, 3.5rem); align-items: center; }
-  @media (max-width: 880px) { .rust-grid { grid-template-columns: 1fr; } }
-  .rust-list { display: flex; flex-direction: column; gap: 1.2rem; }
-  .rust-item { display: flex; gap: 1rem; }
-  .rust-item .ico { flex: 0 0 28px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--primary) 16%, white); color: var(--primary-deep); border-radius: 8px; font-weight: 700; font-size: .92rem; }
-  .rust-item-text h3 { font-size: 1.02rem; font-weight: 700; margin: 0 0 .3rem; color: var(--ink); }
-  .rust-item-text p { font-size: .94rem; color: var(--ink-soft); margin: 0; }
-  .rust-visual { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-sm); padding: 1.5rem; box-shadow: var(--shadow-flat); }
-  .rust-visual h3 { font-size: 1rem; font-weight: 700; color: var(--ink); margin: 0 0 1rem; display: flex; align-items: center; gap: .6rem; }
-  .rust-visual h3::before { content: ""; display: block; width: 10px; height: 10px; background: var(--primary); border-radius: 50%; }
-  .code-block { background: color-mix(in srgb, var(--ink) 4%, white); border: 1px solid var(--hairline); border-radius: 10px; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; color: var(--ink); line-height: 1.5; overflow-x: auto; }
-  .code-block span { display: block; }
-  .code-block .comment { color: var(--ink-soft); }
-
-  /* ===== Tech stack grid ===== */
-  .stack-band { background: color-mix(in srgb, var(--cream) 60%, white); border-block: 1px solid var(--hairline); }
-  .stack-group { margin-bottom: 2rem; }
-  .stack-group:last-child { margin-bottom: 0; }
-  .stack-group h3 { font-size: .82rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 1rem; padding-bottom: .55rem; border-bottom: 1px solid var(--hairline); }
-  .logo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .8rem; }
-  .logo-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; text-align: center; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-sm); padding: 1.1rem .6rem; box-shadow: var(--shadow-flat); transition: transform .16s ease, box-shadow .16s ease; }
-  .logo-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lift); }
-  @media (prefers-reduced-motion: reduce) { .logo-card:hover, .feature:hover { transform: none; } }
-  .logo-card img { width: 30px; height: 30px; object-fit: contain; }
-  .logo-card .lname { font-size: .8rem; font-weight: 600; color: var(--ink); }
-  .logo-card .pill { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: color-mix(in srgb, var(--primary) 12%, white); color: var(--primary-deep); font-weight: 800; font-size: .95rem; border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--hairline)); }
-
-  /* ===== Feature cards ===== */
-  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 1.1rem; }
-  .feature { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 1.5rem 1.4rem; box-shadow: var(--shadow-flat); transition: transform .16s ease, box-shadow .16s ease; }
-  .feature:hover { transform: translateY(-3px); box-shadow: var(--shadow-lift); }
-  .feature .ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 1rem; background: color-mix(in srgb, var(--primary) 12%, white); color: var(--primary-deep); }
-  .feature:nth-child(4n+2) .ico { background: color-mix(in srgb, var(--accent) 18%, white); color: var(--accent-ink); }
-  .feature .ico svg { width: 22px; height: 22px; }
-  .feature h3 { font-size: 1.08rem; font-weight: 700; letter-spacing: -.01em; margin: 0 0 .45rem; color: var(--ink); }
-  .feature p { font-size: .94rem; color: var(--ink-soft); margin: 0; }
-
-  /* ===== CTA strip ===== */
-  .cta-strip { background: linear-gradient(120deg, color-mix(in srgb, var(--primary) 12%, white), color-mix(in srgb, var(--accent) 10%, white)); border: 1px solid var(--hairline); border-radius: 24px; padding: clamp(2rem, 5vw, 3.2rem); text-align: center; box-shadow: var(--shadow-flat); }
-  .cta-strip h2 { margin-bottom: .6rem; }
-  .cta-strip p { color: var(--ink-soft); max-width: 50ch; margin: 0 auto 1.6rem; }
-  .cta-strip .hero-cta { justify-content: center; }
-  .code-hint { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86rem; background: var(--ink); color: #f4f1ea; padding: .6rem 1rem; border-radius: 10px; margin-top: 1.4rem; }
-
-  /* ===== Footer ===== */
-  footer.site { border-top: 1px solid var(--hairline); background: color-mix(in srgb, var(--cream) 55%, white); padding: 2.6rem 0; margin-top: 1rem; }
-  .footer-grid { display: flex; flex-wrap: wrap; gap: 1.4rem 2.4rem; align-items: center; justify-content: space-between; }
-  .footer-brand { display: flex; align-items: center; gap: .6rem; }
-  .footer-brand img { height: 22px; }
-  .footer-brand .name { font-weight: 800; color: var(--ink); }
-  .footer-links { display: flex; flex-wrap: wrap; gap: 1.2rem; }
-  .footer-links a { text-decoration: none; font-weight: 600; font-size: .92rem; color: var(--ink); }
-  .footer-links a:hover { color: var(--primary-deep); text-decoration: underline; }
-  .footer-note { width: 100%; font-size: .86rem; color: var(--ink-soft); margin-top: .4rem; }
-  .footer-note a { font-weight: 600; }
-/* polish: scroll-reveal, logo wall, sticky header, hero glow */
-html.js [data-reveal]{opacity:0;transform:translateY(14px);transition:opacity .55s cubic-bezier(.16,1,.3,1),transform .55s cubic-bezier(.16,1,.3,1)}
-html.js [data-reveal].in{opacity:1;transform:none}
-.logo-card img{filter:grayscale(1);opacity:.78;transition:filter .25s ease,opacity .25s ease}
-.logo-card .lsvg{width:30px;height:30px;color:var(--ink-soft);opacity:.78;transition:opacity .25s ease}
-.logo-card:hover .lsvg,.logo-card:focus-within .lsvg{opacity:1}
-.logo-card:hover img,.logo-card:focus-within img{filter:none;opacity:1}
-.site{transition:box-shadow .25s ease,background-color .25s ease}
-.site.scrolled{box-shadow:0 1px 0 var(--hairline),0 10px 28px -18px rgba(14,17,32,.22)}
-.hero{position:relative;isolation:isolate;overflow-x:clip}
-.hero::before{content:"";position:absolute;inset:-12% -10% auto -10%;height:55%;background:radial-gradient(55% 60% at 50% 0,rgba(124,58,237,.10),rgba(255,153,0,.05) 45%,transparent 72%);pointer-events:none;z-index:-1}
-@media (prefers-reduced-motion: reduce){html.js [data-reveal]{opacity:1!important;transform:none!important;transition:none}.logo-card img{transition:none}}
-.showcases{padding:clamp(56px,9vw,104px) 0}
-.showcase-row{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,5vw,72px);align-items:center;margin-top:clamp(40px,7vw,88px)}
-.showcase-row:first-of-type{margin-top:clamp(32px,5vw,56px)}
-.showcase-row:nth-child(even) .shot-wrap{order:2}
-.shot{width:100%;height:auto;border-radius:16px;border:1px solid var(--hairline);box-shadow:0 28px 64px -34px rgba(14,17,32,.32);display:block}
-.shot.portrait{max-width:300px;margin-inline:auto}
-.shot-copy h3{font-size:clamp(1.35rem,2.4vw,1.85rem);line-height:1.15;margin:0 0 .5rem}
-.shot-copy p{color:#3a3a42;max-width:46ch}
-@media (max-width:760px){.showcase-row{grid-template-columns:1fr;gap:24px}.showcase-row:nth-child(even) .shot-wrap{order:0}}
-/* ===== Modes & question types ===== */
-.modes{padding:clamp(8px,2vw,24px) 0 0}
-.modes-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.1rem}
-.mode-card{background:var(--surface);border:1px solid var(--hairline);border-radius:var(--radius-sm);padding:1.2rem 1.2rem;box-shadow:var(--shadow-flat);transition:transform .16s ease,box-shadow .16s ease}
-.mode-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-lift)}
-.mode-card .ico{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;margin-bottom:.7rem;background:color-mix(in srgb, var(--primary) 12%, white);color:var(--primary-deep)}
-.mode-card:nth-child(3n+2) .ico{background:color-mix(in srgb, var(--accent) 18%, white);color:var(--accent-ink)}
-.mode-card .ico svg{width:20px;height:20px}
-.mode-card h3{font-size:1rem;font-weight:700;letter-spacing:-.01em;margin:0 0 .3rem;color:var(--ink)}
-.mode-card p{font-size:.9rem;color:var(--ink-soft);margin:0}
-@media (max-width:760px){.modes-grid{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:480px){.modes-grid{grid-template-columns:1fr}}
-@media (prefers-reduced-motion: reduce){.mode-card:hover{transform:none}}
-
-  /* ===== Agents section ===== */
-  .agents-band { background: color-mix(in srgb, var(--accent) 8%, white); border-block: 1px solid var(--hairline); }
-  .agents-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.2rem; }
-  .agent-card { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-sm); padding: 1.4rem; display: flex; gap: 1rem; box-shadow: var(--shadow-flat); transition: transform .16s ease, box-shadow .16s ease; }
-  .agent-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lift); }
-  .agent-icon { width: 44px; height: 44px; flex: 0 0 44px; color: var(--primary-deep); }
-  .agent-card-text h3 { font-size: .95rem; font-weight: 700; margin: 0 0 .3rem; color: var(--ink); }
-  .agent-card-text p { font-size: .85rem; color: var(--ink-soft); margin: 0; }
-  .agents-note { text-align: center; color: var(--ink-soft); font-size: .9rem; margin-top: 2rem; max-width: 58ch; margin-inline: auto; }
-  @media (max-width: 760px) { .agents-grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 480px) { .agents-grid { grid-template-columns: 1fr; } .agent-card { flex-direction: column; align-items: center; text-align: center; } }
-
-
-  /* ===== Interactive game demo section ===== */
-  .demo-section { padding: clamp(3rem, 7vw, 5rem) 0; }
-  .demo-container { display: flex; gap: clamp(1rem, 3vw, 2rem); align-items: center; justify-content: center; margin-top: clamp(1.5rem, 4vw, 2.5rem); flex-wrap: wrap; }
-  @media (max-width: 760px) { .demo-container { flex-direction: column; gap: 2rem; width: 100%; } .demo-presenter { max-width: 100%; margin: 0; } }
-
-  .demo-mockup { background: var(--surface); border: 1px solid var(--hairline); border-radius: 16px; box-shadow: var(--shadow-lift); position: relative; display: flex; flex-direction: column; overflow: hidden; transition: transform .2s ease; }
-  .demo-mockup:hover { transform: translateY(-4px); box-shadow: 0 30px 60px -20px rgba(14,17,32,.35); }
-  @media (prefers-reduced-motion: reduce) { .demo-mockup:hover { transform: none; } }
-
-  .demo-presenter { max-width: 850px; width: 100%; padding: 3rem; aspect-ratio: 16/9; flex: 2; }
-  .demo-presenter-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem; gap: 1rem; }
-  .demo-progress { font-size: .82rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); }
-  .demo-timer-badge { width: 100px; height: 100px; border-radius: 50%; background: conic-gradient(var(--primary) 0deg, var(--primary) calc(var(--timer-percent, 100) * 3.6deg), var(--hairline) calc(var(--timer-percent, 100) * 3.6deg)); display: flex; align-items: center; justify-content: center; flex-direction: column; box-shadow: 0 4px 12px rgba(124,58,237,.15); }
-  .demo-timer-badge .value { font-size: 2rem; font-weight: 800; color: var(--ink); line-height: 1; }
-  .demo-timer-badge .label { font-size: .65rem; color: var(--ink-soft); margin-top: .25rem; }
-  .demo-question { font-size: 1.35rem; font-weight: 600; color: var(--ink); margin-bottom: 1.5rem; line-height: 1.35; }
-  .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-  .demo-tile { padding: 1.4rem 1.2rem; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: .5rem; font-weight: 700; color: white; font-size: 1.1rem; cursor: default; transition: all .2s ease; position: relative; }
-  .demo-tile svg { width: 26px; height: 26px; flex-shrink: 0; }
-  .demo-tile.t1 { background: #e69f00; }
-  .demo-tile.t2 { background: #56b4e9; }
-  .demo-tile.t3 { background: #3dbfa0; }
-  .demo-tile.t4 { background: #cc79a7; }
-
-  .demo-tile.revealed-correct { background: #22c55e; border: 2px solid white; }
-  .demo-tile.revealed-correct::after { content: "✓"; position: absolute; right: .55rem; font-size: 1.3rem; font-weight: 800; }
-  .demo-tile.revealed-wrong { opacity: .35; }
-
-  .demo-phone { max-width: 280px; width: 100%; background: var(--surface); border: 1px solid var(--hairline); border-radius: 32px; padding: 12px; box-shadow: 0 2px 4px rgba(0,0,0,.04), inset 0 1px 0 rgba(255,255,255,.6); position: relative; }
-  .demo-phone::before { content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 150px; height: 26px; background: var(--ink); border-radius: 0 0 24px 24px; z-index: 10; }
-  .demo-phone-screen { background: var(--cream-page); border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; }
-  .demo-phone-header { background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 16%, white), color-mix(in srgb, var(--accent) 12%, white)); padding: 1.2rem .9rem; text-align: center; }
-  .demo-phone-header .player-name { font-size: .9rem; font-weight: 700; color: var(--ink); margin-bottom: .3rem; }
-  .demo-phone-header .player-score { font-size: .75rem; color: var(--ink-soft); }
-  .demo-phone-answers { display: flex; flex-direction: column; gap: .7rem; padding: 1.2rem .9rem; flex: 1; justify-content: center; }
-  .demo-answer-btn { padding: 1rem; border-radius: 11px; border: none; font-weight: 700; color: white; font-size: .88rem; cursor: default; display: flex; align-items: center; justify-content: center; gap: .4rem; transition: all .2s ease; position: relative; }
-  .demo-answer-btn svg { width: 18px; height: 18px; }
-  .demo-answer-btn.a1 { background: #e69f00; }
-  .demo-answer-btn.a2 { background: #56b4e9; }
-  .demo-answer-btn.a3 { background: #3dbfa0; }
-  .demo-answer-btn.a4 { background: #cc79a7; }
-
-  .demo-answer-btn.locked-in { background: #22c55e; transform: scale(.96); }
-  .demo-answer-btn.locked-in::after { content: "locked"; position: absolute; right: .5rem; font-size: .6rem; font-weight: 600; opacity: .8; }
-
-  @media (prefers-reduced-motion: reduce) {
-    .demo-timer-badge, .demo-tile, .demo-answer-btn { transition: none; }
-    .demo-tile.revealed-wrong { opacity: .35 !important; }
-  }
-
 </style>
 </head>
 <body>
-
-<a class="skip-link" href="#features" data-i18n="skip">Skip to content</a>
-
-<!-- ===== Header ===== -->
-<header class="site">
-  <div class="wrap header-row">
-    <a class="brandmark" href="#top" aria-label="Razzoozle home">
-      <img src="favicon.svg" alt="" aria-hidden="true" />
-      <span class="name">Razzoozle</span>
-    </a>
-    <div class="header-spacer"></div>
-
-    <div class="lang-switch" role="group" aria-label="Language / Sprache / 语言">
-      <button type="button" data-lang="en" aria-pressed="true" lang="en">EN</button>
-      <button type="button" data-lang="de" aria-pressed="false" lang="de">DE</button>
-      <button type="button" data-lang="zh" aria-pressed="false" lang="zh">中文</button>
-      <button type="button" data-lang="es" aria-pressed="false" lang="es">ES</button>
-      <button type="button" data-lang="fr" aria-pressed="false" lang="fr">FR</button>
-      <button type="button" data-lang="it" aria-pressed="false" lang="it">IT</button>
+<a href="#main" class="skip" data-i18n="skip">Skip to content</a>
+<header class="night">
+  <div class="wrap">
+    <svg class="wordmark" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Razzoozle" viewBox="0 0 648.79 102"><g class="auge" fill="var(--sonne)"><circle cx="341.55" cy="60.5" r="28"/><circle cx="427.55" cy="60.5" r="28"/></g><path class="wort" fill="var(--wort)" fill-rule="evenodd" d="M3.6 100Q2.1 100 1.1 98.9Q0 97.9 0 96.4V6.7Q0 5.2 1.1 4.1Q2.1 3.1 3.6 3.1H43.3Q62.4 3.1 73.3 11.8Q84.1 20.5 84.1 35.9Q84.1 45.4 79.7 52.2Q75.3 59.1 68.3 62.9L86.1 95.5Q86.5 96.3 86.5 97Q86.5 98.2 85.6 99.1Q84.7 100 83.5 100H59.1Q56.4 100 55.1 98.6Q53.7 97.3 53.3 96.3L39.8 68.2H30.7V96.4Q30.7 97.9 29.7 98.9Q28.6 100 27.1 100ZM30.7 44.6H43.2Q47.7 44.6 50 42Q52.2 39.5 52.2 35.6Q52.2 31.8 50.1 29Q48 26.2 43.2 26.2H30.7ZM112.7 101.4Q105 101.4 99 98.5Q93 95.6 89.6 90.7Q86.2 85.7 86.2 79.6Q86.2 69.6 94.3 63.8Q102.5 58.1 116.1 55.9L131.8 53.4V52.5Q131.8 48.4 130.6 46.3Q129.4 44.3 125.5 44.3Q122.8 44.3 121.1 45.4Q119.4 46.4 118 48.3Q116.6 49.9 114.3 49.9H94Q92.5 49.9 91.7 49.1Q90.8 48.2 90.9 46.9Q91 44.3 93 40.9Q95 37.5 99.2 34.2Q103.3 31 109.9 28.8Q116.4 26.6 125.7 26.6Q134.9 26.6 141.7 28.7Q148.4 30.7 152.8 34.5Q157.1 38.2 159.2 43.6Q161.3 49 161.3 55.7V96.4Q161.3 97.9 160.3 98.9Q159.2 100 157.7 100H136.8Q135.3 100 134.2 98.9Q133.1 97.9 133.1 96.4V92.1Q131.2 94.8 128.2 96.9Q125.3 99 121.4 100.2Q117.5 101.4 112.7 101.4ZM121.1 82.8Q124.4 82.8 126.9 81.4Q129.4 80 130.8 77.1Q132.2 74.2 132.2 69.8V69L122.6 70.9Q117.8 71.9 115.9 73.6Q113.9 75.3 113.9 77.5Q113.9 79 114.9 80.2Q115.8 81.4 117.4 82.1Q119 82.8 121.1 82.8ZM167.35 32A4 4 0 0 1 171.35 28L225.35 28A4 4 0 0 1 229.35 32L229.35 44.36A7 7 0 0 1 227.61 48.98L200.35 80L226.35 80A4 4 0 0 1 230.35 84L230.35 96A4 4 0 0 1 226.35 100L170.35 100A4 4 0 0 1 166.35 96L166.35 83.71A7 7 0 0 1 168.17 79L196.35 48L171.35 48A4 4 0 0 1 167.35 44ZM236.35 32A4 4 0 0 1 240.35 28L294.35 28A4 4 0 0 1 298.35 32L298.35 44.36A7 7 0 0 1 296.61 48.98L269.35 80L295.35 80A4 4 0 0 1 299.35 84L299.35 96A4 4 0 0 1 295.35 100L239.35 100A4 4 0 0 1 235.35 96L235.35 83.71A7 7 0 0 1 237.17 79L265.35 48L240.35 48A4 4 0 0 1 236.35 44ZM300.55 60.5A41 41 0 1 1 382.55 60.5A41 41 0 1 1 300.55 60.5ZM314.55 60.5A27 27 0 1 1 368.55 60.5A27 27 0 1 1 314.55 60.5ZM386.55 60.5A41 41 0 1 1 468.55 60.5A41 41 0 1 1 386.55 60.5ZM400.55 60.5A27 27 0 1 1 454.55 60.5A27 27 0 1 1 400.55 60.5ZM470.55 32A4 4 0 0 1 474.55 28L528.55 28A4 4 0 0 1 532.55 32L532.55 44.36A7 7 0 0 1 530.81 48.98L503.55 80L529.55 80A4 4 0 0 1 533.55 84L533.55 96A4 4 0 0 1 529.55 100L473.55 100A4 4 0 0 1 469.55 96L469.55 83.71A7 7 0 0 1 471.37 79L499.55 48L474.55 48A4 4 0 0 1 470.55 44ZM540.15 4.5A4 4 0 0 1 544.15 0.5L562.15 0.5A4 4 0 0 1 566.15 4.5L566.15 96A4 4 0 0 1 562.15 100L544.15 100A4 4 0 0 1 540.15 96ZM610.8 101.4Q593.3 101.4 583 92.5Q572.7 83.6 572.6 64.9Q572.5 64.4 572.5 63.6Q572.5 62.9 572.6 62.5Q572.9 50.9 577.6 42.9Q582.4 34.9 590.8 30.7Q599.3 26.6 610.7 26.6Q623.6 26.6 632.1 31.7Q640.5 36.7 644.7 45.2Q648.8 53.6 648.8 64V67.8Q648.8 69.3 647.7 70.4Q646.6 71.5 645.1 71.5H602.7V72.3Q602.7 75.5 603.5 78Q604.3 80.4 606.1 81.8Q607.9 83.1 610.5 83.1Q612.1 83.1 613.3 82.6Q614.4 82.1 615.3 81.3Q616.1 80.4 616.8 79.6Q618.1 78.3 618.9 78Q619.7 77.6 621.3 77.6H643.9Q645.3 77.6 646.2 78.4Q647.1 79.3 647 80.6Q646.8 83.2 644.6 86.7Q642.3 90.2 637.9 93.6Q633.5 97 626.7 99.2Q619.9 101.4 610.8 101.4ZM602.7 55.6H618.7V55.4Q618.7 51.8 617.8 49.3Q616.8 46.8 615 45.6Q613.2 44.3 610.7 44.3Q608.1 44.3 606.3 45.6Q604.5 46.8 603.6 49.3Q602.7 51.8 602.7 55.4Z"/><circle class="pupil" cx="341.55" cy="60.5" r="14.5" transform="translate(5.5 6)" fill="var(--ink)"/><circle class="pupil" cx="427.55" cy="60.5" r="14.5" transform="translate(5.5 6)" fill="var(--ink)"/></svg>
+    <nav>
+      <a href="#play" data-i18n="game">How to play</a>
+      <a href="#manager" data-i18n="manager">Manager</a>
+      <a href="#development" data-i18n="development">Development</a>
+    </nav>
+    <div class="language">
+      <svg class="globe" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <select data-i18n="language" data-attr="aria-label" aria-label="Language">
+        <option value="en" lang="en">English</option>
+        <option value="de" lang="de">Deutsch</option>
+        <option value="zh" lang="zh-Hans">中文</option>
+        <option value="es" lang="es">Español</option>
+        <option value="fr" lang="fr">Français</option>
+        <option value="it" lang="it">Italiano</option>
+      </select>
+      <svg class="down" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
     </div>
-
-    <a class="gh-mini" href="https://github.com/joehomeskillet/Razzoozle" rel="noopener">
-      <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-      <span class="gh-label">GitHub</span>
-    </a>
   </div>
 </header>
 
-<main id="top">
-
-  <!-- ===== Hero band ===== -->
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="wrap hero-grid">
-      <div class="hero-copy">
-        <p class="eyebrow" data-i18n="hero.eyebrow">Open-source · self-hosted</p>
-        <img class="hero-logo" src="razzoozle-logo.svg" alt="Razzoozle" />
-        <h1 id="hero-title" data-i18n="hero.title" data-i18n-html>Live quizzes, <span class="hl">your way</span>.</h1>
-        <p class="lede" data-i18n="hero.lede">A self-hosted, real-time quiz game for classrooms, events and game nights. A host opens a game on the big screen, players join by PIN on their phones, and everyone races to answer.</p>
-        <div class="hero-cta">
-          <a class="btn btn-primary" href="https://github.com/joehomeskillet/Razzoozle" rel="noopener">
+<main id="main" tabindex="-1">
+  <section class="night hero">
+    <div class="wrap">
+      <div class="pitch">
+        <h1 data-i18n="headline">Host your own live quiz.</h1>
+        <p data-i18n="intro">Run Razzoozle on your server. Show questions on the big screen. Players join with a PIN and answer on their phones.</p>
+        <div class="actions">
+          <a class="primary" href="https://github.com/joehomeskillet/Razzoozle">
             <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-            <span data-i18n="hero.ctaGithub">View on GitHub</span>
+            <span data-i18n="github">View on GitHub</span>
           </a>
-          <a class="btn btn-ghost" href="#features">
-            <span data-i18n="hero.ctaFeatures">See features</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-          </a>
-        </div>
-        <div class="hero-stats" aria-hidden="true">
-          <div class="stat"><div class="n">6&#8239;513</div><div class="l" data-i18n="hero.statTests">passing tests in Release 4</div></div>
-          <div class="stat"><div class="n">600</div><div class="l" data-i18n="hero.statPlayers">players in load tests</div></div>
-          <div class="stat"><div class="n">6</div><div class="l" data-i18n="hero.statLangs">languages + PWA</div></div>
+          <a href="https://github.com/joehomeskillet/Razzoozle/blob/main/docs/Self-Hosting.md" data-i18n="guide">Setup guide</a>
         </div>
       </div>
+      <!-- FigureScene duo for wide screens, PhoneFigure AHEAD for narrow ones. -->
+      <svg class="friends" viewBox="-280 -300 560 300" aria-hidden="true" focusable="false">
+        <defs>
+          <path id="hand" d="M-31 1C-31 -32 30 -32 31 1C32 16 17 24 10 15C7 23 -7 23 -10 15C-18 24 -32 16 -31 1Z"
+                stroke="var(--figure-line)" stroke-width="3.6" stroke-linejoin="round"/>
+          <g id="eye">
+            <circle r="35" fill="var(--figure-cream)"/>
+            <circle cx="9.8" cy="-4.9" r="21.5" fill="var(--figure-gold)"/>
+            <circle cx="13.42" cy="-6.7" r="15.5" fill="var(--figure-line)"/>
+          </g>
+          <g id="eyes"><use href="#eye" x="-37"/><use href="#eye" x="37"/></g>
+          <g id="up">
+            <circle r="35" fill="var(--figure-cream)"/>
+            <circle cx="1.34" cy="-10.87" r="21.5" fill="var(--figure-gold)"/>
+            <circle cx="1.83" cy="-14.89" r="15.5" fill="var(--figure-line)"/>
+          </g>
+          <g id="ahead"><use href="#up" x="-37"/><use href="#up" x="37"/></g>
+        </defs>
+        <g class="duo">
+          <g transform="translate(-147 0)" fill="var(--raz)">
+            <path d="M-91.09 0 L-126.01 -121.78 Q-132.62 -144.85 -109.55 -151.47 L61.55 -200.53 Q84.62 -207.15 91.24 -184.08 L144.02 0Z"/>
+            <use href="#eyes" transform="translate(-2.78 -101.98) rotate(-16)"/>
+            <use href="#hand" x="-73" y="-2"/><use href="#hand" x="91" y="-2"/>
+          </g>
+          <g transform="translate(140 0)" fill="var(--zoo)">
+            <path d="M-123 0C-143 -87.72 -92 -172 0 -172C92 -172 143 -87.72 123 0Z"/>
+            <use href="#eyes" transform="translate(-4 -99) rotate(14) scale(-1 1)"/>
+            <use href="#hand" x="-83" y="-2"/><use href="#hand" x="85" y="-2"/>
+          </g>
+          <g transform="translate(-7 -247) scale(.95)">
+            <path d="M-35 -47L32 -44L55 -9L35 31L-6 38L-43 60L-37 32L-56 -6Z" fill="var(--zoo)"/>
+            <path d="M-19 -13C-19 -36 19 -37 19 -15Q19 -7 10 -1Q5 2 5 8H-8Q-9 -2 -1 -8Q6 -13 5 -16C5 -22 -5 -22 -5 -13Z" fill="var(--figure-line)"/>
+            <circle cx="-1.6" cy="18" r="7" fill="var(--figure-line)"/>
+          </g>
+          <path transform="translate(72 -205) rotate(67) scale(.58)"
+                d="M-5 -6L-9 -42H9L5 -6ZM-25 0L-48 -25L-35 -34L-17 -4ZM25 0L48 -25L35 -34L17 -4Z" fill="var(--figure-gold)"/>
+        </g>
+        <g class="pair" transform="scale(1.65) translate(-197 -200)">
+          <path d="M176 200C164 106 204 38 276 38C348 38 388 106 376 200Z" fill="var(--zoo)"/>
+          <use href="#ahead" transform="translate(272 112) rotate(5) scale(-.98 .98)"/>
+          <path d="M41.22 200L23.07 52.09Q20.63 32.24 40.48 29.8L167.52 14.2Q187.37 11.76 189.81 31.61L210.49 200Z" fill="var(--raz)"/>
+          <use href="#ahead" transform="translate(106 94) rotate(-7) scale(.98)"/>
+        </g>
+      </svg>
+    </div>
+  </section>
 
-      <div class="hero-visual">
-        <div class="mock" role="img" aria-label="A player phone showing a game PIN and four colored answer tiles" data-i18n="hero.mockAlt" data-i18n-attr="aria-label">
-          <div class="pin-label" data-i18n="hero.mockPin">Game PIN</div>
-          <div class="pin">418 273</div>
-          <div class="tiles">
-            <div class="tile t1"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 22 20H2z"/></svg> A</div>
-            <div class="tile t2"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 22 12 12 22 2 12z"/></svg> B</div>
-            <div class="tile t3"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg> C</div>
-            <div class="tile t4"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/></svg> D</div>
-          </div>
-          <div class="mock-foot">
-            <span class="live-dot"><i></i><span data-i18n="hero.mockLive">12 joined</span></span>
-            <span data-i18n="hero.mockTimer">00:18</span>
-          </div>
-        </div>
+  <section class="day band" id="play">
+    <div class="wrap split demo">
+      <div>
+        <h2 data-i18n="demo">See how it plays</h2>
+        <p data-i18n="how">Find your answer on the big screen and tap the matching shape on your phone. When the bar at the top fills up, time is up.</p>
+        <p data-i18n="types">Razzoozle supports six languages and 17 question types, including matching, short answers and polls.</p>
+      </div>
+      <div class="screens">
+        <a class="shot" href="shots/presenter.webp" aria-haspopup="dialog"><img src="shots/presenter.webp" width="1280" height="800" data-i18n="presenter" data-attr="alt" alt="The projector asks which city is Switzerland’s federal capital. Four tiles show the possible answers."></a>
+        <a class="shot" href="shots/phone.webp" aria-haspopup="dialog"><img src="shots/phone.webp" width="390" height="844" data-i18n="phone" data-attr="alt" alt="The phone shows Zurich, Bern, Geneva and Basel with the same four shapes."></a>
       </div>
     </div>
   </section>
 
-
-  <!-- ===== Interactive game demo ===== -->
-  <section class="demo-section" aria-labelledby="demo-title">
+  <section class="band">
     <div class="wrap">
-      <div class="section-head center">
-        <p class="kicker" data-i18n="demo.kicker">Try it now</p>
-        <h2 id="demo-title" data-i18n="demo.title">See how it plays</h2>
-        <p data-i18n="demo.desc">Hover over the demo to start the countdown timer — watch the presenter screen reveal the answer on the big display while the phone locks in the player's response.</p>
-      </div>
-
-      <div class="demo-container" tabindex="0" role="region" aria-label="Interactive game demo" data-i18n="demo.alt" data-i18n-attr="aria-label">
-        <!-- Presenter mockup -->
-        <div class="demo-mockup demo-presenter">
-          <div class="demo-presenter-top">
-            <div class="demo-progress" data-i18n="demo.progress">Question 1 of 6</div>
-            <div class="demo-timer-badge" style="--timer-percent: 100">
-              <div class="value">15</div>
-              <div class="label">s</div>
-            </div>
-          </div>
-          <div class="demo-question" data-i18n="demo.question">Which planet is the largest in our solar system?</div>
-          <div class="demo-grid">
-            <div class="demo-tile t1" data-answer="1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 22 20H2z"/></svg> <span data-i18n="demo.a1">Jupiter</span></div>
-            <div class="demo-tile t2" data-answer="2" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 22 12 12 22 2 12z"/></svg> <span data-i18n="demo.a2">Mars</span></div>
-            <div class="demo-tile t3" data-answer="3" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg> <span data-i18n="demo.a3">Venus</span></div>
-            <div class="demo-tile t4" data-answer="4" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="18" height="18" rx="2"/></svg> <span data-i18n="demo.a4">Mercury</span></div>
-          </div>
-        </div>
-
-        <!-- Phone mockup -->
-        <div class="demo-mockup demo-phone">
-          <div class="demo-phone-screen">
-            <div class="demo-phone-header">
-              <div class="player-name">Ana</div>
-              <div class="player-score" data-i18n="demo.points">420 points</div>
-            </div>
-            <div class="demo-phone-answers">
-              <button class="demo-answer-btn a1" data-answer="1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 22 20H2z"/></svg> <span data-i18n="demo.a1">Jupiter</span></button>
-              <button class="demo-answer-btn a2" data-answer="2" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 22 12 12 22 2 12z"/></svg> <span data-i18n="demo.a2">Mars</span></button>
-              <button class="demo-answer-btn a3" data-answer="3" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg> <span data-i18n="demo.a3">Venus</span></button>
-              <button class="demo-answer-btn a4" data-answer="4" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="18" height="18" rx="2"/></svg> <span data-i18n="demo.a4">Mercury</span></button>
-            </div>
-          </div>
-        </div>
+      <h2 data-i18n="round">From the lobby to the podium</h2>
+      <div class="gallery">
+        <figure>
+          <a class="shot" href="shots/waiting.webp" aria-haspopup="dialog"><img src="shots/waiting.webp" width="1366" height="768" data-i18n="waiting" data-attr="alt" alt="Six players have joined the Swiss geography quiz by PIN or QR code."></a>
+          <figcaption data-i18n="waitingLabel">Lobby</figcaption>
+        </figure>
+        <figure>
+          <a class="shot" href="shots/title.webp" aria-haspopup="dialog"><img src="shots/title.webp" width="1366" height="768" data-i18n="titleScreen" data-attr="alt" alt="Question 2 of 3 has one correct answer."></a>
+          <figcaption data-i18n="titleLabel">Question title</figcaption>
+        </figure>
+        <figure>
+          <a class="shot" href="shots/question.webp" aria-haspopup="dialog"><img src="shots/question.webp" width="1366" height="768" data-i18n="question" data-attr="alt" alt="Which river flows through Lake Lucerne? The choices are Rhine, Reuss, Aare and Rhône."></a>
+          <figcaption data-i18n="questionLabel">Question</figcaption>
+        </figure>
+        <figure>
+          <a class="shot" href="shots/solution.webp" aria-haspopup="dialog"><img src="shots/solution.webp" width="1366" height="768" data-i18n="solution" data-attr="alt" alt="Four of the six players chose the correct river, the Reuss."></a>
+          <figcaption data-i18n="solutionLabel">Solution</figcaption>
+        </figure>
+        <figure>
+          <a class="shot" href="shots/ranking.webp" aria-haspopup="dialog"><img src="shots/ranking.webp" width="1366" height="768" data-i18n="ranking" data-attr="alt" alt="Lena leads with 2,190 points, followed by Elif and Noah."></a>
+          <figcaption data-i18n="rankingLabel">Standings</figcaption>
+        </figure>
+        <figure>
+          <a class="shot" href="shots/podium.webp" aria-haspopup="dialog"><img src="shots/podium.webp" width="1366" height="768" data-i18n="podium" data-attr="alt" alt="Lena wins with 3,340 points. Elif is second and Noah third."></a>
+          <figcaption data-i18n="podiumLabel">Podium</figcaption>
+        </figure>
       </div>
     </div>
   </section>
 
-  <!-- ===== Feature showcase (real screenshots) ===== -->
-  <section class="showcases" aria-labelledby="showcase-title">
+  <section class="day band">
+    <div class="wrap split players">
+      <div>
+        <h2 data-i18n="figures">Raz and Zoo</h2>
+        <p data-i18n="feedback">Pick a Raz or Zoo avatar. On your phone, Zoo cheers for a correct answer. If you miss, Raz shows you the solution.</p>
+        <p data-i18n="modes">Play solo or in teams. For live games, choose the classic quiz or one of three worlds. Climb a pyramid, escape the deep sea or compete in a flower battle.</p>
+      </div>
+      <div class="phones">
+        <a class="shot" href="shots/avatar.webp" aria-haspopup="dialog"><img src="shots/avatar.webp" width="780" height="1800" data-i18n="avatar" data-attr="alt" alt="A player chooses Raz in a red cap from the avatar selection."></a>
+        <a class="shot" href="shots/correct.webp" aria-haspopup="dialog"><img src="shots/correct.webp" width="390" height="844" data-i18n="correct" data-attr="alt" alt="Zoo cheers as the player earns 1,111 points for a correct answer."></a>
+        <a class="shot" href="shots/wrong.webp" aria-haspopup="dialog"><img src="shots/wrong.webp" width="390" height="844" data-i18n="wrong" data-attr="alt" alt="Raz peeks over the correct answer, Reuss."></a>
+        <a class="shot" href="shots/first.webp" aria-haspopup="dialog"><img src="shots/first.webp" width="390" height="844" data-i18n="first" data-attr="alt" alt="Zoo wears a crown beside Lena’s first place."></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="manager">
     <div class="wrap">
-      <div class="section-head center">
-        <p class="kicker" data-i18n="show.kicker">See it in action</p>
-        <h2 id="showcase-title" data-i18n="show.title">A full live-quiz platform, not a demo</h2>
-      </div>
-
-      <div class="showcase-row">
-        <div class="shot-wrap">
-          <img class="shot" src="shots/lobby.webp" width="1100" height="619" loading="lazy" decoding="async" alt="A presenter lobby with a game PIN, QR code and player avatars" data-i18n="show.r1.alt" data-i18n-attr="alt" />
+      <h2 data-i18n="manager">Manager</h2>
+      <div class="workspace">
+        <div>
+          <a class="shot" href="shots/manager.webp" aria-haspopup="dialog"><img src="shots/manager.webp" width="1280" height="800" data-i18n="managerShot" data-attr="alt" alt="The quiz list on the left and settings for the selected game on the right."></a>
+          <h3 data-i18n="prepare">Prepare a game</h3>
+          <p data-i18n="manage">Select a quiz and choose a cover. The Manager shows details beside each list. On phones, the details open from below.</p>
         </div>
-        <div class="shot-copy">
-          <h3 data-i18n="show.r1.h">Join in seconds</h3>
-          <p data-i18n="show.r1.p">Host on the big screen; players scan a QR code or type the game PIN and play from their own phones — no app, no signup. Load-tested to hundreds of players.</p>
+        <div>
+          <a class="shot" href="shots/admin.webp" aria-haspopup="dialog"><img src="shots/admin.webp" width="1280" height="800" data-i18n="admin" data-attr="alt" alt="Design settings with previews for the projector and phone."></a>
+          <h3 data-i18n="customise">Set the look</h3>
+          <p data-i18n="design">Choose a logo and colour. Preview the projector and phone, then adjust sound, motion and how often the characters appear.</p>
         </div>
-      </div>
-
-      <div class="showcase-row">
-        <div class="shot-wrap">
-          <img class="shot" src="shots/question.webp" width="1100" height="619" loading="lazy" decoding="async" alt="A live question with the answer distribution on the presenter screen" data-i18n="show.r2.alt" data-i18n-attr="alt" />
-        </div>
-        <div class="shot-copy">
-          <h3 data-i18n="show.r2.h">Answer, then see the split</h3>
-          <p data-i18n="show.r2.p">Four colour-and-shape answer tiles and a live timer on every phone — then the whole room watches the answer distribution land on the big screen.</p>
-        </div>
-      </div>
-
-      <div class="showcase-row">
-        <div class="shot-wrap">
-          <img class="shot" src="shots/leaderboard.webp" width="1100" height="619" loading="lazy" decoding="async" alt="A live leaderboard with points, streak badges and rank changes" data-i18n="show.r3.alt" data-i18n-attr="alt" />
-        </div>
-        <div class="shot-copy">
-          <h3 data-i18n="show.r3.h">Gamification that lands</h3>
-          <p data-i18n="show.r3.p">Live leaderboards with overtake animations, 14 achievements, medals, streaks and sound — plus a personal trophy gallery you keep between games.</p>
-        </div>
-      </div>
-
-      <div class="showcase-row">
-        <div class="shot-wrap">
-          <img class="shot" src="shots/podium-confetti.gif" width="1100" height="619" loading="lazy" decoding="async" alt="An animated winners' podium raining confetti, with medals, points and the ranking" data-i18n="show.r4.alt" data-i18n-attr="alt" />
-        </div>
-        <div class="shot-copy">
-          <h3 data-i18n="show.r4.h">A confetti finale</h3>
-          <p data-i18n="show.r4.p">Every game ends on an animated winners' podium — confetti, medals and one-tap shareable winner stickers.</p>
-        </div>
-      </div>
-
-      <div class="showcase-row">
-        <div class="shot-wrap">
-          <img class="shot" src="shots/recap.webp" width="1100" height="619" loading="lazy" decoding="async" alt="An end-of-game awards screen" data-i18n="show.r5.alt" data-i18n-attr="alt" />
-        </div>
-        <div class="shot-copy">
-          <h3 data-i18n="show.r5.h">Leaderboards & awards</h3>
-          <p data-i18n="show.r5.p">Between questions, the leaderboard; at the end, before the podium, the awards — first responder, biggest climber, longest streak, trophy collector and more.</p>
-        </div>
-      </div>
-
-      <div class="showcase-row">
-        <div class="shot-wrap">
-          <img class="shot" src="shots/solo.webp" width="1100" height="619" loading="lazy" decoding="async" alt="The solo play screen with four answer tiles" data-i18n="show.r6.alt" data-i18n-attr="alt" />
-        </div>
-        <div class="shot-copy">
-          <h3 data-i18n="show.r6.h">Solo, anytime</h3>
-          <p data-i18n="show.r6.p">Share a solo link and play any quiz alone at your own pace, with its own score history — perfect for practice or async play.</p>
-        </div>
-      </div>
-
-      <div class="showcase-row">
-        <div class="shot-wrap">
-          <img class="shot" src="shots/cockpit.webp" width="1100" height="619" loading="lazy" decoding="async" alt="The manager theme page with previews of the join, question and leaderboard screens" data-i18n="show.r7.alt" data-i18n-attr="alt" />
-        </div>
-        <div class="shot-copy">
-          <h3 data-i18n="show.r7.h">A live theme cockpit</h3>
-          <p data-i18n="show.r7.p">Recolour the whole game on the Design page behind the manager's gear icon — colours, per-view backgrounds, logo, radius — or drop in a downloadable skeleton ZIP theme. </p>
+        <div>
+          <a class="shot" href="shots/start.webp" aria-haspopup="dialog"><img src="shots/start.webp" width="1280" height="800" data-i18n="start" data-attr="alt" alt="The host can start a live game once everyone has joined the lobby."></a>
+          <h3 data-i18n="classes">Live games and assignments</h3>
+          <p data-i18n="assign">Start a live game or assign a quiz to a class. Set a deadline and an attempt limit, then check who has submitted.</p>
         </div>
       </div>
     </div>
   </section>
 
-
-  <!-- ===== Agentically developed section ===== -->
-  <div class="agents-band">
-    <section aria-labelledby="agents-title">
-      <div class="wrap">
-        <div class="section-head center">
-          <p class="kicker" data-i18n="agents.kicker">Built by AI</p>
-          <h2 id="agents-title" data-i18n="agents.title">Agentically developed</h2>
-          <p data-i18n="agents.sub">Razzoozle is developed almost entirely by AI coding agents, directed by a human. Models from several vendors build, test and review it together.</p>
-        </div>
-
-        <div class="agents-grid">
-          <div class="agent-card">
-            <svg class="agent-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12l2 2 4-4" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-            <div class="agent-card-text">
-              <h3 data-i18n="agents.claude.name">Claude Opus 5.6</h3>
-              <p data-i18n="agents.claude.role">Orchestration, integration and implementation</p>
-            </div>
-          </div>
-
-          <div class="agent-card">
-            <svg class="agent-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 3h8v8H3zm10 0h8v8h-8zm0 10h8v8h-8zM3 13h8v8H3z"/></svg>
-            <div class="agent-card-text">
-              <h3 data-i18n="agents.codex.name">Codex (GPT-6.2 Sol, GPT-6.3 Astra)</h3>
-              <p data-i18n="agents.codex.role">Implementation, design work and independent review</p>
-            </div>
-          </div>
-
-          <div class="agent-card">
-            <svg class="agent-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 3l9 9-9 9M3 12h17"/></svg>
-            <div class="agent-card-text">
-              <h3 data-i18n="agents.sonnet.name">Claude Sonnet 5.6</h3>
-              <p data-i18n="agents.sonnet.role">Smaller, well-defined work packages</p>
-            </div>
-          </div>
-
-          <div class="agent-card">
-            <svg class="agent-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M8 12h8M12 8v8" stroke="white" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>
-            <div class="agent-card-text">
-              <h3 data-i18n="agents.grok.name">Grok 4.7 (xAI)</h3>
-              <p data-i18n="agents.grok.role">Implementation and bug hunting</p>
-            </div>
-          </div>
-
-          <div class="agent-card">
-            <svg class="agent-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/></svg>
-            <div class="agent-card-text">
-              <h3 data-i18n="agents.gemini.name">Gemini 4 (Google)</h3>
-              <p data-i18n="agents.gemini.role">Carbon, Hydrogen and Neon: second opinions, implementation and triage</p>
-            </div>
-          </div>
-
-          <div class="agent-card">
-            <svg class="agent-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-            <div class="agent-card-text">
-              <h3 data-i18n="agents.openmodels.name">Open models</h3>
-              <p data-i18n="agents.openmodels.role">Qwen, DeepSeek, Nemotron</p>
-            </div>
-          </div>
-
-          <div class="agent-card">
-            <svg class="agent-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 3L3 14h7v7h6v-7h7L13 3z"/></svg>
-            <div class="agent-card-text">
-              <h3 data-i18n="agents.local.name">Local inference</h3>
-              <p data-i18n="agents.local.role">OpenVINO on Intel Arc</p>
-            </div>
-          </div>
-
-          <div class="agent-card">
-            <svg class="agent-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M6 9l3 3-3 3"/><path d="M13 15h5"/></svg>
-            <div class="agent-card-text">
-              <h3 data-i18n="agents.playwright.name">Playwright</h3>
-              <p data-i18n="agents.playwright.role">End-to-end tests of whole games</p>
-            </div>
-          </div>
-        </div>
-
-        <p class="agents-note" data-i18n="agents.note">A human sets the direction and decides on design and releases. Larger changes by one model are reviewed by a model from another vendor, and the test suite has to pass before a release.</p>
+  <section class="day band" id="development" aria-labelledby="agents-title">
+    <div class="wrap split agents">
+      <div>
+        <p data-i18n="agents.kicker">Built by AI</p>
+        <h2 id="agents-title" data-i18n="agents.title">Agentically developed</h2>
+        <p data-i18n="agents.sub">Razzoozle is developed almost entirely by AI coding agents, directed by a human. Models from several vendors build, test and review it together.</p>
       </div>
-    </section>
-  </div>
-
-  <!-- ===== Rust backend section ===== -->
-  <div class="rust-band">
-    <section aria-labelledby="rust-title">
-      <div class="wrap">
-        <div class="section-head center">
-          <p class="kicker" data-i18n="rust.kicker">Powered by Rust</p>
-          <h2 id="rust-title" data-i18n="rust.title">A memory-safe game engine</h2>
-          <p data-i18n="rust.sub">The Rust server uses axum and socketioxide and communicates with the React client over Socket.IO.</p>
+      <dl>
+        <div>
+          <dt data-i18n="agents.claude.name">Claude Opus 5.6</dt>
+          <dd data-i18n="agents.claude.role">Orchestration, integration and implementation</dd>
         </div>
-
-        <div class="rust-grid">
-          <div class="rust-list">
-            <div class="rust-item">
-              <div class="ico">🦀</div>
-              <div class="rust-item-text">
-                <h3 data-i18n="rust.f1.t">Live gameplay</h3>
-                <p data-i18n="rust.f1.d">The Rust server supports games with multiple questions, all 17 question types, player reconnects, manager sign-in and AI-generated images.</p>
-              </div>
-            </div>
-            <div class="rust-item">
-              <div class="ico">🔐</div>
-              <div class="rust-item-text">
-                <h3 data-i18n="rust.f2.t">Rust-only backend</h3>
-                <p data-i18n="rust.f2.d">PostgreSQL stores quizzes, accounts, classes, results and themes. Game checkpoints allow recovery after a restart.</p>
-              </div>
-            </div>
-            <div class="rust-item">
-              <div class="ico">⚡</div>
-              <div class="rust-item-text">
-                <h3 data-i18n="rust.f3.t">Compile-checked game state</h3>
-                <p data-i18n="rust.f3.d">The game's state machine (Lobby → Round → Reveal → Scoreboard) is compile-time-checked. Single static binary, no runtime overhead.</p>
-              </div>
-            </div>
-            <div class="rust-item">
-              <div class="ico">📦</div>
-              <div class="rust-item-text">
-                <h3 data-i18n="rust.f4.t">Typed wire protocol</h3>
-                <p data-i18n="rust.f4.d">~200 socket.io events as Rust types, ts-rs auto-generates TypeScript bindings. Rust is the source of truth — zero drift between server and client types.</p>
-              </div>
-            </div>
-          </div>
-
-          <div class="rust-visual">
-            <h3 data-i18n="rust.archTitle">Three crates, one binary</h3>
-            <div class="code-block">
-              <span><strong>protocol/</strong> — ~200 types, ts-rs</span>
-              <span class="comment">  socket events, payloads (Rust is source)</span>
-              <span></span>
-              <span><strong>engine/</strong> — pure game logic</span>
-              <span class="comment">  scoring, sentence-builder, shuffling</span>
-              <span></span>
-              <span><strong>server/</strong> — axum + socketioxide</span>
-              <span class="comment">  lobby, rounds, real-time sync, DB</span>
-            </div>
-          </div>
+        <div>
+          <dt data-i18n="agents.codex.name">Codex (GPT-6.2 Sol, GPT-6.3 Astra)</dt>
+          <dd data-i18n="agents.codex.role">Implementation, design work and independent review</dd>
         </div>
-      </div>
-    </section>
-  </div>
-
-  <!-- ===== Tech stack ===== -->
-  <div class="stack-band">
-    <section aria-labelledby="stack-title">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="kicker" data-i18n="stack.kicker">Under the hood</p>
-          <h2 id="stack-title" data-i18n="stack.title">A modern, typed stack</h2>
-          <p data-i18n="stack.sub">A pnpm monorepo — React + Vite + Tailwind on the front, a Rust server on the back, shared Zod-validated types, shipped as a single Docker image.</p>
+        <div>
+          <dt data-i18n="agents.sonnet.name">Claude Sonnet 5.6</dt>
+          <dd data-i18n="agents.sonnet.role">Smaller, well-defined work packages</dd>
         </div>
-
-        <div class="stack-group">
-          <h3 data-i18n="stack.frontend">Frontend</h3>
-          <div class="logo-grid">
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/react" alt="" loading="lazy" /><span class="lname">React</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/typescript" alt="" loading="lazy" /><span class="lname">TypeScript</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/vite" alt="" loading="lazy" /><span class="lname">Vite</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/tailwindcss" alt="" loading="lazy" /><span class="lname">Tailwind CSS</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/pwa" alt="" loading="lazy" /><span class="lname">PWA</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/framer" alt="" loading="lazy" /><span class="lname">Motion</span></div>
-            <div class="logo-card"><svg class="lsvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 8.2v7.6"/><path d="M8.3 6.7c5 .5 8 1.6 8.4 4"/></svg><span class="lname">TanStack Router</span></div>
-            <div class="logo-card"><svg class="lsvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="M3 13l9 5 9-5"/></svg><span class="lname">Zustand</span></div>
-          </div>
+        <div>
+          <dt data-i18n="agents.grok.name">Grok 4.7 (xAI)</dt>
+          <dd data-i18n="agents.grok.role">Implementation and bug hunting</dd>
         </div>
-
-        <div class="stack-group">
-          <h3 data-i18n="stack.backend">Backend</h3>
-          <div class="logo-grid">
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/socketdotio" alt="" loading="lazy" /><span class="lname">Socket.IO</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/rust" alt="" loading="lazy" /><span class="lname">Rust</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/postgresql" alt="" loading="lazy" /><span class="lname">Postgres</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/zod" alt="" loading="lazy" /><span class="lname">Zod</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/i18next" alt="" loading="lazy" /><span class="lname">i18next</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/prometheus" alt="" loading="lazy" /><span class="lname">Prometheus</span></div>
-          </div>
+        <div>
+          <dt data-i18n="agents.gemini.name">Gemini 4 (Google)</dt>
+          <dd data-i18n="agents.gemini.role">Carbon, Hydrogen and Neon: second opinions, implementation and triage</dd>
         </div>
-
-        <div class="stack-group">
-          <h3 data-i18n="stack.tooling">Tooling &amp; delivery</h3>
-          <div class="logo-grid">
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/docker" alt="" loading="lazy" /><span class="lname">Docker</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/pnpm" alt="" loading="lazy" /><span class="lname">pnpm</span></div>
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/vitest" alt="" loading="lazy" /><span class="lname">Vitest</span></div>
-          </div>
+        <div>
+          <dt data-i18n="agents.openmodels.name">Open models</dt>
+          <dd data-i18n="agents.openmodels.role">Qwen, DeepSeek, Nemotron</dd>
         </div>
-      </div>
-    </section>
-  </div>
-
-  <!-- ===== Feature highlights ===== -->
-  <section id="features" aria-labelledby="features-title">
-    <div class="wrap">
-      <div class="section-head center">
-        <p class="kicker" data-i18n="feat.kicker">Built for game nights</p>
-        <h2 id="features-title" data-i18n="feat.title">Everything a live quiz needs</h2>
-        <p data-i18n="feat.sub">Classic Kahoot-style play, rebuilt around a clean flat cream design — with gamification, teams, solo practice and a fully themable UI.</p>
-      </div>
-
-      <div class="features">
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
-          <h3 data-i18n="feat.f1.t">Presenter + phone, in real time</h3>
-          <p data-i18n="feat.f1.d">A host opens a game on the big screen, players join by PIN on their phones — colored answer tiles with shapes, a circular countdown and an animated podium.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7a6 6 0 0 1-12 0Z"/><path d="M6 4H3v2a3 3 0 0 0 3 3M18 4h3v2a3 3 0 0 1-3 3M9 22h6M12 16v6"/></svg></div>
-          <h3 data-i18n="feat.f2.t">Gamification &amp; trophies</h3>
-          <p data-i18n="feat.f2.d">14 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery and an animated end-game awards recap.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
-          <h3 data-i18n="feat.f3.t">Team mode &amp; solo play</h3>
-          <p data-i18n="feat.f3.d">Red, blue, green and yellow teams with a live team leaderboard — or practise any quiz alone via a solo share link with its own score history.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5.5 21a7 7 0 0 1 13 0"/></svg></div>
-          <h3 data-i18n="feat.f9.t">Player avatars</h3>
-          <p data-i18n="feat.f9.d">Every player gets a generated DiceBear avatar — pick a style and reroll, or upload your own. Avatars float around the lobby and show up on leaderboards, the podium and the awards.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></div>
-          <h3 data-i18n="feat.f7.t">Shareable results</h3>
-          <p data-i18n="feat.f7.d">Rich Open-Graph link previews, a result page with play-it-yourself CTAs, and downloadable winner stickers.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.7 1.5-1.5 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.5 1.5-1.5H16c3.3 0 6-2.7 6-6 0-4.4-4.5-8-10-8Z"/></svg></div>
-          <h3 data-i18n="feat.f4.t">Theme cockpit &amp; skeletons</h3>
-          <p data-i18n="feat.f4.d">A live design page in the manager — colours, per-view backgrounds, logo, and radius. Download or upload a whole-game theme as an LLM-readable skeleton ZIP.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M12 18h.01"/></svg></div>
-          <h3 data-i18n="feat.f5.t">PWA, haptics &amp; offline</h3>
-          <p data-i18n="feat.f5.d">Installable and offline-aware, with optional vibration feedback on player phones for the countdown and answers — reduced-motion aware throughout.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.6-3.6a2 2 0 0 0-2.8 0L6 20"/></svg></div>
-          <h3 data-i18n="feat.f6.t">Local AI imagery</h3>
-          <p data-i18n="feat.f6.d">Generate question and theme imagery on-device via ComfyUI (Z-Image), or plug in a cloud provider — API keys always stay server-side.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></div>
-          <h3 data-i18n="feat.f7.t">Shareable results</h3>
-          <p data-i18n="feat.f7.d">Rich Open-Graph link previews, a result page with play-it-yourself CTAs, and downloadable winner stickers.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h20v14H2z"/><path d="M8 21h8M12 17v4M7 8l3 3 7-7"/></svg></div>
-          <h3 data-i18n="feat.f8.t">Beamer kiosk &amp; reliability</h3>
-          <p data-i18n="feat.f8.d">A /display projector view, low-latency mode, crash-recovery and reconnect, and an MCP server for AI-tool control — hardened and load-tested to 600 players.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 5-7"/></svg></div>
-          <h3 data-i18n="feat.f10.t">Self-host with metrics</h3>
-          <p data-i18n="feat.f10.d">The Docker image includes a liveness check. Prometheus metrics and server logs help track the health of a live game.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M9 13h6M9 17h4"/></svg></div>
-          <h3 data-i18n="feat.f11.t">Built-in quiz editor</h3>
-          <p data-i18n="feat.f11.d">Author quizzes in the manager: multiple question types, a media picker for images, and an importable quiz catalog — no JSON wrangling required.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20Z"/></svg></div>
-          <h3 data-i18n="feat.f12.t">Speaks your language</h3>
-          <p data-i18n="feat.f12.d">Full UI in English, German, Chinese, Spanish, French and Italian with an instant switch — players and hosts each get their own language.</p>
-        </article>
-
-        <article class="feature">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1 2.7 3 6 3s6-2 6-3v-5"/></svg></div>
-          <h3 data-i18n="feat.f14.t">Class mode for schools</h3>
-          <p data-i18n="feat.f14.d">An optional teacher mode: create classes, manage a student roster, give each student their own PIN, and assign quizzes to a class with deadlines, attempt limits and privacy-first pseudonymous results.</p>
-        </article>
-
-      </div>
+        <div>
+          <dt data-i18n="agents.local.name">Local inference</dt>
+          <dd data-i18n="agents.local.role">OpenVINO on Intel Arc</dd>
+        </div>
+        <div>
+          <dt data-i18n="agents.playwright.name">Playwright</dt>
+          <dd data-i18n="agents.playwright.role">End-to-end tests of whole games</dd>
+        </div>
+      </dl>
+      <p data-i18n="agents.note">A human sets the direction and decides on design and releases. Larger changes by one model are reviewed by a model from another vendor, and the test suite has to pass before a release.</p>
     </div>
   </section>
-
-  <!-- ===== Modes & question types ===== -->
-  <section class="modes" aria-labelledby="modes-title">
-    <div class="wrap">
-      <div class="section-head center">
-        <p class="kicker" data-i18n="modes.kicker">However you play</p>
-        <h2 id="modes-title" data-i18n="modes.title">Modes &amp; question types</h2>
-        <p data-i18n="modes.alltypes">17 question types: single choice, true/false, slider, multiple select, typed answer, sentence builder, math input, parts of speech, sequencing, fill in the blanks, matching and drop pin. Five formats carry no score: poll, word cloud, brainstorm, confidence and micro-lesson.</p>
-      </div>
-
-      <div class="modes-grid">
-        <article class="mode-card">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
-          <h3 data-i18n="modes.m1.t">Classic</h3>
-          <p data-i18n="modes.m1.d">Host on the big screen.</p>
-        </article>
-
-        <article class="mode-card">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
-          <h3 data-i18n="modes.m2.t">Team</h3>
-          <p data-i18n="modes.m2.d">Red vs blue vs green vs yellow.</p>
-        </article>
-
-        <article class="mode-card">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></div>
-          <h3 data-i18n="modes.m3.t">Solo link</h3>
-          <p data-i18n="modes.m3.d">Practice or share a quiz.</p>
-        </article>
-
-        <article class="mode-card">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l2.5 2.5L16 9"/></svg></div>
-          <h3 data-i18n="modes.q1.t">Multiple choice</h3>
-          <p data-i18n="modes.q1.d">Tap a colored shape to answer.</p>
-        </article>
-
-        <article class="mode-card">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg></div>
-          <h3 data-i18n="modes.q2.t">Type-answer</h3>
-          <p data-i18n="modes.q2.d">Spell it out on your keyboard.</p>
-        </article>
-
-        <article class="mode-card">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18"/><circle cx="14" cy="12" r="3"/></svg></div>
-          <h3 data-i18n="modes.q3.t">Slider</h3>
-          <p data-i18n="modes.q3.d">Drag to the closest number.</p>
-        </article>
-
-        <article class="mode-card">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h6m6 0h6M12 3v6m0 6v6"/><circle cx="12" cy="12" r="10"/></svg></div>
-          <h3 data-i18n="modes.q4.t">Sentence builder</h3>
-          <p data-i18n="modes.q4.d">Tap word chunks into the right order.</p>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== CTA strip ===== -->
-  <section aria-labelledby="cta-title">
-    <div class="wrap">
-      <div class="cta-strip">
-        <h2 id="cta-title" data-i18n="cta.title">Self-host with Docker Compose</h2>
-        <p data-i18n="cta.sub">Configure PostgreSQL, the first admin account and a reverse proxy using the self-hosting guide. Then start the stack with Docker Compose.</p>
-        <div class="hero-cta">
-          <a class="btn btn-primary" href="https://github.com/joehomeskillet/Razzoozle/blob/main/docs/Self-Hosting.md" rel="noopener">
-            <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-            <span data-i18n="cta.btn">Read the self-hosting guide</span>
-          </a>
-        </div>
-        <code class="code-hint">docker compose up -d</code>
-      </div>
-    </div>
-  </section>
-
 </main>
 
-<!-- ===== Footer ===== -->
-<footer class="site">
-  <div class="wrap footer-grid">
-    <div class="footer-brand">
-      <img src="favicon.svg" alt="" aria-hidden="true" />
-      <span class="name">Razzoozle</span>
+<footer class="night band">
+  <div class="wrap">
+    <h2>Razzoozle 10.5</h2>
+    <p data-i18n="stack">The React client connects to a Rust server. PostgreSQL stores quizzes and results.</p>
+    <p data-i18n="tests">Around 7,200 automated tests (6,858 Web and 374 Common) and 345 checks on a real server.</p>
+    <div class="links">
+      <a href="https://github.com/joehomeskillet/Razzoozle">GitHub</a>
+      <a href="https://github.com/joehomeskillet/Razzoozle/blob/main/CHANGELOG.md" data-i18n="changes">Release notes</a>
+      <a href="https://github.com/joehomeskillet/Razzoozle/issues" data-i18n="issues">Report an issue</a>
+      <a href="https://github.com/joehomeskillet/Razzoozle/blob/main/LICENSE" data-i18n="licence">Code under MIT</a>
+      <a href="https://github.com/Ralex91/Razzia" data-i18n="fork">Fork of Razzia</a>
     </div>
-    <nav class="footer-links" aria-label="Footer">
-      <a href="https://github.com/joehomeskillet/Razzoozle" rel="noopener" data-i18n="footer.github">GitHub</a>
-      <a href="https://github.com/joehomeskillet/Razzoozle/issues" rel="noopener" data-i18n="footer.issues">Report an issue</a>
-      <a href="https://github.com/joehomeskillet/Razzoozle/blob/main/LICENSE" rel="noopener" data-i18n="footer.license">MIT License</a>
-    </nav>
-    <p class="footer-note" data-i18n="footer.note" data-i18n-html>Free and open source under the MIT License. Self-host it. A friendly fork of <a href="https://github.com/Ralex91/Razzia" rel="noopener">Ralex91/Razzia</a>. Not affiliated with Kahoot!®</p>
   </div>
 </footer>
 
-<script>
-(function () {
-  "use strict";
+<dialog aria-labelledby="caption">
+  <div>
+    <strong id="caption"></strong>
+    <button type="button" data-i18n="close" data-attr="aria-label" aria-label="Close image" autofocus>
+      <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+    </button>
+  </div>
+  <img src="shots/presenter.webp" alt="">
+</dialog>
 
-  // ===== i18n dictionary (6 languages: en, de, zh, es, fr, it) =====
-  var I18N = {
-    en: {
-      "metaDesc": "Razzoozle is a self-hosted, open-source, real-time Kahoot-style quiz platform. Host on the big screen, players join by PIN on their phones — live leaderboards, achievements, teams, solo share-links, themable skeletons, PWA.",
+<script>
+  const I18N = {
+    "en": {
+      "title": "Razzoozle — Self-hosted live quizzes",
       "skip": "Skip to content",
-      "hero.eyebrow": "Open-source · self-hosted",
-      "hero.title": "Live quizzes, <span class=\"hl\">your way</span>.",
-      "hero.lede": "A self-hosted, real-time quiz game for classrooms, events and game nights. A host opens a game on the big screen, players join by PIN on their phones, and everyone races to answer.",
-      "hero.ctaGithub": "View on GitHub",
-      "hero.ctaFeatures": "See features",
-      "hero.statTests": "passing tests in Release 4",
-      "hero.statPlayers": "players in load tests",
-      "hero.statLangs": "languages + PWA",
-      "hero.mockAlt": "A player phone showing a game PIN and four colored answer tiles",
-      "hero.mockPin": "Game PIN",
-      "hero.mockLive": "12 joined",
-      "hero.mockTimer": "00:18",
-      "rust.kicker": "Powered by Rust",
-      "rust.title": "A memory-safe game engine",
-      "rust.sub": "The Rust server uses axum and socketioxide and communicates with the React client over Socket.IO.",
-      "rust.f1.t": "Live gameplay",
-      "rust.f1.d": "The Rust server supports games with multiple questions, all 17 question types, player reconnects, manager sign-in and AI-generated images.",
-      "rust.f2.t": "Rust-only backend",
-      "rust.f2.d": "PostgreSQL stores quizzes, accounts, classes, results and themes. Game checkpoints allow recovery after a restart.",
-      "rust.f3.t": "Compile-checked game state",
-      "rust.f3.d": "The game's state machine (Lobby → Round → Reveal → Scoreboard) is compile-time-checked. Single static binary, no runtime overhead.",
-      "rust.f4.t": "Typed wire protocol",
-      "rust.f4.d": "~200 socket.io events as Rust types, ts-rs auto-generates TypeScript bindings. Rust is the source of truth — zero drift between server and client types.",
-      "rust.archTitle": "Three crates, one binary",
-      "stack.kicker": "Under the hood",
-      "stack.title": "A modern, typed stack",
-      "stack.sub": "A pnpm monorepo — React + Vite + Tailwind on the front, a Rust server on the back, shared Zod-validated types, shipped as a single Docker image.",
-      "stack.frontend": "Frontend",
-      "stack.backend": "Backend",
-      "stack.tooling": "Tooling & delivery",
-      "feat.kicker": "Built for game nights",
-      "feat.title": "Everything a live quiz needs",
-      "feat.sub": "Classic Kahoot-style play, rebuilt around a clean flat cream design — with gamification, teams, solo practice and a fully themable UI.",
-      "feat.f1.t": "Presenter + phone, in real time",
-      "feat.f1.d": "A host opens a game on the big screen, players join by PIN on their phones — colored answer tiles with shapes, a circular countdown and an animated podium.",
-      "feat.f2.t": "Gamification & trophies",
-      "feat.f2.d": "14 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery and an animated end-game awards recap.",
-      "feat.f3.t": "Team mode & solo play",
-      "feat.f3.d": "Red, blue, green and yellow teams with a live team leaderboard — or practise any quiz alone via a solo share link with its own score history.",
-      "feat.f4.t": "Theme cockpit & skeletons",
-      "feat.f4.d": "A live design page in the manager — colours, per-view backgrounds, logo, and radius. Download or upload a whole-game theme as an LLM-readable skeleton ZIP.",
-      "feat.f5.t": "PWA, haptics & offline",
-      "feat.f5.d": "Installable and offline-aware, with optional vibration feedback on player phones for the countdown and answers — reduced-motion aware throughout.",
-      "feat.f6.t": "Local AI imagery",
-      "feat.f6.d": "Generate question and theme imagery on-device via ComfyUI (Z-Image), or plug in a cloud provider — API keys always stay server-side.",
-      "feat.f7.t": "Shareable results",
-      "feat.f7.d": "Rich Open-Graph link previews, a result page with play-it-yourself CTAs, and downloadable winner stickers.",
-      "feat.f8.t": "Beamer kiosk & reliability",
-      "feat.f8.d": "A /display projector view, low-latency mode, crash-recovery and reconnect, and an MCP server for AI-tool control — hardened and load-tested to 600 players.",
-      "feat.f9.t": "Player avatars",
-      "feat.f9.d": "Every player gets a generated DiceBear avatar — pick a style and reroll, or upload your own. Avatars float around the lobby and show up on leaderboards, the podium and the awards.",
-      "feat.f10.t": "Self-host with metrics",
-      "feat.f10.d": "The Docker image includes a liveness check. Prometheus metrics and server logs help track the health of a live game.",
-      "feat.f11.t": "Built-in quiz editor",
-      "feat.f11.d": "Author quizzes in the manager: multiple question types, a media picker for images, and an importable quiz catalog — no JSON wrangling required.",
-      "feat.f12.t": "Speaks your language",
-      "feat.f12.d": "Full UI in English, German, Chinese, Spanish, French and Italian with an instant switch — players and hosts each get their own language.",
-      "feat.f14.t": "Class mode for schools",
-      "feat.f14.d": "An optional teacher mode: create classes, manage a student roster, give each student their own PIN, and assign quizzes to a class with deadlines, attempt limits and privacy-first pseudonymous results.",
-      "modes.kicker": "However you play",
-      "modes.title": "Modes & question types",
-      "modes.alltypes": "17 question types: single choice, true/false, slider, multiple select, typed answer, sentence builder, math input, parts of speech, sequencing, fill in the blanks, matching and drop pin. Five formats carry no score: poll, word cloud, brainstorm, confidence and micro-lesson.",
-      "modes.m1.t": "Classic",
-      "modes.m1.d": "Host on the big screen.",
-      "modes.m2.t": "Team",
-      "modes.m2.d": "Red vs blue vs green vs yellow.",
-      "modes.m3.t": "Solo link",
-      "modes.m3.d": "Practice or share a quiz.",
-      "modes.q1.t": "Multiple choice",
-      "modes.q1.d": "Tap a colored shape to answer.",
-      "modes.q2.t": "Type-answer",
-      "modes.q2.d": "Spell it out on your keyboard.",
-      "modes.q3.t": "Slider",
-      "modes.q3.d": "Drag to the closest number.",
-      "modes.q4.t": "Sentence builder",
-      "modes.q4.d": "Tap word chunks into the right order.",
-      "cta.title": "Self-host with Docker Compose",
-      "cta.sub": "Configure PostgreSQL, the first admin account and a reverse proxy using the self-hosting guide. Then start the stack with Docker Compose.",
-      "cta.btn": "Read the self-hosting guide",
-      "footer.github": "GitHub",
-      "footer.issues": "Report an issue",
-      "footer.license": "MIT License",
-      "show.kicker": "See it in action",
-      "show.title": "A full live-quiz platform, not a demo",
-      "show.r1.h": "Join in seconds",
-      "show.r1.p": "Host on the big screen; players scan a QR code or type the game PIN and play from their own phones — no app, no signup. Load-tested to hundreds of players.",
-      "show.r1.alt": "A presenter lobby with a game PIN, QR code and player avatars",
-      "show.r2.h": "Answer, then see the split",
-      "show.r2.p": "Four colour-and-shape answer tiles and a live timer on every phone — then the whole room watches the answer distribution land on the big screen.",
-      "show.r2.alt": "A live question with the answer distribution on the presenter screen",
-      "show.r3.h": "Gamification that lands",
-      "show.r3.p": "Live leaderboards with overtake animations, 14 achievements, medals, streaks and sound — plus a personal trophy gallery you keep between games.",
-      "show.r3.alt": "A live leaderboard with points, streak badges and rank changes",
-      "show.r4.h": "A confetti finale",
-      "show.r4.p": "Every game ends on an animated winners' podium — confetti, medals and one-tap shareable winner stickers.",
-      "show.r4.alt": "An animated winners' podium raining confetti, with medals, points and the ranking",
-      "show.r5.h": "Leaderboards & awards",
-      "show.r5.p": "Between questions, the leaderboard; at the end, before the podium, the awards — first responder, biggest climber, longest streak, trophy collector and more.",
-      "show.r5.alt": "An end-of-game awards screen",
-      "show.r6.h": "Solo, anytime",
-      "show.r6.p": "Share a solo link and play any quiz alone at your own pace, with its own score history — perfect for practice or async play.",
-      "show.r6.alt": "The solo play screen with four answer tiles",
-      "show.r7.h": "A live theme cockpit",
-      "show.r7.p": "Recolour the whole game on the Design page behind the manager's gear icon — colours, per-view backgrounds, logo, radius — or drop in a downloadable skeleton ZIP theme. ",
-      "show.r7.alt": "The manager theme page with previews of the join, question and leaderboard screens",
+      "game": "How to play",
+      "manager": "Manager",
+      "development": "Development",
+      "language": "Language",
+      "headline": "Host your own live quiz.",
+      "intro": "Run Razzoozle on your server. Show questions on the big screen. Players join with a PIN and answer on their phones.",
+      "github": "View on GitHub",
+      "guide": "Setup guide",
+      "demo": "See how it plays",
+      "how": "Find your answer on the big screen and tap the matching shape on your phone. When the bar at the top fills up, time is up.",
+      "types": "Razzoozle supports six languages and 17 question types, including matching, short answers and polls.",
+      "presenter": "The projector asks which city is Switzerland’s federal capital. Four tiles show the possible answers.",
+      "phone": "The phone shows Zurich, Bern, Geneva and Basel with the same four shapes.",
+      "round": "From the lobby to the podium",
+      "waitingLabel": "Lobby",
+      "waiting": "Six players have joined the Swiss geography quiz by PIN or QR code.",
+      "titleLabel": "Question title",
+      "titleScreen": "Question 2 of 3 has one correct answer.",
+      "questionLabel": "Question",
+      "question": "Which river flows through Lake Lucerne? The choices are Rhine, Reuss, Aare and Rhône.",
+      "solutionLabel": "Solution",
+      "solution": "Four of the six players chose the correct river, the Reuss.",
+      "rankingLabel": "Standings",
+      "ranking": "Lena leads with 2,190 points, followed by Elif and Noah.",
+      "podiumLabel": "Podium",
+      "podium": "Lena wins with 3,340 points. Elif is second and Noah third.",
+      "figures": "Raz and Zoo",
+      "feedback": "Pick a Raz or Zoo avatar. On your phone, Zoo cheers for a correct answer. If you miss, Raz shows you the solution.",
+      "modes": "Play solo or in teams. For live games, choose the classic quiz or one of three worlds. Climb a pyramid, escape the deep sea or compete in a flower battle.",
+      "avatar": "A player chooses Raz in a red cap from the avatar selection.",
+      "correct": "Zoo cheers as the player earns 1,111 points for a correct answer.",
+      "wrong": "Raz peeks over the correct answer, Reuss.",
+      "first": "Zoo wears a crown beside Lena’s first place.",
+      "prepare": "Prepare a game",
+      "manage": "Select a quiz and choose a cover. The Manager shows details beside each list. On phones, the details open from below.",
+      "managerShot": "The quiz list on the left and settings for the selected game on the right.",
+      "customise": "Set the look",
+      "design": "Choose a logo and colour. Preview the projector and phone, then adjust sound, motion and how often the characters appear.",
+      "admin": "Design settings with previews for the projector and phone.",
+      "classes": "Live games and assignments",
+      "assign": "Start a live game or assign a quiz to a class. Set a deadline and an attempt limit, then check who has submitted.",
+      "start": "The host can start a live game once everyone has joined the lobby.",
+      "stack": "The React client connects to a Rust server. PostgreSQL stores quizzes and results.",
+      "tests": "Around 7,200 automated tests (6,858 Web and 374 Common) and 345 checks on a real server.",
+      "changes": "Release notes",
+      "issues": "Report an issue",
+      "licence": "Code under MIT",
+      "fork": "Fork of Razzia",
+      "close": "Close image",
       "agents.kicker": "Built by AI",
       "agents.title": "Agentically developed",
       "agents.sub": "Razzoozle is developed almost entirely by AI coding agents, directed by a human. Models from several vendors build, test and review it together.",
@@ -1047,127 +464,60 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "agents.local.role": "OpenVINO on Intel Arc",
       "agents.playwright.name": "Playwright",
       "agents.playwright.role": "End-to-end tests of whole games",
-      "agents.note": "A human sets the direction and decides on design and releases. Larger changes by one model are reviewed by a model from another vendor, and the test suite has to pass before a release.",      "demo.kicker": "Try it now",
-      "demo.title": "See how it plays",
-      "demo.desc": "Hover over the demo to start the countdown timer — watch the presenter screen reveal the answer on the big display while the phone locks in the player's response.",
-      "demo.alt": "Interactive game demo showing presenter screen and player phone side by side with answer countdown",
-      "demo.progress": "Question 1 of 6",
-      "demo.question": "Which planet is the largest in our solar system?",
-      "demo.points": "420 points",
-      "demo.a1": "Jupiter",
-      "demo.a2": "Mars",
-      "demo.a3": "Venus",
-      "demo.a4": "Mercury",
-      "footer.note": "Free and open source under the MIT License. Self-host it. A friendly fork of <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Not affiliated with Kahoot!®"
+      "agents.note": "A human sets the direction and decides on design and releases. Larger changes by one model are reviewed by a model from another vendor, and the test suite has to pass before a release."
     },
-    de: {
-      "metaDesc": "Razzoozle ist eine selbstgehostete, quelloffene Live-Quiz-Plattform in Echtzeit im Kahoot-Stil. Du öffnest ein Spiel auf dem großen Bildschirm, die Spielenden treten per PIN von ihren Handys bei — Live-Ranglisten, Erfolge, Teams, Solo-Links, themebare Skeletons, PWA.",
-      "skip": "Zum Inhalt springen",
-      "hero.eyebrow": "Open Source · selbst gehostet",
-      "hero.title": "Live-Quiz, <span class=\"hl\">wie du es magst</span>.",
-      "hero.lede": "Ein selbstgehostetes Quizspiel in Echtzeit für Klassenzimmer, Events und Spieleabende. Du öffnest ein Spiel auf dem großen Bildschirm, die Spielenden treten per PIN von ihren Handys bei, und alle wetteifern um die schnellste Antwort.",
-      "hero.ctaGithub": "Auf GitHub ansehen",
-      "hero.ctaFeatures": "Features ansehen",
-      "hero.statTests": "bestandene Tests in Release 4",
-      "hero.statPlayers": "Spielende im Lasttest",
-      "hero.statLangs": "Sprachen + PWA",
-      "hero.mockAlt": "Ein Spieler-Handy mit Spiel-PIN und vier farbigen Antwortkacheln",
-      "hero.mockPin": "Spiel-PIN",
-      "hero.mockLive": "12 beigetreten",
-      "hero.mockTimer": "00:18",
-      "rust.kicker": "Angetrieben von Rust",
-      "rust.title": "Ein speichersicheres Spiel-Backend",
-      "rust.sub": "Der Rust-Server nutzt axum und socketioxide und kommuniziert über Socket.IO mit dem React-Client.",
-      "rust.f1.t": "Live-Spielbetrieb",
-      "rust.f1.d": "Der Rust-Server unterstützt Spiele mit mehreren Fragen, alle 17 Fragetypen, die Wiederverbindung für Spielende, die Manager-Anmeldung und KI-generierte Bilder.",
-      "rust.f2.t": "Reines Rust-Backend",
-      "rust.f2.d": "PostgreSQL speichert Quizze, Konten, Klassen, Ergebnisse und Themes. Gespeicherte Spielstände ermöglichen die Wiederherstellung nach einem Neustart.",
-      "rust.f3.t": "Compile-Zeit-geprüfter Spielzustand",
-      "rust.f3.d": "Die State Machine des Spiels (Lobby → Round → Reveal → Scoreboard) wird zur Compile-Zeit überprüft. Ein einziger statischer Binary, kein Runtime-Overhead.",
-      "rust.f4.t": "Typsicheres Wire-Protokoll",
-      "rust.f4.d": "~200 Socket.IO-Events als Rust-Typen, ts-rs generiert automatisch TypeScript-Bindings. Rust ist die Single Source of Truth — kein Drift zwischen Server- und Client-Typen.",
-      "rust.archTitle": "Drei Crates, ein Binary",
-      "stack.kicker": "Unter der Haube",
-      "stack.title": "Ein moderner, typsicherer Stack",
-      "stack.sub": "Ein pnpm-Monorepo — React + Vite + Tailwind im Frontend, ein Rust-Server im Backend, geteilte Zod-validierte Typen, ausgeliefert als ein einziges Docker-Image.",
-      "stack.frontend": "Frontend",
-      "stack.backend": "Backend",
-      "stack.tooling": "Tooling & Auslieferung",
-      "feat.kicker": "Gemacht für Spieleabende",
-      "feat.title": "Alles, was ein Live-Quiz braucht",
-      "feat.sub": "Klassisches Spiel im Kahoot-Stil, neu aufgebaut rund um ein klares, flaches Cream-Design — mit Gamification, Teams, Solo-Übung und einer vollständig themebaren Oberfläche.",
-      "feat.f1.t": "Presenter + Handy, in Echtzeit",
-      "feat.f1.d": "Du öffnest ein Spiel auf dem großen Bildschirm, die Spielenden treten per PIN von ihren Handys bei — farbige Antwortkacheln mit Formen, ein kreisförmiger Countdown und ein animiertes Siegertreppchen.",
-      "feat.f2.t": "Gamification & Trophäen",
-      "feat.f2.d": "14 Erfolge, Medaillen, Serien, Konfetti und Klangsignale, dazu eine persönliche Trophäengalerie und ein animiertes End-Auszeichnungs-Recap.",
-      "feat.f3.t": "Team-Modus & Solo-Spiel",
-      "feat.f3.d": "Rote, blaue, grüne und gelbe Teams mit einer Live-Team-Rangliste — oder übe jedes Quiz allein über einen Solo-Teilen-Link mit eigener Punkte-Historie.",
-      "feat.f4.t": "Theme-Cockpit & Skeletons",
-      "feat.f4.d": "Eine Design-Seite mit Live-Vorschau im Manager — Farben, Hintergründe pro Ansicht, Logo, Radius. Lade ein ganzes Spiel-Theme als LLM-lesbares Skeleton-ZIP herunter oder hoch.",
-      "feat.f5.t": "PWA, Haptik & Offline",
-      "feat.f5.d": "Installierbar und offline-fähig, mit optionalem Vibrations-Feedback auf Spieler-Handys für Countdown und Antworten — durchgehend reduced-motion-bewusst.",
-      "feat.f6.t": "Lokale KI-Bilder",
-      "feat.f6.d": "Erzeuge Bilder für Fragen und Themes direkt auf dem Gerät über ComfyUI (Z-Image), oder binde einen Cloud-Anbieter ein — die Schlüssel bleiben serverseitig.",
-      "feat.f7.t": "Teilbare Ergebnisse",
-      "feat.f7.d": "Schöne Open-Graph-Link-Vorschauen, eine Ergebnisseite mit „Selbst spielen“-CTAs und herunterladbare Gewinner-Sticker.",
-      "feat.f8.t": "Beamer-Kiosk & Zuverlässigkeit",
-      "feat.f8.d": "Eine /display-Projektoransicht, Modus mit geringer Latenz, Absturz-Wiederherstellung und Reconnect sowie ein MCP-Server zur Steuerung durch KI-Tools — gehärtet und lastgetestet bis 600 Spielende.",
-      "feat.f9.t": "Spieler-Avatare",
-      "feat.f9.d": "Jeder Spielende bekommt einen generierten DiceBear-Avatar — wähle einen Stil und würfle neu, oder lade ein eigenes Bild hoch. Avatare schweben in der Lobby und erscheinen auf Ranglisten, dem Podest und den Auszeichnungen.",
-      "feat.f10.t": "Selbst hosten mit Metriken",
-      "feat.f10.d": "Das Docker-Image prüft, ob der Server läuft. Prometheus-Metriken und Serverprotokolle helfen, ein laufendes Spiel zu überwachen.",
-      "feat.f11.t": "Eingebauter Quiz-Editor",
-      "feat.f11.d": "Erstelle Quizze direkt im Manager: mehrere Fragetypen, ein Medien-Picker für Bilder und ein importierbarer Fragenkatalog — kein JSON-Gebastel nötig.",
-      "feat.f12.t": "Spricht deine Sprache",
-      "feat.f12.d": "Vollständige Oberfläche auf Englisch, Deutsch, Chinesisch, Spanisch, Französisch und Italienisch mit sofortigem Umschalten — Spielende und Gastgeber bekommen jeweils ihre eigene Sprache.",
-      "feat.f14.t": "Klassen-Modus für Schulen",
-      "feat.f14.d": "Optionaler Lehrermodus: Klassen anlegen, Schülerlisten verwalten, jedem Schüler eine eigene PIN geben und Quizze einer Klasse zuweisen — mit Fristen, Versuchslimits und datenschutzfreundlichen pseudonymen Ergebnissen.",
-      "modes.kicker": "Wie auch immer du spielst",
-      "modes.title": "Modi & Fragetypen",
-      "modes.alltypes": "17 Fragetypen: Einzelauswahl, Richtig/Falsch, Schieberegler, Mehrfachauswahl, Freitextantwort, Satzbau, Mathematik-Eingabe, Wortarten, Reihenfolge, Lückentext, Zuordnung und Markierung auf einem Bild. Fünf Formate ohne Punkte: Umfrage, Wortwolke, Ideensammlung, Selbsteinschätzung und Mini-Lektion.",
-      "modes.m1.t": "Klassisch",
-      "modes.m1.d": "Hoste auf dem großen Bildschirm.",
-      "modes.m2.t": "Team",
-      "modes.m2.d": "Rot gegen Blau gegen Grün gegen Gelb.",
-      "modes.m3.t": "Solo-Link",
-      "modes.m3.d": "Üben oder ein Quiz teilen.",
-      "modes.q1.t": "Mehrfachauswahl",
-      "modes.q1.d": "Tippe eine farbige Form zum Antworten.",
-      "modes.q2.t": "Antwort eintippen",
-      "modes.q2.d": "Tippe sie auf deiner Tastatur ein.",
-      "modes.q3.t": "Slider",
-      "modes.q3.d": "Zieh ihn auf die passendste Zahl.",
-      "modes.q4.t": "Satz-Builder",
-      "modes.q4.d": "Tippe Wortschnipsel in die richtige Reihenfolge.",
-      "cta.title": "Selbst hosten mit Docker Compose",
-      "cta.sub": "Richte PostgreSQL, das erste Admin-Konto und einen Reverse-Proxy gemäss Anleitung ein. Starte den Stack danach mit Docker Compose.",
-      "cta.btn": "Anleitung zum Selbsthosten",
-      "footer.github": "GitHub",
-      "footer.issues": "Problem melden",
-      "footer.license": "MIT-Lizenz",
-      "show.kicker": "In Aktion erleben",
-      "show.title": "Eine vollwertige Live-Quiz-Plattform, keine Demo",
-      "show.r1.h": "In Sekunden dabei",
-      "show.r1.p": "Du hostest auf dem großen Bildschirm; die Spielenden scannen einen QR-Code oder tippen die Spiel-PIN ein und spielen von ihren eigenen Handys — keine App, keine Anmeldung. Auf Hunderte Spielende getestet.",
-      "show.r1.alt": "Eine Lobby mit Spiel-PIN, QR-Code und Avataren der Spielenden",
-      "show.r2.h": "Antworten, dann die Verteilung sehen",
-      "show.r2.p": "Vier farb- und formcodierte Antwortfelder und ein Live-Timer auf jedem Handy — danach sieht der ganze Raum die Antwortverteilung auf dem großen Bildschirm.",
-      "show.r2.alt": "Eine Live-Frage mit Antwortverteilung auf dem Präsentator-Bildschirm",
-      "show.r3.h": "Gamification, die zündet",
-      "show.r3.p": "Live-Ranglisten mit Überhol-Animationen, 14 Erfolge, Medaillen, Serien und Sound — dazu eine persönliche Trophäengalerie, die zwischen Spielen erhalten bleibt.",
-      "show.r3.alt": "Eine Live-Rangliste mit Punkten, Serien-Abzeichen und Platzwechseln",
-      "show.r4.h": "Ein Konfetti-Finale",
-      "show.r4.p": "Jedes Spiel endet auf einem animierten Siegertreppchen — Konfetti, Medaillen und teilbare Sieger-Sticker mit einem Tipp.",
-      "show.r4.alt": "Ein animiertes Siegertreppchen im Konfettiregen, mit Medaillen, Punkten und Rangliste",
-      "show.r5.h": "Ranglisten & Auszeichnungen",
-      "show.r5.p": "Zwischen den Fragen die Rangliste; am Ende, vor dem Siegertreppchen, die Auszeichnungen — First Responder, größter Aufsteiger, längste Serie, Trophäensammler und mehr.",
-      "show.r5.alt": "Ein Auszeichnungs-Bildschirm am Spielende",
-      "show.r6.h": "Solo, jederzeit",
-      "show.r6.p": "Teile einen Solo-Link und spiele jedes Quiz allein in deinem Tempo, mit eigener Punktehistorie — ideal zum Üben oder für asynchrones Spielen.",
-      "show.r6.alt": "Der Solo-Spielbildschirm mit vier Antwortfeldern",
-      "show.r7.h": "Ein Live-Theme-Cockpit",
-      "show.r7.p": "Färbe das ganze Spiel auf der Design-Seite hinter dem Zahnrad im Manager um — Farben, Hintergründe pro Ansicht, Logo, Radius — oder lade ein Skeleton-ZIP-Theme hoch. ",
-      "show.r7.alt": "Die Design-Seite im Manager mit Vorschau von Beitritt, Frage und Rangliste",
+    "de": {
+      "title": "Razzoozle — Live-Quiz auf dem eigenen Server",
+      "skip": "Zum Inhalt",
+      "game": "Spielablauf",
+      "manager": "Manager",
+      "development": "Entwicklung",
+      "language": "Sprache",
+      "headline": "Dein eigenes Live-Quiz.",
+      "intro": "Razzoozle läuft auf deinem Server. Du zeigst die Fragen auf der Leinwand. Alle treten mit einer PIN bei und antworten auf dem Handy.",
+      "github": "Zu GitHub",
+      "guide": "Installation",
+      "demo": "So läuft das Spiel",
+      "how": "Suche deine Antwort auf der Leinwand und tippe auf dem Handy auf das gleiche Zeichen. Ist der Balken oben voll, ist die Zeit um.",
+      "types": "Razzoozle bietet sechs Sprachen und 17 Fragetypen, darunter Zuordnungen, Kurzantworten und Umfragen.",
+      "presenter": "Auf der Leinwand steht die Frage nach der Bundesstadt der Schweiz. Vier Felder zeigen die möglichen Antworten.",
+      "phone": "Das Handy zeigt Zürich, Bern, Genf und Basel mit denselben vier Zeichen.",
+      "round": "Vom Warteraum bis zum Podest",
+      "waitingLabel": "Warteraum",
+      "waiting": "Sechs Personen sind dem Quiz zur Schweizer Geografie per PIN oder QR-Code beigetreten.",
+      "titleLabel": "Fragetitel",
+      "titleScreen": "Bei Frage 2 von 3 ist eine Antwort richtig.",
+      "questionLabel": "Frage",
+      "question": "Welcher Fluss fliesst durch den Vierwaldstättersee? Zur Wahl stehen Rhein, Reuss, Aare und Rhone.",
+      "solutionLabel": "Auflösung",
+      "solution": "Vier von sechs Personen haben den richtigen Fluss gewählt, die Reuss.",
+      "rankingLabel": "Rangliste",
+      "ranking": "Lena führt mit 2’190 Punkten vor Elif und Noah.",
+      "podiumLabel": "Podest",
+      "podium": "Lena gewinnt mit 3’340 Punkten. Elif ist Zweite, Noah Dritter.",
+      "figures": "Raz und Zoo",
+      "feedback": "Wähle Raz oder Zoo als Avatar. Bei einer richtigen Antwort jubelt Zoo auf deinem Handy. Liegst du falsch, zeigt dir Raz die Lösung.",
+      "modes": "Spiele solo oder im Team. Live gibt es das klassische Quiz und drei Spielwelten. Besteige eine Pyramide, entkomme der Tiefsee oder tritt im Blumenwettkampf an.",
+      "avatar": "In der Avatar-Auswahl trägt Raz eine rote Kappe.",
+      "correct": "Zoo jubelt über 1’111 Punkte für die richtige Antwort.",
+      "wrong": "Raz schaut über den Rand des Feldes mit der richtigen Antwort «Reuss».",
+      "first": "Zoo trägt neben Lenas erstem Platz eine Krone.",
+      "prepare": "Spiel vorbereiten",
+      "manage": "Wähle ein Quiz und ein Titelbild. Der Manager zeigt die Details neben jeder Liste. Auf dem Handy öffnen sie sich von unten.",
+      "managerShot": "Links steht die Quizliste, rechts die Einstellungen für das gewählte Spiel.",
+      "customise": "Aussehen anpassen",
+      "design": "Wähle Logo und Farbe. Prüfe die Vorschau für Beamer und Handy. Stelle Ton, Bewegung und die Häufigkeit der Auftritte von Raz und Zoo ein.",
+      "admin": "Designeinstellungen mit Vorschau für Beamer und Handy.",
+      "classes": "Live-Spiele und Aufträge",
+      "assign": "Starte ein Live-Spiel oder gib einer Klasse ein Quiz als Auftrag. Lege Frist und Anzahl Versuche fest und prüfe, wer abgegeben hat.",
+      "start": "Sobald alle im Warteraum sind, kann die Spielleitung das Live-Spiel starten.",
+      "stack": "Der React-Client verbindet sich mit einem Rust-Server. PostgreSQL speichert Quiz und Ergebnisse.",
+      "tests": "Rund 7 200 automatische Tests (6 858 Web und 374 Common) und 345 Prüfungen auf einem echten Server.",
+      "changes": "Versionshinweise",
+      "issues": "Problem melden",
+      "licence": "Code unter MIT-Lizenz",
+      "fork": "Fork von Razzia",
+      "close": "Bild schliessen",
       "agents.kicker": "Von KI entwickelt",
       "agents.title": "Agentisch entwickelt",
       "agents.sub": "Razzoozle wird fast ausschliesslich von KI-Coding-Agenten entwickelt, geleitet von einem Menschen. Modelle mehrerer Hersteller bauen, testen und prüfen es gemeinsam.",
@@ -1187,128 +537,60 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "agents.local.role": "OpenVINO auf Intel Arc",
       "agents.playwright.name": "Playwright",
       "agents.playwright.role": "End-to-End-Tests ganzer Spiele",
-      "agents.note": "Ein Mensch gibt die Richtung vor und entscheidet über Gestaltung und Releases. Grössere Änderungen eines Modells prüft ein Modell eines anderen Herstellers, und vor einem Release müssen die Tests bestehen.",
-      "demo.kicker": "Probier es jetzt",
-      "demo.title": "So wird gespielt",
-      "demo.desc": "Fahre mit der Maus über die Demo, um den Countdown-Timer zu starten — beobachte, wie der Presenter-Screen die Antwort auf dem großen Bildschirm enthüllt, während das Handy die Antwort des Spielers sperrt.",
-      "demo.alt": "Interaktive Spiel-Demo mit Presenter-Screen und Spieler-Handy nebeneinander mit Antwort-Countdown",
-      "demo.progress": "Frage 1 von 6",
-      "demo.question": "Welcher Planet ist der größte in unserem Sonnensystem?",
-      "demo.points": "420 Punkte",
-      "demo.a1": "Jupiter",
-      "demo.a2": "Mars",
-      "demo.a3": "Venus",
-      "demo.a4": "Merkur",
-      "footer.note": "Frei und quelloffen unter der MIT-Lizenz. Selbst hosten. Ein freundlicher Fork von <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Steht in keiner Verbindung zu Kahoot!®"
+      "agents.note": "Ein Mensch gibt die Richtung vor und entscheidet über Gestaltung und Releases. Grössere Änderungen eines Modells prüft ein Modell eines anderen Herstellers, und vor einem Release müssen die Tests bestehen."
     },
-    zh: {
-      "metaDesc": "Razzoozle 是一个自托管、开源、实时的 Kahoot 风格答题平台。主持人在大屏幕上开局，玩家用手机输入 PIN 码加入 —— 实时排行榜、成就、团队、单人分享链接、可主题化 skeleton、PWA。",
-      "skip": "跳到内容",
-      "hero.eyebrow": "开源 · 自托管",
-      "hero.title": "实时答题，<span class=\"hl\">由你做主</span>。",
-      "hero.lede": "一个自托管、实时的答题游戏，适用于课堂、活动和游戏之夜。主持人在大屏幕上开局，玩家用手机输入 PIN 码加入，所有人争相作答。",
-      "hero.ctaGithub": "在 GitHub 上查看",
-      "hero.ctaFeatures": "查看功能",
-      "hero.statTests": "项通过的测试（版本 4）",
-      "hero.statPlayers": "名并发玩家（负载测试）",
-      "hero.statLangs": "种语言 + PWA",
-      "hero.mockAlt": "一部玩家手机，显示游戏 PIN 码和四个彩色答案方块",
-      "hero.mockPin": "游戏 PIN 码",
-      "hero.mockLive": "已加入 12 人",
-      "hero.mockTimer": "00:18",
-      "rust.kicker": "由 Rust 驱动",
-      "rust.title": "内存安全的游戏引擎",
-      "rust.sub": "Rust 服务器使用 axum 和 socketioxide，通过 Socket.IO 与 React 客户端通信。",
-      "rust.f1.t": "实时游戏",
-      "rust.f1.d": "Rust 服务器支持多题游戏、全部 17 种题型、玩家断线重连、管理端登录和 AI 生成图片。",
-      "rust.f2.t": "纯 Rust 后端",
-      "rust.f2.d": "PostgreSQL 存储测验、账户、班级、结果和主题。游戏检查点可用于重启后的恢复。",
-      "rust.f3.t": "编译时检查的游戏状态",
-      "rust.f3.d": "游戏的状态机（Lobby → Round → Reveal → Scoreboard）在编译时被检查。单一静态二进制文件，无运行时开销。",
-      "rust.f4.t": "类型安全的 Wire 协议",
-      "rust.f4.d": "约 200 个 Socket.IO 事件作为 Rust 类型，ts-rs 自动生成 TypeScript 绑定。Rust 是唯一的真实来源 —— 服务器和客户端类型之间零漂移。",
-      "rust.archTitle": "三个 Crate，一个二进制",
-      "stack.kicker": "技术内核",
-      "stack.title": "现代、类型安全的技术栈",
-      "stack.sub": "一个 pnpm monorepo —— 前端是 React + Vite + Tailwind，后端是 Rust 服务器，共享 Zod 校验的类型，以单个 Docker 镜像交付。",
-      "stack.frontend": "前端",
-      "stack.backend": "后端",
-      "stack.tooling": "工具与交付",
-      "feat.kicker": "为游戏之夜打造",
-      "feat.title": "实时答题所需的一切",
-      "feat.sub": "经典的 Kahoot 风格玩法，围绕简洁扁平的奶油色设计重新打造 —— 配备游戏化机制、团队、单人练习和完全可主题化的界面。",
-      "feat.f1.t": "主持人 + 手机，实时同步",
-      "feat.f1.d": "主持人在大屏幕上开局，玩家用手机输入 PIN 码加入 —— 带形状的彩色答案方块、环形倒计时和带动画的领奖台。",
-      "feat.f2.t": "游戏化与奖杯",
-      "feat.f2.d": "14 项成就、奖牌、连胜、彩带和音效铃声，外加个人奖杯陈列室和带动画的终局颁奖回顾。",
-      "feat.f3.t": "团队模式与单人玩法",
-      "feat.f3.d": "红、蓝、绿、黄队配实时团队排行榜 —— 或通过单人分享链接独自练习任意测验，拥有自己的得分历史。",
-      "feat.f4.t": "主题驾驶舱与 Skeleton",
-      "feat.f4.d": "管理后台中带实时预览的“设计”页面 —— 颜色、各视图背景、Logo、圆角。把整个游戏主题作为 LLM 可读的 skeleton ZIP 下载或上传。",
-      "feat.f5.t": "PWA、触感与离线",
-      "feat.f5.d": "可安装、支持离线感知，玩家手机上提供可选的倒计时和答题振动反馈 —— 全程尊重 reduced-motion。",
-      "feat.f6.t": "本地 AI 图像",
-      "feat.f6.d": "通过 ComfyUI（Z-Image）在本地设备上生成题目和主题图像，或接入云端服务商 —— 密钥始终留在服务端。",
-      "feat.f7.t": "可分享的结果",
-      "feat.f7.d": "精美的 Open Graph 链接预览、带“自己来玩”行动号召的结果页和可下载的获胜者贴纸。",
-      "feat.f8.t": "投影仪 kiosk 与可靠性",
-      "feat.f8.d": "一个 /display 投影仪视图、低延迟模式、崩溃恢复与断线重连，以及一个用于 AI 工具控制的 MCP 服务器 —— 经过加固并完成 600 名玩家的负载测试。",
-      "feat.f9.t": "玩家头像",
-      "feat.f9.d": "每位玩家获得生成的 DiceBear 头像 —— 选择风格并重新随机，或上传自己的图片。头像在大厅中漂浮，并显示在排行榜、领奖台和颁奖中。",
-      "feat.f10.t": "自托管并带指标",
-      "feat.f10.d": "Docker 镜像包含存活检查。Prometheus 指标和服务器日志可用于监控实时游戏的运行状况。",
-      "feat.f11.t": "内置测验编辑器",
-      "feat.f11.d": "在管理员中编写测验：多种题型、用于图片的媒体选择器，以及可导入的测验目录 —— 无需手动折腾 JSON。",
-      "feat.f12.t": "会说你的语言",
-      "feat.f12.d": "界面完整支持英语、德语、中文、西班牙语、法语和意大利语，可即时切换 —— 玩家和主持人各自使用自己的语言。",
-      "feat.f14.t": "面向学校的班级模式",
-      "feat.f14.d": "可选的教师模式：创建班级、管理学生名册、为每位学生分配专属 PIN，并向班级布置测验，支持截止时间、作答次数限制以及隐私优先的化名成绩追踪。",
-      "modes.kicker": "无论你怎么玩",
-      "modes.title": "模式与题型",
-      "modes.alltypes": "17 种题型：单选、判断、滑块、多选、自由输入、造句、数学输入、词性、排序、填空、配对和在图片上标记位置，以及投票、词云、头脑风暴、自信度评估和微课这五种不计分的形式。",
-      "modes.m1.t": "经典",
-      "modes.m1.d": "在大屏幕上主持。",
-      "modes.m2.t": "团队",
-      "modes.m2.d": "红队对蓝队对绿队对黄队。",
-      "modes.m3.t": "单人链接",
-      "modes.m3.d": "练习或分享一个测验。",
-      "modes.q1.t": "多选",
-      "modes.q1.d": "点按彩色形状作答。",
-      "modes.q2.t": "填空作答",
-      "modes.q2.d": "用键盘把答案拼出来。",
-      "modes.q3.t": "滑块",
-      "modes.q3.d": "拖到最接近的数字。",
-      "modes.q4.t": "造句",
-      "modes.q4.d": "点按词块排出正确顺序。",
-      "cta.title": "使用 Docker Compose 自托管",
-      "cta.sub": "按照自托管指南配置 PostgreSQL、首个管理员账户和反向代理，然后使用 Docker Compose 启动服务。",
-      "cta.btn": "查看自托管指南",
-      "footer.github": "GitHub",
-      "footer.issues": "反馈问题",
-      "footer.license": "MIT 许可证",
-      "show.kicker": "实际效果一览",
-      "show.title": "一个完整的实时答题平台，而非演示",
-      "show.r1.h": "几秒即可加入",
-      "show.r1.p": "你在大屏幕上主持；玩家扫描二维码或输入游戏 PIN，用自己的手机即可游玩——无需应用、无需注册。已压力测试至数百名玩家。",
-      "show.r1.alt": "显示游戏 PIN、二维码和玩家头像的主持人大厅",
-      "show.r2.h": "作答后即见分布",
-      "show.r2.p": "每部手机上都有四个按颜色与形状区分的选项和实时计时器——随后全场在大屏幕上看到答案分布。",
-      "show.r2.alt": "演示屏幕上的实时题目与答案分布",
-      "show.r3.h": "真正有感的游戏化",
-      "show.r3.p": "实时排行榜配超越动画、14 项成就、奖牌、连胜与音效——还有可跨场保留的个人奖杯墙。",
-      "show.r3.alt": "显示得分、连胜徽章和名次变化的实时排行榜",
-      "show.r4.h": "彩带满天的收官",
-      "show.r4.p": "每局都以动画领奖台收尾——彩带、奖牌，以及一键即可分享的获胜者贴纸。",
-      "show.r4.alt": "彩带纷飞的动画领奖台，带奖牌、得分和排名",
-      "show.r5.h": "排行榜与奖项",
-      "show.r5.p": "题目之间显示排行榜；终局在领奖台之前颁发奖项——最快抢答、最大黑马、最长连胜、奖杯收藏家等等。",
-      "show.r5.alt": "游戏结束时的奖项画面",
-      "show.r6.h": "随时单人畅玩",
-      "show.r6.p": "分享一个单人链接，按自己的节奏独自游玩任意测验，并有独立的分数记录——非常适合练习或异步游玩。",
-      "show.r6.alt": "带四个选项的单人游玩画面",
-      "show.r7.h": "实时主题驾驶舱",
-      "show.r7.p": "在管理界面齿轮图标下的“设计”页面为整个游戏换色——颜色、各视图背景、徽标、圆角——或上传可下载的骨架 ZIP 主题。",
-      "show.r7.alt": "管理员的设计页面，可预览加入、题目和排行榜画面",
+    "zh": {
+      "title": "Razzoozle — 自行托管的实时问答游戏",
+      "skip": "跳到正文",
+      "game": "游戏玩法",
+      "manager": "管理中心",
+      "development": "开发",
+      "language": "语言",
+      "headline": "主持自己的实时问答",
+      "intro": "在自己的服务器上运行 Razzoozle，在大屏幕上展示题目。玩家输入 PIN 码加入游戏，用手机作答。",
+      "github": "在 GitHub 上查看",
+      "guide": "安装指南",
+      "demo": "怎么玩",
+      "how": "在大屏幕上找到答案，再点按手机上对应的图形。顶部的进度条填满时，答题时间结束。",
+      "types": "Razzoozle 支持六种语言和 17 种题型，包括配对题、简答题和投票。",
+      "presenter": "投影屏幕上问的是瑞士的联邦首都在哪座城市，下方有四个选项。",
+      "phone": "手机上显示苏黎世、伯尔尼、日内瓦和巴塞尔，分别配有与大屏幕相同的四个图形。",
+      "round": "从等候室到领奖台",
+      "waitingLabel": "等候室",
+      "waiting": "六名玩家通过 PIN 码或二维码加入了瑞士地理问答游戏。",
+      "titleLabel": "题目标题",
+      "titleScreen": "共三题，第二题只有一个正确答案。",
+      "questionLabel": "问题",
+      "question": "哪条河流经卢塞恩湖？选项为莱茵河、罗伊斯河、阿勒河和罗讷河。",
+      "solutionLabel": "公布答案",
+      "solution": "六名玩家中有四名选对了罗伊斯河。",
+      "rankingLabel": "排行榜",
+      "ranking": "Lena 以 2,190 分领先，Elif 和 Noah 紧随其后。",
+      "podiumLabel": "领奖台",
+      "podium": "Lena 以 3,340 分获胜，Elif 第二，Noah 第三。",
+      "figures": "Raz 和 Zoo",
+      "feedback": "选择 Raz 或 Zoo 作为头像。答对时，Zoo 会在手机上欢呼。答错时，Raz 会告诉你正确答案。",
+      "modes": "可以单人玩，也可以组队玩。实时游戏可选经典问答或三种游戏世界之一，分别是攀登金字塔、深海逃生和鲜花对战。",
+      "avatar": "头像选择界面中选中了戴红帽子的 Raz。",
+      "correct": "答对获得 1,111 分，Zoo 正在欢呼。",
+      "wrong": "Raz 从正确答案“罗伊斯河”上方探出头。",
+      "first": "Lena 获得第一名，旁边的 Zoo 戴着王冠。",
+      "prepare": "准备游戏",
+      "manage": "选择测验和封面。管理中心在每个列表旁显示详情。在手机上，详情从底部展开。",
+      "managerShot": "左边是测验列表，右边是所选游戏的设置。",
+      "customise": "调整外观",
+      "design": "选择标志和颜色，预览投影和手机画面，调整声音、动画和角色出现的频率。",
+      "admin": "设计设置中有投影和手机画面的预览。",
+      "classes": "实时游戏与作业",
+      "assign": "开始实时游戏，或给班级布置测验作业。设置截止日期和尝试次数上限，然后查看谁已提交。",
+      "start": "所有人进入等候室后，主持人就可以开始实时游戏。",
+      "stack": "React 客户端连接到 Rust 服务器。PostgreSQL 存储测验和结果。",
+      "tests": "约 7,200 项自动化测试（Web 6,858 项，Common 374 项），另有 345 项在真实服务器上运行的检查。",
+      "changes": "版本说明",
+      "issues": "报告问题",
+      "licence": "代码采用 MIT 许可证",
+      "fork": "源自 Razzia",
+      "close": "关闭图片",
       "agents.kicker": "由人工智能驱动",
       "agents.title": "智能体开发",
       "agents.sub": "Razzoozle 几乎完全由 AI 编码智能体开发，由人来主导。来自多家厂商的模型共同构建、测试和审查。",
@@ -1328,128 +610,60 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "agents.local.role": "Intel Arc 上的 OpenVINO",
       "agents.playwright.name": "Playwright",
       "agents.playwright.role": "完整游戏的端到端测试",
-      "agents.note": "由人确定方向，并对设计和版本发布做出决定。一个模型的较大改动会由另一家厂商的模型审查，发布版本之前测试必须通过。",
-      "demo.kicker": "现在尝试",
-      "demo.title": "看看游戏如何进行",
-      "demo.desc": "将鼠标悬停在演示上以启动倒计时——观看演示屏幕在大屏幕上揭示答案，同时手机锁定玩家的响应。",
-      "demo.alt": "交互式游戏演示，展示演示屏幕和玩家手机并排显示，有答案倒计时",
-      "demo.progress": "问题 1/6",
-      "demo.question": "我们太阳系中哪个行星最大?",
-      "demo.points": "420 分",
-      "demo.a1": "木星",
-      "demo.a2": "火星",
-      "demo.a3": "金星",
-      "demo.a4": "水星",
-      "footer.note": "基于 MIT 许可证免费开源。请自行托管。它是 <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a> 的一个友好分支。与 Kahoot!® 无任何关联。"
+      "agents.note": "由人确定方向，并对设计和版本发布做出决定。一个模型的较大改动会由另一家厂商的模型审查，发布版本之前测试必须通过。"
     },
-    es: {
-      "metaDesc": "Razzoozle es una plataforma de cuestionarios estilo Kahoot en tiempo real: autoalojada, de código abierto y lista para usar. El anfitrión abre la partida en la pantalla grande y los jugadores entran con un PIN desde el móvil — clasificaciones en vivo, logros, equipos, enlaces para jugar en solitario, skeletons personalizables y PWA.",
-      "skip": "Saltar al contenido",
-      "hero.eyebrow": "Código abierto · autoalojado",
-      "hero.title": "Cuestionarios en vivo, <span class=\"hl\">a tu manera</span>.",
-      "hero.lede": "Un juego de preguntas en tiempo real y autoalojado para aulas, eventos y noches de juegos. El anfitrión abre la partida en la pantalla grande, los jugadores entran con un PIN desde el móvil y todos compiten por responder primero.",
-      "hero.ctaGithub": "Verlo en GitHub",
-      "hero.ctaFeatures": "Ver funciones",
-      "hero.statTests": "pruebas superadas en la versión 4",
-      "hero.statPlayers": "jugadores en pruebas",
-      "hero.statLangs": "idiomas + PWA",
-      "hero.mockAlt": "El móvil de un jugador mostrando el PIN de la partida y cuatro fichas de respuesta de colores",
-      "hero.mockPin": "PIN de la partida",
-      "hero.mockLive": "12 conectados",
-      "hero.mockTimer": "00:18",
-      "rust.kicker": "Impulsado por Rust",
-      "rust.title": "Un motor de juego seguro en memoria",
-      "rust.sub": "El servidor Rust usa axum y socketioxide y se comunica con el cliente React mediante Socket.IO.",
-      "rust.f1.t": "Partidas en directo",
-      "rust.f1.d": "El servidor Rust admite partidas con varias preguntas, los 17 tipos de pregunta, la reconexión de jugadores, el acceso al panel y las imágenes generadas por IA.",
-      "rust.f2.t": "Backend solo en Rust",
-      "rust.f2.d": "PostgreSQL guarda cuestionarios, cuentas, clases, resultados y temas. Los puntos de control permiten recuperar partidas tras un reinicio.",
-      "rust.f3.t": "Estado del juego verificado en tiempo de compilación",
-      "rust.f3.d": "La máquina de estado del juego (Lobby → Round → Reveal → Scoreboard) se verifica en tiempo de compilación. Un único binario estático, sin sobrecarga en tiempo de ejecución.",
-      "rust.f4.t": "Protocolo de cable tipado",
-      "rust.f4.d": "~200 eventos Socket.IO como tipos Rust, ts-rs genera automáticamente vinculaciones TypeScript. Rust es la fuente única de verdad — cero desviación entre tipos de servidor y cliente.",
-      "rust.archTitle": "Tres crates, un binario",
-      "stack.kicker": "Bajo el capó",
-      "stack.title": "Un stack moderno y tipado",
-      "stack.sub": "Un monorepo de pnpm — React + Vite + Tailwind en el front, un servidor Rust en el back, tipos compartidos validados con Zod y todo entregado como una única imagen de Docker.",
-      "stack.frontend": "Frontend",
-      "stack.backend": "Backend",
-      "stack.tooling": "Herramientas y despliegue",
-      "feat.kicker": "Hecho para noches de juegos",
-      "feat.title": "Todo lo que necesita un cuestionario en vivo",
-      "feat.sub": "El clásico juego estilo Kahoot, reconstruido en torno a un diseño plano color crema — con gamificación, equipos, práctica en solitario y una interfaz totalmente personalizable.",
-      "feat.f1.t": "Presentador + móvil, en tiempo real",
-      "feat.f1.d": "El anfitrión abre la partida en la pantalla grande y los jugadores entran con un PIN desde el móvil — fichas de respuesta de colores con formas, una cuenta atrás circular y un podio animado.",
-      "feat.f2.t": "Gamificación y trofeos",
-      "feat.f2.d": "14 logros, medallas, rachas, confeti y sonidos, además de una galería de trofeos personal y un repaso animado de premios al final de la partida.",
-      "feat.f3.t": "Modo equipo y juego en solitario",
-      "feat.f3.d": "Equipos rojo, azul, verde y amarillo con una clasificación de equipos en vivo — o practica cualquier cuestionario tú solo con un enlace en solitario que guarda tu propio historial de puntuaciones.",
-      "feat.f4.t": "Cabina de temas y skeletons",
-      "feat.f4.d": "Una página de Diseño con vista previa en vivo en el panel — colores, fondos por vista, logo y radio. Descarga o sube el tema de toda la partida como un skeleton ZIP legible por una LLM.",
-      "feat.f5.t": "PWA, vibración y sin conexión",
-      "feat.f5.d": "Instalable y consciente del modo sin conexión, con vibración opcional en el móvil de los jugadores para la cuenta atrás y las respuestas — respetando el reduced-motion en todo momento.",
-      "feat.f6.t": "Imágenes con IA local",
-      "feat.f6.d": "Genera imágenes para preguntas y temas en tu propio equipo con ComfyUI (Z-Image), o conecta un proveedor en la nube — las claves de API siempre se quedan en el servidor.",
-      "feat.f7.t": "Resultados para compartir",
-      "feat.f7.d": "Vistas previas enriquecidas de enlaces con Open Graph, una página de resultados con llamadas a jugar tú mismo, y pegatinas descargables para el ganador.",
-      "feat.f8.t": "Modo kiosko para proyector y fiabilidad",
-      "feat.f8.d": "Una vista /display para proyector, modo de baja latencia, recuperación ante caídas y reconexión, y un servidor MCP para el control desde herramientas de IA — reforzado y probado con carga de hasta 600 jugadores.",
-      "feat.f9.t": "Avatares de jugador",
-      "feat.f9.d": "Cada jugador recibe un avatar generado con DiceBear — elige un estilo y vuelve a tirar, o sube el tuyo propio. Los avatares flotan por la sala de espera y aparecen en las clasificaciones, el podio y los premios.",
-      "feat.f10.t": "Autoalojado con métricas",
-      "feat.f10.d": "La imagen Docker incluye una comprobación de actividad. Las métricas de Prometheus y los registros del servidor ayudan a supervisar las partidas.",
-      "feat.f11.t": "Editor de cuestionarios integrado",
-      "feat.f11.d": "Crea cuestionarios desde el panel: varios tipos de pregunta, un selector de medios para imágenes y un catálogo de cuestionarios importable — sin tener que pelearte con JSON.",
-      "feat.f12.t": "Habla tu idioma",
-      "feat.f12.d": "Interfaz completa en inglés, alemán, chino, español, francés e italiano con cambio instantáneo — cada jugador y anfitrión usa su propio idioma.",
-      "feat.f14.t": "Modo clase para escuelas",
-      "feat.f14.d": "Un modo opcional para docentes: crea clases, gestiona la lista de estudiantes, da a cada alumno su propio PIN y asigna cuestionarios a una clase con plazos, límites de intentos y resultados seudónimos orientados a la privacidad.",
-      "modes.kicker": "Como prefieras jugar",
-      "modes.title": "Modos y tipos de pregunta",
-      "modes.alltypes": "17 tipos de pregunta: opción única, verdadero/falso, deslizador, selección múltiple, respuesta escrita, construcción de frases, entrada matemática, categorías gramaticales, ordenación, rellenar huecos, emparejamiento y marcar un punto en una imagen. Cinco formatos sin puntuación: encuesta, nube de palabras, lluvia de ideas, nivel de confianza y microlección.",
-      "modes.m1.t": "Clásico",
-      "modes.m1.d": "Presenta en la pantalla grande.",
-      "modes.m2.t": "Equipo",
-      "modes.m2.d": "Rojo contra azul contra verde contra amarillo.",
-      "modes.m3.t": "Enlace en solitario",
-      "modes.m3.d": "Practica o comparte un cuestionario.",
-      "modes.q1.t": "Opción múltiple",
-      "modes.q1.d": "Toca una forma de color para responder.",
-      "modes.q2.t": "Respuesta escrita",
-      "modes.q2.d": "Escríbela con tu teclado.",
-      "modes.q3.t": "Deslizador",
-      "modes.q3.d": "Arrastra hasta el número más cercano.",
-      "modes.q4.t": "Constructor de frases",
-      "modes.q4.d": "Toca fragmentos de palabras en el orden correcto.",
-      "cta.title": "Autoalojamiento con Docker Compose",
-      "cta.sub": "Sigue la guía para configurar PostgreSQL, la primera cuenta de administrador y un proxy inverso. Después inicia los servicios con Docker Compose.",
-      "cta.btn": "Consulta la guía de autoalojamiento",
-      "footer.github": "GitHub",
-      "footer.issues": "Reportar un problema",
-      "footer.license": "Licencia MIT",
-      "show.kicker": "Míralo en acción",
-      "show.title": "Una plataforma de cuestionarios completa, no una demo",
-      "show.r1.h": "Únete en segundos",
-      "show.r1.p": "Tú presentas en la pantalla grande; los jugadores escanean un código QR o escriben el PIN y juegan desde sus móviles — sin app, sin registro. Probado con cientos de jugadores.",
-      "show.r1.alt": "Una sala del presentador con el PIN, el código QR y los avatares de los jugadores",
-      "show.r2.h": "Responde y mira el reparto",
-      "show.r2.p": "Cuatro fichas de respuesta por color y forma y un temporizador en vivo en cada móvil — luego toda la sala ve la distribución de respuestas en la pantalla grande.",
-      "show.r2.alt": "Una pregunta en vivo con la distribución de respuestas en la pantalla del presentador",
-      "show.r3.h": "Gamificación que cala",
-      "show.r3.p": "Clasificaciones en vivo con animaciones de adelantamiento, 14 logros, medallas, rachas y sonido — además de una galería de trofeos personal que conservas entre partidas.",
-      "show.r3.alt": "Una clasificación en vivo con puntos, insignias de racha y cambios de puesto",
-      "show.r4.h": "Un final con confeti",
-      "show.r4.p": "Cada partida termina en un podio animado de ganadores — confeti, medallas y pegatinas de ganador que se comparten con un toque.",
-      "show.r4.alt": "Un podio de ganadores animado bajo una lluvia de confeti, con medallas, puntos y la clasificación",
-      "show.r5.h": "Clasificaciones y premios",
-      "show.r5.p": "Entre preguntas, la clasificación; al final, antes del podio, los premios — primer acierto, mayor escalador, racha más larga, coleccionista de trofeos y más.",
-      "show.r5.alt": "Una pantalla de premios al final de la partida",
-      "show.r6.h": "En solitario, cuando quieras",
-      "show.r6.p": "Comparte un enlace solo y juega cualquier cuestionario tú solo a tu ritmo, con su propio historial de puntos — ideal para practicar o jugar en diferido.",
-      "show.r6.alt": "La pantalla de juego en solitario con cuatro fichas de respuesta",
-      "show.r7.h": "Una cabina de temas en vivo",
-      "show.r7.p": "Recolorea todo el juego en la página Diseño, tras el icono de engranaje del gestor — colores, fondos por vista, logo, radio — o suelta un tema ZIP de esqueleto descargable. ",
-      "show.r7.alt": "La página Diseño del gestor con vistas previas de acceso, pregunta y clasificación",
+    "es": {
+      "title": "Razzoozle — Concursos en directo en tu propio servidor",
+      "skip": "Ir al contenido",
+      "game": "Cómo se juega",
+      "manager": "Gestor",
+      "development": "Desarrollo",
+      "language": "Idioma",
+      "headline": "Tu concurso en directo.",
+      "intro": "Ejecuta Razzoozle en tu servidor. Muestra las preguntas en la pantalla grande. Cada participante entra con un PIN y responde desde el móvil.",
+      "github": "Ver en GitHub",
+      "guide": "Instalación",
+      "demo": "Así se juega",
+      "how": "Busca tu respuesta en la pantalla grande y toca la misma figura en el móvil. El tiempo se agota cuando se llena la barra superior.",
+      "types": "Razzoozle admite seis idiomas y 17 tipos de preguntas, entre ellas las de relacionar, las de respuesta corta y las encuestas.",
+      "presenter": "El proyector pregunta cuál es la capital federal de Suiza y muestra cuatro opciones.",
+      "phone": "El móvil muestra Zúrich, Berna, Ginebra y Basilea con las mismas cuatro figuras.",
+      "round": "De la sala de espera al podio",
+      "waitingLabel": "Sala de espera",
+      "waiting": "Seis personas han entrado en el concurso de geografía suiza con un PIN o un código QR.",
+      "titleLabel": "Título de la pregunta",
+      "titleScreen": "La segunda de las tres preguntas tiene una sola respuesta correcta.",
+      "questionLabel": "Pregunta",
+      "question": "¿Qué río atraviesa el lago de Lucerna? Las opciones son el Rin, el Reuss, el Aar y el Ródano.",
+      "solutionLabel": "Solución",
+      "solution": "Cuatro de las seis personas eligieron el río correcto, el Reuss.",
+      "rankingLabel": "Clasificación",
+      "ranking": "Lena va en cabeza con 2190 puntos, seguida de Elif y Noah.",
+      "podiumLabel": "Podio",
+      "podium": "Lena gana con 3340 puntos. Elif queda segunda y Noah tercero.",
+      "figures": "Raz y Zoo",
+      "feedback": "Elige a Raz o a Zoo como avatar. Si aciertas, Zoo lo celebra en tu móvil. Si fallas, Raz te enseña la solución.",
+      "modes": "Juega en solitario o por equipos. En directo puedes elegir el concurso clásico o uno de tres mundos. Sube a una pirámide, escapa de las profundidades del mar o participa en una batalla de flores.",
+      "avatar": "En la selección de avatares aparece Raz con una gorra roja.",
+      "correct": "Zoo celebra los 1111 puntos de una respuesta correcta.",
+      "wrong": "Raz se asoma por encima de la respuesta correcta, el Reuss.",
+      "first": "Zoo lleva una corona junto al primer puesto de Lena.",
+      "prepare": "Preparar la partida",
+      "manage": "Elige un cuestionario y una portada. El gestor muestra los detalles al lado de cada lista. En el móvil se abren desde abajo.",
+      "managerShot": "A la izquierda se ve la lista de cuestionarios y a la derecha los ajustes de la partida seleccionada.",
+      "customise": "Ajustar el diseño",
+      "design": "Elige el logotipo y el color. Comprueba la vista previa del proyector y del móvil. Ajusta el sonido, el movimiento y la frecuencia con la que aparecen los personajes.",
+      "admin": "Ajustes de diseño con vistas previas del proyector y del móvil.",
+      "classes": "Partidas en directo y tareas",
+      "assign": "Inicia una partida en directo o asigna un cuestionario a una clase. Fija la fecha de entrega y el límite de intentos y comprueba quién ha entregado la tarea.",
+      "start": "Cuando todo el grupo está en la sala de espera, quien dirige la partida puede iniciarla.",
+      "stack": "El cliente React se conecta a un servidor Rust. PostgreSQL almacena los cuestionarios y los resultados.",
+      "tests": "Unas 7200 pruebas automáticas (6858 de Web y 374 de Common) y 345 comprobaciones en un servidor real.",
+      "changes": "Notas de versión",
+      "issues": "Informar de un problema",
+      "licence": "Código bajo licencia MIT",
+      "fork": "Derivado de Razzia",
+      "close": "Cerrar imagen",
       "agents.kicker": "Construido por IA",
       "agents.title": "Desarrollo agencial",
       "agents.sub": "Razzoozle se desarrolla casi en su totalidad mediante agentes de codificación de IA, dirigidos por una persona. Modelos de varios proveedores lo construyen, lo prueban y lo revisan juntos.",
@@ -1469,128 +683,60 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "agents.local.role": "OpenVINO en Intel Arc",
       "agents.playwright.name": "Playwright",
       "agents.playwright.role": "Pruebas de extremo a extremo de partidas completas",
-      "agents.note": "Una persona marca la dirección y decide sobre el diseño y las versiones. Los cambios grandes de un modelo los revisa un modelo de otro proveedor, y las pruebas deben pasar antes de publicar una versión.",
-      "demo.kicker": "Pruébalo ahora",
-      "demo.title": "Mira cómo se juega",
-      "demo.desc": "Pasa el ratón sobre la demostración para iniciar la cuenta atrás — mira cómo la pantalla del presentador revela la respuesta en la pantalla grande mientras el teléfono bloquea la respuesta del jugador.",
-      "demo.alt": "Demo de juego interactivo que muestra la pantalla del presentador y el teléfono del jugador lado a lado con cuenta atrás de respuesta",
-      "demo.progress": "Pregunta 1 de 6",
-      "demo.question": "¿Cuál es el planeta más grande de nuestro sistema solar?",
-      "demo.points": "420 puntos",
-      "demo.a1": "Júpiter",
-      "demo.a2": "Marte",
-      "demo.a3": "Venus",
-      "demo.a4": "Mercurio",
-      "footer.note": "Gratis y de código abierto bajo la Licencia MIT. Autoalójalo. Un fork amistoso de <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Sin relación con Kahoot!®"
+      "agents.note": "Una persona marca la dirección y decide sobre el diseño y las versiones. Los cambios grandes de un modelo los revisa un modelo de otro proveedor, y las pruebas deben pasar antes de publicar una versión."
     },
-    fr: {
-      "metaDesc": "Razzoozle est une plateforme de quiz en temps réel façon Kahoot, auto-hébergée et open-source. L'animateur lance une partie sur grand écran, les joueurs rejoignent avec un code PIN depuis leur téléphone — classements en direct, succès, équipes, liens solo, skeletons personnalisables et PWA.",
+    "fr": {
+      "title": "Razzoozle — Quiz en direct sur votre serveur",
       "skip": "Aller au contenu",
-      "hero.eyebrow": "Open-source · auto-hébergé",
-      "hero.title": "Des quiz en direct, <span class=\"hl\">à votre façon</span>.",
-      "hero.lede": "Un jeu de quiz en temps réel et auto-hébergé pour les salles de classe, les événements et les soirées jeux. L'animateur lance une partie sur grand écran, les joueurs rejoignent avec un code PIN depuis leur téléphone, et tout le monde se dépêche de répondre.",
-      "hero.ctaGithub": "Voir sur GitHub",
-      "hero.ctaFeatures": "Voir les fonctionnalités",
-      "hero.statTests": "tests réussis dans la version 4",
-      "hero.statPlayers": "joueurs en test de charge",
-      "hero.statLangs": "langues + PWA",
-      "hero.mockAlt": "Le téléphone d'un joueur affichant un code PIN de partie et quatre tuiles de réponse colorées",
-      "hero.mockPin": "PIN de la partie",
-      "hero.mockLive": "12 connectés",
-      "hero.mockTimer": "00:18",
-      "rust.kicker": "Propulsé par Rust",
-      "rust.title": "Un moteur de jeu sûr en mémoire",
-      "rust.sub": "Le serveur Rust utilise axum et socketioxide et communique avec le client React via Socket.IO.",
-      "rust.f1.t": "Jeu en direct",
-      "rust.f1.d": "Le serveur Rust prend en charge les parties à plusieurs questions, les 17 types de questions, la reconnexion des joueurs, la connexion au gestionnaire et les images générées par IA.",
-      "rust.f2.t": "Backend uniquement en Rust",
-      "rust.f2.d": "PostgreSQL stocke les quiz, les comptes, les classes, les résultats et les thèmes. Les points de sauvegarde permettent de reprendre les parties après un redémarrage.",
-      "rust.f3.t": "État du jeu vérifié au moment de la compilation",
-      "rust.f3.d": "La machine d'état du jeu (Lobby → Round → Reveal → Scoreboard) est vérifiée au moment de la compilation. Un seul binaire statique, aucune surcharge d'exécution.",
-      "rust.f4.t": "Protocole filaire typé",
-      "rust.f4.d": "~200 événements Socket.IO sous forme de types Rust, ts-rs génère automatiquement les liaisons TypeScript. Rust est la source unique de vérité — zéro dérive entre les types serveur et client.",
-      "rust.archTitle": "Trois crates, un binaire",
-      "stack.kicker": "Sous le capot",
-      "stack.title": "Une stack moderne et typée",
-      "stack.sub": "Un monorepo pnpm — React + Vite + Tailwind côté front, un serveur Rust côté back, des types partagés validés par Zod, le tout livré sous forme d'une seule image Docker.",
-      "stack.frontend": "Frontend",
-      "stack.backend": "Backend",
-      "stack.tooling": "Outils et déploiement",
-      "feat.kicker": "Conçu pour les soirées jeux",
-      "feat.title": "Tout ce qu'il faut pour un quiz en direct",
-      "feat.sub": "Le jeu classique façon Kahoot, repensé autour d'un design plat couleur crème — avec gamification, équipes, entraînement en solo et une interface entièrement personnalisable.",
-      "feat.f1.t": "Animateur + téléphone, en temps réel",
-      "feat.f1.d": "L'animateur lance une partie sur grand écran, les joueurs rejoignent avec un code PIN depuis leur téléphone — des tuiles de réponse colorées avec des formes, un compte à rebours circulaire et un podium animé.",
-      "feat.f2.t": "Gamification et trophées",
-      "feat.f2.d": "14 succès, des médailles, des séries, des confettis et des sons, ainsi qu'une galerie de trophées personnelle et une remise de prix animée en fin de partie.",
-      "feat.f3.t": "Mode équipe et jeu en solo",
-      "feat.f3.d": "Des équipes rouge, bleue, verte et jaune avec un classement d'équipes en direct — ou entraînez-vous seul sur n'importe quel quiz via un lien solo doté de son propre historique de scores.",
-      "feat.f4.t": "Cockpit de thèmes et skeletons",
-      "feat.f4.d": "Une page Apparence avec aperçu en direct dans le manager — couleurs, arrière-plans par vue, logo et rayon. Téléchargez ou importez le thème de toute la partie sous forme de skeleton ZIP lisible par une LLM.",
-      "feat.f5.t": "PWA, vibrations et hors ligne",
-      "feat.f5.d": "Installable et adaptée au hors ligne, avec un retour vibratoire optionnel sur le téléphone des joueurs pour le compte à rebours et les réponses — respectueuse du reduced-motion d'un bout à l'autre.",
-      "feat.f6.t": "Images par IA locale",
-      "feat.f6.d": "Générez les images des questions et des thèmes sur votre propre machine via ComfyUI (Z-Image), ou branchez un fournisseur cloud — les clés d'API restent toujours côté serveur.",
-      "feat.f7.t": "Résultats partageables",
-      "feat.f7.d": "De riches aperçus de liens Open Graph, une page de résultats avec des appels à jouer soi-même, et des autocollants de gagnant téléchargeables.",
-      "feat.f8.t": "Mode kiosque vidéoprojecteur et fiabilité",
-      "feat.f8.d": "Une vue vidéoprojecteur /display, un mode basse latence, la récupération après plantage et la reconnexion, et un serveur MCP pour le pilotage par des outils d'IA — durci et testé en charge jusqu'à 600 joueurs.",
-      "feat.f9.t": "Avatars des joueurs",
-      "feat.f9.d": "Chaque joueur reçoit un avatar généré par DiceBear — choisissez un style et relancez, ou importez le vôtre. Les avatars flottent dans le salon et apparaissent sur les classements, le podium et la remise des prix.",
-      "feat.f10.t": "Auto-hébergement avec métriques",
-      "feat.f10.d": "L’image Docker inclut une sonde de disponibilité. Les métriques Prometheus et les journaux serveur aident à surveiller les parties en direct.",
-      "feat.f11.t": "Éditeur de quiz intégré",
-      "feat.f11.d": "Créez des quiz dans le manager : plusieurs types de questions, un sélecteur de médias pour les images et un catalogue de quiz importable — sans avoir à bricoler du JSON.",
-      "feat.f12.t": "Parle votre langue",
-      "feat.f12.d": "Interface complète en anglais, allemand, chinois, espagnol, français et italien avec un changement instantané — chaque joueur et animateur a sa propre langue.",
-      "feat.f14.t": "Mode classe pour les écoles",
-      "feat.f14.d": "Un mode enseignant optionnel : créez des classes, gérez la liste des élèves, donnez à chaque élève son propre code PIN et assignez des quiz à une classe avec échéances, limites de tentatives et résultats pseudonymes respectueux de la vie privée.",
-      "modes.kicker": "Quelle que soit votre façon de jouer",
-      "modes.title": "Modes et types de questions",
-      "modes.alltypes": "17 types de questions : choix unique, vrai/faux, curseur, choix multiples, réponse saisie, construction de phrases, saisie mathématique, classes de mots, classement, texte à trous, association et repère sur une image. Cinq formats sans score : sondage, nuage de mots, remue-méninges, niveau de confiance et micro-leçon.",
-      "modes.m1.t": "Classique",
-      "modes.m1.d": "Animez sur grand écran.",
-      "modes.m2.t": "Équipe",
-      "modes.m2.d": "Rouge contre bleu contre vert contre jaune.",
-      "modes.m3.t": "Lien solo",
-      "modes.m3.d": "Entraînez-vous ou partagez un quiz.",
-      "modes.q1.t": "Choix multiple",
-      "modes.q1.d": "Touchez une forme colorée pour répondre.",
-      "modes.q2.t": "Réponse à saisir",
-      "modes.q2.d": "Tapez-la sur votre clavier.",
-      "modes.q3.t": "Curseur",
-      "modes.q3.d": "Glissez jusqu'au nombre le plus proche.",
-      "modes.q4.t": "Constructeur de phrases",
-      "modes.q4.d": "Touchez les fragments de mots dans le bon ordre.",
-      "cta.title": "Auto-hébergement avec Docker Compose",
-      "cta.sub": "Suivez le guide pour configurer PostgreSQL, le premier compte administrateur et un proxy inverse. Démarrez ensuite les services avec Docker Compose.",
-      "cta.btn": "Consulter le guide d’auto-hébergement",
-      "footer.github": "GitHub",
-      "footer.issues": "Signaler un problème",
-      "footer.license": "Licence MIT",
-      "show.kicker": "Voyez-le à l'œuvre",
-      "show.title": "Une vraie plateforme de quiz en direct, pas une démo",
-      "show.r1.h": "Rejoignez en quelques secondes",
-      "show.r1.p": "Vous animez sur grand écran ; les joueurs scannent un QR code ou saisissent le PIN et jouent depuis leur téléphone — sans appli, sans inscription. Testé jusqu'à des centaines de joueurs.",
-      "show.r1.alt": "Un salon avec le code PIN, le code QR et les avatars des joueurs",
-      "show.r2.h": "Répondez, puis voyez la répartition",
-      "show.r2.p": "Quatre tuiles de réponse par couleur et forme et un minuteur en direct sur chaque téléphone — puis toute la salle voit la répartition des réponses sur grand écran.",
-      "show.r2.alt": "Une question en direct avec la répartition des réponses sur l'écran du présentateur",
-      "show.r3.h": "Une gamification qui marque",
-      "show.r3.p": "Classements en direct avec animations de dépassement, 14 succès, médailles, séries et son — ainsi qu'une galerie de trophées personnelle conservée d'une partie à l'autre.",
-      "show.r3.alt": "Un classement en direct avec les points, les badges de série et les changements de rang",
-      "show.r4.h": "Un final en confettis",
-      "show.r4.p": "Chaque partie se termine sur un podium animé — confettis, médailles et autocollants de gagnant partageables en un geste.",
-      "show.r4.alt": "Un podium des gagnants animé sous une pluie de confettis, avec les médailles, les points et le classement",
-      "show.r5.h": "Classements et récompenses",
-      "show.r5.p": "Entre les questions, le classement ; à la fin, avant le podium, les récompenses — premier à répondre, plus grande remontée, plus longue série, collectionneur de trophées et plus.",
-      "show.r5.alt": "Un écran de récompenses en fin de partie",
-      "show.r6.h": "En solo, quand vous voulez",
-      "show.r6.p": "Partagez un lien solo et jouez à n'importe quel quiz seul, à votre rythme, avec son propre historique de scores — parfait pour s'entraîner ou jouer en différé.",
-      "show.r6.alt": "L'écran de jeu solo avec quatre tuiles de réponse",
-      "show.r7.h": "Un cockpit de thèmes en direct",
-      "show.r7.p": "Recolorez tout le jeu sur la page Apparence, derrière la roue dentée du manager — couleurs, arrière-plans par vue, logo, rayon — ou déposez un thème ZIP « skeleton » téléchargeable. ",
-      "show.r7.alt": "La page Apparence du manager avec les aperçus de connexion, de question et de classement",
+      "game": "Déroulement",
+      "manager": "Gestionnaire",
+      "development": "Développement",
+      "language": "Langue",
+      "headline": "Animez votre quiz en direct.",
+      "intro": "Hébergez Razzoozle sur votre serveur. Affichez les questions sur grand écran. Chaque joueur rejoint la partie avec un code PIN et répond sur son téléphone.",
+      "github": "Sur GitHub",
+      "guide": "Installation",
+      "demo": "Comment jouer",
+      "how": "Repérez votre réponse sur le grand écran et touchez la même forme sur votre téléphone. Quand la barre du haut est pleine, le temps est écoulé.",
+      "types": "Razzoozle propose six langues et 17 types de questions, dont les associations, les réponses courtes et les sondages.",
+      "presenter": "Le projecteur demande quelle est la capitale fédérale de la Suisse. Quatre cases présentent les choix possibles.",
+      "phone": "Le téléphone affiche Zurich, Berne, Genève et Bâle avec les quatre mêmes formes.",
+      "round": "De la salle d’attente au podium",
+      "waitingLabel": "Salle d’attente",
+      "waiting": "Six personnes ont rejoint le quiz sur la géographie suisse avec un code PIN ou un code QR.",
+      "titleLabel": "Titre de la question",
+      "titleScreen": "La deuxième des trois questions a une seule bonne réponse.",
+      "questionLabel": "Question",
+      "question": "Quel cours d’eau traverse le lac des Quatre-Cantons ? Les choix sont le Rhin, la Reuss, l’Aar et le Rhône.",
+      "solutionLabel": "Solution",
+      "solution": "Quatre personnes sur six ont choisi la bonne réponse, la Reuss.",
+      "rankingLabel": "Classement",
+      "ranking": "Lena mène avec 2 190 points, devant Elif et Noah.",
+      "podiumLabel": "Podium",
+      "podium": "Lena gagne avec 3 340 points. Elif termine deuxième et Noah troisième.",
+      "figures": "Raz et Zoo",
+      "feedback": "Choisissez Raz ou Zoo comme avatar. Sur votre téléphone, Zoo fête les bonnes réponses. En cas d’erreur, Raz vous montre la solution.",
+      "modes": "Jouez en solo ou en équipe. En direct, choisissez le quiz classique ou l’un des trois univers. Gravissez une pyramide, échappez-vous des profondeurs marines ou participez à une bataille de fleurs.",
+      "avatar": "Raz porte une casquette rouge dans la sélection des avatars.",
+      "correct": "Zoo fête les 1 111 points gagnés pour une bonne réponse.",
+      "wrong": "Raz passe la tête au-dessus de la bonne réponse, la Reuss.",
+      "first": "Zoo porte une couronne à côté de la première place de Lena.",
+      "prepare": "Préparer une partie",
+      "manage": "Choisissez un quiz et une couverture. Le gestionnaire affiche les détails à côté de chaque liste. Sur téléphone, ils s’ouvrent par le bas.",
+      "managerShot": "La liste des quiz est à gauche et les réglages de la partie sélectionnée à droite.",
+      "customise": "Régler l’apparence",
+      "design": "Choisissez le logo et la couleur. Vérifiez l’aperçu sur le projecteur et le téléphone. Réglez le son, les animations et la fréquence d’apparition des personnages.",
+      "admin": "Réglages de l’apparence avec aperçus du projecteur et du téléphone.",
+      "classes": "Parties en direct et devoirs",
+      "assign": "Lancez une partie en direct ou donnez un quiz à une classe comme devoir. Fixez une échéance et un nombre maximal de tentatives, puis vérifiez qui a rendu son travail.",
+      "start": "Une fois tout le monde dans la salle d’attente, la personne qui anime le quiz peut lancer la partie.",
+      "stack": "Le client React se connecte à un serveur Rust. PostgreSQL conserve les quiz et les résultats.",
+      "tests": "Environ 7 200 tests automatisés (6 858 pour Web et 374 pour Common) et 345 vérifications sur un serveur réel.",
+      "changes": "Notes de version",
+      "issues": "Signaler un problème",
+      "licence": "Code sous licence MIT",
+      "fork": "Dérivé de Razzia",
+      "close": "Fermer l’image",
       "agents.kicker": "Construit par l'IA",
       "agents.title": "Développement agentique",
       "agents.sub": "Razzoozle est développé presque entièrement par des agents de codage IA, dirigés par un humain. Des modèles de plusieurs fournisseurs le construisent, le testent et le relisent ensemble.",
@@ -1610,128 +756,60 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "agents.local.role": "OpenVINO sur Intel Arc",
       "agents.playwright.name": "Playwright",
       "agents.playwright.role": "Tests de bout en bout de parties entières",
-      "agents.note": "Un humain fixe la direction et décide du design et des versions. Les changements importants d’un modèle sont relus par un modèle d’un autre fournisseur, et les tests doivent réussir avant une version.",
-      "demo.kicker": "Essayez maintenant",
-      "demo.title": "Voyez comment on joue",
-      "demo.desc": "Survolez la démo pour démarrer le compte à rebours — regardez l'écran du présentateur révéler la réponse sur l'écran géant tandis que le téléphone verrouille la réponse du joueur.",
-      "demo.alt": "Démo de jeu interactive montrant l'écran du présentateur et le téléphone du joueur côte à côte avec compte à rebours de réponse",
-      "demo.progress": "Question 1 sur 6",
-      "demo.question": "Quelle est la plus grande planète de notre système solaire?",
-      "demo.points": "420 points",
-      "demo.a1": "Jupiter",
-      "demo.a2": "Mars",
-      "demo.a3": "Vénus",
-      "demo.a4": "Mercure",
-      "footer.note": "Gratuit et open-source sous la Licence MIT. Auto-hébergez-le. Un fork amical de <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Sans aucun lien avec Kahoot!®"
+      "agents.note": "Un humain fixe la direction et décide du design et des versions. Les changements importants d’un modèle sont relus par un modèle d’un autre fournisseur, et les tests doivent réussir avant une version."
     },
-    it: {
-      "metaDesc": "Razzoozle è una piattaforma di quiz in tempo reale in stile Kahoot: self-hosted, open-source e pronta all'uso. Il conduttore apre una partita sul grande schermo e i giocatori entrano con un PIN dal telefono — classifiche in tempo reale, obiettivi, squadre, link in solitaria, skeleton personalizzabili e PWA.",
+    "it": {
+      "title": "Razzoozle — Quiz dal vivo sul tuo server",
       "skip": "Vai al contenuto",
-      "hero.eyebrow": "Open-source · self-hosted",
-      "hero.title": "Quiz dal vivo, <span class=\"hl\">come piace a te</span>.",
-      "hero.lede": "Un gioco di quiz in tempo reale e self-hosted per aule, eventi e serate di giochi. Il conduttore apre una partita sul grande schermo, i giocatori entrano con un PIN dal telefono e tutti fanno a gara per rispondere.",
-      "hero.ctaGithub": "Guarda su GitHub",
-      "hero.ctaFeatures": "Scopri le funzioni",
-      "hero.statTests": "test superati nella versione 4",
-      "hero.statPlayers": "giocatori nei test di carico",
-      "hero.statLangs": "lingue + PWA",
-      "hero.mockAlt": "Il telefono di un giocatore che mostra un PIN della partita e quattro caselle di risposta colorate",
-      "hero.mockPin": "PIN della partita",
-      "hero.mockLive": "12 connessi",
-      "hero.mockTimer": "00:18",
-      "rust.kicker": "Alimentato da Rust",
-      "rust.title": "Un motore di gioco sicuro in memoria",
-      "rust.sub": "Il server Rust usa axum e socketioxide e comunica con il client React tramite Socket.IO.",
-      "rust.f1.t": "Partite in diretta",
-      "rust.f1.d": "Il server Rust supporta partite con più domande, tutti i 17 tipi di domanda, la riconnessione dei giocatori, l’accesso al gestore e le immagini generate dall’IA.",
-      "rust.f2.t": "Backend solo Rust",
-      "rust.f2.d": "PostgreSQL salva quiz, account, classi, risultati e temi. I punti di ripristino consentono di recuperare le partite dopo un riavvio.",
-      "rust.f3.t": "Stato del gioco controllato in fase di compilazione",
-      "rust.f3.d": "La macchina di stato del gioco (Lobby → Round → Reveal → Scoreboard) viene controllata in fase di compilazione. Un singolo binario statico, nessun sovraccarico in fase di esecuzione.",
-      "rust.f4.t": "Protocollo cablato tipizzato",
-      "rust.f4.d": "~200 eventi Socket.IO come tipi Rust, ts-rs genera automaticamente le associazioni TypeScript. Rust è la fonte unica della verità — zero divergenza tra i tipi di server e client.",
-      "rust.archTitle": "Tre crate, un binario",
-      "stack.kicker": "Sotto il cofano",
-      "stack.title": "Uno stack moderno e tipizzato",
-      "stack.sub": "Un monorepo pnpm — React + Vite + Tailwind sul front, un server Rust sul back, tipi condivisi validati con Zod, il tutto distribuito come una singola immagine Docker.",
-      "stack.frontend": "Frontend",
-      "stack.backend": "Backend",
-      "stack.tooling": "Strumenti e distribuzione",
-      "feat.kicker": "Pensato per le serate di giochi",
-      "feat.title": "Tutto ciò che serve a un quiz dal vivo",
-      "feat.sub": "Il classico gioco in stile Kahoot, ricostruito attorno a un design piatto color crema — con gamification, squadre, allenamento in solitaria e un'interfaccia completamente personalizzabile.",
-      "feat.f1.t": "Conduttore + telefono, in tempo reale",
-      "feat.f1.d": "Il conduttore apre una partita sul grande schermo e i giocatori entrano con un PIN dal telefono — caselle di risposta colorate con forme, un conto alla rovescia circolare e un podio animato.",
-      "feat.f2.t": "Gamification e trofei",
-      "feat.f2.d": "14 obiettivi, medaglie, serie, coriandoli e suoni, oltre a una galleria di trofei personale e un riepilogo animato dei premi a fine partita.",
-      "feat.f3.t": "Modalità squadra e gioco in solitaria",
-      "feat.f3.d": "Squadre rossa, blu, verde e gialla con una classifica a squadre in tempo reale — oppure allenati da solo su qualsiasi quiz tramite un link in solitaria con la sua cronologia dei punteggi.",
-      "feat.f4.t": "Cabina dei temi e skeleton",
-      "feat.f4.d": "Una pagina Design con anteprima dal vivo nel manager — colori, sfondi per ogni vista, logo e raggio. Scarica o carica il tema dell'intera partita come uno skeleton ZIP leggibile da una LLM.",
-      "feat.f5.t": "PWA, vibrazione e offline",
-      "feat.f5.d": "Installabile e pronta per l'offline, con vibrazione opzionale sul telefono dei giocatori per il conto alla rovescia e le risposte — rispettosa del reduced-motion in ogni momento.",
-      "feat.f6.t": "Immagini con IA locale",
-      "feat.f6.d": "Genera le immagini di domande e temi direttamente sul tuo dispositivo con ComfyUI (Z-Image), oppure collega un provider cloud — le chiavi API restano sempre lato server.",
-      "feat.f7.t": "Risultati condivisibili",
-      "feat.f7.d": "Ricche anteprime dei link Open Graph, una pagina dei risultati con inviti a giocare in prima persona, e adesivi del vincitore scaricabili.",
-      "feat.f8.t": "Modalità kiosk proiettore e affidabilità",
-      "feat.f8.d": "Una vista proiettore /display, modalità a bassa latenza, ripristino dopo i crash e riconnessione, e un server MCP per il controllo da strumenti di IA — irrobustita e testata sotto carico fino a 600 giocatori.",
-      "feat.f9.t": "Avatar dei giocatori",
-      "feat.f9.d": "Ogni giocatore riceve un avatar generato con DiceBear — scegli uno stile e rilancia, oppure carica il tuo. Gli avatar fluttuano nella sala d'attesa e compaiono nelle classifiche, sul podio e nei premi.",
-      "feat.f10.t": "Self-hosting con metriche",
-      "feat.f10.d": "L’immagine Docker include un controllo di operatività. Le metriche Prometheus e i log del server aiutano a monitorare le partite in diretta.",
-      "feat.f11.t": "Editor di quiz integrato",
-      "feat.f11.d": "Crea quiz nel manager: diversi tipi di domanda, un selettore di media per le immagini e un catalogo di quiz importabile — senza dover smanettare con il JSON.",
-      "feat.f12.t": "Parla la tua lingua",
-      "feat.f12.d": "Interfaccia completa in inglese, tedesco, cinese, spagnolo, francese e italiano con cambio istantaneo — ogni giocatore e conduttore usa la propria lingua.",
-      "feat.f14.t": "Modalità classe per le scuole",
-      "feat.f14.d": "Una modalità insegnante opzionale: crea classi, gestisci l'elenco degli studenti, assegna a ogni studente un proprio PIN e assegna quiz a una classe con scadenze, limiti di tentativi e risultati pseudonimi basati sulla privacy.",
-      "modes.kicker": "Comunque tu voglia giocare",
-      "modes.title": "Modalità e tipi di domanda",
-      "modes.alltypes": "17 tipi di domanda: scelta singola, vero/falso, cursore, scelta multipla, risposta digitata, costruzione di frasi, input matematico, parti del discorso, ordinamento, completamento, abbinamento e punto su un’immagine. Cinque formati senza punteggio: sondaggio, nuvola di parole, raccolta di idee, grado di fiducia nella risposta e microlezione.",
-      "modes.m1.t": "Classica",
-      "modes.m1.d": "Conduci sul grande schermo.",
-      "modes.m2.t": "Squadra",
-      "modes.m2.d": "Rossa contro blu contro verde contro gialla.",
-      "modes.m3.t": "Link in solitaria",
-      "modes.m3.d": "Allenati o condividi un quiz.",
-      "modes.q1.t": "Scelta multipla",
-      "modes.q1.d": "Tocca una forma colorata per rispondere.",
-      "modes.q2.t": "Risposta da digitare",
-      "modes.q2.d": "Scrivila con la tastiera.",
-      "modes.q3.t": "Cursore",
-      "modes.q3.d": "Trascina fino al numero più vicino.",
-      "modes.q4.t": "Costruttore di frasi",
-      "modes.q4.d": "Tocca i frammenti di parole nell'ordine giusto.",
-      "cta.title": "Self-hosting con Docker Compose",
-      "cta.sub": "Segui la guida per configurare PostgreSQL, il primo account amministratore e un proxy inverso. Poi avvia i servizi con Docker Compose.",
-      "cta.btn": "Leggi la guida al self-hosting",
-      "footer.github": "GitHub",
-      "footer.issues": "Segnala un problema",
-      "footer.license": "Licenza MIT",
-      "show.kicker": "Guardalo in azione",
-      "show.title": "Una piattaforma di quiz dal vivo completa, non una demo",
-      "show.r1.h": "Entra in pochi secondi",
-      "show.r1.p": "Tu conduci sul grande schermo; i giocatori scansionano un QR code o digitano il PIN e giocano dai propri telefoni — niente app, niente registrazione. Testato con centinaia di giocatori.",
-      "show.r1.alt": "Una lobby con PIN, codice QR e avatar dei giocatori",
-      "show.r2.h": "Rispondi, poi vedi la distribuzione",
-      "show.r2.p": "Quattro tessere di risposta per colore e forma e un timer dal vivo su ogni telefono — poi tutta la sala vede la distribuzione delle risposte sul grande schermo.",
-      "show.r2.alt": "Una domanda dal vivo con la distribuzione delle risposte sullo schermo del presentatore",
-      "show.r3.h": "Gamification che lascia il segno",
-      "show.r3.p": "Classifiche dal vivo con animazioni di sorpasso, 14 obiettivi, medaglie, serie e suono — più una galleria di trofei personale che conservi tra una partita e l'altra.",
-      "show.r3.alt": "Una classifica dal vivo con punti, distintivi di serie e cambi di posizione",
-      "show.r4.h": "Un finale di coriandoli",
-      "show.r4.p": "Ogni partita si chiude su un podio animato dei vincitori — coriandoli, medaglie e adesivi del vincitore condivisibili con un tocco.",
-      "show.r4.alt": "Un podio dei vincitori animato sotto una pioggia di coriandoli, con medaglie, punti e classifica",
-      "show.r5.h": "Classifiche e premi",
-      "show.r5.p": "Tra una domanda e l'altra, la classifica; alla fine, prima del podio, i premi — primo a rispondere, migliore scalatore, serie più lunga, collezionista di trofei e altro.",
-      "show.r5.alt": "Una schermata dei premi a fine partita",
-      "show.r6.h": "Da solo, quando vuoi",
-      "show.r6.p": "Condividi un link solo e gioca a qualsiasi quiz da solo al tuo ritmo, con la sua cronologia punti — perfetto per esercitarti o giocare in asincrono.",
-      "show.r6.alt": "La schermata di gioco in solitaria con quattro tessere di risposta",
-      "show.r7.h": "Una cabina di regia dei temi dal vivo",
-      "show.r7.p": "Ricolora l'intero gioco nella pagina Design, dietro l'icona a ingranaggio del manager — colori, sfondi per vista, logo, raggio — o carica un tema ZIP « skeleton » scaricabile. ",
-      "show.r7.alt": "La pagina Design del manager con anteprime di accesso, domanda e classifica",
+      "game": "Come si gioca",
+      "manager": "Gestione",
+      "development": "Sviluppo",
+      "language": "Lingua",
+      "headline": "Conduci il tuo quiz dal vivo.",
+      "intro": "Ospita Razzoozle sul tuo server. Mostra le domande sul grande schermo. Ogni partecipante entra con un PIN e risponde dal telefono.",
+      "github": "Vedi su GitHub",
+      "guide": "Installazione",
+      "demo": "Come si gioca",
+      "how": "Trova la risposta sul grande schermo e tocca la stessa forma sul telefono. Quando la barra in alto si riempie, il tempo è scaduto.",
+      "types": "Razzoozle offre sei lingue e 17 tipi di domande, tra cui abbinamenti, risposte brevi e sondaggi.",
+      "presenter": "Il proiettore chiede quale sia la capitale federale della Svizzera e mostra quattro possibili risposte.",
+      "phone": "Il telefono mostra Zurigo, Berna, Ginevra e Basilea con le stesse quattro forme.",
+      "round": "Dalla sala d’attesa al podio",
+      "waitingLabel": "Sala d’attesa",
+      "waiting": "Sei persone sono entrate nel quiz di geografia svizzera con un PIN o un codice QR.",
+      "titleLabel": "Titolo della domanda",
+      "titleScreen": "La seconda di tre domande ha una sola risposta corretta.",
+      "questionLabel": "Domanda",
+      "question": "Quale fiume attraversa il Lago dei Quattro Cantoni? Le opzioni sono Reno, Reuss, Aar e Rodano.",
+      "solutionLabel": "Soluzione",
+      "solution": "Quattro persone su sei hanno scelto il fiume giusto, la Reuss.",
+      "rankingLabel": "Classifica",
+      "ranking": "Lena è in testa con 2.190 punti, seguita da Elif e Noah.",
+      "podiumLabel": "Podio",
+      "podium": "Lena vince con 3.340 punti. Elif arriva seconda e Noah terzo.",
+      "figures": "Raz e Zoo",
+      "feedback": "Scegli Raz o Zoo come avatar. Se rispondi bene, Zoo festeggia sul tuo telefono. Se sbagli, Raz ti mostra la soluzione.",
+      "modes": "Gioca in solitaria o a squadre. Dal vivo puoi scegliere il quiz classico o uno dei tre mondi. Scala una piramide, fuggi dalle profondità marine o partecipa a una battaglia di fiori.",
+      "avatar": "Nella selezione degli avatar Raz indossa un berretto rosso.",
+      "correct": "Zoo festeggia i 1.111 punti guadagnati con la risposta giusta.",
+      "wrong": "Raz fa capolino sopra la risposta corretta, la Reuss.",
+      "first": "Zoo indossa una corona accanto al primo posto di Lena.",
+      "prepare": "Prepara una partita",
+      "manage": "Scegli un quiz e una copertina. Il pannello di gestione mostra i dettagli accanto a ogni elenco. Sul telefono si aprono dal basso.",
+      "managerShot": "A sinistra c’è l’elenco dei quiz, a destra le impostazioni della partita selezionata.",
+      "customise": "Personalizza l’aspetto",
+      "design": "Scegli logo e colore. Controlla l’anteprima per il proiettore e il telefono. Regola il suono, il movimento e la frequenza con cui appaiono i personaggi.",
+      "admin": "Impostazioni dell’aspetto con anteprime per il proiettore e il telefono.",
+      "classes": "Partite dal vivo e compiti",
+      "assign": "Avvia una partita dal vivo o assegna un quiz a una classe come compito. Imposta una scadenza e un limite di tentativi, poi controlla chi ha consegnato.",
+      "start": "Quando tutti sono nella sala d’attesa, chi conduce il quiz può avviare la partita dal vivo.",
+      "stack": "Il client React si collega a un server Rust. PostgreSQL memorizza quiz e risultati.",
+      "tests": "Circa 7.200 test automatici (6.858 per Web e 374 per Common) e 345 verifiche su un server reale.",
+      "changes": "Note di rilascio",
+      "issues": "Segnala un problema",
+      "licence": "Codice con licenza MIT",
+      "fork": "Derivato da Razzia",
+      "close": "Chiudi immagine",
       "agents.kicker": "Costruito dall'IA",
       "agents.title": "Sviluppo agentico",
       "agents.sub": "Razzoozle è sviluppato quasi interamente da agenti di codifica IA, diretti da una persona. Modelli di diversi fornitori lo costruiscono, lo testano e lo revisionano insieme.",
@@ -1751,190 +829,43 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "agents.local.role": "OpenVINO su Intel Arc",
       "agents.playwright.name": "Playwright",
       "agents.playwright.role": "Test end-to-end di partite intere",
-      "agents.note": "Una persona stabilisce la direzione e decide su design e versioni. Le modifiche più grandi di un modello vengono revisionate da un modello di un altro fornitore, e i test devono passare prima di una versione.",
-      "demo.kicker": "Provalo ora",
-      "demo.title": "Guarda come si gioca",
-      "demo.desc": "Passa il mouse sulla demo per avviare il timer del conto alla rovescia — guarda lo schermo del presentatore rivelare la risposta sul grande display mentre il telefono blocca la risposta del giocatore.",
-      "demo.alt": "Demo di gioco interattiva che mostra lo schermo del presentatore e il telefono del giocatore fianco a fianco con conto alla rovescia della risposta",
-      "demo.progress": "Domanda 1 di 6",
-      "demo.question": "Quale pianeta è il più grande del nostro sistema solare?",
-      "demo.points": "420 punti",
-      "demo.a1": "Giove",
-      "demo.a2": "Marte",
-      "demo.a3": "Venere",
-      "demo.a4": "Mercurio",
-      "footer.note": "Gratuito e open-source sotto la Licenza MIT. Fai self-hosting. Un fork amichevole di <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Senza alcun legame con Kahoot!®"
+      "agents.note": "Una persona stabilisce la direzione e decide su design e versioni. Le modifiche più grandi di un modello vengono revisionate da un modello di un altro fornitore, e i test devono passare prima di una versione."
     }
-  };
-
-  var SUPPORTED = ["en", "de", "zh", "es", "fr", "it"];
-  var current = "en";
-
-  function pickInitial() {
-    try {
-      var q = new URLSearchParams(window.location.search).get("lang");
-      if (q && SUPPORTED.indexOf(q) !== -1) return q;
-    } catch (e) {}
-    var nav = (navigator.language || navigator.userLanguage || "en").toLowerCase();
-    if (nav.indexOf("de") === 0) return "de";
-    if (nav.indexOf("zh") === 0) return "zh";
-    if (nav.indexOf("es") === 0) return "es";
-    if (nav.indexOf("fr") === 0) return "fr";
-    if (nav.indexOf("it") === 0) return "it";
-    return "en";
   }
+
+  const language = document.querySelector("select")
+  const supported = lang => Object.hasOwn(I18N, lang)
+  const initial = [new URLSearchParams(location.search).get("lang"), navigator.language.split("-")[0]].find(supported)
 
   function apply(lang) {
-    if (SUPPORTED.indexOf(lang) === -1) lang = "en";
-    current = lang;
-    var dict = I18N[lang];
-    document.documentElement.setAttribute("lang", lang === "zh" ? "zh-Hans" : lang);
-    var nodes = document.querySelectorAll("[data-i18n]");
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      var key = el.getAttribute("data-i18n");
-      var val = dict[key];
-      if (val == null) continue;
-      var attr = el.getAttribute("data-i18n-attr");
-      if (attr) {
-        el.setAttribute(attr, val);
-      } else if (el.hasAttribute("data-i18n-html")) {
-        el.innerHTML = val;
-      } else {
-        el.textContent = val;
-      }
-    }
-    var btns = document.querySelectorAll(".lang-switch button");
-    for (var j = 0; j < btns.length; j++) {
-      btns[j].setAttribute("aria-pressed", btns[j].getAttribute("data-lang") === lang ? "true" : "false");
+    document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang
+    language.value = lang
+    for (const node of document.querySelectorAll("[data-i18n]")) {
+      const text = I18N[lang][node.dataset.i18n]
+      if (node.dataset.attr) node.setAttribute(node.dataset.attr, text)
+      else node.textContent = text
     }
   }
 
-  document.querySelector(".lang-switch").addEventListener("click", function (ev) {
-    var b = ev.target.closest("button[data-lang]");
-    if (!b) return;
-    var lang = b.getAttribute("data-lang");
-    apply(lang);
-    try {
-      var url = new URL(window.location.href);
-      url.searchParams.set("lang", lang);
-      history.replaceState(null, "", url.href);
-    } catch (e) {}
-  });
+  apply(initial || "en")
+  language.addEventListener("change", () => {
+    apply(language.value)
+    const url = new URL(location.href)
+    url.searchParams.set("lang", language.value)
+    history.replaceState(null, "", url)
+  })
 
-  apply(pickInitial());
-})();
+  const preview = document.querySelector("dialog")
+  preview.querySelector("button").addEventListener("click", () => preview.close())
+  for (const link of document.querySelectorAll(".shot")) {
+    link.addEventListener("click", event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !preview.showModal) return
+      event.preventDefault()
+      preview.querySelector("img").src = link.href
+      preview.querySelector("strong").textContent = link.querySelector("img").alt
+      preview.showModal()
+    })
+  }
 </script>
-
-<script>
-(function(){
-  var d=document, root=d.documentElement;
-  root.classList.add('js');
-  var rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var targets = d.querySelectorAll('.hero .stat, .section-head, .feature, .logo-card, .showcase-row, .mode-card, .rust-item, .rust-visual');
-  targets.forEach(function(el,i){ el.setAttribute('data-reveal',''); el.style.transitionDelay = Math.min((i%8)*45,320)+'ms'; });
-  if (rm || !('IntersectionObserver' in window)) { targets.forEach(function(el){ el.classList.add('in'); }); }
-  else {
-    var io = new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } }); }, {rootMargin:'0px 0px -8% 0px', threshold:0.08});
-    targets.forEach(function(el){ io.observe(el); });
-  }
-  var site = d.querySelector('.site');
-  if (site){ var onScroll=function(){ site.classList.toggle('scrolled',(window.scrollY||window.pageYOffset)>8); }; addEventListener('scroll',onScroll,{passive:true}); onScroll(); }
-})();
-</script>
-
-
-<script>
-(function(){
-  "use strict";
-  var demoContainer = document.querySelector('.demo-container');
-  var timerBadge = document.querySelector('.demo-timer-badge .value');
-  var timerLabel = document.querySelector('.demo-timer-badge .label');
-  var tiles = document.querySelectorAll('.demo-tile');
-  var answerBtns = document.querySelectorAll('.demo-answer-btn');
-  var isReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  var state = { active: false, elapsed: 0, intervalId: null };
-
-  function resetDemo() {
-    state.active = false;
-    state.elapsed = 0;
-    if (state.intervalId) { clearInterval(state.intervalId); state.intervalId = null; }
-    
-    timerBadge.textContent = '15';
-    timerLabel.textContent = 's';
-    document.querySelector('.demo-timer-badge').style.setProperty('--timer-percent', '100');
-    
-    tiles.forEach(function(t) { t.classList.remove('revealed-correct', 'revealed-wrong'); });
-    answerBtns.forEach(function(b) { b.classList.remove('locked-in'); });
-  }
-
-  function startDemo() {
-    if (state.active) return;
-    state.active = true;
-    state.elapsed = 0;
-    
-    resetDemo();
-    
-    if (isReducedMotion) {
-      state.elapsed = 15;
-      updateUI();
-      revealAnswer();
-      return;
-    }
-
-    state.intervalId = setInterval(function() {
-      state.elapsed++;
-      updateUI();
-      
-      if (state.elapsed === 8) { showLockedIn(); }
-      if (state.elapsed >= 15) {
-        clearInterval(state.intervalId);
-        state.intervalId = null;
-        revealAnswer();
-      }
-    }, 1000);
-  }
-
-  function updateUI() {
-    var remaining = Math.max(0, 15 - state.elapsed);
-    timerBadge.textContent = remaining.toString();
-    var percent = (remaining / 15) * 100;
-    document.querySelector('.demo-timer-badge').style.setProperty('--timer-percent', percent.toString());
-  }
-
-  function showLockedIn() {
-    // Jupiter is answer 1 (first tile/button)
-    answerBtns[0].classList.add('locked-in');
-  }
-
-  function revealAnswer() {
-    // Reveal on presenter: Jupiter (answer 1) is correct, others dim
-    tiles[0].classList.add('revealed-correct');
-    tiles[1].classList.add('revealed-wrong');
-    tiles[2].classList.add('revealed-wrong');
-    tiles[3].classList.add('revealed-wrong');
-    
-    // Update phone: show points popup (in this case just the locked-in state)
-    answerBtns[0].classList.add('locked-in');
-  }
-
-  demoContainer.addEventListener('mouseenter', function() { startDemo(); });
-  demoContainer.addEventListener('mouseleave', function() { resetDemo(); });
-  demoContainer.addEventListener('focus', function() { startDemo(); });
-  demoContainer.addEventListener('blur', function() { resetDemo(); });
-
-  // Touch support
-  var touchStarted = false;
-  demoContainer.addEventListener('touchstart', function() {
-    if (!touchStarted) {
-      touchStarted = true;
-      startDemo();
-      setTimeout(function() { touchStarted = false; }, 300);
-    }
-  }, {passive: true});
-})();
-</script>
-
 </body>
 </html>
