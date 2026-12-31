@@ -15,14 +15,15 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 const itemClass =
-  "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-muted outline-none data-highlighted:bg-surface-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary"
+  "flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm text-ink-muted outline-none data-highlighted:bg-surface-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary"
 
 // Exports what is on screen: hidden names are missing from the files as well.
-const ResultExportMenu = () => {
+const ResultExportMenu = ({ textAction = false }: { textAction?: boolean }) => {
   const { result, players, showNames, playerAwards } = useResultModal()
   const { t } = useTranslation()
   const [separator, setSeparator] = useState(readCsvSeparator)
   const [open, setOpen] = useState(false)
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
 
   // Dialog and menu bring different versions of the Radix layer, so the dialog
   // would take Escape for itself. Same way out as in OverflowMenu.
@@ -93,18 +94,19 @@ const ResultExportMenu = () => {
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen}>
       <DropdownMenu.Trigger asChild>
-        <Button type="button" variant="secondary" size="sm">
+        <Button ref={setTrigger} type="button" variant={textAction ? "ghost" : "secondary"} size="sm"
+          className={textAction ? "px-2 underline decoration-2 underline-offset-4" : "rounded-sm"}>
           <span>{t("manager:resultView.export")}</span>
           <ChevronDown aria-hidden />
         </Button>
       </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
+      <DropdownMenu.Portal container={open ? trigger?.closest<HTMLElement>('[role="dialog"]') : undefined}>
         <DropdownMenu.Content
           align="end"
           sideOffset={4}
           collisionPadding={8}
-          // Portaled out of the dialog: re-pin the console tokens.
-          className="console-shell console-scroll animate-menu-in z-60 max-h-(--radix-dropdown-menu-content-available-height) min-w-52 overflow-y-auto rounded-theme border-2 border-hairline bg-surface p-0.75"
+          // Re-pin the console tokens for the desktop column's portal.
+          className="workspace console-shell console-scroll animate-menu-in z-60 max-h-(--radix-dropdown-menu-content-available-height) min-w-52 overflow-y-auto rounded-sm border-2 border-ink bg-surface p-1"
         >
           <DropdownMenu.Item className={itemClass} onSelect={exportTable}>
             {t("manager:resultView.exportTable")}

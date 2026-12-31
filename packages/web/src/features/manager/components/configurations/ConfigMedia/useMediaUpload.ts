@@ -86,7 +86,9 @@ export const useMediaUpload = (
               : message,
           )
         } else {
-          toast.success(t("manager:media.uploaded"))
+          const message = t("manager:media.uploaded")
+          toast.success(accepted.length === files.length ? message
+            : `${message} · ${accepted.map(file => file.name).join(", ")}`)
         }
       },
     )

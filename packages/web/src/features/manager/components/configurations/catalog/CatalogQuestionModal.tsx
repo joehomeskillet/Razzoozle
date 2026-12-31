@@ -94,7 +94,7 @@ const CatalogQuestionDialog = ({
             event.preventDefault()
             opener?.focus()
           }}
-          className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog overflow-hidden wrap-anywhere rounded-theme border-2 border-hairline bg-surface dialog-sized dialog-l"
+          className="console-shell workspace fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog overflow-hidden wrap-anywhere rounded-sm border-2 border-ink bg-surface dialog-sized dialog-l"
         >
           <header className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-4 py-3 sm:px-6">
             <div className="min-w-0 flex-1">

@@ -355,8 +355,9 @@ for (const viewport of [{ width: 320, height: 568 }, ...VIEWPORTS, ...COMPACT_JO
       expect(bounds.height).toBeGreaterThanOrEqual(TOUCH)
       expect(bounds.x).toBeGreaterThanOrEqual(0)
       expect(bounds.right).toBeLessThanOrEqual(viewport.width)
-      expect(bounds.y).toBeGreaterThanOrEqual((await box(pin)).bottom)
-      expect(bounds.bottom).toBeLessThanOrEqual(viewport.height)
+      // The figures leave for the message, and the form moves to the middle meanwhile.
+      await expect.poll(async () => (await box(retry)).y - (await box(pin)).bottom).toBeGreaterThanOrEqual(0)
+      expect((await box(retry)).bottom).toBeLessThanOrEqual(viewport.height)
       await shoot(page, `pin-timeout-${size}-${language}`)
       await retry.press("Enter")
       await expect(first).toBeFocused()

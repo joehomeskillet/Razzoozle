@@ -6,9 +6,10 @@
 
 ## Pages
 - **Design manifesto** ([English](design/MANIFEST.md) · [Deutsch](design/MANIFEST.de.md)) — how the phone, projector and Manager work together
+- **[Manager workspace](design/MANAGER_WORKSPACE.md)** — My quizzes, game preparation, cover images and list details
 - **[Self-Hosting](Self-Hosting.md)** — Docker, reverse proxy, beamer kiosk, environment variables
 - **[Configuration](Configuration.md)** — game settings in the manager UI and PostgreSQL `games_config`, quizzes, question types
-- **[Theming](Theming.md)** — the Design tab (logo, main colour, sound, motion), local AI imagery
+- **[Theming](Theming.md)** — Design settings (logo, main colour, sound, motion), local AI imagery
 - **[Raz and Zoo](design/CHARACTER_SYSTEM.md)** — character artwork, placement, theme modes and pose workflow
 
 ## At a glance

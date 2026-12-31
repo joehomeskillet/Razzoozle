@@ -19,6 +19,7 @@ const ui = vi.hoisted(() => ({
   views: {} as Record<string, { active: boolean; onClick: () => void }>,
   assignments: vi.fn(() => null),
   toggleAll: () => {},
+  toggleBulk: () => {},
   search: (_value: string) => {},
   selectedCount: 0,
   bulkTitle: "",
@@ -59,7 +60,7 @@ vi.mock("@razzoozle/web/components/manager/InlineNotice", () => ({
 vi.mock("react-i18next", async () => (await import("./testHarness")).i18n)
 vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness")).toast }))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
-  useConfig: () => ({ results: ui.results, klassenEnabled: ui.klassenEnabled }),
+  useConfig: () => ({ quizz: [], results: ui.results, klassenEnabled: ui.klassenEnabled }),
 }))
 vi.mock("@razzoozle/web/features/manager/contexts/select-console-tab", () => ({
   useSelectConsoleTab: () => ui.selectConsoleTab,
@@ -85,6 +86,12 @@ vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({
   },
 }))
 vi.mock("@razzoozle/web/components/DateInput", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/Button", () => ({
+  default: (props: { "aria-expanded"?: boolean; onClick: () => void }) => {
+    if (props["aria-expanded"] !== undefined) ui.toggleBulk = props.onClick
+    return null
+  },
+}))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({
   default: ({ action }: { action: ReactNode }) => action,
 }))
@@ -96,20 +103,25 @@ vi.mock("@razzoozle/web/components/manager/FilterPill", () => ({
 }))
 vi.mock("./assignments/AssignmentList", () => ({ default: ui.assignments }))
 vi.mock("@razzoozle/web/features/manager/components/ResultModal", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/console/workspace", () => ({
+  WorkspacePage: ({ children }: { children: ReactNode }) => children,
+  WorkspaceList: ({ children }: { children: ReactNode }) => children,
+  WorkspaceSplit: ({ children }: { children: (open: () => void) => ReactNode }) => children(() => {}),
+  WorkspaceDetail: () => null,
+  CoverImage: () => null,
+  WorkspaceRow: (props: { title: string; multiple: boolean; actions?: typeof ui.rowActions; onSelect: () => void }) => {
+    if (props.multiple) {
+      ui.toggleRow[props.title] = props.onSelect
+      return null
+    }
+    ui.rowActions = props.actions!
+    ui.openRow = props.onSelect
+    return null
+  },
+}))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
   EmptyState: (props: { action?: { label: string; onClick: () => void } }) => {
     ui.emptyAction = props.action
-    return null
-  },
-  ListRow: (props: {
-    actions: typeof ui.rowActions
-    onClick: () => void
-    title: string
-    selection: { props: { onChange: () => void } }
-  }) => {
-    ui.toggleRow[props.title] = props.selection.props.onChange
-    ui.rowActions = props.actions
-    ui.openRow = props.onClick
     return null
   },
   SearchField: (props: { onChange: (value: string) => void }) => {
@@ -123,8 +135,10 @@ vi.mock("motion/react", () => ({
 }))
 
 const ids = (from: number, to: number) => results.slice(from, to).map(({ id }) => id)
+const enterBulk = () => act(async () => ui.toggleBulk())
 
 const deleteAll = async () => {
+  await enterBulk()
   await act(async () => ui.toggleAll())
   await act(async () => ui.dialogs["manager:result.bulkDeleteTitle"]())
 }
@@ -151,6 +165,7 @@ it("switches to assignments with class management on and keeps game selection on
   await mount(<ConfigResults />)
   expect(ui.views["manager:assignments.gamesTab"]?.active).toBe(true)
   expect(ui.assignments).not.toHaveBeenCalled()
+  await enterBulk()
   await act(async () => ui.toggleRow["Quiz 1"]())
   await act(async () => ui.views["manager:assignments.listTitle"].onClick())
   expect(ui.assignments).toHaveBeenCalled()
@@ -170,20 +185,20 @@ it("routes from the empty state to the play tab", async () => {
   expect(ui.selectConsoleTab).toHaveBeenCalledExactlyOnceWith("play")
 })
 
-it("previews five of six selected results with dates and the remaining count", async () => {
+it("lists all selected results with their dates", async () => {
+  await enterBulk()
   await act(async () => {
     for (const result of results.slice(1, 7)) ui.toggleRow[result.subject]()
   })
   await act(async () => ui.openBulk())
   const html = renderToStaticMarkup(ui.description)
-  for (const result of results.slice(1, 6)) expect(html).toContain(`${result.subject} · `)
+  for (const result of results.slice(1, 7)) expect(html).toContain(`${result.subject} · `)
   expect(html).not.toContain("Quiz 0")
-  expect(html).not.toContain("Quiz 6")
   expect(html).toContain("2026")
-  expect(html).toContain("manager:bulk.andNMore=1")
 })
 
 it("keeps hidden results selected and names all of them before deleting", async () => {
+  await enterBulk()
   for (const name of ["Quiz 1", "Quiz 2"]) await act(async () => ui.toggleRow[name]())
   await act(async () => ui.search("Quiz 24"))
   expect(ui.selectedCount).toBe(2)
@@ -205,11 +220,22 @@ it("keeps hidden results selected and names all of them before deleting", async 
 })
 
 it("asks for the phrase when all results are selected, also behind a filter", async () => {
+  await enterBulk()
   await act(async () => ui.toggleAll())
   await act(async () => ui.search("Quiz 24"))
   await act(async () => ui.openBulk())
   expect(ui.bulkTitle).toBe("manager:result.bulkDeleteTitle=250")
   expect(ui.confirmDisabled).toBe(true)
+})
+
+it.each([19, 20])("sets the confirmation threshold when deleting all %i results", async (count) => {
+  await unmount()
+  ui.results = results.slice(0, count)
+  await mount(<ConfigResults />)
+  await enterBulk()
+  await act(async () => ui.toggleAll())
+  await act(async () => ui.openBulk())
+  expect(ui.confirmDisabled).toBe(count === 20)
 })
 
 it("deletes 250 results in blocks of at most 200", async () => {
@@ -241,6 +267,19 @@ it("shows a server error and unlocks the delete button", async () => {
   expect(ui.bulkDisabled).toBe(false)
 })
 
+it("drops the 200 confirmed results even when the config refresh is delayed", async () => {
+  await unmount()
+  ui.results = results.slice(0, 201)
+  await mount(<ConfigResults />)
+  await deleteAll()
+  expect(sent(EVENTS.RESULTS.BULK_DELETE)).toEqual([{ ids: ids(0, 200) }])
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ids(0, 200), failed: [] })
+  expect(sent(EVENTS.RESULTS.BULK_DELETE)).toEqual([{ ids: ids(0, 200) }, { ids: ["r200"] }])
+  await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:results.bulkFailed")
+  expect(ui.selectedCount).toBe(1)
+  expect(toast.success).not.toHaveBeenCalled()
+})
+
 it("reports a missing result read without ending the pending delete block", async () => {
   await act(async () => ui.openRow())
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["r249"])
@@ -263,8 +302,6 @@ it("reports a read without a reply and lets the row be opened again", async () =
   await act(async () => ui.openRow())
   await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
-  expect(ui.bulkDisabled).toBe(false)
-
   await act(async () => ui.openRow())
   await setConnected(true)
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["r249", "r249"])

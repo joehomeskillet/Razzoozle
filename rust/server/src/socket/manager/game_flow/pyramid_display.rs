@@ -625,6 +625,7 @@ mod tests {
                 questions: vec![question],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);

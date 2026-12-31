@@ -12,7 +12,6 @@ import UserManagementRow from "./users/UserManagementRow"
 
 const rows = vi.hoisted(() => [] as Array<{
   actions: Array<{ key: string; icon: unknown }>
-  overflow?: ReactElement<{ actions?: Array<{ key: string; icon: unknown }> }>
 }>)
 
 const form = vi.hoisted(() => ({
@@ -44,7 +43,16 @@ vi.mock(
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
-vi.mock("@razzoozle/web/features/game/stores/manager", () => ({ useManagerStore: () => ({}) }))
+vi.mock("@razzoozle/web/features/game/stores/manager", () => ({ useManagerStore: () => ({ role: "admin" }) }))
+const stopIcon = vi.hoisted(() => vi.fn())
+vi.mock("../console/workspace", async importOriginal => ({
+  ...await importOriginal<typeof import("../console/workspace")>(),
+  WorkspaceSplit: ({ detail }: { detail: ReactElement }) => detail,
+  WorkspaceDetail: ({ danger }: import("../console/workspace").WorkspaceDetailProps) => {
+    stopIcon(danger?.icon)
+    return null
+  },
+}))
 vi.mock("@razzoozle/web/features/manager/contexts/active-console-tab", () => ({
   useActiveConsoleTab: () => "running",
 }))
@@ -105,30 +113,21 @@ describe("console row actions", () => {
     await reply(EVENTS.MANAGER.GAMES_DATA, [
       { gameId: "g1", inviteCode: "1234", subject: "Quiz", playerCount: 0, started: true, managerConnected: true },
     ])
-    expect(rows.at(-1)?.actions.find((action) => action.key === "end")?.icon).toBe(CircleStop)
+    expect(stopIcon).toHaveBeenCalledWith(CircleStop)
   })
 
-  it.each([true, false])("keeps only reset inline and moves copy/toggle/delete into the overflow menu when active is %s", (active) => {
-    rows.length = 0
-    renderToStaticMarkup(
+  it.each([true, false])("shows the status and keeps account actions in the details when active is %s", (active) => {
+    const html = renderToStaticMarkup(
       <UserManagementRow
         user={{ id: 2, username: "ben", role: "user", active, created_at: "2026-01-01" }}
         isSelected={false}
-        onToggleSelect={vi.fn()}
-        isPending={false}
-        busy={false}
-        currentUsername="ada"
-        onToggleActive={vi.fn()}
-        onCopyUser={vi.fn()}
-        onOpenResetPassword={vi.fn()}
-        onOpenDelete={vi.fn()}
+        isSelf={false}
+        multiple={false}
+        onSelect={vi.fn()}
       />,
     )
-    const lastRow = rows.at(-1)
-    expect(lastRow?.actions.map((action) => action.key)).toEqual(["reset"])
-    const overflowActions = lastRow?.overflow?.props.actions ?? []
-    expect(overflowActions.map((action) => action.key)).toEqual(["copy", "toggle", "delete"])
-    const icon = overflowActions.find((action) => action.key === "toggle")?.icon
-    expect((icon as { displayName?: string }).displayName).toBe("Power")
+    expect(html).toContain(active ? "manager:users.active" : "manager:users.disabledStatus")
+    expect(html).toContain('aria-pressed="false"')
+    expect(html.split("<button")).toHaveLength(2)
   })
 })

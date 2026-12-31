@@ -10,7 +10,6 @@ import { PhonePreview } from "@razzoozle/web/features/quizz/preview/PhonePreview
 import { previewPayload } from "@razzoozle/web/features/submission/SubmitPage/localPreview"
 import { isSubmitType } from "@razzoozle/web/features/submission/SubmitPage/submitSteps"
 import { solutionLine } from "@razzoozle/web/features/quizz/components/QuestionPreview"
-import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import clsx from "clsx"
 import { Check, Clock, Timer } from "lucide-react"
 import { useMemo, useRef } from "react"
@@ -18,7 +17,7 @@ import { useTranslation } from "react-i18next"
 
 // Read-only render of the full question for the moderator to vet correctness.
 // Manager-auth only — showing the solution(s) is intended here.
-export const SubmissionQuestionView = ({ question }: { question: Question }) => {
+export const SubmissionQuestionView = ({ question, showQuestion = true }: { question: Question; showQuestion?: boolean }) => {
   const { t } = useTranslation("quizz")
 
   const type = question.type ?? "choice"
@@ -34,15 +33,8 @@ export const SubmissionQuestionView = ({ question }: { question: Question }) => 
   const sequence = type === "sequencing" || type === "mathematik" ? solutionLine(question, t) : undefined
 
   return (
-    <div className="mt-3 space-y-3 rounded-lg bg-surface-2 p-3">
-      {/* Type badge */}
-      <Badge>{t(TYPE_META_BY_ID[type]?.labelKey ?? "quizz:type.unknown")}</Badge>
-
-      {payload ? (
-        <div className="flex justify-center">
-          <PhonePreview payload={payload} title={t("submit:form.preview")} />
-        </div>
-      ) : <p className="font-semibold wrap-anywhere hyphens-auto text-ink"><RichText text={question.question} /></p>}
+    <div className="space-y-3">
+      {showQuestion && !payload && <p className="font-semibold wrap-anywhere hyphens-auto text-ink"><RichText text={question.question} /></p>}
 
       {pinImage ? (
         <div ref={pinFrame} className="relative aspect-video w-full overflow-hidden rounded-lg bg-surface">
@@ -96,7 +88,7 @@ export const SubmissionQuestionView = ({ question }: { question: Question }) => 
       {/* Answer grid with the correct option(s) highlighted. Unscored types
           have no correct answer. Console tokens only, no game colors. */}
       {!isSlider && !isTypeAnswer && (question.answers?.length ?? 0) > 0 && (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2">
           {(question.answers ?? []).map((answer, ai) => {
             const correct = isScored && solutions.includes(ai)
 
@@ -104,18 +96,18 @@ export const SubmissionQuestionView = ({ question }: { question: Question }) => 
               <div
                 key={ai}
                 className={clsx(
-                  "flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium",
+                  "flex items-center gap-2 rounded-sm px-3 py-2 text-sm font-medium",
                   correct
                     ? "bg-status-online-bg text-status-online-text"
-                    : "bg-surface text-ink",
+                    : "bg-surface-2 text-ink",
                 )}
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-surface-4 text-xs font-semibold text-ink">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-surface-4 text-xs font-semibold text-ink">
                   {ANSWERS_LABELS[ai % ANSWERS_LABELS.length]}
                 </span>
                 <span className="min-w-0 flex-1 break-words"><RichText text={answer} /></span>
                 {correct && (
-                  <Check className="size-5 shrink-0" aria-hidden />
+                  <Check className="size-4 shrink-0" strokeWidth={4} aria-hidden />
                 )}
               </div>
             )
@@ -173,6 +165,14 @@ export const SubmissionQuestionView = ({ question }: { question: Question }) => 
           {t("manager:submissions.cooldownSuffix")}
         </span>
       </div>
+      {payload && (
+        <details>
+          <summary className="min-h-11 cursor-pointer py-3 underline decoration-2 underline-offset-4">{t("submit:form.preview")}</summary>
+          <div className="flex justify-center">
+            <PhonePreview payload={payload} title={t("submit:form.preview")} />
+          </div>
+        </details>
+      )}
     </div>
   )
 }

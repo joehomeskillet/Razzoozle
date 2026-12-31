@@ -201,14 +201,14 @@ test.describe("real manager routes", () => {
     { width: 390, height: 844 },
     { width: 1366, height: 768 },
   ]) {
-    test(`occupied users route keeps the notice and the M dialog row at ${viewport.width}x${viewport.height}`, async ({
+    test(`users workspace keeps the notice and the M dialog row at ${viewport.width}x${viewport.height}`, async ({
       page,
     }) => {
       await openRoute(page, "/manager/config/users", viewport)
       await expect(page.getByTestId("users-create-btn")).toBeVisible()
       const notice = await showNotice(page)
-      const footer = await boxOf(page, page.getByTestId("console-action-footer-host"))
-      expect(notice.y + notice.height).toBeLessThanOrEqual(footer.y + 0.5)
+      await expect(page.getByTestId("console-action-footer-host")).toBeHidden()
+      expect(overlaps(notice, await boxOf(page, page.getByTestId("users-create-btn")))).toBe(false)
       await clickUnderNotice(page)
 
       await page.getByTestId("users-create-btn").click()

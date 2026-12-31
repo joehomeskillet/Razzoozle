@@ -446,6 +446,7 @@ mod tests {
             questions: vec![question],
             archived: None,
             theme_id: None,
+            cover: None,
         }
     }
 

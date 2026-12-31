@@ -82,7 +82,7 @@ export const QuizEditorSession = ({ initialId, openDraft, onOpenDraft, draftGuar
             headline={t(error ?? "quizz:editor.offline")}
             action={{
               label: t("common:back"),
-              onClick: () => void navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } }),
+              onClick: () => void navigate({ to: "/manager/config/$tab", params: { tab: "play" } }),
             }}
           />
         ) : <Loader className="max-h-23 text-ink-muted" />}

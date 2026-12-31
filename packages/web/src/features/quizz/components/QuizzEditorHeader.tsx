@@ -12,6 +12,8 @@ import Loader from "@razzoozle/web/components/Loader"
 import { useSocket, type SocketContextValue } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useAckQueue } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import TemplateSaveDialog from "@razzoozle/web/features/manager/components/templates/TemplateSaveDialog"
+import { quizCoverUrl } from "@razzoozle/web/features/characters/art/cover"
+import { MediaDialog } from "./MediaDialog"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor, type QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
@@ -138,7 +140,7 @@ const editorField = (question: Question, { path, message }: FieldError, compacte
 // Use the same projection for saving and for rechecking edited cards. Pending
 // entries and stale tokens have more specific errors than the wire schema.
 export const validateEditorQuiz = <T extends Question>(
-  quiz: { subject: string; themeId: string; questions: T[] }, replay = false,
+  quiz: { subject: string; themeId: string; cover?: string; questions: T[] }, replay = false,
 ) => {
   const errors = new Map<number, FieldError>()
   const completed = quiz.questions.map((original, index) => {
@@ -231,7 +233,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
   onPreview: () => void
 }) => {
   const {
-    quizzId, updatedAt, subject, setSubject, themeId,
+    quizzId, updatedAt, subject, setSubject, themeId, cover, isManager,
     questions, currentQuestion, setCurrentIndex, updateQuestionById, isDirty, createSnapshot, markSaved, undo,
   } = useQuizzEditor()
   const {
@@ -256,7 +258,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
   // An object, so that the same mistake in a second save moves the focus again.
   const [subjectError, setSubjectError] = useState<{ message: string } | null>(null)
   const [dialog, setDialog] = useState<"conflict" | "deleted" | null>(null)
-  const [panel, setPanel] = useState<"options" | "template" | null>(null)
+  const [panel, setPanel] = useState<"options" | "template" | "cover" | null>(null)
   const [templateQuestions, setTemplateQuestions] = useState<Question[]>([])
   const [deletedId, setDeletedId] = useState<string | null>(null)
   const pending = useRef<SaveRequest | null>(null)
@@ -397,7 +399,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
 
   /** The quiz ready for the server, or null after leading to its first mistake. */
   const checkQuiz = (
-    quiz: { subject: string; themeId: string; questions: QuestionWithId[] }, resumed = false,
+    quiz: { subject: string; themeId: string; cover?: string; questions: QuestionWithId[] }, resumed = false,
   ) => {
     setSubjectError(null)
     const { result, completed, errors } = validateEditorQuiz(quiz, resumed)
@@ -439,8 +441,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
     const updating = !!quizzId && mode !== "asNew"
     const resumed = templateMode || updating ? null : unconfirmedCreate.current
     // A resumed create repeats exactly what was sent, never the current draft.
-    const clicked: { subject: string; themeId: string; questions: QuestionWithId[] } =
-      resumed ? JSON.parse(resumed.snapshot) : { subject: title, themeId, questions }
+    const clicked: { subject: string; themeId: string; cover?: string; questions: QuestionWithId[] } =
+      resumed ? JSON.parse(resumed.snapshot) : { subject: title, themeId, questions, cover: cover ?? undefined }
     const checked = checkQuiz(clicked, !!resumed)
     if (!checked) {
       blocker.reset?.()
@@ -455,6 +457,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
       subject: clicked.subject,
       questions: checked.questions,
       ...(clicked.themeId ? { themeId: clicked.themeId } : {}),
+      ...(clicked.cover ? { cover: clicked.cover } : {}),
       requestId,
     }
     const baseVersion = draftVersion === undefined ? updatedAt : draftVersion
@@ -472,6 +475,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
           const { category, description, tags } = templateMode.meta
           updateTemplate(templateMode.templateId, {
             name: clicked.subject, category, description, tags, questions: checked.questions,
+            cover,
           }, mode === "overwrite" ? "" : baseVersion ?? null)
             .then((saved) => completeSave(request, undefined, saved?.etag ?? null))
             .catch((error: unknown) => {
@@ -484,6 +488,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
         } else if (updating) {
           const update = {
             ...payload,
+            ...(cover === null ? { cover: null } : {}),
             id: quizzId,
             ...(mode !== "overwrite" && baseVersion ? { expectedUpdatedAt: baseVersion } : {}),
           }
@@ -553,11 +558,11 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
   }, [subjectError])
 
   const handleExit = () => {
-    void navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } })
+    void navigate({ to: "/manager/config/$tab", params: { tab: "play" } })
   }
 
   const openTemplateDialog = () => {
-    const checked = checkQuiz({ subject, themeId, questions })
+    const checked = checkQuiz({ subject, themeId, questions, cover: cover ?? undefined })
     if (checked) setTemplateQuestions(checked.questions)
     setPanel(checked ? "template" : null)
   }
@@ -646,26 +651,41 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
 
       <div className={clsx("flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-line px-3 pt-1 sm:px-4", covered && "hidden")}>
         <h1 className="sr-only">{subject || t("quizz:subjectInputLabel")}</h1>
-        <div className="relative min-w-0 basis-full lg:flex-1 lg:basis-0">
-          <Input
-            id={SUBJECT_INPUT_ID}
-            className={clsx("w-full py-1 text-2xl text-ellipsis", subjectError && "border-status-offline-text")}
-            value={subject}
-            onChange={(event) => {
-              setSubject(event.target.value)
-              setSubjectError(null)
-            }}
-            placeholder={t("quizz:titleQuizzPlaceholder")}
-            aria-label={t("quizz:subjectInputLabel")}
-            aria-invalid={subjectError ? true : undefined}
-            aria-describedby={subjectError ? SUBJECT_ERROR_ID : undefined}
-          />
-          {/* The mistake takes the place of the count, so nothing moves. */}
-          {subjectError ? (
-            <p id={SUBJECT_ERROR_ID} className="mt-0.5 text-sm/4 font-medium text-status-offline-text">{subjectError.message}</p>
-          ) : (
-            <p className="mt-0.5 text-sm/4 text-ink-subtle">{t("manager:templates.questionCount", { count: questions.length })}</p>
+        <div className="flex min-w-0 basis-full items-start gap-2 lg:flex-1 lg:basis-0">
+          {isManager && (
+            <button
+              type="button"
+              id="quiz-cover-trigger"
+              aria-haspopup="dialog"
+              aria-label={t("quizz:cover.change")}
+              title={t("quizz:cover.change")}
+              className="size-11 shrink-0 overflow-hidden rounded-theme border-2 border-ink-subtle bg-surface-2 hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:w-18"
+              onClick={() => setPanel("cover")}
+            >
+              <img className="size-full object-cover" alt="" src={quizCoverUrl(quizzId ?? "", cover ?? undefined)} />
+            </button>
           )}
+          <div className="relative min-w-0 flex-1">
+            <Input
+              id={SUBJECT_INPUT_ID}
+              className={clsx("w-full px-2 py-1 text-2xl text-ellipsis sm:px-3", subjectError && "border-status-offline-text")}
+              value={subject}
+              onChange={(event) => {
+                setSubject(event.target.value)
+                setSubjectError(null)
+              }}
+              placeholder={t("quizz:titleQuizzPlaceholder")}
+              aria-label={t("quizz:subjectInputLabel")}
+              aria-invalid={subjectError ? true : undefined}
+              aria-describedby={subjectError ? SUBJECT_ERROR_ID : undefined}
+            />
+            {/* The mistake takes the place of the count, so nothing moves. */}
+            {subjectError ? (
+              <p id={SUBJECT_ERROR_ID} className="mt-0.5 text-sm/4 font-medium text-status-offline-text">{subjectError.message}</p>
+            ) : (
+              <p className="mt-0.5 text-sm/4 text-ink-subtle">{t("manager:templates.questionCount", { count: questions.length })}</p>
+            )}
+          </div>
         </div>
 
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-2">
@@ -718,6 +738,9 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
         </div>
       )}
 
+      {panel === "cover" && (
+        <MediaDialog quizCover open onOpenChange={(open) => { if (!open) setPanel(null) }} />
+      )}
       {!templateMode && (
         <QuizOptionsDialog
           open={panel === "options"}
@@ -731,6 +754,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard, save
           open={panel === "template"}
           onOpenChange={(open) => { if (!open) setPanel(null) }}
           name={subject}
+          cover={cover ?? undefined}
           questions={templateQuestions}
         />
       )}

@@ -30,6 +30,7 @@ export interface TemplateSaveDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   name: string
+  cover?: string
   questions: Question[]
 }
 
@@ -54,6 +55,7 @@ export function TemplateSaveDialog({
   open,
   onOpenChange,
   name,
+  cover,
   questions,
 }: TemplateSaveDialogProps): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -137,6 +139,7 @@ export function TemplateSaveDialog({
       category: "custom",
       description: "",
       tags: [],
+      cover,
       questions,
     })
     finishSave()
@@ -229,6 +232,7 @@ export function TemplateSaveDialog({
             category: target.category,
             description: target.description,
             tags: target.tags,
+            cover: cover ?? null,
             questions,
           },
           target.revision,

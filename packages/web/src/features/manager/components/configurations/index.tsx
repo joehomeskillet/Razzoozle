@@ -17,7 +17,6 @@ import {
   type TabRule,
 } from "./tabRules"
 import ConfigGameMode from "@razzoozle/web/features/manager/components/configurations/ConfigGameMode"
-import ConfigManageQuizz from "@razzoozle/web/features/manager/components/configurations/ConfigManageQuizz"
 import ConfigMedia from "@razzoozle/web/features/manager/components/configurations/ConfigMedia"
 import ConfigProfile from "@razzoozle/web/features/manager/components/configurations/ConfigProfile"
 import ConfigResults from "@razzoozle/web/features/manager/components/configurations/ConfigResults"
@@ -49,7 +48,6 @@ import {
   Images,
   Library,
   type LucideIcon,
-  ListChecks,
   LogOut,
   Palette,
   Play,
@@ -105,29 +103,18 @@ export type TabDef = TabRule & TabView
 // UI bindings are only needed when the console renders.
 const TAB_VIEWS: Record<(typeof BUILTIN_TAB_RULES)[number]["key"], TabView> = {
   play: {
-    nameKey: "manager:tabs.play",
+    nameKey: "manager:tabs.quiz",
     icon: Play,
     component: ConfigSelectQuizz,
-    actionFooter: "required",
-    // WP wp-ea1a389d5d03 — start-option controls moved into options dialog;
-    // bottom bar order remains Copy, Spieloptionen, Start.
-    actionFooterVariant: "compact",
-  },
-  quiz: {
-    nameKey: "manager:tabs.quizz",
-    icon: ListChecks,
-    component: ConfigManageQuizz,
-    actionFooter: "required",
-    // WP wp-b-1 — Quiz tab migrates to the icon-only ActionFooterCompact
-    // (Create / Import / Open Template). Mirrors the play, catalog and
-    // users tabs in #1045.
-    actionFooterVariant: "compact",
+    actionFooter: "optional",
+    actionFooterReason: "Quiz starts from the details column or the mobile action bar.",
   },
   catalog: {
     nameKey: "manager:tabs.catalog",
     icon: Library,
     component: ConfigCatalog,
-    actionFooter: "required",
+    actionFooter: "none",
+    actionFooterReason: "Create is in the catalog header. Editing and deletion belong to the details or selection.",
     actionFooterVariant: "compact",
   },
   classes: {
@@ -148,7 +135,8 @@ const TAB_VIEWS: Record<(typeof BUILTIN_TAB_RULES)[number]["key"], TabView> = {
     nameKey: "manager:tabs.media",
     icon: Images,
     component: ConfigMedia,
-    actionFooter: "required",
+    actionFooter: "none",
+    actionFooterReason: "Upload is in the media header. Delete belongs to the details or selection.",
     actionFooterVariant: "compact",
   },
   results: {
@@ -210,7 +198,8 @@ const TAB_VIEWS: Record<(typeof BUILTIN_TAB_RULES)[number]["key"], TabView> = {
     nameKey: "manager:tabs.users",
     icon: UserCog,
     component: ConfigUsers,
-    actionFooter: "required",
+    actionFooter: "none",
+    actionFooterReason: "Create is in the users page header and account actions are in the details.",
     actionFooterVariant: "compact",
   },
   design: {
@@ -258,7 +247,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
   const navigate = useNavigate()
   const { t } = useTranslation()
   const { submissions, devMode, klassenEnabled } = useConfig()
-  const { role } = useManagerStore()
+  const { role, username } = useManagerStore()
   const [loggingOut, setLoggingOut] = useState(false)
 
   const tabs = BUILTIN_TABS
@@ -329,12 +318,12 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
   return (
     <ConsoleShell
       brand={
-        // Brand mark jumps to the Spielen tab.
+        // Brand mark jumps to the Quiz tab.
         // Plain button — no react-router Link import in this file.
         <button
           type="button"
           onClick={() => onSelect("play")}
-          aria-label={t("manager:tabs.play")}
+          aria-label={t("manager:tabs.quiz")}
           className={clsx(
             "flex min-h-11 min-w-11 max-w-full items-center justify-center rounded-theme transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
             active.key !== "play" && "hover:bg-surface-2",
@@ -386,7 +375,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
     >
       <ActiveConsoleTabProvider value={active.key}>
         <SelectConsoleTabProvider onSelect={onSelect}>
-        <ActiveComponent />
+        <ActiveComponent key={["play", "catalog", "users"].includes(active.key) ? username : null} />
         </SelectConsoleTabProvider>
       </ActiveConsoleTabProvider>
     </ConsoleShell>

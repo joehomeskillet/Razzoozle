@@ -11,12 +11,19 @@ import { beforeAll, describe, expect, it, vi } from "vitest"
 
 import PageHeader from "../PageHeader"
 
+// Static rendering reads the initial snapshot, including the role used to choose the tabs below.
+vi.mock("@razzoozle/web/features/game/stores/manager", async importOriginal => {
+  const { useManagerStore } = await importOriginal<typeof import("@razzoozle/web/features/game/stores/manager")>()
+  const { create } = await import("zustand")
+  return { useManagerStore: create(() => ({ ...useManagerStore.getInitialState(), role: "admin" })) }
+})
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
   (await import("@razzoozle/web/features/manager/components/configurations/testHarness")).socketContext)
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => vi.fn(),
   useSearch: () => ({}),
+  useRouter: () => ({ subscribe: vi.fn() }),
   useBlocker: () => ({ status: "idle" }),
 }))
 
@@ -68,7 +75,7 @@ const filled: ManagerData = {
   }],
 }
 
-describe("Titel aller Reiter = Menüwort", () => {
+describe("Reitertitel und Menüwort", () => {
   it.each([
     [false, "leer", empty],
     [false, "gefüllt", filled],
@@ -77,8 +84,17 @@ describe("Titel aller Reiter = Menüwort", () => {
   ])("klassenEnabled %s, %s", (klassenEnabled, _state, data) => {
     const pages = headers(data, klassenEnabled)
 
-    expect(Object.keys(pages)).toHaveLength(klassenEnabled ? 17 : 14)
-    for (const [key, { title, menu }] of Object.entries(pages)) expect(title, key).toBe(menu)
+    expect(Object.keys(pages)).toHaveLength(klassenEnabled ? 16 : 13)
+    // The design draft gives these three a longer title than the narrow navigation has room for.
+    const longer: Record<string, object> = {
+      play: { title: "Meine Quiz", menu: "Quiz" },
+      catalog: { title: "Fragenkatalog", menu: "Katalog" },
+      media: { title: "Medienbibliothek", menu: "Medien" },
+    }
+    for (const [key, page] of Object.entries(pages)) {
+      if (key in longer) expect(page).toMatchObject(longer[key])
+      else expect(page.title, key).toBe(page.menu)
+    }
   })
 })
 
@@ -86,7 +102,6 @@ it("zeigt eine Notiz nur, wo sie mehr sagt als der Titel", () => {
   const notes = Object.entries(headers(empty, true)).flatMap(([key, { note }]) => note ? [[key, note]] : [])
 
   expect(Object.fromEntries(notes)).toEqual({
-    gamemode: i18n.t("manager:gameMode.note"),
     ai: i18n.t("manager:ai.intro"),
     achievements: i18n.t("manager:trophies.hint"),
     design: i18n.t("manager:design.scope"),

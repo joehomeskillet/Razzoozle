@@ -10,6 +10,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [Release 10.5] — 2026-12-31
+
+### Added
+
+- **Quiz covers.** Choose a cover in the question editor or use **Automatic** to keep the suggested Raz and Zoo illustration.
+- **Details beside the list.** Running games, results, catalog, media, submissions and accounts show the chosen entry on the right, on a phone in a sheet from below.
+- **Analysis at a glance.** A result shows the number of learners, the average and the share of right answers for each question before it is opened.
+
+### Changed
+
+- **Quiz** replaces **Play** in the Manager menu. It opens **My quizzes**, the default page, with the list on the left and preparation for the next game on the right. The yellow button opens the waiting room. The same page offers copies, exports, archive and templates.
+- One way to select several entries, the same on every page. Entries that a search hides stay selected and are counted before anything is deleted.
+- Game defaults save by themselves and say so. The game worlds are shown with their pictures.
+- The manager uses the shapes of the game: corners of 4 px, lines of 2 px.
+- Raz is the icon in the browser tab, on the home screen and at the top left of the manager.
+
+### Fixed
+
+- Ending a running game asks with its name and PIN and never sends the request twice.
+- Two label changes in quick succession on different media files are both kept.
+- After the last entry of a list is deleted, the focus goes to a place that still exists.
+
 ## [Release 10.4] — 2026-12-31
 
 ### Added

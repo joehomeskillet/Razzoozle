@@ -28,6 +28,7 @@ vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({
     results: [{ id: "r1", subject: "Bruchrechnen", date: "2026-12-28T13:53:00", playerCount: 3 }],
     klassenEnabled: false,
+    quizz: [],
   }),
 }))
 vi.mock("@razzoozle/web/features/manager/contexts/select-console-tab", () => ({ useSelectConsoleTab: () => vi.fn() }))
@@ -37,6 +38,12 @@ vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => 
 vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({ SelectionBar: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
   EmptyState: () => null, ListRow: () => null, SearchField: () => null,
+}))
+vi.mock("@razzoozle/web/features/manager/components/console/workspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@razzoozle/web/features/manager/components/console/workspace")>()),
+  WorkspaceList: ({ children }: { children: ReactNode }) => children,
+  WorkspaceSplit: ({ children, detail }: { children: (open: () => void) => ReactNode; detail: ReactNode }) =>
+    <>{children(() => {})}{detail}</>,
 }))
 vi.mock("react-i18next", async () => {
   const { createInstance } = await import("i18next")
@@ -211,7 +218,7 @@ it("Bild-Pin: Bild mit gesetztem Punkt, die Zonen nur bei falsch oder ohne Antwo
 
   for (const [key, point, zones] of [["n", [["50%", "50%"]], []], ["a", [["10%", "80%"]], zone], ["e", [], zone]] as const) {
     load(`?result=r1&person=${key}`)
-    expect(find((p) => p.src !== undefined).src).toBe("/media/karte.png")
+    expect(findAll((p) => p.src === pinQuestion.media.url)).toHaveLength(1)
     expect(marks("data-pin-point")).toEqual(point)
     expect(marks("data-pin-zone")).toEqual(zones)
   }

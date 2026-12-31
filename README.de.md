@@ -51,7 +51,7 @@ cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
 CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 ```
 
-Öffne `http://localhost:3000/manager` und melde dich mit dem Bootstrap-Administrator an. Erstelle oder importiere ein Quiz und starte dann das Live-Spiel aus der Moderator-Oberfläche.
+Öffne `http://localhost:3000/manager` und melde dich mit dem Bootstrap-Administrator an. Erstelle oder importiere unter **Quiz** ein Quiz und öffne seinen Warteraum.
 
 ### Option 2: Docker (empfohlen für Produktion)
 
@@ -69,7 +69,8 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 
 | | Feature |
 | --- | --- |
-| 🎨 | **Design-Reiter** — Logo, Hauptfarbe, Ton, Bewegung und Figuren mit einer Vorschau für Beamer und Handy. Farben, die für lesbaren Text zu hell sind, werden abgedunkelt. |
+| 🎨 | **Design** — Logo, Hauptfarbe, Ton, Bewegung und Figuren mit einer Vorschau für Beamer und Handy. Farben, die für lesbaren Text zu hell sind, werden abgedunkelt. |
+| 🖼️ | **Titelbilder für Quiz** — wähle im Frageneditor ein **Titelbild** oder behalte den Vorschlag mit **Automatisch**. |
 | ▲ ◆ ● ■ | Das [Designmanifest](docs/design/MANIFEST.de.md) zeigt, wie man dieselben Antworten am Handy und am Beamer erkennt. |
 | 🎯 | **Spielansichten** — der Beamer folgt dem Aufbau des Handys, mit der Frage über den Antwortkacheln und einem Zeitbalken. Bei Auswahlfragen kennzeichnen dieselben Formen die Antworten auf beiden Bildschirmen. |
 | 🧑‍🎨 | **Spieler-Avatare** — standardmässig erhält jeder Spieler einen Raz- oder Zoo-Avatar in verschiedenen Farben und mit Zubehör. Avatare erscheinen im Warteraum, in der Rangliste, auf dem Podest und bei Auszeichnungen. |
@@ -85,7 +86,7 @@ Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL (`postgres:1
 | 🖼️ | **Lokale KI-Bilder** — Frage-/Design-Bilder auf dem Gerät via ComfyUI (Z-Image) generieren oder Cloud-Anbieter einstöpseln — Schlüssel bleiben Server-seitig. |
 | 🌍 | **6 Sprachen + PWA** — Englisch, Deutsch, Französisch, Spanisch, Italienisch, Chinesisch (je `9` Namespaces); installierbar, offline-bewusst. |
 | 📺 | **Beamer-Kiosk + Neustart-Wiederherstellung** — `/display`- & `/satellite`-Ansichten, Low-Latency-Modus, automatische Checkpoints für Spielstand und Ergebnis-Outbox, Reconnect-Grace (`10 s`) und MCP-Server für KI-Tool-Steuerung. |
-| 🎛️ | **Einheitliche Moderator-Konsole** — eine redesignete Moderator-UI mit zeilen-basiertem System, Multi-Select-Aktionen, Massenoperationen und konsistenten Kontrollen über alle `17` integrierten Management-Tabs. |
+| 🎛️ | **Sammelaktionen im Manager** — wähle mehrere Einträge aus und bearbeite sie gemeinsam. |
 
 Für Release 10.0 sind **7645 bestandene Tests** dokumentiert (5685 Web, 341 Common und 1619 im Standardlauf des Rust-Workspace). Dazu kommen 2504 Layoutprüfungen und 290 End-to-End-Tests in Chromium. Die PostgreSQL-Integrationstests laufen separat über `rust/gate.sh`.
 
@@ -145,9 +146,19 @@ Teile ein Quiz mit Abgabefrist und Anzahl Versuche an eine Klasse aus. Die Kinde
 
 ---
 
-## Design-Reiter
+## Manager
 
-Lege Logo, Hauptfarbe, Ton und Bewegung fest, mit einer Vorschau für Beamer und Handy. Unter **Figuren** wählst du Voll, Reduziert oder Aus. Bei einem eigenen Logo oder App-Namen gilt Aus, bis du eine Auswahl triffst.
+Der Menüpunkt **Quiz** öffnet die Startseite **Meine Quiz**. Wähle links ein Quiz und bereite rechts das nächste Spiel vor. Auf weiteren Seiten wie **Ergebnisse** stehen die Details zum gewählten Eintrag neben der Liste. Auf schmalen Bildschirmen öffnen sich die Details von unten. Raz ist das App-Symbol.
+
+<div align="center">
+<img src="docs/screenshots/manager.webp" width="680" alt="Meine Quiz links und die Vorbereitung für das nächste Spiel rechts" />
+</div>
+
+---
+
+## Design
+
+Öffne **Design** im Menü **Verwaltung**. Lege Logo, Hauptfarbe, Ton und Bewegung fest, mit einer Vorschau für Beamer und Handy. Unter **Figuren** wählst du Voll, Reduziert oder Aus. Bei einem eigenen Logo oder App-Namen gilt Aus, bis du eine Auswahl triffst.
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Moderator-Designkontroll-Panel mit Theme-Einstellungen und Live-Vorschau" />

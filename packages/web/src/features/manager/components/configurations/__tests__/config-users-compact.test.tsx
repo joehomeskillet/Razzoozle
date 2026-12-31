@@ -10,23 +10,6 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock(
-  "@razzoozle/web/features/manager/contexts/action-footer-host-context",
-  () => ({
-    useActionFooterHostOptional: () => ({
-      target: {},
-      register: vi.fn(() => () => undefined),
-    }),
-  }),
-)
-
-vi.mock("react-dom", async () => {
-  const actual = await vi.importActual<typeof import("react-dom")>("react-dom")
-  return {
-    ...actual,
-    createPortal: (children: ReactNode) => children,
-  }
-})
 
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
   useManagerStore: (selector: (state: { username: string }) => unknown) =>
@@ -49,10 +32,6 @@ vi.mock(
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   default: () => null,
 }))
-vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({
-  default: () => null,
-}))
-vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({ SelectionBar: () => null }))
 vi.mock("../users/UserFilterPanel", () => ({ default: () => null }))
 vi.mock("../users/UserManagementList", () => ({ default: () => null }))
 vi.mock("../users/CreateUserDialog", () => ({ default: () => null }))
@@ -74,22 +53,14 @@ vi.mock("react-hot-toast", () => ({
 
 const render = (node: ReactNode) => renderToStaticMarkup(node)
 
-describe("ConfigUsers compact footer", () => {
-  it("keeps one accessible 44x44 create action with the legacy selector", () => {
+describe("ConfigUsers page header", () => {
+  it("keeps a single labelled create button beside the heading, with no action dock", () => {
     const html = render(<ConfigUsers />)
     expect(html.match(/data-testid="users-create-btn"/g)).toHaveLength(1)
-    expect(html).toContain('data-action-key="create"')
-    expect(html).toContain('aria-label="manager:users.create"')
-    expect(html).toContain("h-11")
-    expect(html).toContain("w-11")
+    expect(html).toContain('id="users-heading"')
+    expect(html).toContain("manager:users.create")
     expect(html).toContain("bg-brand-primary")
-  })
-
-  it("uses the action dock without a nested footer landmark", () => {
-    const html = render(<ConfigUsers />)
-    expect(html).not.toContain('role="toolbar"')
-    expect(html).toContain('role="group" aria-label="aria.actionFooter"')
-    expect(html).not.toContain("<footer")
+    expect(html).not.toContain("action-footer-compact")
     expect(html.match(/<button/g)).toHaveLength(1)
   })
 })

@@ -5,12 +5,12 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { resetTriggerFromClick } from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
-import { mergeKnown, useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
+import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { wordMatcher } from "@razzoozle/web/utils/searchWords"
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import { describeBatch } from "../useAckQueue"
+import { ACK_TIMEOUT_MS, describeBatch } from "../useAckQueue"
 
 import type {
   CatalogEntry,
@@ -57,10 +57,10 @@ export const useCatalogManager = () => {
   )
 
   const [entries, setEntries] = useState<CatalogEntry[]>([])
-  // Also what another scope hides: it can still be selected.
-  const [knownEntries, setKnownEntries] = useState<CatalogEntry[]>([])
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
+  const listTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [search, setSearch] = useState("")
-  const [scope, setScope] = useState<CatalogScope>("all")
+  const [scope, changeScope] = useState<CatalogScope>("all")
   const [selectedLabelId, setSelectedLabelId] = useState<number | null>(null)
   const [modalMode, setModalMode] = useState<CatalogModalMode>("add")
   const [editingEntry, setEditingEntry] = useState<CatalogEntry | null>(null)
@@ -85,17 +85,26 @@ export const useCatalogManager = () => {
     question: string
   } | null>(null)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+  const existingEntryIds = useMemo(
+    () => entries.filter((entry) => entry.canEdit !== false).map((entry) => entry.id),
+    [entries],
+  )
+
+  useEffect(() => {
+    if (pendingDelete && !existingEntryIds.includes(pendingDelete.id)) setPendingDelete(null)
+  }, [existingEntryIds, pendingDelete])
 
   const startSave = (request: CatalogSaveRequest) => {
     if (pendingSaveRef.current || deleteBatchRef.current) {
       return
     }
 
-    if (
-      request.entryId !== undefined &&
-      entries.find((entry) => entry.id === request.entryId)?.canEdit === false
-    ) {
-      return
+    if (request.entryId !== undefined) {
+      const entry = entries.find(({ id }) => id === request.entryId)
+      if (!entry || entry.canEdit === false) {
+        toast.error(t(entry ? "manager:catalog.locked" : "errors:catalog.notFound"))
+        return
+      }
     }
 
     // Offline, the socket would hold the request back and send it later.
@@ -128,11 +137,16 @@ export const useCatalogManager = () => {
   }, [])
 
   const requestCatalog = useCallback(() => {
+    if (!isConnected) return
+    setLoadState(current => current === "error" ? "loading" : current)
+    clearTimeout(listTimer.current)
+    listTimer.current = setTimeout(() => setLoadState("error"), ACK_TIMEOUT_MS)
     socket.emit(EVENTS.CATALOG.LIST, { scope })
-  }, [socket, scope])
+  }, [isConnected, socket, scope])
   useEffect(() => {
-    if (isConnected) requestCatalog()
-  }, [isConnected, requestCatalog])
+    requestCatalog()
+    return () => clearTimeout(listTimer.current)
+  }, [requestCatalog])
 
   const advanceDeletes = useCallback(
     (batch: DeleteBatch) => {
@@ -271,11 +285,12 @@ export const useCatalogManager = () => {
         toast.error(t(message))
       }
     } else if (deleteId === undefined) {
+      clearTimeout(listTimer.current)
+      setLoadState("error")
       toast.error(t(message))
     } else {
       // Deleted, only the new list is missing. advanceDeletes asks for it again.
       setEntries((current) => current.filter(({ id }) => id !== deleteId))
-      setKnownEntries((current) => current.filter(({ id }) => id !== deleteId))
       settleDelete(deleteId)
     }
   })
@@ -298,18 +313,13 @@ export const useCatalogManager = () => {
     EVENTS.CATALOG.DATA,
     useCallback(
       (nextEntries: CatalogEntry[], deletedId?: string | null, listed: CatalogScope = scope) => {
-        // The list of the previous filter can come late. It shows nothing, but
-        // still says what exists and what is deleted.
-        setEntries((current) =>
-          listed === scope ? nextEntries : current.filter(({ id }) => id !== deletedId),
-        )
-        setKnownEntries((current) =>
-          mergeKnown(
-            current.filter(({ id }) => id !== deletedId),
-            nextEntries,
-            listed === "all",
-          ),
-        )
+        if (listed === scope) {
+          clearTimeout(listTimer.current)
+          setEntries(nextEntries)
+          setLoadState("ready")
+        } else if (deletedId) {
+          setEntries(current => current.filter(({ id }) => id !== deletedId))
+        }
 
         // Only the id confirms a deletion: another filter hides entries as well.
         if (deletedId) {
@@ -390,15 +400,21 @@ export const useCatalogManager = () => {
         .map((entry) => entry.id),
     [filteredEntries],
   )
-  const existingEntryIds = useMemo(
-    () =>
-      knownEntries
-        .filter((entry) => entry.canEdit !== false)
-        .map((entry) => entry.id),
-    [knownEntries],
-  )
   const selection = useEntitySelection(selectableEntryIds, existingEntryIds)
   selectionRef.current = selection
+
+  useEffect(() => {
+    if (!selection.selectionActive && !deleting) setBulkDeleteOpen(false)
+  }, [selection.selectionActive, deleting])
+
+  const setScope = (next: CatalogScope) => {
+    if (scope === next) return
+    selection.clear()
+    setBulkDeleteOpen(false)
+    setEntries([])
+    setLoadState("loading")
+    changeScope(next)
+  }
 
   const openAddModal = (event?: ClickEvent) => {
     setOpener(resetTriggerFromClick(event))
@@ -427,9 +443,7 @@ export const useCatalogManager = () => {
   const deleteEntries = (ids: string[], bulk = false) => {
     if (deleteBatchRef.current || pendingSaveRef.current) return
 
-    const allowed = ids.filter(
-      (id) => entries.find((entry) => entry.id === id)?.canEdit !== false,
-    )
+    const allowed = ids.filter(id => existingEntryIds.includes(id))
 
     if (allowed.length === 0) {
       return
@@ -468,7 +482,11 @@ export const useCatalogManager = () => {
   }
 
   const handleLabelAssign = (entryId: string, labelIds: number[]) => {
-    if (entries.find((entry) => entry.id === entryId)?.canEdit === false) {
+    if (!klassenEnabled || !existingEntryIds.includes(entryId)) {
+      return
+    }
+    if (!isConnected) {
+      toast.error(t("errors:catalog.saveFailed"))
       return
     }
 
@@ -484,7 +502,9 @@ export const useCatalogManager = () => {
 
   return {
     entries,
-    knownEntries,
+    loadState,
+    requestCatalog,
+    selectableCount: selectableEntryIds.length,
     filteredEntries,
     search,
     setSearch,

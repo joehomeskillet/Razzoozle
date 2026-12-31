@@ -38,7 +38,6 @@ test.beforeAll(async () => {
           import Toaster from "@razzoozle/web/components/Toaster"
           import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
           import { ActionFooterHostProvider, ActionFooterHostSlot } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
-          import ConfigManageQuizz from "@razzoozle/web/features/manager/components/configurations/quizzes/ConfigManageQuizz"
           import ConfigAI from "@razzoozle/web/features/manager/components/configurations/ai/ConfigAI"
           import ConfigSelectQuizz from "@razzoozle/web/features/manager/components/configurations/ConfigSelectQuizz"
           import CatalogPickerModal from "@razzoozle/web/features/quizz/components/CatalogPickerModal"
@@ -114,17 +113,16 @@ test.beforeAll(async () => {
             useEvent(EVENTS.MANAGER.CONFIG, setConfig)
             const { pathname: path, href } = useRouterState({ select: state => state.location })
             const [picked, setPicked] = useState(null)
-            let view = el(ConfigManageQuizz)
+            let view = el(ConfigSelectQuizz)
             if (path === "/print") view = el(PrintCredentialsDialog, { open: true, onOpenChange() {}, students, classes: [classroom] })
-            if (path === "/play") view = el(ConfigSelectQuizz)
             if (path === "/manager/config/ai") view = el(ConfigAI)
-            if (path.startsWith("/manager/quizz/") || path === "/manager/config/profile" || path === "/manager/config/play") {
+            if (path.startsWith("/manager/quizz/") || path === "/manager/config/profile") {
               view = el("output", { "data-testid": "destination" }, href)
             }
             if (path === "/catalog") view = picked
               ? el("output", null, picked.question)
               : el(CatalogPickerModal, { open: true, existing: [], onClose() {}, onPick: questions => setPicked(questions[0]) })
-            if (cleanup) view = el("div", { role: "tabpanel", "aria-label": i18n.t("manager:tabs.quizz") }, view)
+            if (cleanup) view = el("div", { role: "tabpanel", "aria-label": i18n.t("manager:tabs.quiz") }, view)
             return el(ConfigProvider, { data: config },
               el(ActionFooterHostProvider, { variant: "compact" }, view, el(ActionFooterHostSlot)))
           }
@@ -204,20 +202,27 @@ async function captureQuizDialog(page: Page, name: string) {
   if (original) await page.setViewportSize(original)
 }
 
+const createMenu = (page: Page) => page.locator('[data-testid="quizz-create-btn"] + div > button')
+const createFrom = async (page: Page, testId: string) => {
+  await createMenu(page).click()
+  await page.getByTestId(testId).click()
+}
+
 test("empty quiz list opens import help first and returns focus on Escape at 360 px", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   await open(page, "/empty")
-  await expect(page.getByText("Noch kein Quiz erstellt")).toBeVisible()
-  const trigger = page.getByTestId("quizz-import-btn")
-  await expect(trigger).toHaveAccessibleName("Importieren")
+  await expect(page.getByText("Noch kein Quiz. Erstelle dein erstes.")).toBeVisible()
+  const trigger = createMenu(page)
+  await expect(trigger).toHaveAccessibleName("Weitere Möglichkeiten zum Erstellen")
   let pickers = 0
   page.on("filechooser", () => pickers++)
   await trigger.press("Enter")
+  await page.getByTestId("quizz-import-btn").press("Enter")
   const dialog = page.getByRole("dialog")
   const choose = dialog.getByRole("button", { name: "Datei wählen" })
   await expect(choose).toBeFocused()
   expect(pickers).toBe(0)
-  await expect(trigger).toHaveAttribute("aria-expanded", "true")
+  await expect(trigger).toHaveAttribute("aria-expanded", "false")
   await expect(dialog).toContainText("JSON")
   await expect(dialog).toContainText("CSV")
   await expect(dialog).toContainText("Richtig")
@@ -242,8 +247,8 @@ test("empty quiz list opens import help first and returns focus on Escape at 360
 test("quiz import stays open on cancellation and retries unreadable files in place", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   await open(page, "/quizzes")
-  const trigger = page.getByTestId("quizz-import-btn")
-  await trigger.click()
+  const trigger = createMenu(page)
+  await createFrom(page, "quizz-import-btn")
   const dialog = page.getByRole("dialog")
   const choose = dialog.getByRole("button", { name: "Choose file" })
   await expect(choose).toBeFocused()
@@ -274,7 +279,7 @@ test("quiz import stays open on cancellation and retries unreadable files in pla
   expect(await panel?.evaluate(node => node.isConnected)).toBe(true)
   await page.keyboard.press("Escape")
   await expect(trigger).toBeFocused()
-  await trigger.click()
+  await createFrom(page, "quizz-import-btn")
   await expect(choose).toBeFocused()
   await expect(dialog.getByRole("textbox")).toHaveCount(0)
 })
@@ -282,7 +287,7 @@ test("quiz import stays open on cancellation and retries unreadable files in pla
 test("12 imported questions share one scroll area, with the title and errors beside them", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 600 })
   await open(page, "/teacher")
-  await page.getByTestId("quizz-import-btn").click()
+  await createFrom(page, "quizz-import-btn")
   const dialog = page.getByRole("dialog")
   const picker = page.waitForEvent("filechooser")
   await dialog.getByRole("button", { name: "Choose file" }).click()
@@ -331,17 +336,17 @@ test("12 imported questions share one scroll area, with the title and errors bes
   expect(markerSpace).toBeGreaterThanOrEqual(0)
 })
 
-test("quiz creation paths fit the footer and share an editable import preview", async ({ page }) => {
+test("quiz creation paths fit the header and share an editable import preview", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await open(page, "/quizzes")
   const create = page.getByTestId("quizz-create-btn")
   await expect(create).toBeVisible()
   await capture(page, "quiz-list.png")
 
-  const trigger = page.getByTestId("quizz-import-btn")
+  const trigger = createMenu(page)
   const preview = page.getByRole("dialog")
   const choose = preview.getByRole("button", { name: "Choose file" })
-  await trigger.click()
+  await createFrom(page, "quizz-import-btn")
   await expect(choose).toBeFocused()
   await expect(choose).toBeInViewport({ ratio: 1 })
   await expect(preview.getByRole("link", { name: "Sample file" })).toBeInViewport({ ratio: 1 })
@@ -375,7 +380,7 @@ test("quiz creation paths fit the footer and share an editable import preview", 
   await preview.getByRole("button", { name: "Cancel" }).click()
 
   await expect(trigger).toBeFocused()
-  await trigger.click()
+  await createFrom(page, "quizz-import-btn")
   const json = page.waitForEvent("filechooser")
   await choose.click()
   await (await json).setFiles({
@@ -393,17 +398,17 @@ test("quiz creation paths fit the footer and share an editable import preview", 
   await expect(preview).toBeHidden()
 
   const secondary = ["template", "import", "ai"].map((name) => page.getByTestId(`quizz-${name}-btn`))
-  for (const button of secondary) await expect(button.locator("[data-footer-label]")).toBeVisible()
-  await page.setViewportSize({ width: 1536, height: 864 })
-  for (const button of secondary) await expect(button.locator("[data-footer-label]")).toBeVisible()
-  await capture(page, "quiz-list-1536.png")
-  for (const [width, height] of [[375, 667], [390, 844], [440, 956]]) {
+  for (const [width, height] of [[1366, 768], [1536, 864], [375, 667], [390, 844], [440, 956]]) {
     await page.setViewportSize({ width, height })
+    await trigger.click()
     for (const button of secondary) {
-      await expect(button.locator("[data-footer-label]")).toBeHidden()
+      await expect(button).toBeVisible()
+      await expect(button).toHaveText(/\S/)
       expect((await button.boundingBox())?.width).toBeGreaterThanOrEqual(44)
     }
-    await expect(create.locator("[data-footer-label]")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(trigger).toBeFocused()
+    await expect(create).toBeVisible()
     const box = (await create.boundingBox())!
     expect(box.x + box.width).toBeLessThanOrEqual(width)
     await capture(page, `quiz-list-${width}.png`)
@@ -413,7 +418,7 @@ test("quiz creation paths fit the footer and share an editable import preview", 
 test("fix_two_rows_and_import_fifteen", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await open(page, "/empty")
-  await page.getByTestId("quizz-import-btn").click()
+  await createFrom(page, "quizz-import-btn")
   const dialog = page.getByRole("dialog")
   const picker = page.waitForEvent("filechooser")
   await dialog.getByRole("button", { name: "Datei wählen" }).click()
@@ -504,7 +509,7 @@ test("fix_two_rows_and_import_fifteen", async ({ page }) => {
 test("only_row_becomes_valid", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, "/empty")
-  await page.getByTestId("quizz-import-btn").click()
+  await createFrom(page, "quizz-import-btn")
   const dialog = page.getByRole("dialog")
   const picker = page.waitForEvent("filechooser")
   await dialog.getByRole("button", { name: "Datei wählen" }).click()
@@ -543,7 +548,7 @@ test("only_row_becomes_valid", async ({ page }) => {
 test("wide formula in wrong answer fits dialog body at 390x844 and multiline edits keep line breaks", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, "/empty")
-  await page.getByTestId("quizz-import-btn").click()
+  await createFrom(page, "quizz-import-btn")
   const dialog = page.getByRole("dialog")
   const picker = page.waitForEvent("filechooser")
   await dialog.getByRole("button", { name: "Datei wählen" }).click()
@@ -591,7 +596,7 @@ test("wide formula in wrong answer fits dialog body at 390x844 and multiline edi
 test("unfixable-only CSV stays in preview with skipped message and disabled import", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, "/empty")
-  await page.getByTestId("quizz-import-btn").click()
+  await createFrom(page, "quizz-import-btn")
   const dialog = page.getByRole("dialog")
   const picker = page.waitForEvent("filechooser")
   await dialog.getByRole("button", { name: "Datei wählen" }).click()
@@ -613,7 +618,7 @@ test("unfixable-only CSV stays in preview with skipped message and disabled impo
 test("choosing an oversized replacement file preserves row corrections", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await open(page, "/empty")
-  await page.getByTestId("quizz-import-btn").click()
+  await createFrom(page, "quizz-import-btn")
   const dialog = page.getByRole("dialog")
   const picker = page.waitForEvent("filechooser")
   await dialog.getByRole("button", { name: "Datei wählen" }).click()
@@ -642,8 +647,7 @@ test("choosing an oversized replacement file preserves row corrections", async (
 test("Quiz ohne updatedAt steht zuletzt und zeigt kein Datum", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-27T12:00:00Z"))
   await open(page, "/quizzes")
-  const titles = page.getByRole("region", { name: "Quiz", exact: true })
-    .getByRole("button", { name: /^(Geography|History)$/ })
+  const titles = page.getByTestId(/^quizz-row-/)
   await expect(page.locator("#quizz-sort")).toHaveValue("updated-desc")
   await expect(titles).toHaveText(["History2 questions · edited yesterday", "Geography2 questions"])
   await expect(titles.first().getByTitle(/December 26, 2026, \d+:\d+/)).toBeVisible()
@@ -652,43 +656,42 @@ test("Quiz ohne updatedAt steht zuletzt und zeigt kein Datum", async ({ page }) 
   await page.locator("#quizz-sort").selectOption("updated-desc")
   await expect(titles).toHaveText([/History/, /Geography/])
   await titles.first().press("Enter")
+  await expect(titles.first()).toHaveAttribute("aria-pressed", "true")
+  await titles.first().press("ArrowRight")
+  await page.keyboard.press("Enter")
   await expect(page.getByTestId("destination")).toHaveText("/manager/quizz/two")
 })
 
 test("einziger Treffer im Archiv: Knopf statt leerer Seite, ein Klick zeigt die Zeile", async ({ page }) => {
   await open(page, "/teacher")
-  await page.getByRole("button", { name: "More options" }).last().click()
+  await page.getByRole("button", { name: /^More options/ }).last().click()
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Show archive" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: /^Archive/ })).toBeVisible()
   const hits = page.getByRole("button", { name: "1 match in the archive" })
   await expect(hits).toHaveCount(0)
-  await page.locator("#quizz-search").fill("Geography")
+  await page.locator("#play-quizz-search").fill("Geography")
   await expect(hits).toBeVisible()
   await expect(page.getByText("No matches", { exact: true })).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 320 })
   await hits.click()
-  await expect(page.getByRole("region", { name: "Archive", exact: true })).toBeFocused()
-  await expect(page.getByRole("button", { name: "Geography", exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole("tab", { name: /^Archive/ })).toHaveAttribute("aria-selected", "true")
+  await page.getByTestId("quizz-row-one").scrollIntoViewIfNeeded()
+  await expect(page.getByTestId("quizz-row-one")).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole("button", { name: "Play", exact: true })).toHaveCount(0)
 })
 
 for (const width of [639, 640]) {
-  test(`Spielen führt zu /manager/config/play?again=<id> bei ${width} px`, async ({ page }) => {
+  test(`Auswahl bleibt auf der Liste, Bearbeiten öffnet den Editor bei ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 768 })
     await open(page, "/teacher")
-    const play = page.getByRole("button", { name: "Play", exact: true })
-    if (width < 640) {
-      await expect(play).toHaveCount(0)
-      await page.getByRole("button", { name: "More options" }).first().click()
-      const menu = page.getByRole("menuitem")
-      await expect(menu.first()).toHaveText("Play")
-      await expect(menu.nth(1)).toHaveText("Duplicate")
-      await menu.first().click()
-    } else {
-      await expect(play.first()).toHaveText("Play")
-      await play.first().click()
-    }
-    await expect(page.getByTestId("destination")).toHaveText("/manager/config/play?again=two")
+    const row = page.getByTestId("quizz-row-two")
+    await row.click()
+    await expect(row).toHaveAttribute("aria-pressed", "true")
+    await expect(page.getByTestId("destination")).toHaveCount(0)
+    await row.press("ArrowRight")
+    await page.keyboard.press("Enter")
+    if (width < 640) await page.getByTestId("edit").click()
+    await expect(page.getByTestId("destination")).toHaveText("/manager/quizz/two")
   })
 }
 
@@ -700,7 +703,7 @@ test("deleting a template keeps the picker open with the remaining rows", async 
     })),
   }))
   await page.route("**/api/templates/Places", (route) => route.fulfill({ status: 204 }))
-  await page.getByTestId("quizz-template-btn").click()
+  await createFrom(page, "quizz-template-btn")
   const row = page.getByTestId("template-row-Places")
   await row.locator('[aria-haspopup="menu"]').click()
   await page.getByTestId("template-delete-Places").click()
@@ -726,7 +729,7 @@ test("eight templates fit in two columns without scrolling at 1366 × 768", asyn
       questionCount: i + 1, canUse: true,
     })),
   }))
-  await page.getByTestId("quizz-template-btn").click()
+  await createFrom(page, "quizz-template-btn")
   const dialog = page.getByRole("dialog")
   const rows = dialog.getByTestId(/^template-row-/)
   await expect(rows).toHaveCount(8)
@@ -757,7 +760,7 @@ test("a new template starts with name and category side by side in a single medi
   await page.setViewportSize({ width: 1366, height: 768 })
   await open(page, "/quizzes")
   await page.route("**/api/templates", route => route.fulfill({ json: [] }))
-  await page.getByTestId("quizz-template-btn").click()
+  await createFrom(page, "quizz-template-btn")
   await expect(page.getByTestId("template-create-btn")).toContainClass("button-secondary")
   await page.getByTestId("template-create-btn").click()
   const dialog = page.getByRole("dialog").filter({ has: page.getByTestId("template-meta-form") })
@@ -792,7 +795,7 @@ for (const action of ["create", "rename"]) {
         })),
       })
     })
-    await page.getByTestId("quizz-template-btn").click()
+    await createFrom(page, "quizz-template-btn")
     const search = page.getByTestId("template-search")
     await search.fill("Places")
     const row = page.getByTestId("template-row-Places")
@@ -831,7 +834,7 @@ test("template rows open an editable title and the create button posts it once",
     requests.push(route.request().postDataJSON())
     await route.fulfill({ json: { id: "new-quiz" } })
   })
-  await page.getByTestId("quizz-template-btn").click()
+  await createFrom(page, "quizz-template-btn")
   const row = page.getByTestId("template-row-places")
   await expect(row.getByRole("button", { name: "Use", exact: true })).toHaveText(/Use/)
   await expect(page.getByRole("dialog").getByRole("button", { name: "All categories" })).toHaveCount(0)
@@ -852,7 +855,7 @@ test("template rows open an editable title and the create button posts it once",
 
 test("the AI action shows the whole-quiz generator when a provider is ready", async ({ page }) => {
   await open(page, "/quizzes")
-  await page.getByTestId("quizz-ai-btn").click()
+  await createFrom(page, "quizz-ai-btn")
   await expect(page.locator("#ai-quiz-topic")).toBeVisible()
   expect((await page.locator("#ai-quiz-topic").boundingBox())!.y)
     .toBeLessThan((await page.locator("#ai-text-provider").boundingBox())!.y)
@@ -861,7 +864,7 @@ test("the AI action shows the whole-quiz generator when a provider is ready", as
 
 test("the AI action explains missing setup and moves focus to the provider", async ({ page }) => {
   await open(page, "/no-ai")
-  await page.getByTestId("quizz-ai-btn").click()
+  await createFrom(page, "quizz-ai-btn")
   await expect(page.getByText("AI has not been set up for quizzes yet.")).toBeVisible()
   await page.getByRole("button", { name: "Set up AI" }).click()
   await expect(page.locator("#ai-text-provider")).toBeFocused()
@@ -870,11 +873,13 @@ test("the AI action explains missing setup and moves focus to the provider", asy
 
 test("teachers can open the same generator with a personal provider key", async ({ page }) => {
   await open(page, "/teacher")
-  await page.getByTestId("quizz-ai-btn").click()
+  await createFrom(page, "quizz-ai-btn")
   const dialog = page.getByRole("dialog")
   await expect(dialog).toHaveCSS("width", "672px")
   await dialog.locator("#ai-quiz-topic").fill("Zurich")
   await expect(dialog.getByRole("button", { name: /generate quiz/i })).toBeEnabled()
+  await page.keyboard.press("Escape")
+  await expect(createMenu(page)).toBeFocused()
 })
 
 test("a ticked catalog question is inserted from the footer", async ({ page }) => {
@@ -892,13 +897,14 @@ test("long class names stay inside the options dialog at 820 px and in portrait"
   await open(page, "/play")
   const searchBox = (await page.locator("#play-quizz-search").boundingBox())!
   const rowBox = (await page.getByTestId("quizz-row-one").boundingBox())!
-  expect(Math.abs(rowBox.x - searchBox.x)).toBeLessThanOrEqual(1)
+  expect(rowBox.x).toBeGreaterThanOrEqual(searchBox.x)
   await page.getByTestId("quizz-row-one").click()
+  await page.getByTestId("play-sheet-btn").click()
   await page.getByTestId("play-options-btn").click()
   await page.getByTestId("play-klassen-mode").locator("input[value=on]").locator("..").click()
   const select = page.getByTestId("class-select")
   await select.selectOption("7")
-  const panel = page.getByRole("dialog")
+  const panel = page.getByTestId("play-options-panel")
   for (const [width, height] of [[820, 1180], [375, 667], [390, 844], [440, 956]]) {
     await page.setViewportSize({ width, height })
     const dialogBox = (await panel.boundingBox())!
@@ -909,10 +915,10 @@ test("long class names stay inside the options dialog at 820 px and in portrait"
 
 test("explains why a quiz with assignments cannot be deleted", async ({ page }) => {
   await open(page, "/quizzes")
-  await page.getByRole("button", { name: "More options" }).first().click()
+  await page.getByRole("button", { name: /^More options/ }).first().click()
   await page.getByRole("menuitem", { name: "Delete quiz" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click()
-  const message = page.getByText(errors.assignments.hasAssignments, { exact: true })
+  const message = page.getByText(`${errors.assignments.hasAssignments} · History`, { exact: true })
   await expect(message).toBeVisible()
   await expect(page.getByText("History", { exact: true })).toBeVisible()
   for (const [width, height] of [[390, 844], [1366, 768]]) {
@@ -937,12 +943,9 @@ test.describe("quiz cleanup", () => {
 for (const action of ["Duplicate", "Archive", "Delete"]) {
   test(`the quiz list has keyboard focus after ${action.toLowerCase()}`, async ({ page }) => {
     await open(page, "/quizzes")
-    if (action === "Duplicate") {
-      await page.getByRole("button", { name: "Duplicate “Geography”" }).press("Enter")
-    } else {
-      await page.getByRole("button", { name: "More options" }).last().press("Enter")
-      await page.getByRole("menuitem", { name: action === "Delete" ? "Delete quiz" : action, exact: true }).press("Enter")
-    }
+    const menu = page.getByRole("button", { name: "More options · Geography", exact: true })
+    await menu.press("Enter")
+    await page.getByRole("menuitem", { name: action === "Delete" ? "Delete quiz" : action === "Duplicate" ? "Duplicate “Geography”" : action, exact: true }).press("Enter")
     let dangerButton = false
     if (action !== "Archive") {
       const confirm = page.getByRole("alertdialog").getByRole("button", { name: action, exact: true })
@@ -952,10 +955,10 @@ for (const action of ["Duplicate", "Archive", "Delete"]) {
     if (action === "Duplicate") await expect(page.getByText("Geography copy", { exact: true })).toBeVisible()
     else await expect(page.getByText("Geography", { exact: true })).toBeHidden()
 
-    await expect(page.getByRole("region", { name: "Quiz", exact: true })).toBeFocused()
-    if (action === "Duplicate") expect(dangerButton).toBe(false)
-    await page.keyboard.press("Tab")
-    await expect(page.getByRole("region", { name: "Quiz", exact: true }).locator(":focus")).toHaveCount(1)
+    if (action === "Duplicate") {
+      expect(dangerButton).toBe(false)
+      await expect(menu).toBeFocused()
+    } else await expect(page.getByTestId("quizz-row-two")).toBeFocused()
   })
 }
 

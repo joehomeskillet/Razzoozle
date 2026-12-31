@@ -197,6 +197,22 @@
     "tokensMismatch": "The word list does not match the sentence. Rebuild the word list from the sentence.",
     "rebuildTokens": "Rebuild word list"
   },
+  "cover": {
+    "title": "Cover image",
+    "change": "Change cover image",
+    "motifs": "Illustrations",
+    "custom": "My image",
+    "auto": "Automatic",
+    "changed": "Cover image changed",
+    "animals": "Animals",
+    "books": "Books",
+    "computer": "Computer",
+    "geometry": "Geometry",
+    "history": "History",
+    "lab": "Lab",
+    "music": "Music",
+    "space": "Space"
+  },
   "editor": {
     "offline": "Connection lost. Your edits are still here.",
     "saveTimeout": "The server has yet to confirm the save. Reload the editor to enable saving again. Your changes will be kept as a local draft.",

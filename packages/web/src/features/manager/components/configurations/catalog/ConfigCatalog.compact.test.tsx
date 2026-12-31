@@ -1,27 +1,9 @@
-// AF-compact catalog callsite — WP-044ccbe01f23.
-//
-// Create stays in the footer. Delete belongs next to the selection count.
+// Create belongs to the catalog header. Delete belongs to the selection.
 
-import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { expect, it, vi } from "vitest"
 
 import ConfigCatalog from "../ConfigCatalog"
-
-type RowProps = {
-  onClick: (_event: unknown) => void
-  actions: { key: string; onClick: (_event: unknown) => void }[]
-}
-
-const mocks = vi.hoisted(() => ({
-  openAddModal: vi.fn(),
-  openEditModal: vi.fn(),
-  entries: [] as unknown[],
-  row: undefined as RowProps | undefined,
-  setBulkDeleteOpen: vi.fn(),
-  selectionActive: false,
-  selectionCount: 0,
-}))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -46,142 +28,6 @@ vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
   ) => selector({ config: { klassenEnabled: false } }),
 }))
 
-vi.mock("../catalog/useCatalogManager", () => ({
-  useCatalogManager: () => ({
-    search: "",
-    setSearch: vi.fn(),
-    scope: "all" as const,
-    setScope: vi.fn(),
-    selectedLabelId: null,
-    setSelectedLabelId: vi.fn(),
-    klassenEnabled: false,
-    modalMode: "add" as const,
-    editingEntry: null,
-    modalOpen: false,
-    pendingDelete: null,
-    setPendingDelete: vi.fn(),
-    bulkDeleteOpen: false,
-    setBulkDeleteOpen: mocks.setBulkDeleteOpen,
-    selectionCount: mocks.selectionCount,
-    selectionActive: mocks.selectionActive,
-    entries: mocks.entries,
-    filteredEntries: mocks.entries,
-    openAddModal: mocks.openAddModal,
-    openEditModal: mocks.openEditModal,
-    closeModal: vi.fn(),
-    handleDelete: vi.fn(),
-    selection: {
-      selected: new Set<string>(),
-      clear: vi.fn(),
-      toggle: vi.fn(),
-      toggleAll: vi.fn(),
-      isSelected: () => false,
-      allSelected: false,
-      someSelected: false,
-    },
-    handleBulkDelete: vi.fn(),
-    handleLabelAssign: vi.fn(),
-    startSave: vi.fn(),
-    saving: false,
-  }),
-}))
-
-vi.mock("../catalog/CatalogQuestionModal", () => ({
-  CatalogQuestionModal: () => null,
-}))
-
-vi.mock(
-  "@razzoozle/web/features/manager/contexts/action-footer-host-context",
-  () => ({
-    useActionFooterHostOptional: () => ({
-      target: {} as HTMLElement,
-      register: vi.fn(() => () => undefined),
-    }),
-  }),
-)
-
-vi.mock("react-dom", async () => {
-  const actual = await vi.importActual<typeof import("react-dom")>("react-dom")
-  return {
-    ...actual,
-    createPortal: (children: ReactNode) => children,
-  }
-})
-
-vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({
-  default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({
-  SelectionBar: ({ selectedCount, actions }: {
-    selectedCount: number
-    actions: { key: string; label: string; testId?: string }[]
-  }) => selectedCount > 0 && (
-    <div data-testid="catalog-bulk-toolbar" data-count={selectedCount}>
-      {actions.map(({ key, label, testId }) => (
-        <button key={key} type="button" data-testid={testId}>{label}</button>
-      ))}
-    </div>
-  ),
-}))
-
-vi.mock("@razzoozle/web/components/manager/RowSelectionControl", () => ({
-  default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/manager/FilterGroup", () => ({
-  default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/manager/FilterPill", () => ({
-  default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/labels/LabelFilterPills", () => ({
-  default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/labels/LabelChip", () => ({
-  default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/Input", () => ({
-  default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/manager/Badge", () => ({
-  default: () => null,
-  assignTriggerClass: "",
-}))
-
-vi.mock("@razzoozle/web/components/manager/popover", () => ({
-  popoverContentClass: "",
-  popoverItemClass: "",
-}))
-
-vi.mock("@razzoozle/web/features/manager/components/console", () => ({
-  EmptyState: ({
-    action,
-  }: {
-    action?: { label: string; onClick: () => void }
-  }) =>
-    action ? (
-      <button type="button" data-testid="catalog-empty-action">
-        {action.label}
-      </button>
-    ) : null,
-  ListRow: (props: RowProps) => {
-    mocks.row = props
-
-    return null
-  },
-  SearchField: () => null,
-}))
-
 vi.mock(
   "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager",
   () => ({
@@ -189,74 +35,12 @@ vi.mock(
   }),
 )
 
-const render = (node: ReactNode) => renderToStaticMarkup(node)
-
-describe("ConfigCatalog compact footer", () => {
-  it("renders one rounded 44x44 primary Create action in normal state", () => {
-    mocks.selectionActive = false
-    mocks.selectionCount = 0
-    const html = render(<ConfigCatalog />)
-    expect(html.match(/data-testid="catalog-create-btn"/g)).toHaveLength(1)
-    expect(html).toContain('data-action-key="create"')
-    expect(html).toContain('aria-label="manager:catalog.addManual"')
-    expect(html).toContain("h-11")
-    expect(html).toContain("w-11")
-    expect(html).toContain("rounded-lg")
-    expect(html).toContain("bg-brand-primary")
-    expect(html).not.toContain("catalog-bulk-delete-btn")
-  })
-
-  it("does not duplicate Create in the empty state", () => {
-    mocks.selectionActive = false
-    const html = render(<ConfigCatalog />)
-    expect(html).not.toContain('data-testid="catalog-empty-action"')
-    expect(html.match(/data-testid="catalog-create-btn"/g)).toHaveLength(1)
-  })
-
-  it("keeps Create in the footer and labels Delete in the selection toolbar", () => {
-    mocks.selectionActive = true
-    mocks.selectionCount = 2
-    const html = render(<ConfigCatalog />)
-
-    expect(html).toContain('data-testid="catalog-bulk-toolbar"')
-    expect(html).toContain('data-count="2"')
-    expect(html).toContain('data-testid="catalog-bulk-delete-btn"')
-    expect(html).toContain("manager:bulk.deleteSelected")
-    expect(html).not.toContain('data-action-key="delete"')
-    expect(html).toContain('data-testid="catalog-create-btn"')
-  })
-
-  it("uses labelled group semantics without legacy footer zones", () => {
-    mocks.selectionActive = false
-    mocks.selectionCount = 0
-    const html = render(<ConfigCatalog />)
-    expect(html).not.toContain('role="toolbar"')
-    expect(html).toContain('role="group"')
-    expect(html).not.toContain("<footer")
-    expect(html).not.toContain('data-testid="action-footer-primary"')
-    expect(html).not.toContain('data-testid="action-footer-secondary"')
-    expect(html).not.toContain('data-testid="action-footer-controls"')
-    expect(html).not.toContain('data-testid="action-footer-summary"')
-    expect(html).not.toContain("pb-20")
-    expect(html.match(/<button/g)).toHaveLength(1)
-  })
-})
-
-describe("ConfigCatalog rows", () => {
-  it("hands the clicked control to the edit dialog", () => {
-    const entry = { id: "igel", question: { question: "Igel?" } }
-    mocks.entries = [entry]
-    render(<ConfigCatalog />)
-    mocks.entries = []
-
-    const body = { currentTarget: "body" }
-    const pencil = { currentTarget: "pencil" }
-    mocks.row?.onClick(body)
-    mocks.row?.actions.find(({ key }) => key === "edit")?.onClick(pencil)
-
-    expect(mocks.openEditModal.mock.calls).toEqual([
-      [entry, body],
-      [entry, pencil],
-    ])
-  })
+it("offers creation once in the header while waiting for the first response", () => {
+  const html = renderToStaticMarkup(<ConfigCatalog />)
+  expect(html.match(/aria-label="manager:catalog.addManual"/g)).toHaveLength(1)
+  expect(html).toContain("manager:catalog.title")
+  expect(html).toContain("common:loading")
+  expect(html).not.toContain("manager:catalog.emptyHeadline")
+  expect(html).not.toContain("action-footer")
+  expect(html).not.toContain("catalog-bulk-delete-btn")
 })

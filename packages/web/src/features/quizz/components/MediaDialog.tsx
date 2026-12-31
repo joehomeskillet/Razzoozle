@@ -1,6 +1,8 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { QuestionMedia, QuestionMediaType } from "@razzoozle/common/types/game"
 import type { MediaMeta } from "@razzoozle/common/types/media"
+import { QUIZ_COVERS, QUIZ_MOTIFS } from "@razzoozle/common/validators/quizz"
+import { quizCoverUrl } from "@razzoozle/web/features/characters/art/cover"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
@@ -126,29 +128,38 @@ const MediaTile = ({ item, selected: wanted, onSelect, onReady }: MediaTileProps
   )
 }
 
-type Source = "device" | "library" | "link" | "ai"
+type Source = "device" | "library" | "link" | "ai" | "motifs"
 
-interface MediaDialogProps {
+type MediaDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+} & ({
+  quizCover: true
+  imageOnly?: never
+  onPick?: never
+  onFile?: never
+  generation?: never
+} | {
+  quizCover?: false
   /** For a place in a picture. */
   imageOnly?: boolean
   onPick: (media: QuestionMedia) => void
   onFile: (file: File) => void
   /** The requests of the open question. Without them no AI picture is offered. */
   generation?: ReturnType<typeof useMediaGeneration>
-}
+})
 
 /** Every way to a medium for the open question. The public page has no library and no AI. */
 export function MediaDialog({
   open,
   onOpenChange,
+  quizCover,
   imageOnly = false,
   onPick,
   onFile,
   generation,
 }: MediaDialogProps): JSX.Element {
-  const { currentQuestion, isManager } = useQuizzEditor()
+  const { currentQuestion, isManager, quizzId, cover, setCover } = useQuizzEditor()
   const { socket } = useSocket()
   const { t } = useTranslation("quizz")
   const { issue } = useContext(EditorFeedbackContext)
@@ -173,9 +184,9 @@ export function MediaDialog({
       // A restored draft or an old question may hold a link whose type was never chosen.
       const stored = mediaUrlDraft ?? (media && !media.type ? media.url : "")
       setLink(stored)
-      setSource(stored ? "link" : aiInUse ? "ai" : "device")
+      setSource(quizCover ? "motifs" : stored ? "link" : aiInUse ? "ai" : "device")
       setSearch("")
-      setSelected(undefined)
+      setSelected(quizCover ? cover ?? undefined : undefined)
       setLinkError(undefined)
     }
   }
@@ -187,13 +198,14 @@ export function MediaDialog({
   const linkMessageId = useId()
 
   const pick = (next: QuestionMedia) => {
-    onPick(next)
+    if (quizCover) setCover(next.url)
+    else onPick(next)
     onOpenChange(false)
   }
 
   // ---- device ---------------------------------------------------------------
   const giveFile = (file?: File) => {
-    if (!file || busy) return
+    if (!file || busy || !onFile) return
     onFile(file)
     onOpenChange(false)
   }
@@ -277,7 +289,10 @@ export function MediaDialog({
     type === "image" || (!imageOnly && (type === "video" || isManager)),
   )
 
-  const sources: [Source, string][] = [
+  const sources: [Source, string][] = quizCover ? [
+    ["motifs", t("quizz:cover.motifs")],
+    ["library", t("quizz:cover.custom")],
+  ] : [
     ["device", t("quizz:media.device")],
     ...(isManager ? [["library", t("quizz:media.library")] as [Source, string]] : []),
     ["link", t("quizz:media.link")],
@@ -288,10 +303,10 @@ export function MediaDialog({
     <DialogPanel
       open={open}
       onOpenChange={onOpenChange}
-      contentId="media-picker"
-      titleId="media-picker-title"
-      title={t(imageOnly ? "quizz:dropPin.choose" : "quizz:media.add")}
-      size="xl"
+      contentId={quizCover ? "quiz-cover" : "media-picker"}
+      titleId={quizCover ? "quiz-cover-title" : "media-picker-title"}
+      title={t(quizCover ? "quizz:cover.title" : imageOnly ? "quizz:dropPin.choose" : "quizz:media.add")}
+      size={quizCover ? "m" : "xl"}
       footer={
         <>
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
@@ -316,7 +331,7 @@ export function MediaDialog({
         onDragOver={here(handleDragOver)}
         onDrop={here(handleDrop)}
       >
-        {dragActive && !busy && (
+        {dragActive && !busy && !quizCover && (
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-theme border-2 border-dashed border-brand-primary bg-accent-tint font-semibold text-accent-contrast"
@@ -360,6 +375,40 @@ export function MediaDialog({
           )}
         </div>
 
+        {source === "motifs" && (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[null, ...QUIZ_COVERS].map((value) => {
+              const key = value?.slice(3)
+              const active = (cover ?? null) === value
+              const label = !key ? t("quizz:cover.auto")
+                : QUIZ_MOTIFS.some((motif) => motif === value)
+                  ? t(`quizz:cover.${key}`)
+                  : t(`manager:selectQuizz.experienceMode.options.${key}.name`)
+              return (
+                <button
+                  key={value ?? "auto"}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setCover(value)
+                    onOpenChange(false)
+                  }}
+                  className={clsx(
+                    "flex min-h-11 min-w-0 scroll-mt-28 items-center gap-2 rounded-theme border-2 p-1 text-left text-sm font-semibold text-ink hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
+                    active ? "border-ink bg-accent-tint" : "border-ink-subtle bg-surface",
+                    value ? "flex-col" : "col-span-full",
+                  )}
+                >
+                  <img alt="" className={clsx("aspect-video rounded-theme object-cover", value ? "w-full" : "w-16")} src={quizCoverUrl(quizzId ?? "", value ?? undefined)} />
+                  <span className="flex w-full min-w-0 items-center justify-between gap-1 px-1 pb-1">
+                    {label}
+                    {active && <Check aria-hidden className="size-4 shrink-0" strokeWidth={4} />}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
         {source === "device" && (
           <>
             <button

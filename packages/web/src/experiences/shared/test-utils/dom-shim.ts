@@ -165,6 +165,8 @@ export function createDomElement(tag: string, ownerDocument: DomDocument): DomEl
     },
     scrollIntoView: vi.fn(),
   }
+  // Views focus their main button. Outside the type, so that tests can type their own.
+  Object.assign(element, { focus: vi.fn() })
   // React reads the option list of a <select> while mounting it.
   if (tag === "select") Object.assign(element, { options: [] })
   return element

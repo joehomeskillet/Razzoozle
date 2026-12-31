@@ -1,5 +1,6 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question, QuizzWithId } from "@razzoozle/common/types/game"
+import { readQuizCover } from "@razzoozle/common/validators/quizz"
 import {
   BOOLEAN_LOCALE_LABELS,
   buildTypePatch,
@@ -44,6 +45,8 @@ interface QuizzEditorContextType {
   setSubject: (_subject: string) => void
   themeId: string
   setThemeId: (_themeId: string) => void
+  cover?: string | null
+  setCover: (cover: string | null) => void
   questions: QuestionWithId[]
   currentIndex: number
   currentQuestion: QuestionWithId
@@ -52,7 +55,7 @@ interface QuizzEditorContextType {
   applyToQuestions: (target: "all" | readonly string[], patch: QuestionSettings) => number
   isStartQuestion: boolean
   restoreQuestions: (questions: Question[], currentIndex?: number) => void
-  undoKind?: "delete" | "deleteMany" | "type" | "move" | "duplicate" | "settings"
+  undoKind?: "delete" | "deleteMany" | "type" | "move" | "duplicate" | "settings" | "cover"
   /** Current position of the (first) question that undo() brings back. */
   undoIndex?: number
   undo: (scope?: "list") => void
@@ -164,10 +167,12 @@ const snapshotOf = (
   subject: string,
   themeId: string,
   questions: QuestionWithId[],
+  cover?: string | null,
 ): string =>
   JSON.stringify({
     subject,
     themeId,
+    cover: cover ?? undefined,
     questions: questions.map(({ id: _id, ...rest }) => rest),
   })
 
@@ -188,6 +193,9 @@ interface Deck {
   previous?: {
     kind: "delete" | "type"
     entries: { index: number; question: QuestionWithId }[]
+  } | {
+    kind: "cover"
+    before: string | null
   } | {
     kind: "settings"
     byId: Map<string, { before: QuestionSettings; after: QuestionSettings }>
@@ -230,6 +238,7 @@ const QuizzEditorState = ({
   const initialSubject = initialData?.subject ?? ""
   const [subject, setSubject] = useState(initialSubject)
   const [themeId, setThemeId] = useState(initialData?.themeId ?? "")
+  const [cover, setCoverValue] = useState<string | null | undefined>(() => readQuizCover.safeParse(initialData?.cover).data)
   const [deck, setDeck] = useState<Deck>(() => ({
     questions: initialData?.questions.length
       ? initialData.questions.map(toQuestionWithId)
@@ -247,17 +256,24 @@ const QuizzEditorState = ({
       initialSubject,
       initialData?.themeId ?? "",
       questions,
+      cover,
     ),
   )
 
   const isDirty = useMemo(
-    () => snapshotOf(subject, themeId, questions) !== savedSnapshot,
-    [subject, themeId, questions, savedSnapshot],
+    () => snapshotOf(subject, themeId, questions, cover) !== savedSnapshot,
+    [subject, themeId, questions, cover, savedSnapshot],
+  )
+
+  // Only clear a saved choice. Undoing a temporary choice must preserve a newer, unknown motif.
+  const coverForWrite = useMemo(
+    () => cover === null && !JSON.parse(savedSnapshot).cover ? undefined : cover,
+    [cover, savedSnapshot],
   )
 
   const createSnapshot = useCallback(
-    (list = questions, title = subject) => snapshotOf(title, themeId, list),
-    [subject, themeId, questions],
+    (list = questions, title = subject) => snapshotOf(title, themeId, list, cover),
+    [subject, themeId, questions, cover],
   )
 
   const markSaved = useCallback(
@@ -356,7 +372,18 @@ const QuizzEditorState = ({
     if (draft.length) setDeck({ questions: draft.map(toQuestionWithId), currentIndex: clamp(index, draft.length - 1) })
   }
 
+  const setCover = (next: string | null) => {
+    if (next === (cover ?? null)) return
+    setCoverValue(next)
+    setDeck((prev) => ({ ...prev, listChange: undefined, previous: { kind: "cover", before: cover ?? null } }))
+  }
+
   const undo = (scope?: "list") => {
+    if (previous?.kind === "cover") {
+      setCoverValue(previous.before)
+      setDeck((prev) => ({ ...prev, previous: undefined }))
+      return
+    }
     setDeck((prev) => {
       if (prev.listChange && (scope === "list" || !prev.previous)) {
         const { kind, from, to } = prev.listChange
@@ -365,7 +392,7 @@ const QuizzEditorState = ({
         if (kind === "move") restored.splice(from, 0, question)
         return restructured(prev, restored, from)
       }
-      if (!prev.previous || (scope === "list" && prev.previous.kind === "type")) return prev
+      if (!prev.previous || prev.previous.kind === "cover" || (scope === "list" && prev.previous.kind === "type")) return prev
       const { kind } = prev.previous
       if (kind === "settings") {
         const { byId } = prev.previous
@@ -550,7 +577,7 @@ const QuizzEditorState = ({
     // absorbing unrelated user edits. If already dirty, leave the snapshot alone
     // so beforeunload remains sharp and preserves pending user changes.
     if (!isDirty) {
-      setSavedSnapshot(snapshotOf(subject, themeId, updatedQuestions))
+      setSavedSnapshot(snapshotOf(subject, themeId, updatedQuestions, cover))
     }
   }
 
@@ -564,6 +591,8 @@ const QuizzEditorState = ({
         setSubject,
         themeId,
         setThemeId,
+        cover: coverForWrite,
+        setCover,
         questions,
         currentIndex,
         currentQuestion,

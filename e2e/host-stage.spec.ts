@@ -108,7 +108,7 @@ const revealContent = (scope: Page | Locator) =>
   Object.fromEntries(
     answers.map((answer) => [
       answer,
-      scope.getByText(answer, { exact: true }).locator("xpath=../.."),
+      scope.getByText(answer, { exact: true }).locator("xpath=ancestor::*[@data-tile][1]"),
     ]),
   )
 
@@ -275,13 +275,14 @@ test("the classic host stage keeps the lobby, answer shapes and reveal readable"
         .toBeGreaterThanOrEqual(2)
       await checkClearOfToolbar(flowToolbar(host), revealContent(reveal))
       await Promise.all(
-        animals.map(({ answer, letter, glyph }) =>
-          // The SVG is decorative in the accessibility tree. Locate it beside its visible letter.
+        animals.map(({ letter, glyph }, index) =>
+          // The letter is the name of the shape beside the count, above its bar.
           expect
             .soft(
               reveal
-                .getByText(letter, { exact: true })
+                .getByTestId(`distribution-bar-${index}`)
                 .locator("..")
+                .getByRole("img", { name: letter, exact: true })
                 .locator("svg " + glyph),
               "P22: distribution bar " +
                 letter +
@@ -329,6 +330,7 @@ async function checkWrapperToolbars(page: Page) {
         load: (id: string) => id === "\0" + entry ? `
           import { createElement } from "react"
           import { createRoot } from "react-dom/client"
+          import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
           import "@fontsource-variable/rubik/wght.css"
           import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
           import "@razzoozle/web/index.css"
@@ -364,9 +366,14 @@ async function checkWrapperToolbars(page: Page) {
             } }),
           }[phase]
           const noop = () => {}
+          // The figures ask the router which screen they are on.
+          const inRouter = (screen) => createElement(RouterProvider, { router: createRouter({
+            routeTree: createRootRoute({ component: () => screen, notFoundComponent: () => null }),
+            history: createMemoryHistory({ initialEntries: ["/party/manager/toolbar-fixture"] }),
+          }) })
           void i18n.changeLanguage(language).then(() => loadRouteTranslations("/party/manager/toolbar-fixture")).then(() =>
             createRoot(document.getElementById("root")).render(
-              createElement(SocketContext.Provider, {
+              inRouter(createElement(SocketContext.Provider, {
                 value: { socket: socketClient, isConnected: true, clientId: "fixture", connect: noop, disconnect: noop, reconnect: noop },
               }, createElement(GameWrapper, {
                 statusName: phase, manager: true,
@@ -376,7 +383,7 @@ async function checkWrapperToolbars(page: Page) {
                   : undefined,
                 presenterLayout: variant === "overlay" ? "experience-immersive" : "normal",
                 fullBleedCanvas: variant === "canvas",
-              }, stage?.())),
+              }, stage?.()))),
             ),
           )
         ` : undefined,
@@ -441,7 +448,8 @@ async function checkWrapperToolbars(page: Page) {
         await atBothViewports(page, `${variant} toolbar, ${phase}, ${language}`, async () => {
           await checkToolbar(toolbar)
           if (phase === "SHOW_ROOM") await checkClearOfToolbar(toolbar, lobbyContent(page))
-          if (phase === "SHOW_RESPONSES") await checkClearOfToolbar(toolbar, revealContent(page))
+          // In a game world the scene itself shows the result. No board of answers lies under a floating bar.
+          if (phase === "SHOW_RESPONSES" && variant === "classic") await checkClearOfToolbar(toolbar, revealContent(page))
         })
       }
     }

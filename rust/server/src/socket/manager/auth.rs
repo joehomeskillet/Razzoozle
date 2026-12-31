@@ -299,6 +299,7 @@ mod tests {
                     questions: vec![],
                     archived: None,
                     theme_id: None,
+                    cover: None,
                 },
             );
             [&sockets[0], &sockets[1]].map(|host| {
@@ -399,6 +400,7 @@ mod tests {
                     questions: vec![],
                     archived: None,
                     theme_id: None,
+                    cover: None,
                 },
             );
             (create(&mut reg, &sockets[0]), create(&mut reg, &sockets[1]))
@@ -610,6 +612,7 @@ mod tests {
                     questions: vec![],
                     archived: None,
                     theme_id: None,
+                    cover: None,
                 },
             );
             let (id, _, _) = reg
@@ -714,6 +717,7 @@ mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             };
             reg.reload_quizzes(HashMap::from([("q".into(), quiz)]));
             let low = serde_json::json!({ "enabled": false });

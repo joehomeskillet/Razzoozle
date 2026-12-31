@@ -197,6 +197,22 @@
     "tokensMismatch": "词语列表与句子不匹配。请根据句子重新生成词语列表。",
     "rebuildTokens": "重新生成词语列表"
   },
+  "cover": {
+    "title": "封面",
+    "change": "更改封面",
+    "motifs": "插图",
+    "custom": "我的图片",
+    "auto": "自动",
+    "changed": "封面已更改",
+    "animals": "动物",
+    "books": "书籍",
+    "computer": "电脑",
+    "geometry": "几何",
+    "history": "历史",
+    "lab": "实验室",
+    "music": "音乐",
+    "space": "太空"
+  },
   "editor": {
     "offline": "连接已断开。你的编辑仍然保留。",
     "saveTimeout": "服务器尚未确认保存。重新加载编辑器后即可再次保存。你的修改将保留在本地草稿中。",

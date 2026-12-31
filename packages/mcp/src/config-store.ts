@@ -129,7 +129,7 @@ export const getManagerPassword = (): string => getGameConfig().managerPassword
 const quizzDir = (): string => getPath("quizz")
 
 export const getQuizzMeta = (): QuizzMeta[] =>
-  getAllQuizzes().map(({ id, subject }) => ({ id, subject }))
+  getAllQuizzes().map(({ id, subject, cover }) => ({ id, subject, cover }))
 
 export const getAllQuizzes = (): QuizzWithId[] => {
   const dir = quizzDir()
@@ -404,7 +404,7 @@ export const approveSubmission = (
   const quizz = getQuizzById(quizzId)
 
   updateQuizz(quizzId, {
-    subject: quizz.subject,
+    ...quizz,
     questions: [
       ...quizz.questions,
       { ...submission.question, submittedBy: submission.submittedBy },

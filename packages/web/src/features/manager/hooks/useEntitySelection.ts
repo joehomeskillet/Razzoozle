@@ -80,14 +80,17 @@ export function useEntitySelection<Id extends string | number>(
   }
 
   const selectionActive = selected.size > 0
-  const allSelected =
-    visibleIds.length > 0 && visibleIds.every((id) => selected.has(id))
+  const visibleCount = selectionActive
+    ? visibleIds.reduce<number>((n, id) => n + Number(selected.has(id)), 0)
+    : 0
+  const allSelected = visibleCount > 0 && visibleCount === visibleIds.length
   const someSelected = selected.size > 0 && !allSelected
 
   return {
     allSelected,
     clear,
     deselect,
+    hiddenCount: selected.size - visibleCount,
     isSelected,
     selected,
     selectionActive,

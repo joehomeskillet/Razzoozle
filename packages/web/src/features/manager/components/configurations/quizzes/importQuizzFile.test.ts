@@ -5,6 +5,17 @@ import { checkImportRow, prepareCsvImport, prepareJsonImport } from "./importQui
 
 const HEADER = "question,answer1,answer2,correctIndex,timeLimit,type"
 
+it("keeps covers on JSON import and accepts older exports without one", () => {
+  const quiz = prepareCsvImport("Mathe", `${HEADER}\nWhat?,Ja,Nein,0,20,choice`).quizz
+  const read = (cover?: string) => prepareJsonImport("Quiz", JSON.stringify({ ...quiz, cover })).quizz
+  expect(read()).not.toBeNull()
+  expect(read()).not.toHaveProperty("cover")
+  expect(read("rz:animals")?.cover).toBe("rz:animals")
+  expect(read("rz:future")).toMatchObject({ subject: "Mathe", cover: undefined })
+  expect(read("/media/questions/map.png")?.cover).toBe("/media/questions/map.png")
+  expect(read("/media/../bad")).toBeNull()
+})
+
 it("rejects unknown slider precision in a JSON import", () => {
   const preview = prepareJsonImport("Quiz", JSON.stringify({
     questions: [{

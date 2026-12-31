@@ -54,6 +54,7 @@ type QuizzDialogsProps = Pick<
   importReading?: boolean
   importSaving?: boolean
   selectionCount: number
+  hiddenCount?: number
   /** Subjects of the selected quizzes, in list order. */
   selectedSubjects: readonly string[]
   handleBulkDelete: () => void
@@ -79,6 +80,7 @@ const QuizzDialogs = ({
   importReading = false,
   importSaving = false,
   selectionCount,
+  hiddenCount,
   selectedSubjects,
   handleBulkDelete,
   onBulkCloseAutoFocus,
@@ -297,12 +299,13 @@ const QuizzDialogs = ({
         onOpenChange={setBulkDeleteOpen}
         title={t("manager:quizz.bulkDeleteTitle")}
         description={
-          <BulkNamePreview items={selectedSubjects} getName={(subject) => subject}>
+          <BulkNamePreview showAll items={selectedSubjects} getName={(subject) => subject}>
             {t("manager:quizz.bulkDeleteConfirm", { count: selectionCount })}
+            {hiddenCount ? <> · {t("manager:bulk.hiddenSelected", { count: hiddenCount })}</> : null}
           </BulkNamePreview>
         }
         confirmLabel={t("manager:bulk.deleteSelected")}
-        confirmDisabled={busy}
+        confirmDisabled={busy || !selectionCount}
         onConfirm={handleBulkDelete}
         onCloseAutoFocus={onBulkCloseAutoFocus}
       />
@@ -327,6 +330,7 @@ const QuizzDialogs = ({
       <DialogPanel
         open={importOpen}
         contentId={importPreviewId}
+        onCloseAutoFocus={onCloseAutoFocus}
         onOpenChange={(open) => {
           if (!open && !importSaving) {
             dismissImportPreview()

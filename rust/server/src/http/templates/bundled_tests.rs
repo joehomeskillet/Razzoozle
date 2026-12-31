@@ -103,6 +103,7 @@ fn an_edited_template_is_never_replaced() {
     let library = Library::new();
     library.start(FIRST);
     let body = TemplateWriteBody {
+        cover: None,
         name: "Mine".into(),
         category: "custom".into(),
         description: String::new(),

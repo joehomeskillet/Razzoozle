@@ -110,7 +110,7 @@ base("cleanup accepts an empty quiz list", async ({ page }) => {
   try {
     await cleanQuizzes(page, `T1-${randomUUID()}`)
     await expect(
-      page.getByText("Noch kein Quiz erstellt", { exact: true }),
+      page.getByText("Noch kein Quiz. Erstelle dein erstes.", { exact: true }),
     ).toBeVisible()
   } finally {
     await page.unrouteAll({ behavior: "ignoreErrors" })
@@ -120,11 +120,12 @@ base("cleanup accepts an empty quiz list", async ({ page }) => {
 base("CSV preview returns focus to the import button on Escape and Cancel", async ({ page }) => {
   await login(page)
   await page.goto(quizListPath)
-  const trigger = page.getByTestId("quizz-import-btn")
+  const trigger = page.locator('[data-testid="quizz-create-btn"] + div > button')
   const preview = page.getByTestId("quizz-csv-preview")
 
   for (const close of ["Escape", "Cancel"]) {
     await trigger.press("Enter")
+    await page.getByTestId("quizz-import-btn").press("Enter")
     const choose = preview.getByRole("button", { name: "Datei wählen" })
     await expect(choose).toBeFocused()
     const fileChooser = page.waitForEvent("filechooser")
@@ -287,11 +288,11 @@ test("07 editing an archived quiz keeps it archived", async ({
   await saveQuiz(page)
   await searchQuizzes(page, title)
   await expect(editQuiz(page, title)).toBeVisible()
-  await button(page, "Weitere Optionen").click()
+  await page.getByRole("button", { name: /^Weitere Optionen/ }).click()
   await page.getByRole("menuitem", { name: "Archivieren", exact: true }).click()
   await showArchive(page)
-  await expect(button(page, "Wiederherstellen")).toBeVisible()
-  await editQuiz(page, title).click()
+  await expect(button(page, `Wiederherstellen · ${title}`)).toBeVisible()
+  await page.getByTestId(/^quizz-row-/).filter({ hasText: title }).click()
   await questionField(page).fill("Bearbeitete Archivfrage")
   await saveQuiz(page)
   await searchQuizzes(page, title)
@@ -300,8 +301,8 @@ test("07 editing an archived quiz keeps it archived", async ({
     "Quiz should be absent from the active list",
   ).toHaveCount(0)
   await showArchive(page)
-  await expect(button(page, "Wiederherstellen")).toBeVisible()
-  await editQuiz(page, title).click()
+  await expect(button(page, `Wiederherstellen · ${title}`)).toBeVisible()
+  await page.getByTestId(/^quizz-row-/).filter({ hasText: title }).click()
   await expect(questionField(page)).toHaveValue("Bearbeitete Archivfrage")
 })
 
@@ -319,7 +320,7 @@ test("08 a missing quiz link offers a way back", async ({
     .getByRole("link", { name: backName })
     .or(page.getByRole("button", { name: backName }))
     .click()
-  await expect(page).toHaveURL(/\/manager(?:\/config(?:\/quiz)?)?\/?$/)
+  await expect(page).toHaveURL(/\/manager(?:\/config(?:\/(?:quiz|play))?)?\/?$/)
 })
 
 test("09 deleting one slide keeps the other selected questions", async ({
@@ -365,7 +366,7 @@ test("10 catalog picker loads a known entry", async ({ page, fixture }) => {
     .getByRole("button", { name: "Entwurf löschen", exact: true })
     .click()
   const panel = await searchCatalog(page, catalogPrompt)
-  await expect(panel.getByText(catalogPrompt, { exact: true })).toBeVisible()
+  await expect(panel.getByTestId(/^catalog-row-/).getByText(catalogPrompt, { exact: true })).toBeVisible()
 
   await newQuiz(page, title)
   await button(page, "Aus Katalog").click()

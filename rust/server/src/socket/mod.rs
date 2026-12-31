@@ -262,6 +262,7 @@ pub(crate) mod test_support {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await))
     }

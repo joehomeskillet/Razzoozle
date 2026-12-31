@@ -10,10 +10,11 @@ import type { Label } from "@razzoozle/web/components/labels/LabelChip"
 
 export type { Label }
 
-export const useLabelManager = () => {
+export const useLabelManager = (enabled = true) => {
   const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
 
+  const [loaded, setLoaded] = useState(false)
   const [labels, setLabels] = useState<Label[]>([])
 
   const [pendingDeleteLabel, setPendingDeleteLabel] = useState<Label | null>(
@@ -30,6 +31,7 @@ export const useLabelManager = () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   useEvent(EVENTS.LABEL.DATA as any, (data: { labels: Label[] }) => {
     setLabels(data.labels)
+    setLoaded(true)
   })
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -41,10 +43,10 @@ export const useLabelManager = () => {
 
   // Initial load — gated on isConnected (namespace-connected + authed)
   useEffect(() => {
-    if (!isConnected) return
+    if (!enabled || !isConnected) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     socket.emit(EVENTS.LABEL.LIST as any)
-  }, [isConnected, socket])
+  }, [enabled, isConnected, socket])
 
   // ---- Handlers (return boolean success for dialog close-on-success) ----
 
@@ -91,6 +93,7 @@ export const useLabelManager = () => {
 
   return {
     labels: sortedLabels,
+    loaded,
     hasLabels: labels.length > 0,
     pendingDeleteLabel,
     setPendingDeleteLabel,

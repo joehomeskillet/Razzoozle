@@ -1,8 +1,8 @@
 # Theming
 
-Open the **Design** tab in `/manager`. The editor previews changes on the projector and phone. Choose **Save** to apply the design to new games.
+In Manager, open **Administration** and choose **Design**. The editor previews changes on the projector and phone. Choose **Save** to apply the design to new games.
 
-The [design manifesto](design/MANIFEST.md) explains the colours, shapes and figures used in 10.4.
+The [design manifesto](design/MANIFEST.md) explains the colours, shapes and figures.
 
 ## What you can change
 

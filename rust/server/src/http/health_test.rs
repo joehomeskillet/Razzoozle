@@ -32,6 +32,7 @@ mod health_readiness {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let registry = GameRegistry::new(&None, empty_quiz).await;
 

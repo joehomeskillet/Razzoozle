@@ -4,6 +4,7 @@ import type { Submission, SubmissionMeta } from "@razzoozle/common/types/submiss
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
 import { mergeSubmissions, useManagerConfig } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
+import type { ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { mount, reply, resetHarness, sent } from "../testHarness"
@@ -21,10 +22,15 @@ vi.mock("@razzoozle/web/features/manager/components/console", () => ({
   },
 }))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/components/manager/FilterGroup", () => ({ default: () => null }))
+vi.mock("../../console/workspace", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../console/workspace")>(),
+  WorkspaceSplit: ({ children }: { children: (_open: () => void) => ReactNode }) => children(() => undefined),
+  WorkspaceTabs: ({ children }: { children: ReactNode }) => children,
+}))
 vi.mock("./SubmitLinkDialog", () => ({ SubmitLinkDialog: () => null }))
 vi.mock("./SubmissionList", () => ({
   reviewTitle: () => "",
+  reviewCategory: () => undefined,
   SubmissionList: ({ rows }: { rows: { entry: SubmissionMeta }[] }) => {
     shown.cards.push(...rows.map(({ entry }) => entry))
     return null

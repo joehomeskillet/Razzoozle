@@ -14,7 +14,7 @@ vi.mock("@radix-ui/react-dialog", async (importOriginal) => {
   return { ...dialog, Root, Portal: inline, Content: inline, Overlay: () => null }
 })
 // The DOM shim has no createElementNS.
-vi.mock("lucide-react", () => ({ ImageOff: () => null, Plus: () => null, X: () => null }))
+vi.mock("lucide-react", async importOriginal => ({ ...await importOriginal<typeof import("lucide-react")>(), Eye: () => null, X: () => null }))
 vi.mock("react-i18next", async () => (await import("../testHarness")).i18n)
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
@@ -25,7 +25,7 @@ vi.mock("../labels/useLabelManager", () => ({ useLabelManager: () => ({ labels: 
 const Opened = () => {
   const [open, setOpen] = useState(true)
   return (
-    <MediaInfoDialog open={open} onOpenChange={setOpen} item={{
+    <MediaInfoDialog open={open} onOpenChange={setOpen} onLabelsChange={() => {}} item={{
       id: "photo", filename: "photo.webp", url: "/media/questions/photo.webp",
       category: "questions", source: "upload", type: "image", size: 2048,
       uploadedAt: "2026-01-01T00:00:00Z",
@@ -46,12 +46,11 @@ const click = (node: DomElement) => {
 
 afterEach(resetHarness)
 
-it("Fenster hat als einzigen Knopf das X, und das X schliesst es", async () => {
+it("closing the preview leaves the details and their preview button in place", async () => {
   const container = await mount(<Opened />)
-  const [close, ...others] = buttons(container)
+  const [preview, close] = buttons(container)
 
-  expect(others).toEqual([])
   expect(close.getAttribute("aria-label")).toBe("common:close")
   await click(close)
-  expect(container.children).toHaveLength(0)
+  expect(buttons(container)).toEqual([preview])
 })

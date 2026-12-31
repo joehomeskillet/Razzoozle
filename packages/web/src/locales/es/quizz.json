@@ -197,6 +197,22 @@
     "tokensMismatch": "La lista de palabras no coincide con la oración. Vuelve a crearla a partir de la oración.",
     "rebuildTokens": "Volver a generar la lista de palabras"
   },
+  "cover": {
+    "title": "Portada",
+    "change": "Cambiar la portada",
+    "motifs": "Ilustraciones",
+    "custom": "Imagen propia",
+    "auto": "Automática",
+    "changed": "Portada cambiada",
+    "animals": "Animales",
+    "books": "Libros",
+    "computer": "Ordenador",
+    "geometry": "Geometría",
+    "history": "Historia",
+    "lab": "Laboratorio",
+    "music": "Música",
+    "space": "Espacio"
+  },
   "editor": {
     "offline": "Se perdió la conexión. Tus cambios se conservan.",
     "saveTimeout": "El servidor aún no ha confirmado el guardado. Recarga el editor para volver a guardar. Tus cambios se conservarán como borrador local.",

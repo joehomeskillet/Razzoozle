@@ -125,7 +125,7 @@ async fn r9s4_quiz_socket_distinguishes_assignment_and_other_delete_errors() {
         .unwrap();
     let token = users::mint_session(&pool, owner, 1).await.unwrap();
     let db = Some(pool.clone());
-    crate::db::create_quiz(&db, &run, "Quiz", json!([]), None, Some(owner))
+    crate::db::create_quiz(&db, &run, "Quiz", json!([]), None, None, Some(owner))
         .await
         .unwrap();
     // A legacy assignment from before migration 030 also blocks deletion.
@@ -227,9 +227,17 @@ async fn v2_config_refresh_respects_current_session_and_role() {
     let own_quiz = format!("v2-own-{fixture}");
     let foreign_quiz = format!("v2-foreign-{fixture}");
     for (quiz, user) in [(&own_quiz, admin), (&foreign_quiz, owner)] {
-        crate::db::create_quiz(&Some(pool.clone()), quiz, quiz, json!([]), None, Some(user))
-            .await
-            .unwrap();
+        crate::db::create_quiz(
+            &Some(pool.clone()),
+            quiz,
+            quiz,
+            json!([]),
+            None,
+            None,
+            Some(user),
+        )
+        .await
+        .unwrap();
     }
 
     let token = users::mint_session(&pool, admin, 1).await.unwrap();
@@ -422,6 +430,7 @@ async fn r2_quiz_socket_persists_the_normalized_questions_and_limits_theme_id() 
     let mut quiz = json!({
         "subject": "Rechnen",
         "themeId": "ä".repeat(80),
+        "cover": "/media/questions/map.png",
         "questions": [{
             "question": "2+2?", "type": "mathematik", "correct": 4, "tolerance": 0,
             "decimals": 6.0, "cooldown": 5, "time": 20.0
@@ -434,6 +443,7 @@ async fn r2_quiz_socket_persists_the_normalized_questions_and_limits_theme_id() 
     assert_eq!(saved[0], "quizz:saveSuccess", "{saved}");
     let id = saved[1]["id"].clone();
     quiz["id"] = id.clone();
+    quiz.as_object_mut().unwrap().remove("cover"); // Legacy update.
     for event in ["", "quizz:update"] {
         if !event.is_empty() {
             let updated = quiz_event(&router, &owner, event, quiz.clone()).await;
@@ -449,9 +459,18 @@ async fn r2_quiz_socket_persists_the_normalized_questions_and_limits_theme_id() 
         let data = quiz_event(&router, &owner, "quizz:get", id.clone()).await;
         assert_eq!(data[0], "quizz:data", "{data}");
         assert_eq!(data[1]["questions"][0]["decimals"], 6);
+        assert_eq!(data[1]["cover"], "/media/questions/map.png");
         assert_eq!(data[1]["questions"][1]["answers"], json!(["Eine Zeile"]));
     }
 
+    quiz["cover"] = Value::Null;
+    assert_eq!(
+        quiz_event(&router, &owner, "quizz:update", quiz.clone()).await[0],
+        "quizz:updateSuccess"
+    );
+    let data = quiz_event(&router, &owner, "quizz:get", id.clone()).await;
+    assert!(data[1].get("cover").is_none());
+    quiz.as_object_mut().unwrap().remove("cover");
     quiz["themeId"] = json!("ä".repeat(81));
     for event in ["quizz:save", "quizz:update"] {
         assert_eq!(
@@ -515,6 +534,7 @@ async fn r2_socket_normalizes_legacy_quiz_edits_and_catalog_adds() {
         &fixture,
         "Original",
         json!([question.clone()]),
+        None,
         None,
         Some(user),
     )
@@ -777,6 +797,7 @@ async fn r2_quiz_duplicate_checks_and_stores_one_source_version() {
             "Alt",
             questions.clone(),
             Some("ä".repeat(theme_id)),
+            Some("rz:lab"),
             Some(user_id),
         )
         .await
@@ -788,8 +809,8 @@ async fn r2_quiz_duplicate_checks_and_stores_one_source_version() {
 
     let rejected = quiz_event(&router, &owner, "quizz:duplicate", json!(too_long)).await;
     let duplicate = quiz_event(&router, &owner, "quizz:duplicate", json!(fixture)).await;
-    let copies: Vec<(String, String, Value, String, bool)> = sqlx::query_as(
-        "SELECT id, subject, questions, theme_id, archived FROM quizzes \
+    let copies: Vec<(String, String, Value, String, bool, String)> = sqlx::query_as(
+        "SELECT id, subject, questions, theme_id, archived, cover FROM quizzes \
          WHERE owner_id = $1 AND subject <> 'Alt'",
     )
     .bind(user_id)
@@ -813,7 +834,7 @@ async fn r2_quiz_duplicate_checks_and_stores_one_source_version() {
         json!(["quizz:error", "errors:quizz.themeIdTooLong"])
     );
     assert_eq!(duplicate[0], "quizz:duplicateSuccess", "{duplicate}");
-    let [(id, subject, stored, theme_id, archived)] = copies.as_slice() else {
+    let [(id, subject, stored, theme_id, archived, cover)] = copies.as_slice() else {
         panic!("expected exactly one copy: {copies:?}");
     };
     assert_eq!(duplicate[1]["id"], json!(id));
@@ -821,5 +842,6 @@ async fn r2_quiz_duplicate_checks_and_stores_one_source_version() {
     assert_eq!(stored[0]["solutions"], json!([1]));
     assert_eq!(stored[0]["time"].as_i64(), Some(20));
     assert_eq!(theme_id, &"ä".repeat(80));
+    assert_eq!(cover, "rz:lab");
     assert!(archived);
 }

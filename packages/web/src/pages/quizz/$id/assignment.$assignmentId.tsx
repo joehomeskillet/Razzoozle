@@ -6,7 +6,6 @@
  */
 import type { AssignmentPublic } from "@razzoozle/common/validators/assignment"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import Button from "@razzoozle/web/components/Button"
 import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import { assignmentApi, AssignmentApiError } from "@razzoozle/web/features/game/api/assignment"
 import AssignmentLogin from "@razzoozle/web/features/game/components/assignment/AssignmentLogin"
@@ -136,7 +135,8 @@ const AssignmentPage = () => {
   // at the new heading or message, but nothing takes the focus on arrival.
   useEffect(() => {
     if (view === "loading") return
-    const target = enteredRef.current
+    // A lone notice has put the focus on its button.
+    const target = enteredRef.current && !viewRef.current?.querySelector("[data-solo-notice]")
       ? viewRef.current?.querySelector<HTMLElement>("h1, h2, [role=alert], [role=status]")
       : null
     enteredRef.current = true
@@ -160,12 +160,12 @@ const AssignmentPage = () => {
   const renderView = () => {
     if (loggedOut) {
       return (
-        <SoloMessageCard role="status" message={t("game:assignments.loggedOut")}>
-          {/* Fresh names: the next child may have joined the class meanwhile. */}
-          <Button size="lg" variant="stage" onClick={() => { setLoggedOut(false); void load() }}>
-            {t("game:assignments.login")}
-          </Button>
-        </SoloMessageCard>
+        <SoloMessageCard
+          role="status"
+          message={t("game:assignments.loggedOut")}
+          // Fresh names: the next child may have joined the class meanwhile.
+          actions={[{ children: t("game:assignments.login"), onClick: () => { setLoggedOut(false); void load() } }]}
+        />
       )
     }
 
@@ -173,12 +173,13 @@ const AssignmentPage = () => {
 
     if ("error" in loaded) {
       return (
-        <SoloMessageCard message={t(loaded.error)}>
-          {!loaded.final && (
-            <Button size="lg" onClick={() => void load()}>{t("common:offlinePage.retry")}</Button>
-          )}
-          <Button size="lg" variant="stage" onClick={() => void navigate({ to: "/" })}>{t("common:home")}</Button>
-        </SoloMessageCard>
+        <SoloMessageCard
+          message={t(loaded.error)}
+          actions={[
+            !loaded.final && { children: t("common:offlinePage.retry"), onClick: () => void load() },
+            { children: t("common:home"), onClick: () => void navigate({ to: "/" }) },
+          ]}
+        />
       )
     }
 
@@ -208,11 +209,14 @@ const AssignmentPage = () => {
       if (scoreSent) return <AssignmentResult {...pageProps} />
       if (!submitError) return <LoadingScreen text={t("game:assignments.submitting")} />
       return (
-        <SoloMessageCard message={t("errors:assignments.notSubmitted")}>
-          <p className="mb-4 text-base text-field-ink">{t("errors:assignments.submitConnection")}</p>
-          <Button size="lg" onClick={() => void submitAttempt()}>{t("game:assignments.retrySending")}</Button>
-          <Button size="lg" variant="stage" onClick={logout}>{t("game:assignments.logout")}</Button>
-        </SoloMessageCard>
+        <SoloMessageCard
+          message={t("errors:assignments.notSubmitted")}
+          detail={t("errors:assignments.submitConnection")}
+          actions={[
+            { children: t("game:assignments.retrySending"), onClick: () => void submitAttempt() },
+            { children: t("game:assignments.logout"), onClick: logout },
+          ]}
+        />
       )
     }
 
@@ -220,19 +224,18 @@ const AssignmentPage = () => {
     if (error) {
       const nothingCounts = error === "errors:assignments.assignment_closed" && answers.length === 0
       return (
-        <SoloMessageCard message={t(nothingCounts ? "game:assignments.pastDeadline" : error)}>
-          <Button
-            size="lg"
-            disabled={refreshing}
-            aria-busy={refreshing}
-            onClick={() => {
+        <SoloMessageCard
+          message={t(nothingCounts ? "game:assignments.pastDeadline" : error)}
+          actions={[{
+            children: t("game:assignments.overview"),
+            disabled: refreshing,
+            "aria-busy": refreshing,
+            onClick: () => {
               setRefreshing(true)
               void refreshAssignment().finally(() => setRefreshing(false))
-            }}
-          >
-            {t("game:assignments.overview")}
-          </Button>
-        </SoloMessageCard>
+            },
+          }]}
+        />
       )
     }
 

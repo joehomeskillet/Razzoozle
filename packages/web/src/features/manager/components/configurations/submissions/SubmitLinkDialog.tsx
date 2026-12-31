@@ -1,6 +1,7 @@
 import Button from "@razzoozle/web/components/Button"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import QRCode from "@razzoozle/web/components/QRCode"
+import { Link } from "lucide-react"
 import { useId, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -26,7 +27,8 @@ export function SubmitLinkDialog({ token }: { token?: string }) {
 
   return (
     <>
-      <Button id={id + "-trigger"} type="button" variant="secondary" onClick={() => setOpen(true)}>
+      <Button id={id + "-trigger"} type="button" variant="secondary" className="rounded-sm text-sm max-sm:px-3" onClick={() => setOpen(true)}>
+        <Link aria-hidden />
         {t("manager:submissions.submitLink")}
       </Button>
       <DialogPanel open={open} onOpenChange={setOpen} titleId={id + "-title"} contentId={id}

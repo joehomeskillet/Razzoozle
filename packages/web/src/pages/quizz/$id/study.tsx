@@ -143,16 +143,11 @@ const StudyPage = () => {
         message={blocked ? t(error) : error ? t(`errors:game.${error}`) : t("game:study.empty")}
         role={error ? "alert" : "status"}
         testId={error ? "study-error" : "study-empty"}
-      >
-        {error && (
-          <Button size="lg" className="phone-button" onClick={() => void load()}>
-            {t(blocked ? "game:study.checkAgain" : "common:offlinePage.retry")}
-          </Button>
-        )}
-        <Button size="lg" className="phone-button" variant="stage" onClick={offerSolo ? playSolo : () => void navigate({ to: "/" })}>
-          {t(offerSolo ? "game:solo.play" : "common:home")}
-        </Button>
-      </SoloMessageCard>
+        actions={[
+          error !== null && { children: t(blocked ? "game:study.checkAgain" : "common:offlinePage.retry"), onClick: () => void load() },
+          { children: t(offerSolo ? "game:solo.play" : "common:home"), onClick: offerSolo ? playSolo : () => void navigate({ to: "/" }) },
+        ]}
+      />
     )
   }
 

@@ -143,6 +143,7 @@ mod r5a_socket {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let ctx = HandlerCtx {
             registry: Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await)),
@@ -541,6 +542,7 @@ mod aw2_list_scope_tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let ctx = HandlerCtx {
             registry: Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await)),
@@ -1098,7 +1100,7 @@ mod aw2_list_scope_tests {
             (&teacher_active, teacher, false),
             (&teacher_archived, teacher, true),
         ] {
-            db::create_quiz(&opt, id, id, json!([]), None, Some(owner))
+            db::create_quiz(&opt, id, id, json!([]), None, None, Some(owner))
                 .await
                 .unwrap();
             if archived {

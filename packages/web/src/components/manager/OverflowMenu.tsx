@@ -1,13 +1,19 @@
 import Button from "@razzoozle/web/components/Button"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import clsx from "clsx"
-import { MoreVertical } from "lucide-react"
+import { ChevronDown, MoreVertical } from "lucide-react"
 import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 
 export interface OverflowMenuProps {
   actions: readonly ListRowAction[]
+  /** Name the target when several menus share one page. */
+  label?: string
+  split?: boolean
+  tabIndex?: number
+  disabled?: boolean
+  testId?: string
 }
 
 function positionMenu(
@@ -44,9 +50,10 @@ function positionMenu(
   }
 }
 
-const OverflowMenu = ({ actions }: OverflowMenuProps) => {
+const OverflowMenu = ({ actions, label, split, tabIndex, disabled, testId }: OverflowMenuProps) => {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const [expanded, setOpen] = useState(false)
+  const open = expanded && !disabled
   const [fallback, setFallback] = useState<{ dialog: HTMLElement | null; consoleTheme: boolean } | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -104,6 +111,10 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
   }
 
   useLayoutEffect(() => {
+    if (disabled) {
+      setOpen(false)
+      return
+    }
     const menu = menuRef.current
     const trigger = triggerRef.current
     if (!open || !menu || !trigger) return
@@ -143,7 +154,7 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
       if (insideDialog) window.removeEventListener("keydown", dismissOnEscape, true)
       if (fallback) document.removeEventListener("pointerdown", dismissOnOutside, true)
     }
-  }, [open, fallback, handleClose])
+  }, [open, fallback, handleClose, disabled])
 
   const menu = open && (
     <div
@@ -161,7 +172,8 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
         }
       }}
       className={clsx(
-        "console-scroll animate-menu-in inset-auto m-0 min-w-40 max-w-full overflow-y-auto rounded-theme border-2 border-hairline bg-surface p-0.75",
+        "console-scroll animate-menu-in inset-auto m-0 min-w-40 max-w-full overflow-y-auto bg-surface",
+        label ? "workspace rounded-sm border-2 border-ink p-1 wrap-anywhere" : "rounded-theme border-2 border-hairline p-0.75",
         fallback?.dialog ? "absolute" : "fixed",
         fallback && "z-50",
         fallback?.consoleTheme && "console-shell",
@@ -200,9 +212,12 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
     <div className="relative shrink-0" onKeyDown={handleKeyDown}>
       <Button
         ref={triggerRef}
-        variant="ghost"
+        variant={split ? "primary" : "ghost"}
         size="icon"
+        tabIndex={tabIndex}
         type="button"
+        disabled={disabled}
+        data-testid={testId}
         onClick={() => {
           const trigger = triggerRef.current
           if (!open && trigger && typeof trigger.showPopover !== "function") {
@@ -212,12 +227,12 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
           }
           setOpen(!open)
         }}
-        aria-label={t("manager:quizz.moreActions")}
+        aria-label={label ?? t("manager:quizz.moreActions")}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="shrink-0 text-ink-muted"
+        className={split ? "shrink-0 rounded-l-none rounded-r-sm border-l-2 border-surface" : "shrink-0 text-ink-muted"}
       >
-        <MoreVertical className="size-5" aria-hidden />
+        {split ? <ChevronDown aria-hidden /> : <MoreVertical className="size-5" aria-hidden />}
       </Button>
       {fallback ? menu && createPortal(menu, fallback.dialog ?? document.body) : menu}
     </div>

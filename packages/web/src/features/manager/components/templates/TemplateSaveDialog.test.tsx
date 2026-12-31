@@ -199,7 +199,7 @@ afterEach(() => {
 })
 
 describe("TemplateSaveDialog", () => {
-  it("same_name_asks_first", async () => {
+  it.each([undefined, "rz:books"])("same_name_asks_first with cover %s", async (cover) => {
     const i18n = await buildI18n("de")
     const onOpenChange = vi.fn()
     const existingMeta = {
@@ -228,6 +228,7 @@ describe("TemplateSaveDialog", () => {
             open
             onOpenChange={onOpenChange}
             name="Schweiz und Alpen"
+            cover={cover}
             questions={sampleQuestions}
           />
         </I18nextProvider>,
@@ -262,6 +263,8 @@ describe("TemplateSaveDialog", () => {
         category: "geografie",
         description: "Berge und Flüsse",
         tags: ["CH", "Geografie"],
+        // Replacement must clear a previous cover when the quiz uses the suggestion.
+        cover: cover ?? null,
         questions: sampleQuestions,
       },
       '"rev-1"',

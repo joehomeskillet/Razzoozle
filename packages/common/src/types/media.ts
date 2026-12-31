@@ -12,6 +12,8 @@ export interface MediaMeta {
   category: MediaCategory
   source: "upload" | "ai" | "theme"
   uploadedAt: string
+  visibility?: "own" | "global" | "private"
+  canDelete?: boolean
   width?: number // WP-6 — image-only; absent on audio + on pre-existing manifest rows
   height?: number // WP-6 — image-only; absent on audio + on pre-existing manifest rows
   // Label IDs assigned to this media (WP-L0: labels scaffold). Optional for back-compat.

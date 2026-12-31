@@ -5,6 +5,7 @@ import Markdown from "@razzoozle/web/components/Markdown"
 import { RichText } from "@razzoozle/web/components/RichText"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
+import { gameValueFormat } from "@razzoozle/web/features/game/utils/score"
 import { normalizeText } from "@razzoozle/web/features/game/utils/text-match"
 import { useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import { formatResultSolution, resultAnswerOptions } from "@razzoozle/web/features/manager/utils/answerCorrectness"
@@ -51,7 +52,8 @@ const MediaPreview = ({ media }: { media?: QuestionResult["media"] }) => {
 
 const ResultModalAnswers = () => {
   const { questionIndex, questionResult, totalPlayers, answeredCount, isAnswerCorrect } = useResultModal()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const formatGuess = gameValueFormat(i18n?.language)
 
   // Clamped: a player who left the roster can still have an answer on record.
   const noAnswerCount = Math.max(0, totalPlayers - answeredCount)
@@ -185,9 +187,9 @@ const ResultModalAnswers = () => {
                 className="flex items-center gap-3 rounded-lg border border-line px-3 py-2"
               >
                 {hasSolution && (isMatch ? (
-                  <Check className="size-5 shrink-0 text-status-online-text" />
+                  <Check className="size-4 shrink-0 stroke-4 text-status-online-text" />
                 ) : (
-                  <X className="size-5 shrink-0 text-status-offline-text" />
+                  <X className="size-4 shrink-0 stroke-4 text-status-offline-text" />
                 ))}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
                   {isTypeAnswer && questionResult.acceptedAnswers?.includes(display)
@@ -217,13 +219,13 @@ const ResultModalAnswers = () => {
             {hasSolution && (
               <div className="font-semibold text-ink">
                 {t("manager:result.slider.correctAnswer")}{" "}
-                {sliderTarget}
+                {sliderTarget != null && formatGuess(sliderTarget)}
                 {unit}
               </div>
             )}
             {sliderAvg !== null && (
               <div className="text-ink-medium">
-                {t("manager:result.slider.average")} {sliderAvg}
+                {t("manager:result.slider.average")} {formatGuess(sliderAvg)}
                 {unit}
               </div>
             )}
@@ -294,9 +296,9 @@ const ResultModalAnswers = () => {
                   {hasSolution && row.answerLabel && (
                     <div className="shrink-0">
                       {row.isCorrect ? (
-                        <Check className="size-5 text-status-online-text" />
+                        <Check className="size-4 stroke-4 text-status-online-text" />
                       ) : (
-                        <X className="size-5 text-status-offline-text" />
+                        <X className="size-4 stroke-4 text-status-offline-text" />
                       )}
                     </div>
                   )}

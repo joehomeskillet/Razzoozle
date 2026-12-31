@@ -907,6 +907,42 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
     validate_solution_bounds(question)
 }
 
+pub fn validate_cover(cover: &str) -> Result<(), &'static str> {
+    if matches!(
+        cover,
+        "rz:animals"
+            | "rz:books"
+            | "rz:computer"
+            | "rz:geometry"
+            | "rz:history"
+            | "rz:lab"
+            | "rz:music"
+            | "rz:space"
+            | "rz:classic"
+            | "rz:deep_sea_escape"
+            | "rz:flower_battle"
+            | "rz:pyramid_climb"
+    ) || (is_valid_media_url(cover) && !cover.contains('\0'))
+    {
+        Ok(())
+    } else {
+        Err("errors:quizz.invalidMediaUrl")
+    }
+}
+
+/// A stored motif from a newer version falls back to automatic on copy.
+/// Invalid image addresses still fail the same check as a new choice.
+pub(crate) fn cover_for_copy(cover: Option<&str>) -> Result<Option<&str>, &'static str> {
+    let Some(value) = cover else {
+        return Ok(None);
+    };
+    match validate_cover(value) {
+        Ok(()) => Ok(cover),
+        Err(_) if value.starts_with("rz:") => Ok(None),
+        Err(key) => Err(key),
+    }
+}
+
 /// Absolute http(s) URL or site-relative `/media/` / `/theme/` path (no `..`).
 fn is_valid_media_url(url: &str) -> bool {
     if url.is_empty() {
@@ -935,6 +971,33 @@ fn is_valid_media_url(url: &str) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn quiz_cover_accepts_only_motifs_and_image_addresses() {
+        assert_eq!(cover_for_copy(None), Ok(None));
+        assert_eq!(cover_for_copy(Some("rz:future")), Ok(None));
+        assert!(cover_for_copy(Some("/media/../map")).is_err());
+        for cover in [
+            "rz:books",
+            "rz:pyramid_climb",
+            "/media/questions/a.png",
+            "/theme/map.webp",
+            "https://example.org/map.jpg",
+        ] {
+            assert_eq!(validate_cover(cover), Ok(()));
+            assert_eq!(cover_for_copy(Some(cover)), Ok(Some(cover)));
+        }
+        for cover in [
+            "",
+            "rz:missing",
+            "javascript:alert(1)",
+            "/media/../map",
+            "/media/a b",
+            "/media/a\0",
+        ] {
+            assert!(validate_cover(cover).is_err());
+        }
+    }
 
     #[test]
     fn choice_ok() {

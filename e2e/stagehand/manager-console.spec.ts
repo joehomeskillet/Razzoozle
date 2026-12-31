@@ -46,8 +46,7 @@ async function waitForTestIdPrefix(page: Page, prefix: string, timeoutMs = 15_00
 // {en,de}/manager.json "tabs"). Exact-match lookup replaces the fragile
 // substring guess a prior attempt used.
 const TAB_LABELS: Record<string, { en: string; de: string }> = {
-  play: { en: 'Play', de: 'Spielen' },
-  quiz: { en: 'Quiz', de: 'Quiz' },
+  play: { en: 'Quiz', de: 'Quiz' },
   catalog: { en: 'Catalog', de: 'Katalog' },
   classes: { en: 'Classes', de: 'Klassen' },
   students: { en: 'Student management', de: 'Lernendenverwaltung' },
@@ -55,7 +54,7 @@ const TAB_LABELS: Record<string, { en: string; de: string }> = {
   results: { en: 'Results', de: 'Ergebnisse' },
   submissions: { en: 'Suggestions', de: 'Vorschläge' },
   profile: { en: 'My Profile', de: 'Mein Profil' },
-  gamemode: { en: 'Mode', de: 'Modus' },
+  gamemode: { en: 'Game defaults', de: 'Spielvorgaben' },
   ai: { en: 'AI', de: 'KI' },
   achievements: { en: 'Achievements', de: 'Achievements' },
   running: { en: 'Running Games', de: 'Laufende Spiele' },

@@ -179,93 +179,20 @@ async function run() {
     await page.waitForSelector(testIdSel(selectId), { state: 'visible', timeout: 15_000 });
 
     // Scope strictly to the self row via user-select-${id}.
-    const deleteState = await page.evaluate(
-      ({ selectTestId, uname }) => {
-        const storeRaw = sessionStorage.getItem('razzoozle_auth_state');
-        let storeUsername: string | null = null;
-        try {
-          storeUsername = storeRaw ? (JSON.parse(storeRaw).username ?? null) : null;
-        } catch {
-          storeUsername = null;
-        }
-
-        const sel = document.querySelector(`[data-testid="${selectTestId}"]`);
-        if (!sel) {
-          return { found: false as const, storeUsername, reason: 'no-select' };
-        }
-        // Walk up until we find a container that has multiple action buttons.
-        let row: HTMLElement | null = sel as HTMLElement;
-        for (let i = 0; i < 8 && row; i++) {
-          const buttons = row.querySelectorAll('button');
-          if (buttons.length >= 2 && row.textContent?.includes(uname)) {
-            break;
-          }
-          row = row.parentElement;
-        }
-        if (!row) {
-          return { found: false as const, storeUsername, reason: 'no-row' };
-        }
-        const buttons = Array.from(row.querySelectorAll('button'));
-        // Prefer the DELETE action only (not copy/deactivate — both also self-guarded).
-        // Self-delete title (de): "Du kannst dich nicht selbst löschen" / cannot_delete_self.
-        // Non-self: aria-label/title is the plain "Delete"/"Löschen" label.
-        const delBtn = buttons.find((b) => {
-          const label = `${b.getAttribute('aria-label') ?? ''} ${b.getAttribute('title') ?? ''}`.toLowerCase();
-          if (label.includes('kopieren') || label.includes('copy') || label.includes('deactivat') || label.includes('deaktiv')) {
-            return false;
-          }
-          return (
-            label.includes('delete') ||
-            label.includes('löschen') ||
-            label.includes('loeschen') ||
-            label.includes('selbst löschen') ||
-            label.includes('cannot delete')
-          );
-        });
-        if (!delBtn) {
-          return {
-            found: true as const,
-            hasDelete: false as const,
-            storeUsername,
-            buttonTitles: buttons.map(
-              (b) =>
-                `${b.getAttribute('title') ?? ''}|${b.getAttribute('aria-label') ?? ''}|disabled=${b.disabled}`,
-            ).slice(0, 10),
-          };
-        }
-        return {
-          found: true as const,
-          hasDelete: true as const,
-          storeUsername,
-          disabled: delBtn.disabled,
-          title: delBtn.getAttribute('title') ?? '',
-          ariaLabel: delBtn.getAttribute('aria-label') ?? '',
-          ariaDisabled: delBtn.getAttribute('aria-disabled'),
-          className: delBtn.className,
-        };
-      },
-      { selectTestId: selectId, uname: username },
-    );
-
-    if (!deleteState.found) {
-      throw new Error(
-        `UI: could not locate users row for "${username}" (${JSON.stringify(deleteState)})`,
+    await page.locator(testIdSel(selectId)).click();
+    await page.waitForSelector('.workspace-detail h2', { state: 'visible', timeout: 15_000 });
+    const guarded = await page.evaluate((name) => {
+      const details = document.querySelector('.workspace-detail');
+      if (details?.querySelector('h2')?.textContent !== name) return false;
+      const remove = Array.from(details.querySelectorAll('button')).find(
+        (button) => /^(Delete|Löschen)$/i.test(button.textContent?.trim() ?? ''),
       );
+      return remove?.disabled;
+    }, username);
+    if (!guarded) {
+      throw new Error('UI: expected self delete to be disabled');
     }
-    if (!deleteState.hasDelete) {
-      throw new Error(
-        `UI: delete button not found on self row; storeUsername=${deleteState.storeUsername}; seen: ${JSON.stringify(deleteState.buttonTitles)}`,
-      );
-    }
-    if (deleteState.disabled !== true) {
-      throw new Error(
-        `UI: expected self delete disabled=true, got disabled=${deleteState.disabled} title="${deleteState.title}" storeUsername=${deleteState.storeUsername} ariaLabel="${deleteState.ariaLabel}" class="${deleteState.className}"`,
-      );
-    }
-
-    console.log(
-      `UI self-delete guard OK: delete disabled for "${username}" (title="${deleteState.title}", storeUsername=${deleteState.storeUsername})`,
-    );
+    console.log('UI self-delete guard OK');
     console.log('W6-2 admin-self-delete-guard PASSED');
   } finally {
     await stagehand.close();

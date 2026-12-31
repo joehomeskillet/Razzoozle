@@ -137,6 +137,9 @@ test.beforeAll(async () => {
     },
   })
   if (!("output" in bundle)) throw new Error("Expected a single bundle")
+  // With --fully-parallel one worker can come here again.
+  js = ""
+  css = ""
   for (const file of bundle.output) {
     if (file.type === "chunk") js += file.code
     else if (file.fileName.endsWith(".css")) css += String(file.source)
@@ -161,7 +164,7 @@ const more = de.quizz.moreActions
 const lists = {
   catalog: { tickBox: "catalog-select-all", remove: de.catalog.delete, inMenu: () => false },
   media: { tickBox: "media-select-all", remove: de.media.delete, inMenu: () => false },
-  users: { tickBox: "users-select-all", remove: de.users.delete, inMenu: () => true },
+  users: { tickBox: "users-select-all", remove: de.users.delete, inMenu: () => false },
   classes: { tickBox: "classes-select-all", remove: de.classes.deleteClass, inMenu: (width: number) => width < 600 },
   students: { tickBox: "schueler-select-all", remove: de.schueler.deleteTitle, inMenu: () => true },
 }
@@ -172,7 +175,12 @@ for (const [name, { tickBox, remove, inMenu }] of Object.entries(lists)) {
       await open(page, name, width, serverDelay)
       const menu = inMenu(width)
       const openers = page.getByRole("button", { name: menu ? more : remove, exact: true })
-      await expect(openers).toHaveCount(3)
+      const rows = name === "catalog" ? page.getByTestId(/^catalog-row-/)
+        : name === "users" ? page.locator(".workspace-row")
+        : name === "media" ? page.getByRole("article") : openers
+      await expect(rows).toHaveCount(3)
+      if (name === "catalog" || name === "media") await rows.first().getByRole("button").click()
+      if (name === "users") await page.getByTestId("user-select-1").click()
       const opener = openers.first()
       const dialog = page.getByRole("alertdialog")
       const ask = async () => {
@@ -189,12 +197,23 @@ for (const [name, { tickBox, remove, inMenu }] of Object.entries(lists)) {
       await ask()
       await dialog.getByRole("button").last().click()
       await expect(dialog).toHaveCount(0)
-      await expect(openers).toHaveCount(2)
-      await expect(page.locator(`#${tickBox}`)).toBeFocused()
+      await expect(rows).toHaveCount(2)
+      if (name === "users") {
+        // The sheet never moves on to the next account by itself.
+        await expect(page.getByRole("dialog")).toHaveCount(0)
+        await expect(page.locator("#users-heading:focus, .workspace-row button:focus")).toHaveCount(1)
+      } else {
+        const target = name !== "catalog" && name !== "media" ? page.locator(`#${tickBox}`)
+          : width === 390 && name === "catalog" ? rows.first().getByRole("button") : page.locator(`#${name}-heading`)
+        await expect(target).toBeFocused()
+      }
     })
 
     test(`${name}: focus after deleting a selection at ${width}px, server after ${serverDelay}ms`, async ({ page }) => {
       await open(page, name, width, serverDelay)
+      if (name === "catalog" || name === "users" || name === "media") {
+        await page.getByRole("button", { name: de[name].select, exact: true }).click()
+      }
       const ticks = page.getByRole("checkbox")
       await expect(ticks).toHaveCount(4)
       await ticks.nth(1).click()

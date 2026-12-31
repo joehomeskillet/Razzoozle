@@ -51,7 +51,7 @@ cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
 CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 ```
 
-Ouvrez `http://localhost:3000/manager` et connectez-vous avec l’administrateur initial. Créez ou importez un quiz, puis lancez la partie en direct depuis l’interface d’animation.
+Ouvrez `http://localhost:3000/manager` et connectez-vous avec l’administrateur initial. Dans **Quiz**, créez ou importez un quiz, puis ouvrez sa salle d’attente.
 
 ### Option 2 : Docker (recommandé pour production)
 
@@ -69,7 +69,8 @@ Ouvrez `/manager` via le proxy inverse. Il doit réécrire `/_rust/socket.io/` e
 
 | | Fonctionnalité |
 | --- | --- |
-| 🎨 | **Onglet Apparence** — logo, couleur principale, son, mouvement et personnages, avec un aperçu du projecteur et du téléphone. Les couleurs trop claires pour un texte lisible sont assombries. |
+| 🎨 | **Apparence** — logo, couleur principale, son, mouvement et personnages, avec un aperçu du projecteur et du téléphone. Les couleurs trop claires pour un texte lisible sont assombries. |
+| 🖼️ | **Couvertures des quiz** — choisissez une **Couverture** dans l’éditeur de questions ou gardez la suggestion **Automatique**. |
 | ▲ ◆ ● ■ | Le [manifeste du design](docs/design/MANIFEST.md) explique comment reconnaître les mêmes réponses sur le téléphone et le grand écran. |
 | 🎯 | **Écrans de jeu** — le projecteur reprend la disposition du téléphone, avec la question au-dessus des tuiles de réponse et une barre de temps. Pour les questions à choix, les mêmes formes identifient les réponses sur les deux écrans. |
 | 🧑‍🎨 | **Avatars des joueurs** — par défaut, chaque joueur reçoit un avatar de Raz ou de Zoo, avec différentes couleurs et des accessoires. Les avatars apparaissent dans la salle d’attente, le classement, le podium et les récompenses. |
@@ -85,7 +86,7 @@ Ouvrez `/manager` via le proxy inverse. Il doit réécrire `/_rust/socket.io/` e
 | 🖼️ | **Images IA locales** — générer les images de question/thème sur l'appareil via ComfyUI (Z-Image), ou brancher des fournisseurs cloud — les clés restent côté serveur. |
 | 🌍 | **6 langues + PWA** — anglais, allemand, français, espagnol, italien, chinois (`9` espaces de noms chacun) ; installable, conscient du mode hors ligne. |
 | 📺 | **Kiosque projecteur + reprise après redémarrage** — vues `/display` et `/satellite`, mode faible latence, points de contrôle automatiques de l’état des parties et de la file d’envoi des résultats, grâce de reconnexion (`10 s`) et serveur MCP pour le contrôle par des outils d’IA. |
-| 🎛️ | **Console animateur unifiée** — une interface animateur redessinée avec système basé sur les lignes, actions multi-sélection, opérations en masse et contrôles cohérents sur les `17` onglets de gestion intégrés. |
+| 🎛️ | **Actions groupées dans la console** — sélectionnez plusieurs entrées pour les traiter ensemble. |
 
 La version 10.0 a enregistré **7645 tests réussis** (5685 pour le web, 341 pour common et 1619 dans l’exécution par défaut du workspace Rust). S’y ajoutent 2504 contrôles de mise en page et 290 tests de bout en bout dans Chromium. Les tests d’intégration PostgreSQL s’exécutent séparément avec `rust/gate.sh`.
 
@@ -145,9 +146,19 @@ Distribue un quiz à une classe avec une date limite et un nombre d’essais. Le
 
 ---
 
-## Onglet Apparence
+## Console de gestion
 
-Réglez le logo, la couleur principale, le son et le mouvement, avec un aperçu du projecteur et du téléphone. Sous **Personnages**, choisissez le mode complet, réduit ou désactivé. Avec un logo ou un nom d’application personnalisé, les personnages restent désactivés tant que vous n’avez pas choisi de mode.
+Le menu **Quiz** ouvre **Mes quiz**, la page d’accueil de la console. Sélectionnez un quiz à gauche pour préparer la prochaine partie à droite. Sur d’autres pages, comme **Résultats**, les détails de l’entrée sélectionnée s’affichent à côté de la liste. Sur un écran étroit, le panneau de détails s’ouvre par le bas. Raz est l’icône de l’application.
+
+<div align="center">
+<img src="docs/screenshots/manager.webp" width="680" alt="Mes quiz à gauche et préparation de la prochaine partie à droite" />
+</div>
+
+---
+
+## Apparence
+
+Ouvrez **Apparence** dans le menu **Administration**. Réglez le logo, la couleur principale, le son et le mouvement, avec un aperçu du projecteur et du téléphone. Sous **Personnages**, choisissez le mode complet, réduit ou désactivé. Avec un logo ou un nom d’application personnalisé, les personnages restent désactivés tant que vous n’avez pas choisi de mode.
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Panneau de contrôle de conception animateur avec paramètres de thème et aperçu en direct" />

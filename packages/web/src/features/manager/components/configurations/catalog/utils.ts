@@ -1,8 +1,10 @@
+import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import { questionValidator } from "@razzoozle/common/validators/quizz"
 import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import { solutionLine } from "@razzoozle/web/features/quizz/components/QuestionPreview"
 
 type PreparedQuestion =
   | { question: Question; error?: undefined; path?: undefined }
@@ -36,3 +38,37 @@ export const prepareCatalogQuestion = ({
 export const parseTags = (value: string) => [
   ...new Set(value.split(",").map((tag) => tag.trim()).filter(Boolean)),
 ]
+
+/** Keep the answer order. Only choice questions store indices into answers. */
+export function catalogAnswers(question: Question, t: Parameters<typeof solutionLine>[1]) {
+  const { type = "choice", solutions = [] } = question
+  const solution = (text: string) => ({ text, correct: true })
+  switch (type) {
+    case "type-answer":
+      return (question.acceptedAnswers ?? []).map(solution)
+    case "matching":
+      return (question.leftItems ?? []).map(item => solution(`${item.label} – ${item.options[item.correctIndex]}`))
+    case "fill-blank":
+      if (!question.segments?.length) return (question.slots ?? []).map(slot => solution(slot.options[slot.correctIndex]))
+      return [solution(question.segments.map((text, index) => {
+        const slot = question.slots?.[index]
+        return text + (slot?.options[slot.correctIndex] ?? "")
+      }).join(""))]
+    case "wortarten":
+      return (question.tokens ?? []).flatMap((token, index) => question.disabledTokens?.includes(index)
+        ? [] : [solution(`${token} – ${question.posSet?.[solutions[index]] ?? ""}`)])
+    case "sequencing":
+    case "sentence-builder":
+    case "mathematik":
+    case "slider": {
+      const line = solutionLine(question, t)
+      return line ? [solution(type === "mathematik" && question.unit ? `${line} ${question.unit}` : line)] : []
+    }
+    case "drop-pin":
+      return []
+    default:
+      return (question.answers ?? []).map((text, index) => ({
+        text, correct: !isUnscoredQuestionType(type) && solutions.includes(index),
+      }))
+  }
+}

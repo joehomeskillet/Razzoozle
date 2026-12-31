@@ -264,6 +264,9 @@ pub struct Quizz {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub theme_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cover: Option<String>,
 }
 
 /// A quiz with its server-assigned ID
@@ -280,6 +283,9 @@ pub struct QuizzWithId {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub theme_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cover: Option<String>,
 }
 
 /// Catalog source
@@ -361,6 +367,21 @@ mod tests {
         let serialized = serde_json::to_string(&question).unwrap();
         let deserialized: Question = serde_json::from_str(&serialized).unwrap();
         assert_eq!(question, deserialized);
+    }
+
+    #[test]
+    fn quiz_cover_round_trip() {
+        for cover in [None, Some("rz:lab"), Some("/media/questions/map.png")] {
+            let mut document = serde_json::json!({"subject": "Quiz", "questions": []});
+            if let Some(value) = cover {
+                document["cover"] = value.into();
+            }
+            let quiz: Quizz = serde_json::from_value(document.clone()).unwrap();
+            assert_eq!(serde_json::to_value(quiz).unwrap(), document);
+            document["id"] = "quiz-123".into();
+            let export: QuizzWithId = serde_json::from_value(document.clone()).unwrap();
+            assert_eq!(serde_json::to_value(export).unwrap(), document);
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useManagerConfig } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
+import { rememberCreatedQuiz } from "@razzoozle/web/features/manager/components/configurations/play/quizListReturn"
 import { createFileRoute, useMatch, useNavigate, useRouter } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 import type { DraftGuard } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
@@ -118,7 +119,10 @@ function RouteComponent() {
       openDraft={entry.openDraft}
       onOpenDraft={openDraftAsNew}
       draftGuard={draftGuard}
-      onCreated={(id) => setEntry((current) => ({ ...current, createdId: id }))}
+      onCreated={(id) => {
+        rememberCreatedQuiz(id)
+        setEntry((current) => ({ ...current, createdId: id }))
+      }}
       onReload={() => setEntry((current) => ({
         ...current,
         initialId: current.requestedId,

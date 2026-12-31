@@ -192,10 +192,13 @@ const SoloPlayPage = () => {
   useScene(showsError ? "work" : enteringName ? "start" : sceneFromStatus(phase), "phone")
   if (showsError) {
     return (
-      <SoloMessageCard message={t(error)}>
-        <Button size="lg" onClick={load}>{t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry")}</Button>
-        <Button size="lg" variant="stage" onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
-      </SoloMessageCard>
+      <SoloMessageCard
+        message={t(error)}
+        actions={[
+          { children: t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry"), onClick: load },
+          { children: t("common:home"), onClick: () => void navigate({ to: "/" }) },
+        ]}
+      />
     )
   }
 

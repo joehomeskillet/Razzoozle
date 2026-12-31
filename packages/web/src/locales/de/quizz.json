@@ -197,6 +197,22 @@
     "tokensMismatch": "Die Wortliste passt nicht zum Satz. Erstelle die Wortliste aus dem Satz neu.",
     "rebuildTokens": "Wortliste neu bilden"
   },
+  "cover": {
+    "title": "Titelbild",
+    "change": "Titelbild ändern",
+    "motifs": "Motive",
+    "custom": "Eigenes Bild",
+    "auto": "Automatisch",
+    "changed": "Titelbild geändert",
+    "animals": "Tiere",
+    "books": "Bücher",
+    "computer": "Computer",
+    "geometry": "Geometrie",
+    "history": "Geschichte",
+    "lab": "Labor",
+    "music": "Musik",
+    "space": "Weltraum"
+  },
   "editor": {
     "offline": "Verbindung unterbrochen. Deine Eingaben bleiben erhalten.",
     "saveTimeout": "Der Server hat das Speichern noch nicht bestätigt. Lade den Editor neu, um wieder speichern zu können. Deine Änderungen bleiben als lokaler Entwurf erhalten.",
@@ -510,8 +526,8 @@
   "source": {
     "title": "Frage übernehmen",
     "catalog": "Katalog",
-    "quizzes": "Meine Quizze",
-    "back": "Alle Quizze",
+    "quizzes": "Meine Quiz",
+    "back": "Alle Quiz",
     "solution": "Lösung: {{solution}}",
     "already": "schon im Quiz",
     "insert_one": "{{count}} Frage einfügen",

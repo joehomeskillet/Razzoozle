@@ -1220,6 +1220,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
         registry.reload_quizzes([("secret".to_string(), quiz)].into());
@@ -1279,6 +1280,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
         registry.reload_quizzes(
@@ -1547,6 +1549,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let registry = crate::state::GameRegistry::new(&None, quiz).await;
         let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
@@ -2216,6 +2219,7 @@ mod tests {
             questions: vec![choice, wortarten, word_cloud, poll],
             archived: None,
             theme_id: None,
+            cover: None,
         }
     }
 

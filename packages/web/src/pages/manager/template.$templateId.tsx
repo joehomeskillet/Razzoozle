@@ -28,7 +28,7 @@ const TemplateEditPage = () => {
   // Redirect non-admins to config quiz tab
   useEffect(() => {
     if (role !== null && role !== "admin") {
-      navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } })
+      navigate({ to: "/manager/config/$tab", params: { tab: "play" } })
     }
   }, [role, navigate])
 
@@ -73,7 +73,7 @@ const TemplateEditPage = () => {
           headline={error}
           action={{
             label: t("common:back"),
-            onClick: () => navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } }),
+            onClick: () => navigate({ to: "/manager/config/$tab", params: { tab: "play" } }),
           }}
         />
       </div>
@@ -88,6 +88,7 @@ const TemplateEditPage = () => {
         initialData={{
           id: template.id,
           subject: template.name,
+          cover: template.cover,
           questions: template.questions,
         }}
       >

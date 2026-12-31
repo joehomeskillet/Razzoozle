@@ -285,15 +285,15 @@ it("requests fresh config once when switching to play, quiz, or results without 
 
   await act(async () => router.navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } }))
   await settle()
-  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(3)
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(2)
 
   await act(async () => router.navigate({ to: "/manager/config/$tab", params: { tab: "classes" } }))
   await settle()
-  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(3)
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(2)
 
   await act(async () => router.navigate({ to: "/manager/config/$tab", params: { tab: "play" } }))
   await settle()
-  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(4)
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(3)
 })
 
 it("does not emit a duplicate config request on cold load of the play tab", async () => {

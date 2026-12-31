@@ -598,6 +598,17 @@ describe("quiz actions wait for the server", () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it("keeps the cover when importing a quiz exported by the manager", async () => {
+    const file = await exportFile({
+      id: "a", subject: "Map", cover: "/media/questions/map.png",
+      questions: [{ question: "Where?", answers: ["A", "B"], solutions: [0], cooldown: 5, time: 20 }],
+    })
+    const manager = await mountHook(useQuizzManager)
+    await importFile(manager, file)
+    await act(async () => manager().confirmImport())
+    expect(sent(EVENTS.QUIZZ.SAVE)[0]).toMatchObject({ subject: "Map", cover: "/media/questions/map.png" })
+  })
+
   it("imports the export of the largest quiz that one socket frame can save", async () => {
     // Twelve one-character options: the tracked question whose export grows most.
     const question: Quizz["questions"][number] = {

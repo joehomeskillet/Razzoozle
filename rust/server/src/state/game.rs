@@ -1517,6 +1517,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         }
     }
 

@@ -50,6 +50,7 @@ async fn add_quiz(state: &AppState) {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let quizzes = HashMap::from([("q".into(), quiz)]);
     state.registry.write().await.reload_quizzes(quizzes);

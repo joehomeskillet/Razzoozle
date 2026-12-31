@@ -1,5 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import { act, useState } from "react"
+import { act } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { mountHook, reply, resetHarness, sent, setConnected, toast } from "./testHarness"
@@ -13,15 +13,12 @@ afterEach(resetHarness)
 
 const sideEffect = vi.fn()
 const useTeamMode = () => {
-  const [value, setValue] = useState(false)
-  const toggle = useOptimisticConfigToggle({
-    value,
-    setValue,
+  return useOptimisticConfigToggle({
+    fallback: false,
     patchKey: "teamMode",
     toastMessage: () => "saved",
     sideEffect,
   })
-  return { value, ...toggle }
 }
 
 it("reports success only after the config echo carries the new value", async () => {
@@ -67,15 +64,13 @@ it("does not switch while offline", async () => {
 
 it("fails only the toggle the server refused when two are switched at once", async () => {
   const useBoth = () => {
-    const [locked, setLocked] = useState(false)
     const teamMode = useTeamMode()
     const joinLocked = useOptimisticConfigToggle({
-      value: locked,
-      setValue: setLocked,
+      fallback: false,
       patchKey: "joinLocked",
       toastMessage: () => "locked",
     })
-    return { teamMode, joinLocked: { value: locked, ...joinLocked } }
+    return { teamMode, joinLocked }
   }
   const toggles = await mountHook(useBoth)
   await act(async () => {

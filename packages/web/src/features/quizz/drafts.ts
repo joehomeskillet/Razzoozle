@@ -1,4 +1,5 @@
 import type { Question, Quizz } from "@razzoozle/common/types/game"
+import { readQuizCover } from "@razzoozle/common/validators/quizz"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import type { UnconfirmedCreate } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import { v7 as uuid } from "uuid"
@@ -9,6 +10,7 @@ export interface EditorDraft {
   templateEtag?: string | null
   subject: string
   themeId: string
+  cover?: string | null
   questions: Question[]
   /** The question that was open. Missing in older entries. */
   currentIndex?: number
@@ -48,6 +50,7 @@ export const readDraft = (key: string): EditorDraft | null => {
       typeof draft.themeId === "string" && Array.isArray(draft.questions) &&
       (draft.questions.length > 0 || draft.subject.trim() !== "") &&
       draft.questions.every((item) => typeof item?.question === "string")) {
+      if (draft.cover != null) draft.cover = readQuizCover.safeParse(draft.cover).data
       return draft
     }
   } catch {
@@ -74,6 +77,7 @@ export const stageGeneratedQuizDraft = (quizz: Quizz) => {
   const draft: EditorDraft = {
     subject: quizz.subject,
     themeId: quizz.themeId ?? "",
+    cover: quizz.cover,
     questions: quizz.questions,
     savedAt: Date.now(),
     updatedAt: null,

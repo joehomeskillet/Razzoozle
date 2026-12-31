@@ -157,9 +157,8 @@ async function removeCatalogQuestion(page: Page, prompt: string) {
   const row = panel.getByTestId(/^catalog-row-/).filter({
     has: page.getByText(prompt, { exact: true }),
   })
-  await row
-    .getByRole("button", { name: "Aus Katalog entfernen", exact: true })
-    .click()
+  await row.getByRole("button").click()
+  await page.getByRole("button", { name: "Aus Katalog entfernen", exact: true }).click()
   const confirm = page.getByRole("alertdialog", { name: "Frage aus dem Katalog entfernen?", exact: true })
   await confirm.getByRole("button", { name: "Entfernen", exact: true }).click()
   await expect(row).toHaveCount(0)
@@ -192,7 +191,7 @@ test("P44 persists a catalog question containing an umlaut", async ({
     expect(message, "The umlaut question saves successfully").toBe(catalogSaved)
     await expect(form).toBeHidden()
     const panel = await searchCatalog(page, prompt)
-    await expect(panel.getByText(prompt, { exact: true })).toBeVisible()
+    await expect(panel.getByTestId(/^catalog-row-/).getByText(prompt, { exact: true })).toBeVisible()
   } finally {
     if (saved || (await form.isHidden())) {
       await removeCatalogQuestion(page, prompt)
@@ -243,7 +242,7 @@ test("P47 shows why the start button is disabled", async ({ page }) => {
   await expect(page.getByText(quiz, { exact: true })).toBeVisible({
     timeout: 30_000,
   })
-  const start = page.locator('button[data-action-key="play-start"]')
+  const start = page.getByTestId("quizz-start-btn")
   await expect(start).toBeDisabled()
   await start.hover()
   await expect
@@ -278,12 +277,8 @@ test("P47 shows why the start button is disabled", async ({ page }) => {
 test.describe("P47 on a 390 px touch screen", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-  const reason = "Bitte wähle ein Quiz aus"
-  const hint = (page: Page, key: string) =>
-    page.locator(`button[data-action-key="${key}"] > span[aria-hidden="true"]`)
-
   async function expectHintInsideConsole(target: Locator) {
-    await expect(target).toHaveText(reason)
+    await expect(target).toHaveText("Quiz auswählen")
     // toBeVisible() ignores opacity, so a transparent hint would pass it.
     await expect
       .poll(
@@ -322,41 +317,24 @@ test.describe("P47 on a 390 px touch screen", () => {
     await expect(page.getByText(quiz, { exact: true })).toBeVisible()
   })
 
-  test("shows one full reason per tap and closes it outside or with Escape", async ({
-    page,
-  }) => {
-    // Playwright waits for enabled targets; aria-disabled needs force to be tapped.
-    const tap = (key: string) =>
-      page.locator(`button[data-action-key="${key}"]`).tap({ force: true })
-    await tap("play-start")
-    await expectHintInsideConsole(hint(page, "play-start"))
-
-    await tap("play-copy")
-    await expectHintInsideConsole(hint(page, "play-copy"))
-    await expect(hint(page, "play-start")).toBeHidden()
-
-    await page.getByRole("heading", { level: 1 }).tap()
-    await expect(hint(page, "play-copy")).toBeHidden()
-
-    await tap("play-start")
-    await expect(hint(page, "play-start")).toBeVisible()
+  test("shows what is missing before a tap, without links for an unknown quiz", async ({ page }) => {
+    const footer = page.getByTestId("console-action-footer-host")
+    await expectHintInsideConsole(footer.getByText("Quiz auswählen", { exact: true }))
+    await expect(page.getByTestId("quizz-start-btn")).toBeDisabled()
+    await page.getByTestId("play-sheet-btn").tap()
+    await expect(page.getByRole("dialog")).toContainText("Bitte wähle ein Quiz aus")
+    await expect(page.getByTestId("play-copy-btn")).toHaveCount(0)
     await page.keyboard.press("Escape")
-    await expect(hint(page, "play-start")).toBeHidden()
+    await expect(page.getByTestId("play-sheet-btn")).toBeFocused()
   })
 
-  test("shows the full reason on keyboard focus and hides it on blur", async ({
-    page,
-  }) => {
-    await page.locator('button[data-action-key="play-options"]').focus()
-    await page.keyboard.press("Tab")
-    await expect(
-      page.locator('button[data-action-key="play-start"]'),
-    ).toBeFocused()
-    await expectHintInsideConsole(hint(page, "play-start"))
-    await expect(hint(page, "play-options")).toBeHidden()
-
-    await page.keyboard.press("Shift+Tab")
-    await expect(hint(page, "play-start")).toBeHidden()
+  test("keeps the reason visible on keyboard focus and clears it on selection", async ({ page }) => {
+    await page.getByTestId("play-sheet-btn").focus()
+    const reason = page.getByText("Quiz auswählen", { exact: true })
+    await expectHintInsideConsole(reason)
+    await page.getByTestId(/^quizz-row-/).press("Space")
+    await expect(reason).toBeHidden()
+    await expect(page.getByTestId("quizz-start-btn")).toBeEnabled()
   })
 })
 
@@ -378,8 +356,13 @@ test("P48 asks before copying a public result link", async ({ page }) => {
 
   await page.goto(`${consolePath}/results`)
   await expect(page.getByText(result.subject, { exact: true })).toBeVisible()
-  const share = page.getByRole("button", { name: `Link teilen · ${result.subject}` })
-  await share.click()
+  // The menu of the row works before the analysis has loaded.
+  const share = page.getByRole("button", { name: /^Weitere Optionen/ })
+  const openShare = async () => {
+    await share.click()
+    await page.getByRole("menuitem", { name: "Link teilen" }).or(page.getByRole("button", { name: /^Link teilen/ })).first().click()
+  }
+  await openShare()
   expect(
     await clipboard(),
     "Opening the share action must not copy the link",
@@ -392,7 +375,7 @@ test("P48 asks before copying a public result link", async ({ page }) => {
   expect(await clipboard(), "Cancelling must not copy the link").toBe("")
   await expect(share).toBeFocused()
 
-  await share.click()
+  await openShare()
   await dialog
     .getByRole("button", { name: "Link mit Namen kopieren", exact: true })
     .click()
@@ -402,7 +385,7 @@ test("P48 asks before copying a public result link", async ({ page }) => {
   await expect(share).toBeFocused()
 })
 
-test("P49 previews five quiz titles and counts the remaining selection", async ({
+test("P49 previews every selected quiz title", async ({
   page,
 }) => {
   const id = prefix()
@@ -412,28 +395,20 @@ test("P49 previews five quiz titles and counts the remaining selection", async (
   )
   await consoleFixtures(page, { quizzes })
   await page.goto(quizListPath)
+  await page.getByTestId("quiz-select").click()
   await expect(
     page.getByRole("checkbox", {
-      name: new RegExp(`${id} Quiz [1-7].* auswählen$`),
+      name: new RegExp(`${id} Quiz [1-7]`),
     }),
   ).toHaveCount(7)
   await page
-    .getByRole("checkbox", { name: "Alle auswählen", exact: true })
+    .getByRole("checkbox", { name: "Alle sichtbaren", exact: true })
     .check()
   await button(page, "Löschen").click()
-  const dialog = page.getByRole("alertdialog", { name: "Quizze löschen" })
+  const dialog = page.getByRole("alertdialog", { name: "Ausgewählte Quiz löschen?", exact: true })
   await expect(dialog).toBeVisible()
   const preview = await dialog.innerText()
-  for (const title of quizzes.slice(0, 5)) {
-    expect(
-      preview,
-      "The dialog previews the first five selected quiz titles",
-    ).toContain(title)
-  }
-  for (const title of quizzes.slice(5)) {
-    expect(preview).not.toContain(title)
-  }
-  expect(preview).toContain("und 2 weitere")
+  for (const title of quizzes) expect(preview).toContain(title)
   await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click()
 })
 
@@ -448,6 +423,7 @@ test("P25/P26 names the total and sorts result rows by descending total points",
     .getByRole("button", { name: /^Ergebnis für .+ öffnen$/ })
     .filter({ has: page.getByText(result.subject, { exact: true }) })
     .click()
+  await page.getByRole("button", { name: "Auswertung öffnen", exact: true }).click()
   const table = page.getByRole("table")
   await expect(table).toBeVisible()
   const headers = table.getByRole("columnheader")
@@ -530,7 +506,7 @@ async function expectTitleFits(title: Locator) {
 }
 
 for (const { tab, label, kind } of [
-  { tab: "quiz", label: "Quiz", kind: "Mathequiz" },
+  { tab: "play", label: "Quiz", kind: "Mathequiz" },
   { tab: "classes", label: "Klassen", kind: "Testklasse" },
 ]) {
   test(`P51 distinguishes two ${tab} titles at 390 px`, async ({ page }) => {
@@ -541,7 +517,7 @@ for (const { tab, label, kind } of [
     await page.setViewportSize({ width: 390, height: 844 })
     const waitForSocket = await consoleFixtures(
       page,
-      tab === "quiz" ? { quizzes: titles } : { classes: titles },
+      tab === "play" ? { quizzes: titles } : { classes: titles },
     )
     await page.goto(quizListPath)
     if (tab === "classes") {

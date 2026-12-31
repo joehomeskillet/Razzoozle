@@ -33,7 +33,8 @@ async function capture(page: Page, screen: string, action: Locator) {
       for (const el of document.querySelectorAll<HTMLElement>(controls + ", h1, h2, p")) {
         const { width, height, left, right } = el.getBoundingClientRect()
         const style = getComputedStyle(el)
-        if (!width || !height || style.visibility === "hidden" || el.closest(".sr-only")) continue
+        // A heading can be for screen readers only on a low screen.
+        if (width <= 1 || height <= 1 || style.visibility === "hidden" || el.closest(".sr-only")) continue
         const small = el.matches(controls) && (width < 44 || height < 44)
         const clipped = ["clip", "hidden"].includes(style.overflowY) && el.scrollHeight > el.clientHeight
         if (small || clipped || left < 0 || right > innerWidth || el.scrollWidth > el.clientWidth + 1) {

@@ -47,7 +47,7 @@ _Sketch · The steps in the solution share a left edge._
 
 _Sketch · Reading and answering on the projector._
 
-**Manager (10.5).** “Play” and “Manage quizzes” share the “Quiz” page. Each quiz has a cover image. The list sits on the left and details of the selected item on the right. On narrow screens, the details open in a bottom sheet. Keep the single yellow primary action with the details.
+**Manager (10.5).** Open **Quiz** to manage quizzes and prepare the next game under **My quizzes**. Each quiz has a cover image. The list sits on the left and details of the selected item on the right. On narrow screens, the details open in a bottom sheet. Keep the primary action with the details. Use yellow for starting a game or approving a submission.
 
 Keep shapes angular. Separate rows with one line and mark the selection with a bar on the left. Use rectangular segments for filters and underline text actions. Give the editor columns without cards.
 
@@ -110,4 +110,4 @@ Play a gesture once, after the event is confirmed. Use a still for reduced motio
 
 **10.4** introduces Raz and Zoo, new avatars and trophy tiles, and more angular shapes. The projector follows the phone’s layout rules. The sketches illustrate these design rules.
 
-**10.5 is planned.** The rebuilt Manager brings play and quiz management together on the “Quiz” page.
+**10.5** brings the rebuilt [Manager workspace](MANAGER_WORKSPACE.md), with selectable quiz covers and Raz as the app icon.

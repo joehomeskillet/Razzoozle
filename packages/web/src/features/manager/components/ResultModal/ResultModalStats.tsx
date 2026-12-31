@@ -10,7 +10,7 @@ const statCell =
 const ResultModalStats = () => {
   const { correctPct, answeredCount, totalPlayers, questionResult, isScored, playerAwards, result } =
     useResultModal()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const flowerBattleStandings = result.recap?.flowerBattleStandings
 
   const timeSummary = useMemo(
@@ -18,8 +18,9 @@ const ResultModalStats = () => {
     [questionResult],
   )
 
+  const seconds = new Intl.NumberFormat(i18n?.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const formatMs = (ms: number | null) =>
-    ms == null ? "—" : `${(ms / 1000).toFixed(1)}\u00a0s`
+    ms == null ? "—" : `${seconds.format(ms / 1000)}\u00a0s`
 
   return <>
     {!!flowerBattleStandings?.length && (
@@ -41,36 +42,9 @@ const ResultModalStats = () => {
           <p className="text-xs text-ink-subtle">
             {t("manager:result.stats.correctAnswers")}
           </p>
-          <div className="flex items-center gap-2">
-            <div className="relative size-6">
-              <svg className="size-6 -rotate-90" viewBox="0 0 36 36">
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="15"
-                  fill="none"
-                  stroke="var(--line)"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                  strokeDasharray={`${94 - correctPct * 0.94 - 2} 94`}
-                  strokeDashoffset={`${-(correctPct * 0.94 + 1)}`}
-                />
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="15"
-                  fill="none"
-                  stroke="var(--status-online-text)"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                  strokeDasharray={`${correctPct * 0.94} 94`}
-                />
-              </svg>
-            </div>
-            <span className="text-sm font-semibold tabular-nums">
-              {`${correctPct}\u00a0%`}
-            </span>
-          </div>
+          <span className="text-sm font-semibold tabular-nums">
+            {`${correctPct}\u00a0%`}
+          </span>
         </div>
       )}
 

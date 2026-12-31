@@ -53,7 +53,10 @@ test.beforeAll(async () => {
               { id: 3, displayName: "Ada Keller", active: false, classes: [empty] },
             ]
             const listeners = new Map()
-            const socket = { emit(event, id) {
+            const socket = { connected: true, on(event, handler) {
+              if (!listeners.has(event)) listeners.set(event, new Set())
+              listeners.get(event).add(handler)
+            }, emit(event, id) {
               const response = {
                 [EVENTS.CLASS.LIST]: [EVENTS.CLASS.DATA, [classroom, empty]],
                 [EVENTS.CLASS.LIST_ALL_STUDENTS]: [EVENTS.CLASS.ALL_STUDENTS_DATA, { students }],
@@ -66,8 +69,7 @@ test.beforeAll(async () => {
             } }
             export const useSocket = () => ({ socket, isConnected: true })
             export const useEvent = (event, handler) => useEffect(() => {
-              if (!listeners.has(event)) listeners.set(event, new Set())
-              listeners.get(event).add(handler)
+              socket.on(event, handler)
               return () => listeners.get(event).delete(handler)
             }, [event, handler])
           `
@@ -78,7 +80,7 @@ test.beforeAll(async () => {
             }
             export const useConfig = () => config
           `
-          if (id === "\0@tanstack/react-router") return "export const useNavigate = () => () => {}; export const useSearch = () => ({})"
+          if (id === "\0@tanstack/react-router") return "export const useRouter = () => ({ subscribe: () => () => {} }); export const useNavigate = () => () => {}; export const useSearch = () => ({})"
           if (id !== `\0${entry}`) return
           return `
             import "/src/index.css"
@@ -142,8 +144,13 @@ const loadPlay = async (page: Page, query = "") => {
   await page.goto(ORIGIN + "/" + query)
 }
 
+const selectQuiz = async (page: Page) => {
+  await page.getByTestId(`quizz-row-${summary.quizzId}`).click()
+  if (await page.getByTestId("play-sheet-btn").isVisible()) await page.getByTestId("play-sheet-btn").click()
+}
+
 const openCreate = async (page: Page) => {
-  await page.getByRole("radio", { name: /Bruchrechnen 1/ }).click()
+  if (!await page.getByTestId("play-assignment-btn").isVisible()) await selectQuiz(page)
   await page.getByTestId("play-assignment-btn").click()
   const dialog = page.getByRole("dialog", { name: "Als Auftrag austeilen" })
   await expect(dialog.getByLabel("Klasse", { exact: true })).toHaveValue("")
@@ -218,20 +225,19 @@ for (const [width, height] of [[390, 844], [1366, 768]]) {
     })
     await loadPlay(page)
     const footer = page.getByTestId("console-action-footer-host")
-    const buttons = footer.getByRole("button")
-    const ordered = ["play-copy-btn", "play-copy-study-btn", "play-assignment-btn", "play-options-btn", "quizz-start-btn"]
-    await expect(buttons).toHaveCount(ordered.length)
-    for (const [index, id] of ordered.entries()) {
-      const button = buttons.nth(index)
-      await expect(button).toHaveAttribute("data-testid", id)
+    await expect(page.getByTestId("play-assignment-btn")).toHaveCount(0)
+    await selectQuiz(page)
+    for (const id of ["play-copy-btn", "play-copy-study-btn", "play-assignment-btn", "play-options-btn", "quizz-start-btn"]) {
+      const button = page.getByTestId(id)
+      await expect(button).toHaveCount(1)
       const box = (await button.boundingBox())!
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width).toBeLessThanOrEqual(width)
       expect(box.height).toBeGreaterThanOrEqual(44)
       expect(box.width).toBeGreaterThanOrEqual(44)
     }
-    await expect(page.getByTestId("quizz-start-btn").locator("[data-footer-label]")).toBeVisible()
-    await expect(page.getByTestId("play-assignment-btn")).toBeDisabled()
+    await expect(page.getByTestId("quizz-start-btn")).toBeVisible()
+    await expect(page.getByTestId("play-assignment-btn")).toBeEnabled()
 
     const dialog = await openCreate(page)
     await dialog.getByLabel("Klasse", { exact: true }).selectOption(String(summary.classId))
@@ -271,6 +277,8 @@ for (const [width, height] of [[390, 844], [1366, 768]]) {
     await expect(footer).toBeHidden()
     await page.emulateMedia({ media: "screen" })
     await share.getByRole("button", { name: "Fertig" }).click()
-    await expect(page.getByTestId("play-assignment-btn")).toBeFocused()
+    await expect(share).toBeHidden()
+    const trigger = page.getByTestId("play-assignment-btn")
+    await expect(await trigger.count() ? trigger : page.getByTestId("play-sheet-btn")).toBeFocused()
   })
 }

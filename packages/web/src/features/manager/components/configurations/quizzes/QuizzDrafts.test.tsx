@@ -28,6 +28,8 @@ vi.mock("react-hot-toast", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
+  useRouter: () => ({ subscribe: vi.fn() }),
+  useSearch: () => ({}),
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
@@ -94,7 +96,16 @@ vi.mock("@razzoozle/web/components/ui", async (importOriginal) => ({
   ActionFooterCompact: () => null,
 }))
 
-import ConfigManageQuizz from "./ConfigManageQuizz"
+// The node DOM has no layout, focus traversal or portal host. managerBounds exercises these in Chromium.
+vi.mock("../../console/workspace/WorkspaceSplit", () => ({
+  WorkspaceSplit: ({ children, detail }: { children: () => ReactNode; detail: ReactNode }) => <>{children()}{detail}</>,
+}))
+vi.mock("../../console/workspace/WorkspaceList", () => ({
+  WorkspaceList: ({ children }: { children: ReactNode }) => children,
+}))
+vi.mock("../play/OptionsDialog", () => ({ OptionsDialog: () => null }))
+vi.mock("../play/StartSheet", () => ({ StartSheet: () => null }))
+import ConfigSelectQuizz from "../ConfigSelectQuizz"
 import { formatDraftDate } from "./QuizzDrafts"
 
 type HostNode = DomElement & {
@@ -230,7 +241,7 @@ const mountConfig = async () => {
   const root: Root = createRoot(container as unknown as HTMLElement)
   const render = () => flushAct(() => root.render(
     <I18nextProvider i18n={i18n}>
-      <ConfigManageQuizz />
+      <ConfigSelectQuizz />
     </I18nextProvider>,
   ))
   await render()
@@ -334,7 +345,7 @@ describe("QuizzDrafts in the quiz list", () => {
       })
 
       const openFirstDeleteMenu = async () => {
-        const menuTrigger = buttons(view.doc.body as HostNode).find((btn) => btn.getAttribute("aria-haspopup") === "menu")
+        const menuTrigger = buttons(view.doc.body as HostNode).find((btn) => btn.getAttribute("aria-label") === managerDe.quizz.moreActions)
         expect(menuTrigger).toBeDefined()
         await clickButton(menuTrigger)
         const deleteItem = findVisibleMenuItem(view.doc.body as HostNode, "Entwurf löschen\u00a0…")
@@ -539,7 +550,7 @@ describe("QuizzDrafts in the quiz list", () => {
     instance,
   })
   const askDelete = async (body: HostNode) => {
-    await clickButton(buttons(body).find((btn) => btn.getAttribute("aria-haspopup") === "menu"))
+    await clickButton(buttons(body).find((btn) => btn.getAttribute("aria-label") === managerDe.quizz.moreActions))
     await clickButton(findVisibleMenuItem(body, "Entwurf löschen\u00a0…"))
   }
 

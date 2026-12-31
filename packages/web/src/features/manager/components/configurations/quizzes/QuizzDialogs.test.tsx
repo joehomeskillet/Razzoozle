@@ -1,3 +1,4 @@
+import { EVENTS } from "@razzoozle/common/constants"
 import type { QuizzMeta } from "@razzoozle/common/types/game"
 import commonDe from "@razzoozle/web/locales/de/common.json"
 import errorsDe from "@razzoozle/web/locales/de/errors.json"
@@ -72,8 +73,9 @@ vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
   },
 }))
 
+const emit = vi.fn()
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit: vi.fn() } }),
+  useSocket: () => ({ socket: { emit } }),
 }))
 
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
@@ -141,7 +143,7 @@ const renderDialog = async (
 it("asks a question before deleting one quiz or several quizzes", async () => {
   const html = await renderDialog(subjects, { pendingDelete: quiz("one", "Nordlicht") })
   expect(html).toContain("<h2>Quiz löschen?</h2>")
-  expect(html).toContain("<h2>Quizze löschen?</h2>")
+  expect(html).toContain("<h2>Ausgewählte Quiz löschen?</h2>")
 })
 
 it.each([
@@ -160,18 +162,10 @@ it.each([
 })
 
 describe("QuizzDialogs bulk delete", () => {
-  it("names the first five of seven quizzes and says und 2 weitere", async () => {
-    const html = await renderDialog(subjects)
-    const named = subjects.slice(0, 5)
-    const omitted = subjects.slice(5)
-
-    for (const title of named) {
-      expect(html).toContain(title)
-    }
-    expect(html).toContain("und 2 weitere")
-    for (const title of omitted) {
-      expect(html).not.toContain(title)
-    }
+  it("names all seven quizzes, including filtered selections", async () => {
+    const html = await renderDialog(subjects, { hiddenCount: 2 })
+    for (const title of subjects) expect(html).toContain(title)
+    expect(html).toContain("2 ausgeblendet")
   })
 
   it("caps and wraps a preview of five long titles", async () => {
@@ -468,21 +462,17 @@ const mount = async (node: ReactNode, nativePopover = true) => {
 const listProps = (
   subjects = ["ABCDEFGHIJNordlichterOhneLeerzeichen", "ABCDEFGHIJSuedlichterOhneLeerzeichen"],
 ): ComponentProps<typeof QuizzList> => ({
-  quizz: subjects.map((subject, index) => quiz(`q${index}`, subject)),
-  hasMatches: true,
-  activeQuizz: subjects.map((subject, index) => quiz(`q${index}`, subject)),
-  archivedQuizz: [quiz("arch", "ArchiviertesQuizOhneLeerzeichen")],
-  archiveRef: null,
-  selected: new Set(),
-  showArchived: true,
-  navigate: vi.fn() as ComponentProps<typeof QuizzList>["navigate"],
-  toggleSelect: () => undefined,
+  quizzes: [...subjects.map((subject, index) => quiz(`q${index}`, subject)),
+    { ...quiz("arch", "ArchiviertesQuizOhneLeerzeichen"), archived: true }],
+  selected: null,
+  onSelect: vi.fn(),
+  onEdit: vi.fn(),
+  capture: vi.fn(),
   busy: false,
   handleExport: () => undefined,
   handleArchived: () => undefined,
   setPendingDelete: () => undefined,
   setPendingDuplicate: () => undefined,
-  setShowArchived: () => undefined,
   labels: [],
 })
 
@@ -490,8 +480,7 @@ const rowsOf = (doc: HostDoc) => {
   const rows: HostNode[] = []
   walkElements(doc.body, (element) => {
     if (
-      element.className.includes("px-4") &&
-      element.className.includes("flex-col")
+      element.className.includes("workspace-row")
     ) {
       rows.push(element)
     }
@@ -598,6 +587,26 @@ describe("QuizzList narrow actions", () => {
     vi.unstubAllGlobals()
   })
 
+  it("selects by ID and keeps the edit shortcut and menu separate from play", async () => {
+    const props = listProps(["Alpen"])
+    const view = await mount(<QuizzList {...props} />)
+    try {
+      const buttons = buttonsOf(rowsOf(view.doc)[0])
+      await click(buttons.find((button) => button.getAttribute("aria-label") === "«Alpen» bearbeiten")!)
+      expect(props.onEdit).toHaveBeenCalledExactlyOnceWith("q0")
+      expect(props.onSelect).not.toHaveBeenCalled()
+      await click(buttons.find(b => b.getAttribute("data-testid") === "quizz-row-q0")!)
+      await view.becomeNarrow()
+      await click(shownControls(rowsOf(view.doc)[0]).find(b => b.getAttribute("aria-haspopup") === "menu")!)
+      await click(menuItems(view.doc).find(item => item.getAttribute("data-testid") === "edit")!)
+      expect(props.onEdit).toHaveBeenCalledTimes(2)
+      expect(props.onSelect).toHaveBeenCalledExactlyOnceWith("q0")
+      expect(emit.mock.calls.map(([event]) => event)).not.toContain(EVENTS.GAME.CREATE)
+    } finally {
+      await view.unmount()
+    }
+  })
+
   it("opens without the Popover API and dismisses only on outside presses", async () => {
     const view = await mount(<QuizzList {...listProps()} />, false)
     try {
@@ -645,13 +654,13 @@ describe("QuizzList narrow actions", () => {
 
       const items = menuItems(view.doc)
       expect(items.map((item) => item.getAttribute("data-testid"))).toEqual([
-        "play",
+        "edit",
         "duplicate",
         "export",
         "archive",
         "delete",
       ])
-      expect(textOf(items[0])).toBe("Spielen")
+      expect(textOf(items[0])).toBe("Bearbeiten")
       const duplicate = items[1]
       if (!duplicate) throw new Error("missing duplicate item")
       expect(textOf(duplicate).trim()).toBe("Duplizieren")
@@ -685,11 +694,12 @@ describe("QuizzList narrow actions", () => {
         archived.contains(item),
       )
       expect(archivedItems.map((item) => item.getAttribute("data-testid"))).toEqual([
-        "export",
         "restore",
+        "edit",
+        "export",
         "delete",
       ])
-      const exported = archivedItems[0]
+      const exported = archivedItems[2]
       if (!exported) throw new Error("missing export item")
       expect(textOf(exported).trim()).toBe("Exportieren")
       expect(textOf(exported)).not.toContain("ArchiviertesQuizOhneLeerzeichen")
@@ -707,7 +717,7 @@ describe("QuizzList narrow actions", () => {
       const duplicate = buttonsOf(row).find(
         (button) =>
           button.className.includes("max-sm:hidden") &&
-          (button.getAttribute("aria-label") ?? "").includes("duplizieren"),
+          (button.getAttribute("aria-label") ?? "").includes("bearbeiten"),
       )
       if (!duplicate) throw new Error("missing duplicate button")
       duplicate.focus()
@@ -724,6 +734,7 @@ describe("QuizzList narrow actions", () => {
     try {
       const archived = rowsOf(view.doc)[2]
       if (!archived) throw new Error("missing archived row")
+      await click(buttonsOf(archived).find(b => b.getAttribute("aria-haspopup") === "menu")!)
       const exportButton = buttonsOf(archived).find((button) =>
         (button.getAttribute("aria-label") ?? "").includes("exportieren"),
       )
@@ -746,7 +757,7 @@ describe("QuizzList narrow actions", () => {
     }
   })
 
-  it("keeps duplicate inline and restore inline while the list is wide", async () => {
+  it("keeps edit inline and restore inline while the list is wide", async () => {
     const view = await mount(<QuizzList {...listProps()} />)
     try {
       const rows = rowsOf(view.doc)
@@ -759,6 +770,8 @@ describe("QuizzList narrow actions", () => {
       if (!activeMenu) throw new Error("missing menu")
       await click(activeMenu)
       expect(menuItems(view.doc).map((item) => item.getAttribute("data-testid"))).toEqual([
+        "edit",
+        "duplicate",
         "export",
         "archive",
         "delete",
@@ -767,7 +780,7 @@ describe("QuizzList narrow actions", () => {
         buttonsOf(active).some(
           (button) =>
             button.className.includes("max-sm:hidden") &&
-            (button.getAttribute("aria-label") ?? "").includes("duplizieren"),
+            (button.getAttribute("aria-label") ?? "").includes("bearbeiten"),
         ),
       ).toBe(true)
 
@@ -778,13 +791,16 @@ describe("QuizzList narrow actions", () => {
       await click(archivedMenu)
       const archivedItems = menuItems(view.doc).filter((item) => archived.contains(item))
       expect(archivedItems.map((item) => item.getAttribute("data-testid"))).toEqual([
+        "restore",
+        "edit",
+        "export",
         "delete",
       ])
       const inline = buttonsOf(archived).filter(
         (button) => button.getAttribute("role") !== "menuitem",
       )
-      expect(inline.some((button) => (button.getAttribute("aria-label") ?? "").includes("exportieren"))).toBe(true)
-      expect(inline.some((button) => button.getAttribute("aria-label") === "Wiederherstellen")).toBe(true)
+      expect(inline.some((button) => (button.getAttribute("aria-label") ?? "").includes("exportieren"))).toBe(false)
+      expect(inline.some((button) => button.getAttribute("aria-label")?.startsWith("Wiederherstellen"))).toBe(true)
     } finally {
       await view.unmount()
     }

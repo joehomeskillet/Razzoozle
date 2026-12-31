@@ -112,6 +112,7 @@ async function loadFixture(
 
 test("retries bulk result deletion after a server error", async ({ page }) => {
   const emitted = await loadFixture(page, "ConfigResults")
+  await page.getByRole("button", { name: "Select", exact: true }).click()
   await page.getByTestId("result-select-result-1").check()
   const deleteSelected = page
     .getByTestId("results-bulk-toolbar")

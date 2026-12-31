@@ -4,6 +4,8 @@ import { POWERUP_TYPES } from "@razzoozle/web/features/game/components/player/fl
 import { EXPERIENCE_MODES } from "@razzoozle/web/features/manager/components/configurations/play/playOptions"
 import { describe, expect, it } from "vitest"
 import { avatarArt } from "./art/avatar"
+import { QUIZ_COVERS } from "@razzoozle/common/validators/quizz"
+import { quizCoverUrl, suggestedCover, titleCoverUrl } from "./art/cover"
 import { crestArt, crestRatio } from "./art/crest"
 import * as duo from "./art/duo"
 import * as full from "./art/full"
@@ -64,8 +66,30 @@ describe("drawings of Raz and Zoo", () => {
     expect([...svg.matchAll(/ d="([^"]+)"/gu)].map(([, d]) => d!).filter(isFourPointedStar)).toEqual([])
   })
 
+  it("keeps fixed ID suggestions and falls back for unknown motifs", () => {
+    expect(suggestedCover("a")).toBe("rz:books")
+    expect(suggestedCover("abc")).toBe("rz:computer")
+    expect(suggestedCover("quiz-1")).toBe("rz:space")
+    expect(suggestedCover("geografie-e329aA")).toBe("rz:lab")
+    expect(quizCoverUrl("abc", "rz:future")).toBe(quizCoverUrl("abc"))
+    expect(quizCoverUrl("abc", "/media/a.png")).toBe("/media/a.png")
+    for (const cover of QUIZ_COVERS) {
+      expect(names.get(quizCoverUrl("abc", cover))).toBe(`cover/${cover.slice(3)}`)
+    }
+  })
+
+  it("takes the picture of a title only from the one quiz with that title", () => {
+    const first = { id: "a", subject: "Brüche", cover: "rz:space" }
+    const second = { id: "b", subject: "Brüche", cover: "rz:lab" }
+    expect(titleCoverUrl("Brüche", [first])).toBe(quizCoverUrl("a", "rz:space"))
+    const neutral = titleCoverUrl("Brüche", [])
+    expect(titleCoverUrl("Brüche", [first, second])).toBe(neutral)
+    expect(titleCoverUrl("Brüche", [second, first])).toBe(neutral)
+  })
+
   it("registers every file", async () => {
     const urls = [
+      ...QUIZ_COVERS.map((cover) => quizCoverUrl("", cover)),
       ...[raz, zoo, duo, full, story, live, phone].flatMap((group) => Object.values(group)),
       ...[teamArt, trophyAssets, recapArt, powerArt, worldArt, zeichenArt].flatMap((group) => Object.values(group)),
       ...avatarArt.map(({ src }) => src),
@@ -107,6 +131,7 @@ describe("drawings of Raz and Zoo", () => {
 
   it("states the shape of every drawing that is not square", () => {
     const ratios: Record<string, number> = {
+      cover: 16 / 9,
       raz: raz.razRatio, zoo: zoo.zooRatio, duo: duo.duoRatio, story: story.storyRatio, live: live.liveRatio, crest: crestRatio, world: worldRatio,
     }
     for (const [name, svg] of sources) {

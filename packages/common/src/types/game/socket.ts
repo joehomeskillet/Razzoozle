@@ -1026,7 +1026,7 @@ export interface ClientToServerEvents {
   // Quizz actions
   [EVENTS.QUIZZ.GET]: (_id: string) => void
   [EVENTS.QUIZZ.SAVE]: (_quizz: unknown) => void
-  [EVENTS.QUIZZ.UPDATE]: (_data: QuizzWithId & { expectedUpdatedAt?: string }) => void
+  [EVENTS.QUIZZ.UPDATE]: (_data: Omit<QuizzWithId, "cover"> & { cover?: string | null; expectedUpdatedAt?: string }) => void
   [EVENTS.QUIZZ.DELETE]: (_id: string) => void
   [EVENTS.QUIZZ.DUPLICATE]: (_id: string) => void
   [EVENTS.QUIZZ.SET_ARCHIVED]: (_payload: {

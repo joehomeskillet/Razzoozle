@@ -172,7 +172,7 @@ export function measureJoin(manifest, distPath = webDistPath) {
 /** Scripts that carry character art of a group that has its own files. */
 export function inlinedCharacterArt(distPath = webDistPath) {
   const assets = path.join(distPath, 'assets');
-  const embedded = /data:image\/svg\+xml[^`]*?data-rz-character=(?:'|%22|%27)(?:avatar|crest|power|recap|sign|team|trophy|world)\b/u;
+  const embedded = /data:image\/svg\+xml[^`]*?data-rz-character=(?:'|%22|%27)(?:avatar|cover|crest|power|recap|sign|team|trophy|world)\b/u;
   return fs.readdirSync(assets).filter((file) => file.endsWith('.js') && embedded.test(fs.readFileSync(path.join(assets, file), 'utf8')));
 }
 
@@ -593,6 +593,9 @@ function main() {
   const avatarChunks = Object.values(manifest).filter(chunk =>
     chunk.assets?.some(asset => asset.startsWith('assets/rz-avatar-')));
   assert(avatarChunks.length, 'Missing avatar artwork in the build');
+  const covers = new Set(Object.values(manifest).flatMap(chunk =>
+    chunk.assets?.filter(asset => asset.startsWith('assets/rz-cover-')) ?? []));
+  assert.equal(covers.size, 12, 'Quiz covers must stay in separate files');
   for (const { file } of avatarChunks) {
     assert(!join.has(file), `Avatar registry in the static join path: ${file}`);
   }

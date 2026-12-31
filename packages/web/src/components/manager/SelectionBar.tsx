@@ -14,6 +14,8 @@ export interface SelectionBarProps {
   /** Name of the toolbar, without the count: the bar shows and announces it once. */
   label: string
   selectedCount: number
+  /** Workspace mode, including zero. Filtered selections count toward the total, not the checkbox. */
+  hiddenCount?: number
   totalCount: number
   allSelected: boolean
   someSelected: boolean
@@ -38,6 +40,7 @@ export function SelectionBar({
   emptyFocusId,
   label,
   selectedCount,
+  hiddenCount,
   totalCount,
   allSelected,
   someSelected,
@@ -51,6 +54,11 @@ export function SelectionBar({
   const [roomy, setRoomy] = useState(() => globalThis.matchMedia?.(query).matches ?? true)
   const checkboxRef = useRef<HTMLInputElement>(null)
   const actionsRef = useRef<HTMLDivElement>(null)
+  const focusSelectionAnchor = useCallback(() => {
+    const checkbox = checkboxRef.current
+    if (checkbox?.disabled && emptyFocusId) document.getElementById(emptyFocusId)?.focus()
+    else checkbox?.focus()
+  }, [emptyFocusId])
   const trackFocusOnRemoval = useCallback((bar: HTMLDivElement | null) => {
     if (!bar || !emptyFocusId) return
     return () => {
@@ -66,17 +74,18 @@ export function SelectionBar({
     setRoomy(media.matches)
     const onChange = () => {
       // Words and menu replace each other and would take the focus with them.
-      if (actionsRef.current?.contains(document.activeElement)) checkboxRef.current?.focus()
+      if (actionsRef.current?.contains(document.activeElement)) focusSelectionAnchor()
       setRoomy(media.matches)
     }
     media.addEventListener("change", onChange)
     return () => media.removeEventListener("change", onChange)
-  }, [query])
+  }, [query, focusSelectionAnchor])
 
   if (totalCount === 0 && selectedCount === 0) return null
 
   const active = selectedCount > 0
-  const selectAll = t("manager:bulk.selectAll")
+  const workspace = hiddenCount !== undefined
+  const selectAll = workspace ? t("manager:bulk.selectVisible") : t("manager:bulk.selectAll")
 
   return (
     <div
@@ -85,11 +94,12 @@ export function SelectionBar({
       aria-label={active ? label : undefined}
       data-testid={dataTestId}
       className={clsx(
-        "flex h-11 shrink-0 items-center gap-1 pl-4 text-sm text-ink sm:gap-3 sm:pr-4",
+        "flex shrink-0 items-center gap-1 text-sm text-ink sm:gap-3 sm:pr-4",
+        workspace ? "min-h-11 flex-wrap px-1" : "h-11 pl-4",
         active && "bg-accent-tint",
       )}
     >
-      <div className="flex shrink-0 items-center gap-3 whitespace-nowrap">
+      <div className={workspace ? "flex min-w-0 flex-wrap items-center gap-x-2" : "flex shrink-0 items-center gap-3 whitespace-nowrap"}>
         <label className="flex h-11 cursor-pointer items-center gap-3">
           <span className="flex size-11 items-center justify-center">
             <Checkbox
@@ -98,21 +108,23 @@ export function SelectionBar({
               data-testid={id}
               aria-label={selectAll}
               checked={allSelected}
-              indeterminate={someSelected}
+              disabled={workspace && totalCount === 0}
+              indeterminate={someSelected && selectedCount > (hiddenCount ?? 0)}
               onChange={onToggleAll}
             />
           </span>
-          {!active && <span>{selectAll}</span>}
+          {(!active || workspace) && <span>{selectAll}</span>}
         </label>
         <span aria-live="polite" className="font-semibold tabular-nums">
-          {active && t("manager:bulk.selected", { count: selectedCount })}
+          {(active || workspace) && t("manager:bulk.selected", { count: selectedCount })}
+          {hiddenCount ? <> · {t("manager:bulk.hiddenSelected", { count: hiddenCount })}</> : null}
         </span>
       </div>
 
-      {active && (
+      {(active || workspace) && (
         <>
-          <div ref={actionsRef} className="flex min-w-0 items-center gap-1">
-            {roomy || actions.length <= 1 ? (
+          <div ref={actionsRef} className={clsx("flex min-w-0 items-center gap-1", workspace && "flex-wrap")}>
+            {!active && actions.length > 1 ? null : roomy || actions.length <= 1 ? (
               actions.map(({ key, label: word, onClick, disabled, title, destructive, testId, className }) => (
                 <Button
                   key={key}
@@ -120,7 +132,7 @@ export function SelectionBar({
                   variant="ghost"
                   size="sm"
                   onClick={onClick}
-                  disabled={disabled}
+                  disabled={disabled || !active}
                   aria-label={title}
                   title={title ?? word}
                   data-testid={testId}
@@ -142,11 +154,12 @@ export function SelectionBar({
             type="button"
             variant="ghost"
             size="sm"
+            disabled={!active}
             aria-label={t("manager:bulk.clearSelection")}
             className="ml-auto shrink-0 max-sm:w-11 max-sm:px-0"
             onClick={() => {
               // This button disappears together with the selection.
-              checkboxRef.current?.focus()
+              focusSelectionAnchor()
               onClear()
             }}
           >

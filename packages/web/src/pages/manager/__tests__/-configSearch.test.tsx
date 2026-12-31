@@ -59,6 +59,23 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+it.each(["user", "admin"] as const)("checks aliases, direct links and Back as %s", async (role) => {
+  useManagerStore.setState({ role })
+  const router = await open("/manager/config/quizz?again=q-1&ended=&result=r-1")
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/manager/config/play"))
+  expect(router.state.location.search).toEqual({ ended: "", result: "r-1" })
+  await act(async () => { await router.navigate({ to: "/manager/config/$tab", params: { tab: "quiz" }, search: { again: "q-1" } }) })
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/manager/config/play"))
+  expect(router.state.location.search.again).toBeUndefined()
+  await act(async () => { await router.navigate({ to: "/manager/config/$tab", params: { tab: "running" } }) })
+  const destination = role === "admin" ? "running" : "play"
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/manager/config/${destination}`))
+  await act(async () => { await router.navigate({ to: "/manager/config/$tab", params: { tab: "results" } }) })
+  await act(async () => { router.history.back() })
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/manager/config/${destination}`))
+  expect(emitted(EVENTS.GAME.CREATE)).toHaveLength(0)
+})
+
 it('?again=x&foo=1 wird zu { again: "x" }', () => {
   const validate = ConfigTabRoute.options.validateSearch
   if (typeof validate !== "function") throw new Error("Missing route search validator")

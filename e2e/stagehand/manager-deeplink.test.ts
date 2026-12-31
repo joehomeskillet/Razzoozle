@@ -162,7 +162,7 @@ async function runDeeplinkTests() {
     // 1. Ungated tab — the cleanest core-bug repro (no klassenEnabled dependency).
     //    Before the fix this bounced /manager → bare /manager/config → play.
     await assertDeeplinkTab(page, '/manager/config/quiz', {
-      expectedUrlContains: '/manager/config/quiz',
+      expectedUrlContains: '/manager/config/play',
       activeTabLabels: ['Quiz'],
     });
 
@@ -185,7 +185,7 @@ async function runDeeplinkTests() {
     console.log('============================================================');
     console.log('MANAGER DEEPLINK (hard-load): PASS');
     console.log('============================================================');
-    console.log('✓ /manager/config/quiz    kept quiz tab (ungated core repro)');
+    console.log('✓ /manager/config/quiz    redirected to play (ungated core repro)');
     console.log('✓ /manager/config/classes kept classes tab + body (gated)');
     console.log('✓ /manager/config/klassen redirected to classes (alt slug)');
     console.log('✓ No play fallback at ConsoleBody mount or after settle');

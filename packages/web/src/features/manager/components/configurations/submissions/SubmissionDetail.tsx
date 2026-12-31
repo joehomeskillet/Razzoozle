@@ -1,46 +1,59 @@
 import type { ReactNode, Ref } from "react"
-import { SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
-import Button from "@razzoozle/web/components/Button"
+import { RichText } from "@razzoozle/web/components/RichText"
+import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import { useTranslation } from "react-i18next"
-import { reviewTitle, type ReviewRow } from "./SubmissionList"
+import { CoverImage, StatusMark, WorkspaceDetail, type WorkspaceDetailProps } from "../../console/workspace"
+import { reviewCategory, reviewCover, reviewDates, reviewQuestion, reviewTitle, type ReviewRow } from "./SubmissionList"
 import { SubmissionQuestionView } from "./SubmissionQuestionView"
 
 interface Props {
   row?: ReviewRow
   count: number
+  selectionSummary?: string
   actions: ReactNode
-  heading: Ref<HTMLHeadingElement>
-  onBack: () => void
+  region: Ref<HTMLElement>
 }
 
-export function SubmissionDetail({ row, count, actions, heading, onBack }: Props) {
-  const { t } = useTranslation()
+export function SubmissionDetail({ row, count, selectionSummary, actions, region }: Props) {
+  const { t, i18n } = useTranslation()
   const record = row?.record
-  const title = count ? t("manager:bulk.selected", { count }) : row && reviewTitle(row)
+  const title = count ? t("manager:bulk.selected", { count }) : row ? reviewTitle(row) : ""
+  const question = row && !count ? reviewQuestion(row) : undefined
+  const type = record?.question.type ?? "choice"
+  const category = reviewCategory(record, t)
+  const facts: NonNullable<WorkspaceDetailProps["facts"]>[number][] = []
+  if (row && !count) {
+    const formatDate = reviewDates(i18n?.resolvedLanguage)
+    const submitted = formatDate(row.entry.submittedAt)
+    const decided = formatDate(record?.decidedAt)
+    const pending = row.entry.status === "pending"
+    if (submitted) facts.push({ label: t("manager:submissions.submittedOn"), value: submitted })
+    if (!pending && decided) facts.push({ label: t("manager:submissions.decidedOn"), value: decided })
+    if (row.entry.submittedBy) facts.push({
+      label: t(pending ? "manager:submissions.editor.gameName" : "manager:submissions.submittedBy"),
+      value: <>
+        <span>{row.entry.submittedBy}</span>
+        {pending && <p className="mt-1 font-normal text-ink-subtle">{t("manager:submissions.editor.gameNameHint")}</p>}
+      </>,
+    })
+  }
   return (
-    <section data-testid="submission-detail" aria-labelledby="submission-detail-title" className="min-w-0 space-y-3">
-      <Button type="button" variant="ghost" className="md:hidden" onClick={onBack}>{t("common:back")}</Button>
-      {title && <h2 ref={heading} id="submission-detail-title" tabIndex={-1}
-        className={(count ? "" : "sr-only ") + "text-base font-semibold wrap-anywhere text-ink"}>{title}</h2>}
-      <div className="flex flex-wrap items-center gap-2" data-testid="submission-actions">{actions}</div>
-      {row && !count && (record ? (
-        <>
-          <dl className="grid gap-2 border-b border-line pb-3 text-base sm:grid-cols-2">
-            <div className="min-w-0">
-              <dt className="font-semibold text-ink">{t("manager:submissions.editor.gameName")}</dt>
-              <dd className="wrap-anywhere text-ink">{record.submittedBy || "–"}</dd>
-              <dd className="text-sm text-ink-subtle">{t("manager:submissions.editor.gameNameHint")}</dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="font-semibold text-ink">{t("manager:submissions.category.label")}</dt>
-              <dd className="wrap-anywhere text-ink">{record.category
-                ? SUBMISSION_CATEGORIES.includes(record.category) ? t("manager:submissions.category." + record.category) : record.category
-                : t("manager:submissions.editor.noCategory")}</dd>
-            </div>
-          </dl>
-          <SubmissionQuestionView question={record.question} />
-        </>
-      ) : <p role="status" className="text-ink-subtle">{t("manager:submissions.previewLabels.loading")}</p>)}
+    <section ref={region} tabIndex={-1} aria-label={title} data-testid="submission-detail">
+      <WorkspaceDetail title={question ? <RichText text={question} plainFallback /> : title}
+        cover={row && !count && <div className="relative flex h-36 items-center overflow-hidden *:rounded-none">
+          <CoverImage src={reviewCover(row)} motif="classic" />
+          {category && <div className="absolute bottom-2 left-2"><StatusMark>{category}</StatusMark></div>}
+        </div>}
+        eyebrow={row && !count && <div className="flex flex-wrap gap-2">
+          {record && <StatusMark>{t(TYPE_META_BY_ID[type]?.labelKey ?? "quizz:type.unknown")}</StatusMark>}
+          <StatusMark>{t("manager:submissions.statusFilter." + row.entry.status)}</StatusMark>
+        </div>}
+        meta={count ? selectionSummary : undefined}
+        facts={facts}
+        extraActions={actions && <div className="w-full" data-testid="submission-actions">{actions}</div>}>
+        {row && !count && (record ? <SubmissionQuestionView question={record.question} showQuestion={record.question.question !== question} />
+          : <p role="status" className="text-ink-subtle">{t("manager:submissions.previewLabels.loading")}</p>)}
+      </WorkspaceDetail>
     </section>
   )
 }

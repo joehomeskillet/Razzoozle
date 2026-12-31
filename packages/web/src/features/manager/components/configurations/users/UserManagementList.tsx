@@ -1,10 +1,11 @@
-import { rowListClass } from "../../console/rowStyles"
 import Loader from "@razzoozle/web/components/Loader"
-import { EmptyState } from "@razzoozle/web/features/manager/components/console"
+import { duoPeek } from "@razzoozle/web/features/characters/art/duo"
+import { EmptyState, StatusMark, WorkspaceDetail, WorkspaceList, WorkspaceSplit } from "../../console/workspace"
 import type { FocusTriggerEvent } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import type { ManagedUser } from "./userManagementApi"
 import UserManagementRow from "./UserManagementRow"
-import { CircleAlert, Users as UsersIcon } from "lucide-react"
+import { CircleAlert, Copy, Key, Lock, LockOpen, Trash2, Users as UsersIcon } from "lucide-react"
+import { type ReactNode, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface UserManagementListProps {
@@ -12,8 +13,12 @@ interface UserManagementListProps {
   onRetryLoad?: () => void
   hasAnyUsers: boolean
   filteredUsers: ManagedUser[]
+  children: ReactNode
+  multiple: boolean
+  selectedUsers: ManagedUser[]
+  onEndSelection: () => void
+  onResetFilters: () => void
   selection: { isSelected: (id: number) => boolean; toggle: (id: number) => void }
-  pendingId: number | null
   busy: boolean
   currentUsername: string | null
   onToggleActive: (user: ManagedUser, event?: FocusTriggerEvent) => void
@@ -27,8 +32,12 @@ export default function UserManagementList({
   onRetryLoad,
   hasAnyUsers,
   filteredUsers,
+  children,
+  multiple,
+  selectedUsers,
+  onEndSelection,
+  onResetFilters,
   selection,
-  pendingId,
   busy,
   currentUsername,
   onToggleActive,
@@ -36,61 +45,110 @@ export default function UserManagementList({
   onOpenResetPassword,
   onOpenDelete,
 }: UserManagementListProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [activeId, setActiveId] = useState<number | null>(null)
+  const user = activeId === null ? filteredUsers[0] : filteredUsers.find(item => item.id === activeId)
+  // Let the sheet close before the desktop details fall back to another account.
+  useEffect(() => {
+    if (!user) setActiveId(null)
+  }, [user])
+  const self = user?.username === currentUsername
+  const role = user?.role === "admin" || user?.role === "lehrkraft" ? user.role : "user"
 
-  if (loading) {
-    return (
-      <div className="flex flex-1 items-center justify-center">
-        <Loader className="h-16" />
-      </div>
-    )
-  }
-
-  if (!hasAnyUsers && onRetryLoad) {
-    return (
-      <EmptyState
-        className="rounded-theme bg-status-offline-bg"
-        icon={CircleAlert}
-        headline={t("manager:users.loadFailed")}
-        action={{ label: t("common:offlinePage.retry"), onClick: onRetryLoad }}
-      />
-    )
-  }
-
-  if (filteredUsers.length === 0) {
-    return hasAnyUsers ? (
-      <EmptyState
-        icon={UsersIcon}
-        headline={t("manager:users.noMatchesHeadline")}
-        hint={t("manager:users.noMatches")}
-      />
-    ) : (
-      <EmptyState
-        icon={UsersIcon}
-        headline={t("manager:users.emptyHeadline")}
-        hint={t("manager:users.empty")}
-      />
-    )
-  }
+  const detail = loading || onRetryLoad ? null : multiple ? (
+    <WorkspaceDetail
+      title={t("manager:bulk.selected", { count: selectedUsers.length })}
+      meta={t("manager:users.selectionHint")}
+      secondary={[{ label: t("manager:users.endSelection"), onClick: onEndSelection }]}
+    >
+      <ul className="list-inside list-disc">
+        {selectedUsers.slice(0, 5).map(item => <li key={item.id}>{item.username}</li>)}
+      </ul>
+      {selectedUsers.length > 5 && t("manager:bulk.andNMore", { count: selectedUsers.length - 5 })}
+    </WorkspaceDetail>
+  ) : user ? (
+    <WorkspaceDetail
+      title={user.username}
+      eyebrow={t("manager:users.account")}
+      meta={self ? t("manager:users.myAccount") : t(`manager:users.role.${role}`)}
+      figure={duoPeek}
+      facts={[
+        { label: t("manager:users.status"), value: <StatusMark>{user.active ? t("manager:users.active") : t("manager:users.disabledStatus")}</StatusMark> },
+        { label: t("manager:users.roleLabel"), value: t(`manager:users.role.${role}`) },
+        {
+          label: t("manager:users.createdAt"),
+          value: new Date(user.created_at).toLocaleDateString(i18n.language, { day: "numeric", month: "short", year: "numeric" }),
+        },
+      ]}
+      secondary={[
+        { label: t("manager:users.resetPassword"), icon: Key, disabled: busy, onClick: () => onOpenResetPassword(user) },
+        { label: t("manager:users.copyUser"), icon: Copy, disabled: busy || self, onClick: () => onCopyUser(user) },
+        {
+          label: user.active ? t("manager:users.disable") : t("manager:users.enable"),
+          icon: user.active ? Lock : LockOpen,
+          disabled: busy || self,
+          onClick: currentTarget => onToggleActive(user, { currentTarget }),
+        },
+      ]}
+      danger={{
+        label: t("manager:users.delete"), icon: Trash2, disabled: busy || self,
+        onClick: currentTarget => onOpenDelete(user, { currentTarget }),
+      }}
+    >
+      {self && <p className="text-ink-subtle">{t("manager:users.cannot_modify_own_account")}</p>}
+    </WorkspaceDetail>
+  ) : null
 
   return (
-    <div className={`min-h-0 flex-1 overflow-y-auto ${rowListClass}`}>
-      {/* The SelectionBar lives in ConfigUsers (above). */}
-      {filteredUsers.map((user) => (
-        <UserManagementRow
-          key={user.id}
-          user={user}
-          isSelected={selection.isSelected(user.id)}
-          onToggleSelect={() => selection.toggle(user.id)}
-          isPending={pendingId === user.id}
-          busy={busy}
-          currentUsername={currentUsername}
-          onToggleActive={onToggleActive}
-          onCopyUser={onCopyUser}
-          onOpenResetPassword={onOpenResetPassword}
-          onOpenDelete={onOpenDelete}
-        />
-      ))}
-    </div>
+    <WorkspaceSplit
+      sheetTitle={t("manager:users.details")}
+      detailKey={multiple ? "multiple" : user?.id}
+      // The portal moves into the sheet outside Radix's React subtree. A press here is inside.
+      detail={detail && <div onPointerDown={event => event.stopPropagation()}>{detail}</div>}
+    >
+      {openDetail => (
+        <>
+          {children}
+          {loading ? (
+            <div className="flex justify-center"><Loader className="h-16" /></div>
+          ) : onRetryLoad ? (
+            <EmptyState
+              className="rounded-theme bg-status-offline-bg"
+              icon={CircleAlert}
+              headline={t("manager:users.loadFailed")}
+              action={{ label: t("common:offlinePage.retry"), onClick: onRetryLoad }}
+            />
+          ) : !filteredUsers.length ? (
+            <EmptyState
+              icon={UsersIcon}
+              headline={hasAnyUsers ? t("manager:users.noMatchesHeadline") : t("manager:users.emptyHeadline")}
+              hint={hasAnyUsers ? t("manager:users.noMatches") : t("manager:users.empty")}
+              action={hasAnyUsers ? { label: t("manager:classes.resetFilters"), onClick: onResetFilters } : undefined}
+            />
+          ) : (
+            <WorkspaceList label={t("manager:users.title")}>
+              {/* The SelectionBar lives in ConfigUsers (above). */}
+              {filteredUsers.map(item => (
+                <UserManagementRow
+                  key={item.id}
+                  user={item}
+                  multiple={multiple}
+                  isSelf={item.username === currentUsername}
+                  isSelected={multiple ? selection.isSelected(item.id) : user?.id === item.id}
+                  onSelect={trigger => {
+                    if (multiple) {
+                      if (item.username !== currentUsername) selection.toggle(item.id)
+                      return
+                    }
+                    setActiveId(item.id)
+                    openDetail(trigger)
+                  }}
+                />
+              ))}
+            </WorkspaceList>
+          )}
+        </>
+      )}
+    </WorkspaceSplit>
   )
 }

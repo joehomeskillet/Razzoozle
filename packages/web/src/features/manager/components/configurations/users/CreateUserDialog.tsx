@@ -12,6 +12,7 @@ interface CreateUserDialogProps {
   isOpen: boolean
   onClose: () => void
   username: string
+  usernameTaken?: boolean
   onUsernameChange: (value: string) => void
   password: string
   onPasswordChange: (value: string) => void
@@ -26,6 +27,7 @@ export default function CreateUserDialog({
   isOpen,
   onClose,
   username,
+  usernameTaken,
   onUsernameChange,
   password,
   onPasswordChange,
@@ -37,8 +39,9 @@ export default function CreateUserDialog({
 }: CreateUserDialogProps) {
   const { t } = useTranslation()
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  const usernameInput = useRef<HTMLInputElement>(null)
   const title = copySourceId
-    ? t("manager:users.copyDialogTitle")
+    ? t("manager:users.copyUser")
     : t("manager:users.createTitle")
   const formId = "create-user-form"
 
@@ -57,6 +60,10 @@ export default function CreateUserDialog({
       if (previousFocus?.isConnected) previousFocus.focus()
     }
   }, [isOpen])
+
+  useEffect(() => {
+    if (isOpen && usernameTaken && !creating) usernameInput.current?.focus()
+  }, [isOpen, usernameTaken, creating])
 
   return (
     <DialogPanel
@@ -92,15 +99,24 @@ export default function CreateUserDialog({
               {t("manager:users.usernameLabel")}
             </label>
             <Input
+              ref={usernameInput}
               id="create-user-username"
               type="text"
               autoComplete="username"
               value={username}
+              aria-invalid={usernameTaken || undefined}
+              aria-describedby={usernameTaken ? "create-user-name-error" : undefined}
+              disabled={creating}
               onChange={(e) => onUsernameChange(e.target.value)}
               placeholder={t("manager:users.usernamePlaceholder")}
               className="w-full"
               required
             />
+            {usernameTaken && (
+              <p id="create-user-name-error" role="alert" className="mt-1 text-sm text-status-offline-text">
+                {t("manager:users.usernameTaken")}
+              </p>
+            )}
           </div>
 
           <div>
@@ -115,6 +131,7 @@ export default function CreateUserDialog({
               type="password"
               autoComplete="new-password"
               value={password}
+              disabled={creating}
               onChange={(e) => onPasswordChange(e.target.value)}
               placeholder={t("manager:users.passwordPlaceholder")}
               className="w-full"
@@ -133,6 +150,8 @@ export default function CreateUserDialog({
           </label>
           <Select
             id="create-user-role"
+            disabled={creating}
+            className="sm:w-full"
             value={role}
             onChange={(e) =>
               onRoleChange(e.target.value as "user" | "admin" | "lehrkraft")

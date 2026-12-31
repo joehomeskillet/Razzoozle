@@ -220,6 +220,7 @@ async fn rf8_game_and_assignment_share_quiz_access() {
         questions: Vec::new(),
         archived: None,
         theme_id: None,
+        cover: None,
     };
     state
         .registry

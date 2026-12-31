@@ -8,12 +8,8 @@
 //    guard.spec.ts:180 hangs off it).
 // 3. The two distinct EmptyState copies (no-matches vs. truly-empty) stay
 //    distinguishable.
-// 4. Self-guard: copy/deactivate/delete are disabled for the logged-in
-//    user's own row, and NOT disabled for anyone else's.
-// 5. busy=true disables the mutating row actions.
-// 6. Actions render as inline icon-buttons (ListRow's action cluster), not
-//    exclusively inside the (closed-by-default) overflow menu.
-//
+// 4. The self and busy guards now live in the account details. Bulk rows
+//    disable the signed-in account, but single selection still opens it.
 // NOTE: vitest env is 'node' (no jsdom) — same renderToStaticMarkup + real
 // i18next pattern as checkbox-in-listrow.test.tsx. `users-search` /
 // `users-select-all` (ConfigUsers-level) are intentionally NOT covered here:
@@ -24,18 +20,13 @@
 
 import { rowListClass } from "@razzoozle/web/features/manager/components/console/rowStyles"
 import { createInstance } from "i18next"
-import { act } from "react"
-import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
-import { afterEach, describe, expect, it, vi } from "vitest"
-
-import { createDomDocument, type DomElement, flushAct } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { describe, expect, it, vi } from "vitest"
 import managerDe from "@razzoozle/web/locales/de/manager.json"
 import commonDe from "@razzoozle/web/locales/de/common.json"
 
 import UserManagementList from "../users/UserManagementList"
-import UserManagementRow from "../users/UserManagementRow"
 import type { ManagedUser } from "../users/userManagementApi"
 
 const renderWithI18n = async (component: React.ReactNode) => {
@@ -66,358 +57,90 @@ const makeUser = (overrides: Partial<ManagedUser> = {}): ManagedUser => ({
   ...overrides,
 })
 
+// The actual portal needs a browser. Render both slots here and exercise the
+// sheet, focus and selection changes in the manager Playwright tests.
+vi.mock("../../console/workspace/WorkspaceSplit", () => ({
+  WorkspaceSplit: ({ children, detail }: import("../../console/workspace").WorkspaceSplitProps) =>
+    <>{children(() => {})}{detail}</>,
+}))
+
 const noop = () => {}
-const noopSelection = { isSelected: () => false, toggle: noop }
+const list = (users: ManagedUser[], overrides: Partial<React.ComponentProps<typeof UserManagementList>> = {}) =>
+  renderWithI18n(
+    <UserManagementList
+      loading={false}
+      hasAnyUsers={users.length > 0}
+      filteredUsers={users}
+      selection={{ isSelected: () => false, toggle: noop }}
+      multiple={false}
+      selectedUsers={[]}
+      onEndSelection={noop}
+      onResetFilters={noop}
+      busy={false}
+      currentUsername="alice"
+      onToggleActive={noop}
+      onCopyUser={noop}
+      onOpenResetPassword={noop}
+      onOpenDelete={noop}
+      {...overrides}
+    >
+      {null}
+    </UserManagementList>,
+  )
 
 // react-dom/server only emits `disabled=""` when the prop is truthy (verified
 // against the project's own react-dom/server output) — the Tailwind class
 // `disabled:opacity-60` is present on every button regardless of state, so a
 // plain `.includes("disabled")` would false-positive on every row.
-const buttonTags = (markup: string) => markup.match(/<button[^>]*>/g) ?? []
-const findButtonByAriaLabel = (markup: string, label: string) =>
-  buttonTags(markup).find((tag) => tag.includes(`aria-label="${label}"`))
-const isDisabled = (tag: string | undefined) => Boolean(tag?.includes('disabled=""'))
-
-const descendants = (node: DomElement): DomElement[] =>
-  node.children
-    .filter((child): child is DomElement => !!child && typeof child === "object" && "tagName" in child)
-    .flatMap((child) => [child, ...descendants(child)])
-
-const propsOf = (node: DomElement) => {
-  const key = Object.keys(node).find((name) => name.startsWith("__reactProps$"))!
-  return Reflect.get(node, key) as { onClick?: () => void }
+const buttonFor = (markup: string, label: string) => {
+  const button = markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find(html => html.includes(label))
+  expect(button, label).toBeDefined()
+  return button!
 }
-
-async function openUserMenu(component: React.ReactNode) {
-  const i18n = createInstance()
-  await i18n.init({
-    lng: "de",
-    fallbackLng: false,
-    ns: ["manager", "common"],
-    resources: { de: { manager: managerDe, common: commonDe } },
-  })
-  const doc = createDomDocument()
-  const createElement = doc.createElement
-  doc.createElement = (tag) => {
-    const node = createElement(tag)
-    Object.defineProperty(node, "parentElement", { get: () => node.parentNode })
-    return Object.assign(node, {
-      contains: (target: unknown) => node === target || descendants(node).some((child) => child === target),
-      closest: () => null,
-      querySelectorAll: () => [],
-      focus: () => {},
-      getClientRects: () => [{ top: 100, bottom: 144, left: 100, right: 144 }],
-      getBoundingClientRect: () => ({ top: 100, bottom: 144, left: 100, right: 144 }),
-      scrollHeight: 132,
-      offsetHeight: 134,
-      clientHeight: 132,
-      offsetWidth: 180,
-      clientTop: 1,
-      clientLeft: 1,
-      scrollTop: 0,
-      scrollLeft: 0,
-    })
-  }
-  Object.assign(doc, {
-    createElementNS: (_ns: string, tag: string) => doc.createElement(tag),
-    createTextNode: (value: string) => ({ nodeType: 3, nodeValue: value }),
-  })
-  Object.assign(doc.defaultView, { innerWidth: 1024, innerHeight: 768 })
-  vi.stubGlobal("document", doc)
-  vi.stubGlobal("window", doc.defaultView)
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-  vi.stubGlobal("getComputedStyle", () => ({ overflowY: "visible" }))
-
-  const host = doc.createElement("div")
-  doc.body.appendChild(host)
-  const root = createRoot(host as unknown as HTMLElement)
-  await flushAct(() => root.render(<I18nextProvider i18n={i18n}>{component}</I18nextProvider>))
-  const trigger = descendants(host).find((node) => node.getAttribute("aria-haspopup") === "menu")!
-  act(() => propsOf(trigger).onClick?.())
-  const buttons = descendants(doc.body).filter((node) => node.tagName === "BUTTON")
-  return {
-    buttons,
-    cleanup: async () => {
-      await flushAct(() => root.unmount())
-      vi.unstubAllGlobals()
-    },
-  }
-}
-
-afterEach(() => vi.unstubAllGlobals())
 
 describe("UserManagementList — list container canon (issue 499)", () => {
-  it("wraps rows in the shared list surface, never in cards", async () => {
-    const users = [makeUser({ id: 1, username: "alice" }), makeUser({ id: 2, username: "bob" })]
-    const markup = await renderWithI18n(
-      <UserManagementList
-        loading={false}
-        hasAnyUsers
-        filteredUsers={users}
-        selection={noopSelection}
-        pendingId={null}
-        busy={false}
-        currentUsername={null}
-        onToggleActive={noop}
-        onCopyUser={noop}
-        onOpenResetPassword={noop}
-        onOpenDelete={noop}
-      />,
-    )
-
+  it("keeps a single list surface with a stable test id per row", async () => {
+    const markup = await list([makeUser({ id: 7 }), makeUser({ id: 8, username: "bob" })])
     expect(markup).toContain(rowListClass)
     expect(markup).not.toContain("space-y")
     expect(markup).not.toContain("rounded-theme")
-  })
-
-  it("renders a user-select-<id> test-id per row", async () => {
-    const users = [makeUser({ id: 7, username: "carol" }), makeUser({ id: 8, username: "dave" })]
-    const markup = await renderWithI18n(
-      <UserManagementList
-        loading={false}
-        hasAnyUsers
-        filteredUsers={users}
-        selection={noopSelection}
-        pendingId={null}
-        busy={false}
-        currentUsername={null}
-        onToggleActive={noop}
-        onCopyUser={noop}
-        onOpenResetPassword={noop}
-        onOpenDelete={noop}
-      />,
-    )
-
     expect(markup).toContain('data-testid="user-select-7"')
     expect(markup).toContain('data-testid="user-select-8"')
   })
-})
 
-describe("UserManagementList — two-state EmptyState (issue 499)", () => {
-  it("shows the no-matches copy when users exist but the filter yields none", async () => {
-    const markup = await renderWithI18n(
-      <UserManagementList
-        loading={false}
-        hasAnyUsers
-        filteredUsers={[]}
-        selection={noopSelection}
-        pendingId={null}
-        busy={false}
-        currentUsername={null}
-        onToggleActive={noop}
-        onCopyUser={noop}
-        onOpenResetPassword={noop}
-        onOpenDelete={noop}
-      />,
-    )
-
-    expect(markup).toContain(managerDe.users.noMatchesHeadline)
-    expect(markup).not.toContain(managerDe.users.emptyHeadline)
+  it("distinguishes an empty source from an empty filter and a failed refresh", async () => {
+    const empty = await list([])
+    expect(empty).toContain(managerDe.users.emptyHeadline)
+    expect(empty).not.toContain(managerDe.users.noMatchesHeadline)
+    const filtered = await list([], { hasAnyUsers: true })
+    expect(filtered).toContain(managerDe.users.noMatchesHeadline)
+    expect(filtered).toContain(managerDe.classes.resetFilters)
+    expect(filtered).not.toContain(managerDe.users.emptyHeadline)
+    const failed = await list([makeUser()], { onRetryLoad: noop })
+    expect(failed).toContain(managerDe.users.loadFailed)
+    expect(failed).toContain(commonDe.offlinePage.retry)
+    expect(failed).not.toContain("alice")
   })
 
-  it("shows the truly-empty copy when there are no users at all", async () => {
-    const markup = await renderWithI18n(
-      <UserManagementList
-        loading={false}
-        hasAnyUsers={false}
-        filteredUsers={[]}
-        selection={noopSelection}
-        pendingId={null}
-        busy={false}
-        currentUsername={null}
-        onToggleActive={noop}
-        onCopyUser={noop}
-        onOpenResetPassword={noop}
-        onOpenDelete={noop}
-      />,
-    )
-
-    expect(markup).toContain(managerDe.users.emptyHeadline)
-    expect(markup).not.toContain(managerDe.users.noMatchesHeadline)
+  it("excludes the signed-in account from bulk actions only", async () => {
+    const markup = await list([makeUser(), makeUser({ id: 2, username: "bob" })], { multiple: true })
+    expect(buttonFor(markup, "alice")).toContain('disabled=""')
+    expect(buttonFor(markup, "bob")).not.toContain('disabled=""')
+    expect(markup).not.toContain(managerDe.users.resetPassword)
   })
-})
 
-describe("UserManagementRow — self-guard (issue 499)", () => {
-  it("disables copy, deactivate and delete inside the overflow menu for the logged-in user's own row", async () => {
-    const self = makeUser({ id: 1, username: "alice", active: true })
-    const { buttons, cleanup } = await openUserMenu(
-      <UserManagementRow
-        user={self}
-        isSelected={false}
-        onToggleSelect={noop}
-        isPending={false}
-        busy={false}
-        currentUsername="alice"
-        onToggleActive={noop}
-        onCopyUser={noop}
-        onOpenResetPassword={noop}
-        onOpenDelete={noop}
-      />,
-    )
-    try {
-      const findBtn = (label: string) => buttons.find((b) => b.getAttribute("aria-label") === label)
-      const copyBtn = findBtn(managerDe.users.cannot_copy_self)
-      expect(copyBtn, "copy button (self)").toBeDefined()
-      expect(copyBtn?.hasAttribute("disabled")).toBe(true)
-
-      const toggleBtn = findBtn(managerDe.users.cannot_deactivate_self)
-      expect(toggleBtn, "deactivate button (self)").toBeDefined()
-      expect(toggleBtn?.hasAttribute("disabled")).toBe(true)
-
-      const deleteBtn = findBtn(managerDe.users.cannot_delete_self)
-      expect(deleteBtn, "delete button (self)").toBeDefined()
-      expect(deleteBtn?.hasAttribute("disabled")).toBe(true)
-
-      // Resetting your own password stays inline and is NOT self-guarded.
-      const resetBtn = findBtn(managerDe.users.resetPassword)
-      expect(resetBtn, "reset-password button (self)").toBeDefined()
-      expect(resetBtn?.hasAttribute("disabled")).toBe(false)
-    } finally {
-      await cleanup()
+  it.each([
+    ["alice", false],
+    ["bob", false],
+    ["bob", true],
+  ] as const)("protects self and busy account actions for %s, busy=%s", async (username, busy) => {
+    const markup = await list([makeUser({ username })], { busy })
+    expect(buttonFor(markup, username)).not.toContain('disabled=""')
+    const { resetPassword, copyUser, disable, delete: remove } = managerDe.users
+    for (const label of [resetPassword, copyUser, disable, remove]) {
+      expect(buttonFor(markup, label).includes('disabled=""')).toBe(busy || (username === "alice" && label !== resetPassword))
     }
-  })
-
-  it("does not disable copy, deactivate or delete for someone else's row", async () => {
-    const other = makeUser({ id: 2, username: "bob", active: true })
-    const { buttons, cleanup } = await openUserMenu(
-      <UserManagementRow
-        user={other}
-        isSelected={false}
-        onToggleSelect={noop}
-        isPending={false}
-        busy={false}
-        currentUsername="alice"
-        onToggleActive={noop}
-        onCopyUser={noop}
-        onOpenResetPassword={noop}
-        onOpenDelete={noop}
-      />,
-    )
-    try {
-      const findBtn = (label: string) => buttons.find((b) => b.getAttribute("aria-label") === label)
-      const copyBtn = findBtn(managerDe.users.copyUser)
-      expect(copyBtn, "copy button (other)").toBeDefined()
-      expect(copyBtn?.hasAttribute("disabled")).toBe(false)
-
-      const toggleBtn = findBtn(managerDe.users.disable)
-      expect(toggleBtn, "deactivate button (other)").toBeDefined()
-      expect(toggleBtn?.hasAttribute("disabled")).toBe(false)
-
-      const deleteBtn = findBtn(managerDe.users.delete)
-      expect(deleteBtn, "delete button (other)").toBeDefined()
-      expect(deleteBtn?.hasAttribute("disabled")).toBe(false)
-    } finally {
-      await cleanup()
-    }
-  })
-})
-
-describe("UserManagementRow — ruhige Zeile (M023)", () => {
-  const row = (username: string, currentUsername: string) => (
-    <UserManagementRow
-      user={makeUser({ id: 3, username, active: true })}
-      isSelected={false}
-      onToggleSelect={noop}
-      isPending={false}
-      busy={false}
-      currentUsername={currentUsername}
-      onToggleActive={noop}
-      onCopyUser={noop}
-      onOpenResetPassword={noop}
-      onOpenDelete={noop}
-    />
-  )
-  const classOf = (node: DomElement) =>
-    String(Reflect.get(propsOf(node), "className") ?? "")
-
-  it("eigenes Konto: Löschen und Deaktivieren gesperrt mit Grund", async () => {
-    const { buttons, cleanup } = await openUserMenu(row("alice", "alice"))
-    try {
-      for (const reason of [
-        managerDe.users.cannot_delete_self,
-        managerDe.users.cannot_deactivate_self,
-      ]) {
-        const button = buttons.find((b) => b.getAttribute("title") === reason)
-        expect(button, reason).toBeDefined()
-        expect(button?.hasAttribute("disabled")).toBe(true)
-      }
-    } finally {
-      await cleanup()
-    }
-  })
-
-  it("Deaktivieren ist nicht destructive", async () => {
-    const { buttons, cleanup } = await openUserMenu(row("bob", "alice"))
-    try {
-      const byLabel = (label: string) =>
-        buttons.find((b) => b.getAttribute("aria-label") === label)!
-      expect(classOf(byLabel(managerDe.users.delete))).toContain("text-status-offline-text")
-      expect(classOf(byLabel(managerDe.users.disable))).not.toContain("text-status-offline-text")
-    } finally {
-      await cleanup()
-    }
-  })
-})
-
-describe("UserManagementRow — busy gating (issue 499)", () => {
-  it("disables all mutating row actions while busy=true", async () => {
-    const user = makeUser({ id: 9, username: "frank", active: true })
-    const { buttons, cleanup } = await openUserMenu(
-      <UserManagementRow
-        user={user}
-        isSelected={false}
-        onToggleSelect={noop}
-        isPending={false}
-        busy
-        currentUsername={null}
-        onToggleActive={noop}
-        onCopyUser={noop}
-        onOpenResetPassword={noop}
-        onOpenDelete={noop}
-      />,
-    )
-    try {
-      for (const label of [
-        managerDe.users.copyUser,
-        managerDe.users.resetPassword,
-        managerDe.users.disable,
-        managerDe.users.delete,
-      ]) {
-        const btn = buttons.find((b) => b.getAttribute("aria-label") === label)
-        expect(btn, `button "${label}"`).toBeDefined()
-        expect(btn?.hasAttribute("disabled")).toBe(true)
-      }
-    } finally {
-      await cleanup()
-    }
-  })
-})
-
-describe("UserManagementRow — inline and overflow actions", () => {
-  it("shows only reset password inline and places copy, toggle and delete in the overflow menu at all widths", async () => {
-    const user = makeUser({ id: 5, username: "erin", active: true })
-    const markup = await renderWithI18n(
-      <UserManagementRow
-        user={user}
-        isSelected={false}
-        onToggleSelect={noop}
-        isPending={false}
-        busy={false}
-        currentUsername={null}
-        onToggleActive={noop}
-        onCopyUser={noop}
-        onOpenResetPassword={noop}
-        onOpenDelete={noop}
-      />,
-    )
-
-    expect(markup).not.toContain('role="menuitem"')
-    expect(markup).not.toContain("sm:hidden")
-    expect(findButtonByAriaLabel(markup, managerDe.users.resetPassword)).toBeDefined()
-    expect(findButtonByAriaLabel(markup, managerDe.quizz.moreActions)).toBeDefined()
-    expect(findButtonByAriaLabel(markup, managerDe.users.copyUser)).toBeUndefined()
-    expect(findButtonByAriaLabel(markup, managerDe.users.disable)).toBeUndefined()
-    expect(findButtonByAriaLabel(markup, managerDe.users.delete)).toBeUndefined()
-    expect(isDisabled(findButtonByAriaLabel(markup, managerDe.users.resetPassword))).toBe(false)
+    expect(buttonFor(markup, remove)).toContain("text-status-offline-text")
+    expect(buttonFor(markup, disable)).not.toContain("text-status-offline-text")
   })
 })

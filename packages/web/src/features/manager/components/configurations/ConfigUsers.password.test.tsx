@@ -12,11 +12,14 @@ const mocks = vi.hoisted(() => ({
   resetUserPasswordApi: vi.fn(),
   fetchUsers: vi.fn(async (): Promise<ManagedUser[]> => []),
   createDialogProps: null as null | {
+    usernameTaken: boolean
     onUsernameChange: (v: string) => void
     onPasswordChange: (v: string) => void
     onSubmit: (e: SyntheticEvent) => void
   },
   resetDialogProps: null as null | {
+    newPassword: string
+    onClose: () => void
     onPasswordChange: (v: string) => void
     onSubmit: (user: ManagedUser) => void
   },
@@ -125,6 +128,7 @@ describe("ConfigUsers password length validation", () => {
     mocks.listProps = null
     mocks.confirmDelete = null
     mocks.createUserApi.mockReset()
+    mocks.resetUserPasswordApi.mockReset()
     mocks.deleteUserApi.mockReset()
     mocks.fetchUsers.mockResolvedValue([SAMPLE_USER])
   })
@@ -144,7 +148,13 @@ describe("ConfigUsers password length validation", () => {
     await act(async () => {
       mocks.createDialogProps?.onSubmit({ preventDefault: () => undefined } as SyntheticEvent)
     })
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(message)
+    if (status === 409) {
+      expect(mocks.createDialogProps?.usernameTaken).toBe(true)
+      await act(async () => mocks.createDialogProps?.onUsernameChange("bob"))
+      expect(mocks.createDialogProps?.usernameTaken).toBe(false)
+    } else {
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(message)
+    }
   })
 
   it("translates a rejected deletion without displaying the server message", async () => {
@@ -169,8 +179,18 @@ describe("ConfigUsers password length validation", () => {
       } as SyntheticEvent)
     })
 
-    expect(mocks.createUserApi).not.toHaveBeenCalled()
+    expect(mocks.createUserApi.mock.calls.length).toBe(0)
     expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it("discards the reset input when the dialog closes", async () => {
+    await mount(<ConfigUsers />)
+    await act(async () => mocks.listProps?.onOpenResetPassword(SAMPLE_USER))
+    await act(async () => mocks.resetDialogProps?.onPasswordChange("x"))
+    expect(Boolean(mocks.resetDialogProps?.newPassword)).toBe(true)
+    await act(async () => mocks.resetDialogProps?.onClose())
+    expect(mocks.resetDialogProps?.newPassword.length).toBe(0)
+    expect(mocks.resetUserPasswordApi.mock.calls.length).toBe(0)
   })
 
   it("rejects resetting a password to fewer than 6 characters before calling the API", async () => {
@@ -184,7 +204,7 @@ describe("ConfigUsers password length validation", () => {
       mocks.resetDialogProps?.onSubmit(SAMPLE_USER)
     })
 
-    expect(mocks.resetUserPasswordApi).not.toHaveBeenCalled()
+    expect(mocks.resetUserPasswordApi.mock.calls.length).toBe(0)
     expect(toast.error).toHaveBeenCalledTimes(1)
   })
 })

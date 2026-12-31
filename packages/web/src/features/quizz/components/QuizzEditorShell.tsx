@@ -63,8 +63,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const { t, i18n } = useTranslation()
   const username = useManagerStore((state) => state.username)
   const {
-    quizzId, updatedAt, createSnapshot, isDirty, currentIndex, currentQuestion, questions, subject, themeId,
-    setSubject, setThemeId, restoreQuestions, setCurrentIndex,
+    quizzId, updatedAt, createSnapshot, isDirty, currentIndex, currentQuestion, questions, subject, themeId, cover,
+    setSubject, setThemeId, setCover, restoreQuestions, setCurrentIndex,
   } = useQuizzEditor()
   const mode = props.templateMode ? "template" : "quiz"
   const [instance, setInstance] = useState(() => (!openDraft && formerDraftId()) || uuid())
@@ -182,6 +182,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     const key = saved?.id ? draftKey(username, mode, saved.id, instance) : storageKey
     const stored = storeDraft(key, {
       ...JSON.parse(snapshot),
+      cover,
       currentIndex,
       savedAt: Date.now(),
       updatedAt: mode === "quiz" ? (saved ? saved.updatedAt ?? updatedAt : baseVersion) : null,
@@ -192,7 +193,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     if (stored && key !== storageKey && readDraft(storageKey)?.instance === instance) removeDraft(storageKey)
     setLastWrite({ snapshot, stored })
     return stored
-  }, [snapshot, currentIndex, storageKey, username, mode, updatedAt, baseVersion, instance])
+  }, [snapshot, cover, currentIndex, storageKey, username, mode, updatedAt, baseVersion, instance])
 
   const clearDraft = (saved?: DraftSaveConfirmation) => {
     discardCurrent.current?.()
@@ -242,6 +243,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     const target = draftKey(username, mode, quizzId, id)
     setSubject(draft.subject)
     setThemeId(draft.themeId)
+    if (draft.cover !== undefined) setCover(draft.cover)
     restoreQuestions(draft.questions, draft.currentIndex)
     setDraftVersion(mode === "template"
       ? (typeof draft.templateEtag === "string" && draft.templateEtag ? draft.templateEtag : null)

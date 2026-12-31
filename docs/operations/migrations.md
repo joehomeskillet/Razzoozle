@@ -217,7 +217,9 @@ The migrations below have rollback scripts. For every other migration, [restore 
 
 | From | To | `undo` | Deletes |
 |------|----|--------|---------|
-| 10.3.1 | 10.3 | `"032"` | Deleted submission records, decision timestamps and catalog destinations |
+| 10.5 | 10.4 | `"033"` | The chosen quiz covers. Every quiz shows its suggested picture again |
+| 10.5 | 10.3 | `"033 032"` | The covers, and what 032 deletes, see below |
+| 10.3.1, 10.4 | 10.3 | `"032"` | Deleted submission records, decision timestamps and catalog destinations |
 | 9.3 | 9.2, 9.1 | `"031"` | The notes that recognise a repeated child import. No children. A list whose import was interrupted before can create children twice when it is imported again |
 | 9.3 | 8.x | `"031 030"` | The notes and **all assignments** with all attempts and child sign-ins. Free solo results, classes, students and quizzes stay |
 | 9.2, 9.1 | 8.x | `"030"` | All assignments, as above |

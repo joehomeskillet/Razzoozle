@@ -162,7 +162,7 @@ test.describe("review proposals on the test server", () => {
       await page.reload()
       await expect(rowFor(page, titles.at(-1)!)).toBeVisible()
       const expectedOrder = await page.getByTestId(/^submission-row-/)
-        .filter({ hasText: prefix }).getByRole("button").allTextContents()
+        .filter({ hasText: prefix }).getByRole("button").evaluateAll((rows) => rows.map((row) => row.getAttribute("aria-label")!))
       expect(expectedOrder).toHaveLength(10)
       await rowFor(page, expectedOrder[0]).getByRole("button").click()
       await chooseTarget(page, prefix)
@@ -210,12 +210,12 @@ test.describe("review proposals on the test server", () => {
         await expect(rowFor(page, title).getByRole("button", { name: title, exact: true })).toBeVisible()
         await decide(false)
         await second.goto(reviewPath)
-        await second.getByRole("button", { name: status === "approve" ? /^Übernommen/ : /^Abgelehnt/ }).click()
+        await second.getByRole("tab", { name: status === "approve" ? /^Übernommen/ : /^Abgelehnt/ }).click()
         await rowFor(second, title).getByRole("button", { name: title, exact: true }).click()
         if (status === "approve") await expect(rowFor(second, title).getByRole("link")).toHaveText(prefix)
         else await expect(rowFor(second, title)).toContainText("Gibt es schon")
         await button(second, "Wieder öffnen").click()
-        await second.getByRole("button", { name: /^Offen/ }).click()
+        await second.getByRole("tab", { name: /^Offen/ }).click()
         await expect(rowFor(second, title)).toBeVisible()
         if (status === "approve") {
           const quizData = receive<{ questions: SavedQuestion[] }>(second, "quizz:data")
@@ -294,6 +294,7 @@ for (const viewport of [phone, largePhone, maxPhone, tablet, desktop]) {
     test(`start options stay inside the dialog at ${viewport.width}px (${lang})`, async ({ page }) => {
       await open(page, viewport, "/manager/config/play", lang)
       await page.getByTestId("quizz-row-quiz-1").click()
+      if (await page.getByTestId("play-sheet-btn").isVisible()) await page.getByTestId("play-sheet-btn").click()
       await page.getByTestId("play-options-btn").click()
       const panel = page.getByTestId("play-options-panel")
       // With the class list on, its row joins the longest labels.
@@ -351,7 +352,8 @@ function templateApi() {
 
 test("renames the same template twice in the open picker", async ({ page }) => {
   const api = templateApi()
-  await open(page, desktop, "/manager/config/quiz", "de", api.route)
+  await open(page, desktop, "/manager/config/play", "de", api.route)
+  await page.locator('[data-testid="quizz-create-btn"] + div > button').click()
   await page.getByTestId("quizz-template-btn").click()
   const row = page.getByTestId("template-row-geography")
   for (const name of ["Geografie Schweiz", "Schweizer Geografie"]) {

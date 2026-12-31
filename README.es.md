@@ -51,7 +51,7 @@ cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
 CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 ```
 
-Abre `http://localhost:3000/manager` e inicia sesión con el administrador inicial. Crea o importa un cuestionario y después inicia la partida en directo desde el panel.
+Abre `http://localhost:3000/manager` e inicia sesión con el administrador inicial. En **Quiz**, crea o importa un cuestionario y abre su sala de espera.
 
 ### Opción 2: Docker (recomendado para producción)
 
@@ -69,7 +69,8 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 
 | | Característica |
 | --- | --- |
-| 🎨 | **Pestaña Diseño** — logo, color principal, sonido, movimiento y figuras con vista previa del proyector y el móvil. Los colores demasiado claros para un texto legible se oscurecen. |
+| 🎨 | **Diseño** — logo, color principal, sonido, movimiento y figuras con vista previa del proyector y el móvil. Los colores demasiado claros para un texto legible se oscurecen. |
+| 🖼️ | **Portadas de los cuestionarios** — elige una **Portada** en el editor de preguntas o conserva la sugerencia con **Automática**. |
 | ▲ ◆ ● ■ | El [manifiesto de diseño](docs/design/MANIFEST.md) explica cómo reconocer las mismas respuestas en el móvil y en la pantalla grande. |
 | 🎯 | **Pantallas de juego** — el proyector sigue la disposición del móvil, con la pregunta encima de las casillas de respuesta y una barra de tiempo. En las preguntas de selección, las mismas formas identifican las respuestas en ambas pantallas. |
 | 🧑‍🎨 | **Avatares de jugadores** — por defecto se asigna un avatar de Raz o Zoo, con distintos colores y accesorios. Los avatares aparecen en la sala de espera, la clasificación, el podio y los premios. |
@@ -85,7 +86,7 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 | 🖼️ | **Imágenes IA locales** — generar imágenes de preguntas/temas en el dispositivo a través de ComfyUI (Z-Image), o conectar proveedores de nube — las claves permanecen en el servidor. |
 | 🌍 | **6 idiomas + PWA** — inglés, alemán, francés, español, italiano, chino (`9` namespaces cada uno); instalable, consciente del modo sin conexión. |
 | 📺 | **Kiosko de proyector + recuperación tras reinicio** — vistas `/display` y `/satellite`, modo de baja latencia, puntos de control automáticos del estado de juego y de la bandeja de salida de resultados, gracia de reconexión (`10 s`) y servidor MCP para el control con herramientas de IA. |
-| 🎛️ | **Consola unificada del moderador** — una UI del moderador rediseñada con sistema basado en filas, acciones de selección múltiple, operaciones masivas y controles consistentes en todas las `17` pestañas integradas. |
+| 🎛️ | **Acciones en grupo en la consola** — selecciona varias entradas y gestiónalas juntas. |
 
 La versión 10.0 registró **7645 pruebas superadas** (5685 de web, 341 de common y 1619 en la ejecución predeterminada del workspace de Rust). Además, 2504 comprobaciones de diseño y 290 pruebas de extremo a extremo se ejecutan en Chromium. Las pruebas de integración con PostgreSQL se ejecutan por separado con `rust/gate.sh`.
 
@@ -145,9 +146,19 @@ Asigna un cuestionario a una clase con fecha de entrega y número de intentos. L
 
 ---
 
-## Pestaña Diseño
+## Consola de gestión
 
-Configura el logo, el color principal, el sonido y el movimiento con una vista previa del proyector y el móvil. En **Personajes**, elige el modo completo, reducido o desactivado. Con un logo o un nombre de aplicación propio, los personajes quedan desactivados hasta que elijas otro modo.
+El menú **Quiz** abre **Mis quizzes**, la página inicial de la consola. Selecciona un cuestionario a la izquierda para preparar la próxima partida a la derecha. En otras páginas, como **Resultados**, los detalles de la entrada seleccionada aparecen junto a la lista. En pantallas estrechas, el panel de detalles se abre desde abajo. Raz es el icono de la aplicación.
+
+<div align="center">
+<img src="docs/screenshots/manager.webp" width="680" alt="Mis quizzes a la izquierda y preparación de la próxima partida a la derecha" />
+</div>
+
+---
+
+## Diseño
+
+Abre **Diseño** en el menú **Administración**. Configura el logo, el color principal, el sonido y el movimiento con una vista previa del proyector y el móvil. En **Personajes**, elige el modo completo, reducido o desactivado. Con un logo o un nombre de aplicación propio, los personajes quedan desactivados hasta que elijas otro modo.
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Panel de control de diseño del moderador con configuración de temas y vista previa en vivo" />

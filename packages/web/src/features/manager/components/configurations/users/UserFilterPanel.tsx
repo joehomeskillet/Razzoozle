@@ -1,6 +1,5 @@
-import FilterPill from "@razzoozle/web/components/manager/FilterPill"
-import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
-import SearchField from "@razzoozle/web/features/manager/components/console/SearchField"
+import Select from "@razzoozle/web/components/Select"
+import { SearchField } from "../../console/workspace"
 import { useTranslation } from "react-i18next"
 
 interface UserFilterPanelProps {
@@ -23,63 +22,35 @@ export default function UserFilterPanel({
   const { t } = useTranslation()
 
   return (
-    <div className="space-y-3">
+    <div className="mb-3 grid grid-cols-2 gap-2 lg:flex lg:gap-3">
       <SearchField
         id="users-search"
+        className="relative col-span-2 min-w-0 flex-1"
         placeholder={t("manager:users.searchPlaceholder")}
         value={searchTerm}
         onChange={onSearchChange}
       />
-
-      <div className="flex flex-wrap gap-4">
-        <FilterGroup label={t("manager:users.roleFilter")}>
-          <FilterPill
-            active={roleFilter === "all"}
-            onClick={() => onRoleFilterChange("all")}
-          >
-            {t("manager:users.roleAll")}
-          </FilterPill>
-          <FilterPill
-            active={roleFilter === "user"}
-            onClick={() => onRoleFilterChange("user")}
-          >
-            {t("manager:users.role.user")}
-          </FilterPill>
-          <FilterPill
-            active={roleFilter === "lehrkraft"}
-            onClick={() => onRoleFilterChange("lehrkraft")}
-          >
-            {t("manager:users.role.lehrkraft")}
-          </FilterPill>
-          <FilterPill
-            active={roleFilter === "admin"}
-            onClick={() => onRoleFilterChange("admin")}
-          >
-            {t("manager:users.role.admin")}
-          </FilterPill>
-        </FilterGroup>
-
-        <FilterGroup label={t("manager:users.statusFilter")}>
-          <FilterPill
-            active={statusFilter === "all"}
-            onClick={() => onStatusFilterChange("all")}
-          >
-            {t("manager:users.statusAll")}
-          </FilterPill>
-          <FilterPill
-            active={statusFilter === "active"}
-            onClick={() => onStatusFilterChange("active")}
-          >
-            {t("manager:users.active")}
-          </FilterPill>
-          <FilterPill
-            active={statusFilter === "inactive"}
-            onClick={() => onStatusFilterChange("inactive")}
-          >
-            {t("manager:users.disabledStatus")}
-          </FilterPill>
-        </FilterGroup>
-      </div>
+      <Select
+        aria-label={t("manager:users.roleFilter")}
+        className="min-w-0 border-2 text-sm"
+        value={roleFilter}
+        onChange={event => onRoleFilterChange(event.target.value as typeof roleFilter)}
+      >
+        <option value="all">{t("manager:users.roleAll")}</option>
+        <option value="user">{t("manager:users.role.user")}</option>
+        <option value="lehrkraft">{t("manager:users.role.lehrkraft")}</option>
+        <option value="admin">{t("manager:users.role.admin")}</option>
+      </Select>
+      <Select
+        aria-label={t("manager:users.statusFilter")}
+        className="min-w-0 border-2 text-sm"
+        value={statusFilter}
+        onChange={event => onStatusFilterChange(event.target.value as typeof statusFilter)}
+      >
+        <option value="all">{t("manager:users.statusAll")}</option>
+        <option value="active">{t("manager:users.active")}</option>
+        <option value="inactive">{t("manager:users.disabledStatus")}</option>
+      </Select>
     </div>
   )
 }

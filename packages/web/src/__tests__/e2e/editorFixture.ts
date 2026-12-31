@@ -305,8 +305,9 @@ const buildFixtureBundle = async () => {
             }
 
             // The whole editor of a stored quiz. Every save ends in a conflict.
-            window.renderShell = async ({ subject, questions, draftQuestions, unchanged, textAiConfigured, imageAiConfigured, aiQuestion, klassenEnabled, toasts }) => {
+            window.renderShell = async ({ subject, questions, draftQuestions, unchanged, textAiConfigured, imageAiConfigured, aiQuestion, klassenEnabled, toasts, library }) => {
               await prepare()
+              if (library) replies[EVENTS.MEDIA.LIST] = [EVENTS.MEDIA.DATA, library]
               replies[EVENTS.QUIZZ.UPDATE] = [EVENTS.QUIZZ.ERROR, "errors:quizz.conflict"]
               if (aiQuestion) replies[EVENTS.AI.GENERATE_QUESTION] = [EVENTS.AI.QUESTION_GENERATED, { question: aiQuestion }]
               useManagerStore.setState({ username: "test", role: "admin", config: { themeTemplates: [], textAiConfigured, imageAiConfigured, klassenEnabled } })

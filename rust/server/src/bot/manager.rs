@@ -429,6 +429,7 @@ mod tests {
                     questions: vec![test_question(QuestionType::Choice)],
                     archived: None,
                     theme_id: None,
+                    cover: None,
                 },
             );
             game.selected_modes.experience_mode = Some(mode);
@@ -490,6 +491,7 @@ mod tests {
                     questions: vec![test_question(QuestionType::Choice)],
                     archived: None,
                     theme_id: None,
+                    cover: None,
                 },
             );
             game.add_player("bot-socket".into(), "bot".into(), "Bot".into(), None)
@@ -537,6 +539,7 @@ mod tests {
                 questions: vec![test_question(QuestionType::Choice)],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);

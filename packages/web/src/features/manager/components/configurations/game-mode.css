@@ -1,0 +1,76 @@
+/* WorkspaceSplit opens a sheet. This preview stays in the reading order at every width. */
+.game-defaults .workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.game-columns { grid-column: 1 / -1; }
+@media (min-width: 961px) {
+  .game-columns { grid-template-columns: minmax(0, 1fr) minmax(22.5rem, 34%); }
+}
+@media (min-width: 641px) and (max-width: 960px) {
+  .game-defaults .workspace-detail { display: grid; grid-template-columns: 1fr 1fr; }
+  .game-defaults .workspace-detail > span:first-child { grid-row: span 2; align-self: start; }
+  .game-defaults .workspace-detail > :not(span) { grid-column: 2; }
+  .game-defaults .workspace-detail > header:first-child { grid-column: span 2; }
+  .game-defaults .workspace-detail > header:first-child + div { grid-column: span 2; }
+}
+@media (max-width: 640px) {
+  .game-defaults .workspace { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  /* A confirmation must not move the switches under a finger. */
+  .game-save { min-height: 2rem; }
+  .game-defaults [role="tablist"] {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .25rem;
+    padding-bottom: .5rem;
+  }
+  .game-defaults [role="tab"] {
+    justify-content: center;
+    border: 2px solid var(--ink-subtle);
+    border-radius: var(--radius-theme);
+  }
+  .game-defaults [aria-selected="true"] {
+    background: var(--accent-tint);
+    border-color: var(--ink);
+  }
+}
+
+/* Keep the existing labels, descriptions and touch targets together in the narrower column. */
+.game-defaults [id^="setting-"].grid {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: 1.25rem;
+}
+.game-defaults [id^="setting-"] > [id$="-title"] {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.game-defaults [id^="setting-"] > p,
+.game-defaults [id$="-reason"] {
+  max-width: none;
+  font-size: .875rem;
+  line-height: 1.25rem;
+  color: var(--ink-medium);
+}
+/* The state of a row stands in its lower padding. No switch moves while saving. */
+.game-defaults [id^="setting-"]:is(.grid, .flex-col) { position: relative; }
+.game-defaults [id^="setting-"] > [id$="-status"] { position: absolute; right: 0; bottom: 0; }
+.game-defaults .game-illustrated { border-bottom: 1px solid var(--line); }
+.game-defaults .game-illustrated > .grid[id] { border: 0; padding-bottom: 1rem; }
+.game-defaults .grid[id] > div[aria-hidden] { display: none; }
+.game-defaults .grid[id] > div:not([aria-hidden]) { display: contents; }
+.game-defaults .grid[id] > p { grid-column: 1; }
+.game-defaults [id$="-reason"] { grid-column: 1 / -1; grid-row: 3; }
+.game-defaults [role="switch"] {
+  grid-area: 1 / 2 / 3 / 3;
+  margin: 0;
+  border-radius: var(--radius-theme);
+}
+.game-defaults [role="switch"] > span { border-radius: .125rem; box-shadow: none; }
+.game-defaults #setting-flower-battle-powerup-threshold { grid-template-columns: minmax(0, 1fr) auto; }
+.game-defaults #setting-scoring-mode fieldset { max-width: 28rem; }
+.game-defaults #setting-scoring-mode label { flex: 1; }
+.game-defaults #setting-scoring-mode label > span { width: 100%; }

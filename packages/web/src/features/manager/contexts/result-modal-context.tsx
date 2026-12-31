@@ -60,11 +60,21 @@ const EMPTY_QUESTION_RESULT: QuestionResult = {
 type Props = PropsWithChildren<{
   result: GameResult
   onClose: () => void
+  names?: { visible: boolean; toggle: () => void }
 }>
 
-export const ResultModalProvider = ({ children, result, onClose }: Props) => {
+export function summarizeQuestion(question: QuestionResult, totalPlayers: number) {
+  const correctCount = question.playerAnswers.filter((answer) => isAnswerCorrectPure(question, answer)).length
+  return {
+    correctCount,
+    correctPct: totalPlayers > 0 ? Math.round((correctCount / totalPlayers) * 100) : 0,
+  }
+}
+
+export const ResultModalProvider = ({ children, result, onClose, names }: Props) => {
   const [questionIndex, setQuestionIndex] = useState(0)
-  const [showNames, setShowNames] = useState(true)
+  const [localShowNames, setShowNames] = useState(true)
+  const showNames = names?.visible ?? localShowNames
   const { t } = useTranslation()
 
   const total = result.questions.length
@@ -84,11 +94,7 @@ export const ResultModalProvider = ({ children, result, onClose }: Props) => {
   const isAnswerCorrect = (pa: PlayerAnswerRecord) =>
     isAnswerCorrectPure(questionResult, pa)
 
-  const correctCount =
-    questionResult.playerAnswers.filter(isAnswerCorrect).length
-
-  const correctPct =
-    totalPlayers > 0 ? Math.round((correctCount / totalPlayers) * 100) : 0
+  const { correctCount, correctPct } = summarizeQuestion(questionResult, totalPlayers)
 
   const maxAnswerCount = Math.max(
     1,
@@ -106,7 +112,7 @@ export const ResultModalProvider = ({ children, result, onClose }: Props) => {
     () => createPlayerResolver(result, showNames, t),
     [result, showNames, t],
   )
-  const toggleShowNames = () => setShowNames((v) => !v)
+  const toggleShowNames = names?.toggle ?? (() => setShowNames((v) => !v))
 
   const playerAwards = (result.recap?.superlatives ?? [])
     .filter(({ key }) => key !== "hardest_question")

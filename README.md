@@ -51,7 +51,7 @@ cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
 CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 ```
 
-Open `http://localhost:3000/manager` and sign in with the bootstrap admin. Create or import a quiz, then start the live game from the manager.
+Open `http://localhost:3000/manager` and sign in with the bootstrap admin. Under **Quiz**, create or import a quiz, then open its waiting room.
 
 ### Option 2: Docker (recommended for production)
 
@@ -69,7 +69,8 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 
 | | Feature |
 | --- | --- |
-| 🎨 | **Design tab** — logo, main colour, sound, motion and figures with a preview of projector and phone. Colours too light for readable text are darkened. |
+| 🎨 | **Design** — logo, main colour, sound, motion and figures with a preview of projector and phone. Colours too light for readable text are darkened. |
+| 🖼️ | **Quiz covers** — choose a **Cover image** in the question editor or keep the **Automatic** suggestion. |
 | ▲ ◆ ● ■ | The [design manifesto](docs/design/MANIFEST.md) explains how players recognise the same answers on their phones and on the big screen. |
 | 🎯 | **Game screens** — the projector follows the phone layout, with the question above the answer tiles and a countdown bar. On choice questions, the same shapes identify answers on both screens. |
 | 🧑‍🎨 | **Player avatars** — the default is a Raz or Zoo avatar in different colours and with accessories. Avatars appear in the lobby, standings, podium and awards. |
@@ -85,7 +86,7 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | 🖼️ | **Local AI images** — generate question/theme imagery on-device via ComfyUI (Z-Image), or plug in cloud providers — keys stay server-side. |
 | 🌍 | **6 languages + PWA** — English, German, French, Spanish, Italian, Chinese (`9` namespaces each); installable, offline-aware. |
 | 📺 | **Beamer kiosk + restart recovery** — `/display` & `/satellite` projector views, low-latency mode, automatic game-state and result-outbox checkpoints, reconnect grace (`10 s`), and an MCP server for AI-tool control. |
-| 🎛️ | **Unified manager console** — a redesigned manager UI with a row-based system, multi-select actions, bulk operations, and consistent controls across all `17` built-in management tabs. |
+| 🎛️ | **Bulk actions in Manager** — select several entries and act on them together. |
 
 Release 10.0 recorded **7,645 passing tests** (5,685 web, 341 common, and 1,619 in the default Rust workspace run). Another 2,504 layout checks and 290 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
 
@@ -143,9 +144,19 @@ Hand out a quiz to a class with a due date and a number of attempts. Children pi
 
 ---
 
-## Design tab
+## Manager
 
-Set the logo, main colour, sound and motion, with a preview of projector and phone. Under **Characters**, choose Full, Reduced or Off. A custom logo or app name defaults to Off until you make a choice.
+The **Quiz** menu opens **My quizzes**, the default page. Select a quiz on the left to prepare the next game on the right. Other workspaces, such as **Results**, show the selected entry's details beside the list. On narrow screens, the details open in a bottom sheet. Raz is the app icon.
+
+<div align="center">
+<img src="docs/screenshots/manager.webp" width="680" alt="My quizzes on the left and preparation for the next game on the right" />
+</div>
+
+---
+
+## Design
+
+Open **Design** from the **Administration** menu. Set the logo, main colour, sound and motion, with a preview of projector and phone. Under **Characters**, choose Full, Reduced or Off. A custom logo or app name defaults to Off until you make a choice.
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Manager design control panel with theme settings and live preview" />

@@ -3,6 +3,8 @@
 Runtime data lives in `config/` (git-ignored, seeded on first boot).
 
 ## Game settings — PostgreSQL (`games_config`)
+Open **Game defaults** from the Manager's **Administration** menu. Changes save as you make them. Use **Quiz** to choose the options for the next game.
+
 Global game settings (`team_mode`, `low_latency_enabled`, `low_latency_config`, `join_locked`, `randomize_answers`, `scoring_mode`, `manager_password`, `klassen_enabled`, `end_screen_modes`, `experience_modes_enabled`) are stored in PostgreSQL table `games_config` (`id = 1`, `rust/server/src/db/config.rs`) and updated via the manager UI (`manager:setGameConfig`, `rust/server/src/socket/manager/config.rs`). Editing `config/game.json` does **not** configure the Rust game path.
 
 `lowLatencyMode` JSONB shape (`games_config.low_latency_config`):
@@ -16,7 +18,8 @@ Global game settings (`team_mode`, `low_latency_enabled`, `low_latency_config`, 
 Scoring is always **server-authoritative** (the server's receive timestamp, never client time).
 
 ## Quizzes — `config/quizz/*.json`
-Build quizzes in the manager's editor (recommended) or as JSON files.
+Under **Quiz**, create or import a quiz on **My quizzes**. In the question editor, use **Cover image** to choose a cover or keep the automatic suggestion. You can also supply quiz files as JSON.
+
 ```jsonc
 {
   "subject": "Python Basics",

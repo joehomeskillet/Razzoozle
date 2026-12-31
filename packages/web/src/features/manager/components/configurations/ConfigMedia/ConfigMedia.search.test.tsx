@@ -21,6 +21,9 @@ vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOr
   }
 })
 
+vi.mock("../../console/workspace/WorkspaceSplit", () => ({
+  WorkspaceSplit: ({ children }: { children: (open: () => void) => ReactNode }) => children(() => {}),
+}))
 vi.mock("react-dom", async () => {
   const actual = await vi.importActual<typeof import("react-dom")>("react-dom")
   return { ...actual, createPortal: (children: ReactNode) => children }

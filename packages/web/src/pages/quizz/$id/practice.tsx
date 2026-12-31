@@ -60,10 +60,13 @@ const PracticePage = () => {
   useScene(showsError ? "work" : phase === "name" ? "start" : sceneFromStatus(phase), "phone")
   if (showsError) {
     return (
-      <SoloMessageCard message={t(error)}>
-        <Button size="lg" onClick={load}>{t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry")}</Button>
-        <Button size="lg" variant="stage" onClick={goHome}>{t("common:home")}</Button>
-      </SoloMessageCard>
+      <SoloMessageCard
+        message={t(error)}
+        actions={[
+          { children: t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry"), onClick: load },
+          { children: t("common:home"), onClick: goHome },
+        ]}
+      />
     )
   }
   if (phase === "loading" || phase === "idle") return <LoadingScreen text={t("common:connecting")} />

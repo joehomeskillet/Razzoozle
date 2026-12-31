@@ -9,9 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import ConfigAchievements from "../ConfigAchievements"
 import ConfigAI from "../ConfigAI"
-import ConfigCatalog from "../ConfigCatalog"
 import ConfigProfile from "../ConfigProfile"
-import ConfigSelectQuizz from "../ConfigSelectQuizz"
 import ConfigLabels from "../labels/ConfigLabels"
 import { io, mount, reply, resetHarness } from "../testHarness"
 
@@ -106,22 +104,6 @@ beforeEach(() => {
 })
 afterEach(resetHarness)
 
-it("Spielen: ohne Quiz und während der Warteraum aufgeht", async () => {
-  await open(ConfigSelectQuizz)
-  const reason = "manager:quizz.pleaseSelect"
-  expect(lockedButtons()).toEqual({
-    "play-copy": reason,
-    "play-copy-study": reason,
-    "play-assignment": reason,
-    "play-start": reason,
-  })
-
-  await act(async () => ui.rows["Brüche"].select())
-  expect(lockedButtons()).toEqual({})
-  await press("play-start")
-  expect(lockedButtons()).toEqual({ "play-start": "manager:reasons.busy" })
-})
-
 it("Profil: leere Felder und während des Speicherns", async () => {
   await open(ConfigProfile)
   expect(lockedButtons()).toEqual({ "profile-save": "manager:reasons.passwordFields" })
@@ -144,19 +126,6 @@ it("KI: nichts geändert", async () => {
   expect(lockedButtons()).toEqual({ save: "manager:reasons.noChanges" })
 })
 
-it("Katalog: während ein Eintrag gelöscht wird", async () => {
-  await open(ConfigCatalog)
-  await reply(EVENTS.CATALOG.DATA, [{
-    id: "c1",
-    addedAt: "2026-12-24T10:00:00Z",
-    question: { question: "1 + 1?", answers: ["1", "2"], solutions: [1], cooldown: 5, time: 20 },
-  }])
-  expect(lockedButtons()).toEqual({})
-
-  await act(async () => ui.rows["1 + 1?"].delete())
-  await act(async () => ui.confirm["manager:catalogPage.deleteTitle"]())
-  expect(lockedButtons()).toEqual({ create: "manager:reasons.busy" })
-})
 
 it("Trophäen: nichts geändert und während des Zurücksetzens", async () => {
   await open(ConfigAchievements)

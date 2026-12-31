@@ -15,7 +15,6 @@ import {
   perform,
   render,
   setConnected,
-  setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import QuestionEditorDropPin from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorDropPin"
 import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
@@ -25,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CatalogQuestionModal } from "./CatalogQuestionModal"
 import ConfigCatalog from "./ConfigCatalog"
+import { setupCatalogDom } from "./catalogTestDom"
 import { useCatalogManager } from "./useCatalogManager"
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
@@ -62,12 +62,6 @@ vi.mock("@razzoozle/web/components/labels/LabelChip", () => ({
 }))
 vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
   default: ({ open, children }: { open: boolean; children: ReactNode }) => open ? children : null,
-}))
-vi.mock("@razzoozle/web/components/ui/ActionFooter.compact", () => ({
-  ActionFooterCompact: ({ actions }: import("@razzoozle/web/components/ui").CompactIconBarProps) =>
-    actions.map(({ key, onClick, testId }) => (
-      <button key={key} onClick={onClick} data-testid={testId} />
-    )),
 }))
 vi.mock("@radix-ui/react-select", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@radix-ui/react-select")>()),
@@ -190,12 +184,39 @@ const labelButton = () => byLabel("Bio")
 const toggleLabel = () => click(labelButton())
 
 beforeEach(() => {
-  setupDom()
+  setupCatalogDom()
   render(<Catalog />)
+  fire(CATALOG.DATA, [entry])
 })
 afterEach(cleanup)
 
 describe("a catalog that cannot be read", () => {
+  it("times out an unanswered scope and can retry", () => {
+    vi.useFakeTimers()
+    try {
+      perform(() => manager.setScope("own"))
+      expect(manager.loadState).toBe("loading")
+      perform(() => vi.advanceTimersByTime(8000))
+      expect(manager.loadState).toBe("error")
+      perform(() => manager.requestCatalog())
+      expect(emitted(CATALOG.LIST).slice(-2)).toEqual([{ scope: "own" }, { scope: "own" }])
+      fire(CATALOG.DATA, [entry])
+      perform(() => vi.advanceTimersByTime(8000))
+      expect(manager.loadState).toBe("ready")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("reports a vanished question as missing and keeps its draft", () => {
+    perform(() => manager.openEditModal(entry))
+    perform(() => modalEditor.updateQuestion(0, choice("Igel im Winter?")))
+    fire(CATALOG.DATA, [])
+    save()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:catalog.notFound")
+    expect(emitted(CATALOG.UPDATE)).toEqual([])
+    expect(isOpen()).toBe(true)
+  })
   it("is reported and does not end a save that still waits for its reply", () => {
     perform(() => manager.openAddModal())
     perform(() => modalEditor.updateQuestion(0, choice("Winterschlaf?")))
@@ -552,6 +573,7 @@ describe("saving a catalog question", () => {
         time: 20,
       },
     }
+    fire(CATALOG.DATA, [dropPin])
     perform(() => manager.openEditModal(dropPin))
     save()
     expect(button("common:save").disabled).toBe(true)
@@ -744,7 +766,7 @@ describe("labels", () => {
     (readFailed) => {
       render(<ConfigCatalog />)
       fire(CATALOG.DATA, [])
-      addWithLabel(() => click(find((props) => props["data-testid"] === "catalog-create-btn")))
+      addWithLabel(() => click(byLabel("manager:catalog.addManual")))
       expect(emitted(LABEL.ASSIGN)).toEqual([
         { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
       ])
@@ -934,6 +956,42 @@ describe("deleting", () => {
 
 describe("entries the signed-in person may not change", () => {
   const locked = { ...entry, id: "welt", canEdit: false }
+
+  it("M08 selects only permitted hits and drops revoked rights before confirmation", () => {
+    fire(CATALOG.DATA, [entry, locked])
+    perform(() => manager.setSearch("Igel"))
+    perform(() => manager.selection.toggleAll())
+    expect([...manager.selected]).toEqual(["igel"])
+    perform(() => manager.setBulkDeleteOpen(true))
+    fire(CATALOG.DATA, [{ ...entry, canEdit: false }, locked])
+    expect(manager.selectionCount).toBe(0)
+    expect(manager.bulkDeleteOpen).toBe(false)
+    perform(() => manager.handleBulkDelete())
+    expect(emitted(CATALOG.DELETE)).toEqual([])
+  })
+
+  it("clears the previous scope immediately and ignores late permissions", () => {
+    fire(CATALOG.DATA, [entry], null, "all")
+    perform(() => manager.selection.toggleAll())
+    perform(() => manager.setScope("own"))
+    expect(manager.entries).toEqual([])
+    expect(manager.selectionCount).toBe(0)
+    fire(CATALOG.DATA, [entry], null, "own")
+    perform(() => manager.selection.toggleAll())
+    fire(CATALOG.DATA, [], null, "all")
+    expect(manager.filteredEntries).toEqual([entry])
+    expect([...manager.selected]).toEqual(["igel"])
+  })
+
+  it("never sends an old delete or label assignment for an entry that disappeared", () => {
+    fire(CATALOG.DATA, [entry])
+    perform(() => manager.setPendingDelete({ id: entry.id, question: "Igel?" }))
+    fire(CATALOG.DATA, [])
+    perform(() => manager.handleDelete())
+    perform(() => manager.handleLabelAssign(entry.id, [7]))
+    expect(emitted(CATALOG.DELETE)).toEqual([])
+    expect(emitted(LABEL.ASSIGN)).toEqual([])
+  })
 
   it("stays out of the selection and cannot be edited or deleted", () => {
     fire(CATALOG.DATA, [entry, locked])

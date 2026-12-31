@@ -120,12 +120,13 @@ const bar = (props: Partial<Parameters<typeof SelectionBar>[0]> = {}) => (
   />
 )
 
-const List = ({ shown = ids, existing = ids }: { shown?: string[]; existing?: string[] }) => {
+const List = ({ shown = ids, existing = ids, workspace = false }: { shown?: string[]; existing?: string[]; workspace?: boolean }) => {
   const selection = useEntitySelection(shown, existing)
   return (
     <>
       {bar({
         selectedCount: selection.selected.size,
+        hiddenCount: workspace ? selection.hiddenCount : undefined,
         totalCount: shown.length,
         allSelected: selection.allSelected,
         someSelected: selection.someSelected,
@@ -264,6 +265,23 @@ it("Ein Filter behält ausgeblendete Einträge, «Alle» gilt nur für die sicht
   // "b" was deleted. Only that makes the selection smaller.
   await show(["c"], ["a", "c"])
   expect(textOf(view.toolbar())).toContain("1 ausgewählt")
+})
+
+it("zählt ausgeblendete Einträge getrennt vom Zustand der sichtbaren Auswahl", async () => {
+  const view = await mount(<List workspace />)
+  await tick(view, "a")
+  await view.render(<List workspace shown={["b", "c"]} />)
+  expect(view.text()).toContain("1 ausgeblendet")
+  expect(view.checkbox().getAttribute("aria-label")).toBe("Alle sichtbaren")
+  expect(propsOf(view.checkbox()).checked).toBe(false)
+  expect(propsOf(view.checkbox())["aria-checked"]).toBeUndefined()
+  await tick(view, "select-all")
+  expect(view.text()).toContain("3 ausgewählt")
+  expect(view.text()).toContain("1 ausgeblendet")
+  expect(propsOf(view.checkbox()).checked).toBe(true)
+  await view.render(<List workspace shown={[]} />)
+  expect(propsOf(view.checkbox()).disabled).toBe(true)
+  expect(view.text()).toContain("3 ausgeblendet")
 })
 
 it("Auswahl aufheben setzt den Fokus auf das Kästchen", async () => {

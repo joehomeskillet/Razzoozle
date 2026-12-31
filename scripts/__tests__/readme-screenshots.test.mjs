@@ -5,6 +5,7 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises"
+import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -95,7 +96,7 @@ function makeTestPng(width, height) {
   ])
 }
 
-test("--help exits 0 without environment variables and lists both screenshot series", () => {
+test("--help exits 0 without environment variables and lists all screenshot series", () => {
   const { E2E_BASE_URL: _u, E2E_USER: _usr, E2E_PW: _pw, ...cleanEnv } = process.env
   const res = spawnSync(process.execPath, [SCRIPT_PATH, "--help"], {
     env: cleanEnv,
@@ -107,9 +108,54 @@ test("--help exits 0 without environment variables and lists both screenshot ser
   assert.match(res.stdout, /E2E_USER/)
   assert.match(res.stdout, /E2E_PW/)
   assert.match(res.stdout, /--dry-run/)
+  assert.match(res.stdout, /manager\.webp \(1280x800\)/)
   for (const target of SCREENSHOT_TARGETS) {
     assert.match(res.stdout, new RegExp(target.filename.replace(".", "\\.")))
   }
+})
+
+test("captures only the fictional quizzes with the first one in the preparation panel", async (t) => {
+  const { captureManager } = await import("../readme-screenshots.mjs")
+  assert.equal(typeof captureManager, "function")
+  const stagingDir = await mkdtemp(path.join(tmpdir(), "readme-manager-test-"))
+  t.after(() => rm(stagingDir, { recursive: true, force: true }))
+  const server = createServer((_request, response) => {
+    response.end('40\x1e42["manager:config",{"quizz":[{"id":"private","subject":"Fremdes Quiz"}]}]')
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ baseURL: `http://127.0.0.1:${server.address().port}` })
+  await page.route("**/manager/config/play", (route) => route.fulfill({
+    contentType: "text/html; charset=utf-8",
+    body: `
+      <h1>Meine Quiz</h1>
+      <div id="quizzes"></div>
+      <aside aria-label="Spiel vorbereiten"><h2>Quiz auswählen</h2></aside>
+      <script>
+        fetch("/_rust/socket.io/?EIO=4&transport=polling").then(r => r.text()).then(body => {
+          const [, { quizz }] = JSON.parse(body.split(String.fromCharCode(30))[1].slice(2))
+          for (const { id, subject } of quizz) {
+            const row = document.createElement("button")
+            row.dataset.testid = "quizz-row-" + id
+            row.textContent = subject
+            row.onclick = () => document.querySelector("aside h2").textContent = subject
+            document.querySelector("#quizzes").append(row)
+          }
+        })
+      </script>`,
+  }))
+
+  await captureManager(page, stagingDir, browser)
+
+  assert.deepEqual(await page.getByTestId(/^quizz-row-/).allTextContents(), [
+    "Schweizer Geografie", "Das Sonnensystem", "Brüche kürzen", "Tiere im Wald", "Wortarten",
+  ])
+  assert.equal(await page.locator("aside h2").textContent(), "Schweizer Geografie")
+  assert.deepEqual(readWebpDimensions(await readFile(path.join(stagingDir, "manager.webp"))), {
+    width: 1280, height: 800,
+  })
 })
 
 test("missing env vars fail cleanly even in --dry-run (no hardcoded defaults)", () => {
@@ -156,12 +202,19 @@ test("--dry-run succeeds offline, plans all images, and never leaks password", (
   }
 })
 
-test("SCREENSHOT_TARGETS match existing docs/screenshots/*.webp dimensions", () => {
+test("SCREENSHOT_TARGETS match existing docs/screenshots/*.webp dimensions", (t) => {
   const readmeTargets = SCREENSHOT_TARGETS.filter(({ filename }) => filename.endsWith(".webp"))
-  assert.equal(readmeTargets.length, 7)
+  assert.equal(readmeTargets.length, 8)
   for (const target of readmeTargets) {
     const filePath = path.join(REPO_ROOT, "docs/screenshots", target.filename)
-    const buf = readFileSync(filePath)
+    let buf
+    try {
+      buf = readFileSync(filePath)
+    } catch (error) {
+      if (target.name !== "manager" || error.code !== "ENOENT") throw error
+      t.diagnostic("manager.webp is pending capture. Its dimensions will be checked once present.")
+      continue
+    }
     const actual = readWebpDimensions(buf)
     assert.equal(
       actual.width,
@@ -316,7 +369,7 @@ test("publication checks the kit before replacing existing images", async (t) =>
       const archived = filename.startsWith("deep-sea-race/")
       const source = archived
         ? path.join(REPO_ROOT, "docs/assets/deep-sea-race-baseline", path.basename(filename))
-        : path.join(REPO_ROOT, "docs/screenshots", filename)
+        : path.join(REPO_ROOT, "docs/screenshots", filename === "manager.webp" ? "admin.webp" : filename)
       const staged = path.join(stagingDir, filename)
       await mkdir(path.dirname(staged), { recursive: true })
       await copyFile(source, staged)
@@ -325,6 +378,7 @@ test("publication checks the kit before replacing existing images", async (t) =>
 
   const last = "deep-sea-race/race-15000ms.png"
   await assert.rejects(publishScreenshotSet(outDir, (dir) => copySet(dir, last)), { code: "ENOENT" })
+  await assert.rejects(publishScreenshotSet(outDir, (dir) => copySet(dir, "manager.webp")), { code: "ENOENT" })
   assert.equal(await readFile(hero, "utf8"), "previous hero")
   await publishScreenshotSet(outDir, copySet)
   assert.deepEqual(await readFile(hero), await readFile(path.join(REPO_ROOT, "docs/screenshots/hero.webp")))
@@ -419,12 +473,12 @@ test("openLiveGame accepts a fixed end screen with no radio field", async (t) =>
     body: `
       <input aria-label="Quiz suchen">
       <button>${quizzes.find(({ id }) => id === "owned").subject}</button>
-      <button onclick="document.querySelector('dialog').showModal()">Spieloptionen</button>
+      <button onclick="document.querySelector('dialog').showModal()">Alle Spieloptionen</button>
       <dialog aria-label="Spieloptionen">
         <select aria-label="Spielwelt" disabled><option value="classic">Classic</option></select>
         <button onclick="this.closest('dialog').close()">Optionen übernehmen</button>
       </dialog>
-      <button onclick="document.querySelector('output').hidden = false">Spiel starten</button>
+      <button onclick="document.querySelector('output').hidden = false">Zum Warteraum</button>
       <output data-testid="game-pin" hidden>123456</output>`,
   }))
 

@@ -10,7 +10,6 @@ import {
   GraduationCap,
   Images,
   Library,
-  ListChecks,
   Palette,
   Play,
   Puzzle,
@@ -151,16 +150,15 @@ import { popoverItemClass } from "@razzoozle/web/components/manager/popover"
 
 const icon = (I: LucideIcon): LucideIcon => I
 
-/** All 16 real manager nav keys (profile is never passed to ConsoleShell). */
+/** All 15 real manager nav keys (profile is never passed to ConsoleShell). */
 const FULL_NAV: ConsoleNavItem[] = [
-  { key: "play", label: "Spielen", icon: icon(Play) },
+  { key: "play", label: "Quiz", icon: icon(Play) },
   { key: "running", label: "Laufende Spiele", icon: icon(Radio) },
   { key: "results", label: "Ergebnisse", icon: icon(Trophy) },
   { key: "achievements", label: "Achievements", icon: icon(Award) },
   { key: "catalog", label: "Katalog", icon: icon(Library) },
   { key: "media", label: "Medien", icon: icon(Images) },
   { key: "submissions", label: "Vorschläge", icon: icon(ClipboardList) },
-  { key: "quiz", label: "Quiz", icon: icon(ListChecks) },
   { key: "classes", label: "Klassen", icon: icon(GraduationCap) },
   { key: "students", label: "Schülerverwaltung", icon: icon(Users) },
   { key: "labels", label: "Fächer", icon: icon(Puzzle) },
@@ -172,7 +170,7 @@ const FULL_NAV: ConsoleNavItem[] = [
 ]
 
 const TOP_TAB_LABELS = [
-  "Spielen",
+  "Quiz",
   "Laufende Spiele",
   "Ergebnisse",
   "Katalog",
@@ -182,7 +180,6 @@ const TOP_TAB_LABELS = [
 
 const ADMIN_MENU_LABELS = [
   // Owner-named targets
-  "Quiz",
   "Klassen",
   "Schülerverwaltung",
   "Fächer",
@@ -236,15 +233,12 @@ describe("ConsoleShell desktop top-nav", () => {
     for (const label of TOP_TAB_LABELS) {
       expect(horizontalChunk).toContain(label)
     }
-    // quiz is admin-menu only — must not appear as a top tab label in the strip
-    // (it may still appear elsewhere if ever duplicated; the strip itself is
-    // scoped by the horizontal tablist chunk above).
-    expect(horizontalChunk).not.toContain(">Quiz<")
+    expect(horizontalChunk.match(/>Quiz</g)).toHaveLength(1)
     // achievements moved into the Verwaltung menu — no longer a top tab.
     expect(horizontalChunk).not.toContain(">Achievements<")
   })
 
-  it("lists all 10 Verwaltung targets (5 owner-named + 5 reachability)", () => {
+  it("lists all remaining Verwaltung targets", () => {
     const html = renderShell("play")
 
     expect(html).toContain('data-testid="admin-menu-content"')
@@ -293,7 +287,7 @@ describe("Tagwerk frame", () => {
   const labels = (html: string, role: string, tag: string) =>
     [...html.matchAll(new RegExp(`<${tag}[^>]*role="${role}"[^>]*>([\\s\\S]*?)</${tag}>`, "g"))]
       .map(([, content]) => text(content).replace("manager:tabs.", ""))
-  const TABS = ["play", "running", "results", "catalog", "media", "submissions"]
+  const TABS = ["quiz", "running", "results", "catalog", "media", "submissions"]
 
   it("Kopfknöpfe in heutiger Reihenfolge", () => {
     const html = renderConsole(false)
@@ -313,7 +307,7 @@ describe("Tagwerk frame", () => {
     const html = renderConsole(false)
     expect(labels(html, "tab", "button")).toEqual(TABS)
     expect(labels(html, "menuitem", "div")).toEqual([
-      "quizz", "design", "gamemode", "achievements", "ki", "users",
+      "design", "gamemode", "achievements", "ki", "users",
     ])
   })
 
@@ -321,7 +315,7 @@ describe("Tagwerk frame", () => {
     const html = renderConsole(true)
     expect(labels(html, "tab", "button")).toEqual(TABS)
     expect(labels(html, "menuitem", "div")).toEqual([
-      "quizz", "klassen", "schueler", "labels", "design", "gamemode", "achievements", "ki", "users",
+      "klassen", "schueler", "labels", "design", "gamemode", "achievements", "ki", "users",
     ])
   })
 

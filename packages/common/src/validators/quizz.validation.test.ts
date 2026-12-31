@@ -88,6 +88,17 @@ describe("quiz and submission write validation", () => {
     time: 20,
   }
 
+  it("validates explicit covers and falls back on unknown saved motifs", () => {
+    const quiz = { subject: "Quiz", questions: [choice] }
+    for (const cover of ["rz:lab", "rz:flower_battle", "/media/map.png", "https://example.org/map.jpg"]) {
+      expect(quizzValidator.parse({ ...quiz, cover }).cover).toBe(cover)
+    }
+    for (const cover of [42, null, "", "rz:other", "/media/../map.png", "data:text/html,hello"]) {
+      expect(quizzValidator.safeParse({ ...quiz, cover }).success).toBe(false)
+    }
+    expect(quizzReadValidator.parse({ ...quiz, cover: "rz:other" }).cover).toBeUndefined()
+  })
+
   it("reads a legacy blank title but requires a non-blank title on write", () => {
     const quiz = { subject: " \t\ufeff", questions: [choice] }
 

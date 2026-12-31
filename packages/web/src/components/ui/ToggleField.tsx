@@ -160,7 +160,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
                 className={clsx(
                   "inline-block rounded-xs transition-transform",
                   compact ? "size-3" : "size-5",
-                  checked ? (compact ? "translate-x-4" : "translate-x-5") : "translate-x-0",
+                  checked && (compact ? "translate-x-4" : "translate-x-5"),
                   checked ? "bg-surface" : "bg-ink-subtle",
                 )}
               />

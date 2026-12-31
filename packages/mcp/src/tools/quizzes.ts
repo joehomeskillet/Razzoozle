@@ -56,15 +56,16 @@ export function registerQuizTools(server: McpServer): void {
         "Create a NEW quiz. Validates the whole quiz with quizzValidator before writing config/quizz/<id>.json. Returns the generated id. Each question must be a valid Question object (use create_question to build them, or pass raw objects).",
       inputSchema: {
         subject: z.string().min(1).describe("Quiz title/subject."),
+        cover: z.string().optional().describe("Optional rz: motif or image URL."),
         questions: z
           .array(z.record(z.string(), z.unknown()))
           .min(1)
           .describe("Array of question objects (>=1)."),
       },
     },
-    ({ subject, questions }: { subject: string; questions: Array<Record<string, unknown>> }) => {
+    ({ subject, questions, cover }: { subject: string; questions: Array<Record<string, unknown>>; cover?: string }) => {
       try {
-        const { id } = saveQuizz({ subject, questions })
+        const { id } = saveQuizz({ subject, questions, cover })
         return ok({ id, subject, questionCount: questions.length })
       } catch (e) {
         return fail(e)
@@ -123,7 +124,7 @@ export function registerQuizTools(server: McpServer): void {
         const quizz = getQuizzById(quizId)
         const question = buildQuestion(toBuildInput(rest))
         updateQuizz(quizId, {
-          subject: quizz.subject,
+          ...quizz,
           questions: [...quizz.questions, question],
         })
         return ok({
@@ -167,7 +168,7 @@ export function registerQuizTools(server: McpServer): void {
         const question = buildQuestion(toBuildInput(rest))
         const questions = [...quizz.questions]
         questions[index] = question
-        updateQuizz(quizId, { subject: quizz.subject, questions })
+        updateQuizz(quizId, { ...quizz, questions })
         return ok({ quizId, updatedIndex: index, question: question.question })
       } catch (e) {
         return fail(e)
@@ -201,7 +202,7 @@ export function registerQuizTools(server: McpServer): void {
           )
         }
         const questions = quizz.questions.filter((_, i) => i !== index)
-        updateQuizz(quizId, { subject: quizz.subject, questions })
+        updateQuizz(quizId, { ...quizz, questions })
         return ok({
           quizId,
           removedIndex: index,

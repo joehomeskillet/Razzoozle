@@ -505,6 +505,7 @@ mod tests_health {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         }
     }
 }
@@ -538,6 +539,7 @@ mod tests_security_headers {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let registry = GameRegistry::new(&None, empty_quiz).await;
 

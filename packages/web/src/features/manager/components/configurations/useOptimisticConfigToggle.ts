@@ -2,7 +2,8 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { ClientToServerEvents } from "@razzoozle/common/types/game/socket"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useRef } from "react"
+import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -17,10 +18,8 @@ export const isGameConfigSaveError = (message: string) =>
   message === "errors:manager.gameConfigAdminRequired"
 
 interface UseOptimisticConfigToggleOptions<K extends keyof GameConfigPatch> {
-  /** Current value, restored when the save fails. */
-  value: NonNullable<GameConfigPatch[K]>
-  /** Local state setter for the persisted value (e.g. a `useState` setter). */
-  setValue: (next: NonNullable<GameConfigPatch[K]>) => void
+  /** Initial value for older servers that omit this field. */
+  fallback: NonNullable<GameConfigPatch[K]>
   /** Key this toggle patches in the `manager:setGameConfig` payload. */
   patchKey: K
   /** Success toast text for the value just committed. */
@@ -38,8 +37,7 @@ interface UseOptimisticConfigToggleOptions<K extends keyof GameConfigPatch> {
  * because `manager:errorMessage` does not say which of them failed.
  */
 export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
-  value,
-  setValue,
+  fallback,
   patchKey,
   toastMessage,
   sideEffect,
@@ -50,6 +48,22 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
   const { busy: saving, enqueue } = useAckQueue(EVENTS.MANAGER.ERROR_MESSAGE)
   type Value = NonNullable<GameConfigPatch[K]>
   const rollback = useRef<{ value: Value } | null>(null)
+  const config: GameConfigPatch = useConfig()
+  const persisted = config[patchKey]
+  const [value, setValue] = useState<Value>(persisted ?? fallback)
+
+  // Keep the toggle in sync with the persisted config: emitConfig round-trips
+  // the saved value back after a save (and on reconnect), so re-sync local state
+  // whenever the context value changes.
+  useEffect(() => {
+    // Another field's echo updates the rollback value below, never a pending choice.
+    if (rollback.current) return
+    // Older servers may omit these values in unrelated config broadcasts.
+    if (persisted === undefined && patchKey.startsWith("flowerBattle")) return
+    const next = persisted ?? fallback
+    setValue(next)
+    sideEffect?.(next)
+  }, [persisted, patchKey, fallback, sideEffect])
 
   useEvent(EVENTS.MANAGER.CONFIG, (config) => {
     const persisted = config[patchKey]
@@ -98,5 +112,5 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
     )
   }
 
-  return { saving, commit }
+  return { value, saving, commit }
 }

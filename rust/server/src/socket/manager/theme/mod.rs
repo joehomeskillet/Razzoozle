@@ -243,6 +243,7 @@ mod tests {
                     questions: vec![],
                     archived: None,
                     theme_id: Some("world".into()),
+                    cover: None,
                 },
             );
             let game = registry

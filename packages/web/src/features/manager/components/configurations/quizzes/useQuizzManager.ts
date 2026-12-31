@@ -111,21 +111,34 @@ export const useQuizzManager = () => {
     else toast.success(t(successKey))
   }
 
-  const deleteQuizz = (ids: string[]) => {
+  const deleteQuizz = (ids: string[], onDeleted?: (ids: string[]) => void) => {
+    const succeeded: string[] = []
     // The queue keeps only the first failure. Keep the actionable reason even if it arrives later.
     let assignmentError: string | undefined
     enqueue(
       ids.map((id) => ({
         send: () => socket.emit(EVENTS.QUIZZ.DELETE, id),
         replies: {
-          [EVENTS.QUIZZ.DELETE_SUCCESS]: (deleted) => deleted.id === id,
+          [EVENTS.QUIZZ.DELETE_SUCCESS]: (deleted) => {
+            if (deleted.id !== id) return false
+            succeeded.push(id)
+            return true
+          },
           [EVENTS.QUIZZ.ERROR]: (message) => {
             if (message === HAS_ASSIGNMENTS) assignmentError = message
             return message
           },
         },
       })),
-      (summary) => notify("manager:quizz.deleted")({ ...summary, error: assignmentError ?? summary.error }),
+      (summary) => {
+        onDeleted?.(succeeded)
+        const error = assignmentError ?? summary.error
+        if (error) {
+          const failed = quizz.filter(q => ids.includes(q.id) && !succeeded.includes(q.id))
+          const reason = describeBatch(t, { ...summary, error })
+          toast.error([reason, ...failed.map(q => q.subject)].join(" · "))
+        } else notify("manager:quizz.deleted")(summary)
+      },
     )
   }
 
@@ -154,17 +167,17 @@ export const useQuizzManager = () => {
     holdActions()
   }
 
-  const handleBulkDelete = (ids: string[]) => {
-    deleteQuizz(ids)
+  const handleBulkDelete = (ids: string[], onDeleted?: (ids: string[]) => void) => {
+    deleteQuizz(ids, onDeleted)
     setBulkDeleteOpen(false)
   }
 
-  const handleDelete = () => {
+  const handleDelete = (onDeleted?: (ids: string[]) => void) => {
     if (!pendingDelete) {
       return
     }
 
-    deleteQuizz([pendingDelete.id])
+    deleteQuizz([pendingDelete.id], onDeleted)
     setPendingDelete(null)
   }
 
@@ -188,9 +201,9 @@ export const useQuizzManager = () => {
     setPendingDuplicate(null)
   }
 
-  const handleArchived = (id: string, archived: boolean) => {
+  const handleArchived = (id: string, archived: boolean, onRejected?: () => void) => {
     // Archive may wait behind another action. Restore is the double-click.
-    if (!archived && actionLock.current) return
+    if (!archived && actionLock.current) return onRejected?.()
 
     enqueue(
       [
@@ -206,11 +219,10 @@ export const useQuizzManager = () => {
           },
         },
       ],
-      notify(
-        archived
-          ? "manager:quizz.archivedToast"
-          : "manager:quizz.unarchivedToast",
-      ),
+      (summary) => {
+        if (summary.error) onRejected?.()
+        notify(archived ? "manager:quizz.archivedToast" : "manager:quizz.unarchivedToast")(summary)
+      },
     )
     if (!archived) holdActions()
   }

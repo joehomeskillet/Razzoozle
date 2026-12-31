@@ -3,18 +3,17 @@ import type { Submission, SubmissionDecisionAck, SubmissionStatus } from "@razzo
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
-import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { SelectionBar } from "@razzoozle/web/components/manager/SelectionBar"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { EmptyState, type ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import { rowDestructiveAction } from "@razzoozle/web/features/manager/components/console/rowStyles"
+import SearchField from "@razzoozle/web/features/manager/components/console/SearchField"
+import { WorkspaceSplit, WorkspaceTabs } from "@razzoozle/web/features/manager/components/console/workspace"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { mergeSubmissions } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
-import clsx from "clsx"
-import { Check, Inbox, Trash2, X } from "lucide-react"
+import { Check, Inbox, Pencil, SquareCheck, Trash2, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -23,12 +22,12 @@ import { ApproveTarget, getApprovalTarget, getTargetName } from "./ApproveTarget
 import { RejectMenu } from "./RejectMenu"
 import { SubmissionDetail } from "./SubmissionDetail"
 import { SubmissionEditDialog } from "./SubmissionEditDialog"
-import { reviewTitle, SubmissionList, type ReviewRow } from "./SubmissionList"
+import { reviewCategory, reviewTitle, SubmissionList, type ReviewRow } from "./SubmissionList"
 import { SubmitLinkDialog } from "./SubmitLinkDialog"
 import { useSubmissionActions } from "./useSubmissionActions"
 
 const statuses = ["pending", "approved", "rejected"] as const
-const desktopQuery = "(min-width: 48rem)"
+const desktopQuery = "(min-width: 961px)"
 const versionOf = (row: { version: number }) => row.version ?? 0
 type Receipt = { status: SubmissionStatus | "deleted"; version: number }
 type Confirmation = { remove: ReviewRow[] } | { reopen: ReviewRow; legacy?: boolean }
@@ -37,11 +36,13 @@ type DecisionDialog = { kind: "approve" | "reject" | "custom"; rows: ReviewRow[]
 const ConfigSubmissions = () => {
   const { socket, isConnected } = useSocket()
   const { submissions, quizz, submitToken } = useConfig()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const actions = useSubmissionActions()
   const [filter, setFilter] = useState<SubmissionStatus>("pending")
+  const [bulkMode, setBulkMode] = useState(false)
   const [activeId, setActiveId] = useState<string>()
-  const [mobileDetail, setMobileDetail] = useState(false)
+  const [query, setQuery] = useState("")
+  const [targetOpen, setTargetOpen] = useState(false)
   const [desktop, setDesktop] = useState(() => globalThis.matchMedia?.(desktopQuery).matches ?? true)
   const [full, setFull] = useState<Submission[]>()
   const [receipts, setReceipts] = useState<Record<string, Receipt>>({})
@@ -53,10 +54,10 @@ const ConfigSubmissions = () => {
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
   const rejectRows = useRef<ReviewRow[]>([])
-  const activeFilter = useRef<HTMLButtonElement>(null)
-  const detailHeading = useRef<HTMLHeadingElement>(null)
+  const detailRegion = useRef<HTMLElement>(null)
+  const returnToFilter = useRef(false)
   const dialogOpener = useRef<HTMLElement | null>(null)
-  const focusAfterChange = useRef<"detail" | "filter" | { row: string } | null>(null)
+  const focusAfterChange = useRef<"filter" | { row: string } | null>(null)
   const requestFull = useCallback(() => {
     socket.emit(EVENTS.MANAGER.LIST_SUBMISSIONS)
   }, [socket])
@@ -116,21 +117,29 @@ const ConfigSubmissions = () => {
       undo: !!current && status !== "pending",
     }]
   })
-  const visible = filter === "pending"
+  const scoped = filter === "pending"
     ? rows.filter(({ entry, undo }) => entry.status === filter || undo)
     : rows.filter(({ entry }) => entry.status === filter).map((row) => ({ ...row, undo: false }))
+  const language = i18n?.resolvedLanguage
+  const needle = query.trim().toLocaleLowerCase(language)
+  const visible = scoped.filter((row) => !needle || [reviewTitle(row), row.entry.submittedBy, reviewCategory(row.record, t)]
+    .some((text) => text?.toLocaleLowerCase(language).includes(needle)))
   const regular = visible.filter(({ entry }) => entry.status === filter)
   const active = regular.find(({ entry }) => entry.id === activeId) ?? regular[0]
   if (active && active.entry.id !== activeId) setActiveId(active.entry.id)
   const ids = regular.map(({ entry }) => entry.id)
-  const selection = useEntitySelection(ids, ids)
-  const selected = regular.filter(({ entry }) => selection.selected.has(entry.id))
+  const eligible = scoped.filter(({ entry }) => entry.status === filter)
+  const selection = useEntitySelection(ids, eligible.map(({ entry }) => entry.id))
+  const selected = eligible.filter(({ entry }) => selection.selected.has(entry.id))
   const destination = getApprovalTarget(target, quizz)
     ?? (target === createdQuiz?.id && !quizz.some(({ id }) => id === target) ? { quizzId: target } : undefined)
   const locked = busy || actions.busy || !isConnected
   const pending = filter === "pending"
-  const forDecision = selected.length ? selected : active ? [active] : []
+  const bulkDetailCount = desktop ? selected.length : 0
+  const forDecision = bulkDetailCount ? selected : active ? [active] : []
   const ready = forDecision.length > 0 && forDecision.every(({ record }) => !!record)
+  const bulkReady = selected.length > 0 && selected.every(({ record }) => !!record)
+  const statusTab = () => document.querySelector<HTMLElement>(`[data-testid="submission-filter-${filter}"]`)
   /** The title goes with the ID of a quiz just created, until the config lists it. */
   const chooseTarget = (value: string, createdTitle?: string) => {
     setTarget(value)
@@ -141,9 +150,9 @@ const ConfigSubmissions = () => {
     const next = focusAfterChange.current
     if (!next) return
     focusAfterChange.current = null
-    if (next === "detail") detailHeading.current?.focus()
-    else if (next === "filter") activeFilter.current?.focus()
-    else (document.getElementById("submission-open-" + next.row) ?? activeFilter.current)?.focus()
+    if (next === "filter") statusTab()?.focus()
+    else if (detailRegion.current?.closest("[role=dialog]")) detailRegion.current.focus({ preventScroll: true })
+    else (document.getElementById("submission-open-" + next.row) ?? statusTab())?.focus()
   })
 
   const reportFailure = (row: ReviewRow, error: string) =>
@@ -153,25 +162,22 @@ const ConfigSubmissions = () => {
     setReceipts((current) => ({ ...current, [id]: { status, version } }))
   }
 
-  const advance = (done: string[]) => {
+  const advance = (done: string[], moveFocus = true) => {
     selection.deselect(done)
     if (!active || !done.includes(active.entry.id)) return
     const index = regular.indexOf(active)
     const next = [...regular.slice(index + 1), ...regular.slice(0, index)]
       .find(({ entry }) => !done.includes(entry.id))
+    returnToFilter.current = !next && !!detailRegion.current?.closest("[role=dialog]")
     setActiveId(next?.entry.id)
-    if (!next) {
-      setMobileDetail(false)
-      focusAfterChange.current = "filter"
-    } else if (mobileDetail && !desktop) {
-      focusAfterChange.current = "detail"
-    }
+    if (moveFocus) focusAfterChange.current = next ? { row: next.entry.id } : "filter"
   }
 
   const run = async (
     entries: ReviewRow[],
     status: Receipt["status"],
     send: (_row: ReviewRow) => Promise<SubmissionDecisionAck>,
+    focusOrigins = [document.activeElement],
   ) => {
     if (running.current || locked) return
     running.current = true
@@ -190,7 +196,8 @@ const ConfigSubmissions = () => {
         done.push(row.entry.id)
       }
       if (done.length) {
-        advance(done)
+        const focused = document.activeElement
+        advance(done, !focused || focused === document.body || focusOrigins.includes(focused))
         toast.success(t("manager:submissions." + {
           approved: "approved", rejected: "rejected", deleted: "deleted", pending: "reopened",
         }[status], { count: done.length }))
@@ -203,9 +210,10 @@ const ConfigSubmissions = () => {
     }
   }
 
-  const approve = (entries: ReviewRow[]) => {
+  const approve = (entries: ReviewRow[], opener: HTMLElement) => {
     if (!destination) return
     let nextTarget = destination
+    const returnFocus = decisionDialog?.kind === "approve" ? dialogOpener.current : null
     setDecisionDialog(undefined)
     void run(entries, "approved", async ({ entry, record }) => {
       if (!record) return { error: "errors:submission.notFound" }
@@ -215,13 +223,13 @@ const ConfigSubmissions = () => {
         nextTarget = { quizzId: result.quizId }
       }
       return result
-    })
+    }, [opener, returnFocus])
   }
 
   const reject = (entries: ReviewRow[], reason?: string, dialog?: DecisionDialog) => {
     void run(entries, "rejected", ({ entry, record }) => record
       ? actions.reject({ id: entry.id, version: versionOf(record), ...(reason && { reason }) })
-      : Promise.resolve({ error: "errors:submission.notFound" })).then((failed) => {
+      : Promise.resolve({ error: "errors:submission.notFound" }), [document.activeElement, dialogOpener.current]).then((failed) => {
         if (!dialog || !failed) return
         setDecisionDialog((current) => current === dialog
           ? failed.length ? { ...dialog, rows: failed } : undefined
@@ -231,13 +239,15 @@ const ConfigSubmissions = () => {
 
   const reopen = (row: ReviewRow, opener: HTMLElement | null, keepInTarget = false) => {
     if (running.current || locked) return
+    const focusOrigins = [document.activeElement, opener]
     running.current = true
     setBusy(true)
     void actions.reopen({ id: row.entry.id, version: row.entry.version, ...(keepInTarget && { keepInTarget }) })
       .then((result) => {
         if ("ok" in result) {
           recordDecision(row.entry.id, "pending", result.version)
-          advance([row.entry.id])
+          const focused = document.activeElement
+          advance([row.entry.id], !focused || focused === document.body || focusOrigins.includes(focused))
           toast.success(t("manager:submissions.reopened", { count: 1 }))
           if (filter === "pending" && (!document.activeElement || !opener?.isConnected || document.activeElement === opener)) {
             focusAfterChange.current = { row: row.entry.id }
@@ -271,7 +281,7 @@ const ConfigSubmissions = () => {
     event.preventDefault()
     const opener = dialogOpener.current
     if (opener?.isConnected && opener.getClientRects().length) opener.focus()
-    else activeFilter.current?.focus()
+    else statusTab()?.focus()
   }
 
   const targetName = getTargetName(target, quizz, t("manager:submissions.editor.catalog"))
@@ -279,24 +289,27 @@ const ConfigSubmissions = () => {
   const approveLabel = (count: number) => count
     ? t("manager:submissions.approveCount", { count }) : t("manager:submissions.editor.approve")
   const pendingActions = (count: number) => (
-    <div className="grid w-full grid-cols-2 gap-2 md:flex md:flex-wrap">
+    <div className="grid w-full grid-cols-2 gap-2 border-t-2 border-ink pt-3">
       {/* If the target rows disappear on pointer-down, their button cannot confirm new rows on pointer-up. */}
       {destination && <Button key={JSON.stringify(forDecision.map(({ entry }) => entry.id))} type="button" data-testid="submission-approve"
-        className="min-w-0 max-md:px-2 md:max-w-56 md:flex-1 md:basis-32" aria-label={[approveLabel(count), targetName].filter(Boolean).join(" ")}
-        disabled={locked || !ready} onClick={() => approve(forDecision)}>
+        variant="ghost" className="workspace-yellow col-span-2 min-w-0 rounded-sm text-ink" aria-label={[approveLabel(count), targetName].filter(Boolean).join(" ")}
+        disabled={locked || !ready} onClick={event => approve(forDecision, event.currentTarget)}>
+        <Check aria-hidden />
         <span className="min-w-0 leading-tight">
           <span className="block">{approveLabel(count)}</span>
           {targetName && <span className="block truncate text-xs">{targetName}</span>}
         </span>
       </Button>}
       <fieldset className="contents" disabled={locked}>
-        <ApproveTarget value={target} onChange={chooseTarget} variant={destination ? "secondary" : "primary"} />
+        <ApproveTarget value={target} onChange={chooseTarget} onOpenChange={setTargetOpen}
+          variant={destination ? "secondary" : "primary"} />
       </fieldset>
       {!count && (
-        <Button type="button" data-testid="submission-edit" variant="secondary" disabled={locked || !active?.record}
+        <Button type="button" data-testid="submission-edit" variant="ghost" disabled={locked || !active?.record}
+          className="rounded-sm underline decoration-2 underline-offset-4"
           onClick={(event) => {
             if (active?.record) setEdit({ submission: active.record, opener: event.currentTarget })
-          }}>{t("manager:submissions.edit")}</Button>
+          }}><Pencil aria-hidden />{t("manager:submissions.edit")}</Button>
       )}
       <RejectMenu label={count ? t("manager:submissions.rejectCount", { count }) : t("manager:submissions.rejectMenu")}
         disabled={locked || !ready} onOpen={(opener) => {
@@ -309,14 +322,14 @@ const ConfigSubmissions = () => {
 
   const bulkActions: ListRowAction[] = pending ? (desktop ? [] : [
     {
-      key: "approve", icon: Check, label: t("manager:submissions.editor.approve"), disabled: locked || !ready,
+      key: "approve", icon: Check, label: t("manager:submissions.editor.approve"), disabled: locked || !bulkReady,
       onClick: (event) => {
         dialogOpener.current = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
         setDecisionDialog({ kind: "approve", rows: selected })
       },
     },
     {
-      key: "reject", icon: X, label: t("manager:submissions.reject"), disabled: locked || !ready,
+      key: "reject", icon: X, label: t("manager:submissions.reject"), disabled: locked || !bulkReady,
       onClick: (event) => {
         dialogOpener.current = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
         setDecisionDialog({ kind: "reject", rows: selected })
@@ -335,66 +348,82 @@ const ConfigSubmissions = () => {
   const rejection = decisionDialog?.kind === "reject" || decisionDialog?.kind === "custom" ? decisionDialog : undefined
   const describeRows = (entries: ReviewRow[]) => entries.slice(0, 5).map(reviewTitle)
     .concat(entries.length > 5 ? t("manager:bulk.andNMore", { count: entries.length - 5 }) : [])
-  const isMobileDetail = mobileDetail && !!active
   const switchFilter = (status: SubmissionStatus) => {
     setFilter(status)
     setActiveId(undefined)
-    setMobileDetail(false)
+    setBulkMode(false)
     selection.clear()
   }
-  const selectRow = (id: string) => {
-    setActiveId(id)
-    if (!desktop) {
-      setMobileDetail(true)
-      focusAfterChange.current = "detail"
-    }
-  }
-  const back = () => {
-    setMobileDetail(false)
-    focusAfterChange.current = active ? { row: active.entry.id } : "filter"
-  }
+  const title = t("manager:tabs.submissions")
+  const detail = (active || pending && bulkDetailCount > 0) && (
+    <SubmissionDetail row={active} count={pending ? bulkDetailCount : 0} region={detailRegion}
+      selectionSummary={selection.hiddenCount ? describeRows(selected).join(" · ") : undefined}
+      actions={pending ? pendingActions(bulkDetailCount) : active && !bulkDetailCount && (
+        <Button variant="ghost" type="button" disabled={locked || needsFull && !active.record}
+          className="rounded-sm underline decoration-2 underline-offset-4"
+          onClick={(event) => askReopen(active, event.currentTarget)}>{t("manager:submissions.reopen")}</Button>
+      )} />
+  )
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4" data-testid="submissions-review">
-      <PageHeader id="submissions-title" title={t("manager:tabs.submissions")}
+    <div className="workspace mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-5 text-ink" data-testid="submissions-review"
+      onFocus={(event) => {
+        // The sheet falls back to the page heading after its last row disappears.
+        if (returnToFilter.current && event.target.id === "submissions-title") {
+          returnToFilter.current = false
+          statusTab()?.focus({ preventScroll: true })
+        }
+      }}>
+      <PageHeader id="submissions-title" title={title}
         action={<SubmitLinkDialog token={submitToken} />} />
-      <FilterGroup label={t("manager:submissions.statusFilter.label")}>
-        {statuses.map((status) => (
-          <FilterPill key={status} ref={status === filter ? activeFilter : undefined} active={status === filter}
-            count={rows.filter(({ entry }) => entry.status === status).length}
-            onClick={() => { if (!locked && status !== filter) switchFilter(status) }}>
-            {t("manager:submissions.statusFilter." + status)}
-          </FilterPill>
-        ))}
-      </FilterGroup>
-      {visible.length === 0 ? full && (
-        <EmptyState icon={Inbox} headline={t(rows.length ? "manager:submissions.statusEmpty.headline" : "manager:submissions.emptyHeadline")} />
-      ) : (
-        <div className="relative min-h-0 min-w-0 flex-1">
-          <div className="md:absolute md:inset-0 md:grid md:grid-cols-2 md:gap-4 lg:gap-6">
-            <div className={clsx("console-scroll min-w-0 md:overflow-y-auto", isMobileDetail && "max-md:hidden")}
-              data-testid="submission-list">
-              <SelectionBar id="submissions-select-all" label={t("manager:tabs.submissions")} emptyFocusId="submissions-title"
-                selectedCount={selected.length} totalCount={regular.length} allSelected={selection.allSelected}
-                someSelected={selection.someSelected}
-                onToggleAll={() => { if (!locked) selection.toggleAll() }}
-                onClear={() => { if (!locked) selection.clear() }} actions={bulkActions} />
-              <SubmissionList rows={visible} activeId={active?.entry.id} checked={selection.selected} busy={locked}
-                onSelect={selectRow} onToggle={selection.toggle} onUndo={reopen}
-                onDelete={(row, opener) => askDelete([row], opener)} />
-            </div>
-            <div className={clsx("console-scroll min-w-0 md:overflow-y-auto", !isMobileDetail && "max-md:hidden")}>
-              {(active || selected.length > 0) && (
-                <SubmissionDetail row={active} count={pending && desktop ? selected.length : 0} heading={detailHeading} onBack={back}
-                  actions={pending ? (desktop || !selected.length) && pendingActions(selected.length) : active && !selected.length && (
-                    <Button variant="secondary" type="button" disabled={locked || needsFull && !active.record}
-                      onClick={(event) => askReopen(active, event.currentTarget)}>{t("manager:submissions.reopen")}</Button>
-                  )} />
+      <WorkspaceSplit sheetTitle={t("manager:submissions.review")} detail={detail || null}
+        detailKey={pending && bulkDetailCount ? "bulk" : active?.entry.id}
+        overlayOpen={!!(targetOpen || edit || confirm || decisionDialog)}>
+        {(openDetail) => (
+          <div className="flex min-w-0 flex-col gap-3">
+            <SearchField id="submissions-search" value={query} placeholder={t("manager:submissions.search")}
+              onChange={setQuery} />
+            <WorkspaceTabs label={t("manager:submissions.statusFilter.label")} value={filter} onChange={switchFilter}
+              actions={(bulkMode || eligible.length > 0) && (
+                <Button type="button" variant="ghost" size="sm" data-testid="submission-select-mode"
+                  className="px-1 underline decoration-2 underline-offset-4 max-sm:px-0" disabled={locked} aria-expanded={bulkMode}
+                  onClick={() => {
+                    if (bulkMode) selection.clear()
+                    setBulkMode(!bulkMode)
+                  }}>
+                  {/* The text alone stays beside the tabs on a phone. */}
+                  {bulkMode ? <X aria-hidden className="max-sm:hidden" /> : <SquareCheck aria-hidden className="max-sm:hidden" />}
+                  {t(bulkMode ? "common:cancel" : "manager:result.select")}
+                </Button>
               )}
-            </div>
+              tabs={statuses.map((status) => ({
+                key: status, label: t("manager:submissions.statusFilter." + status),
+                count: rows.filter(({ entry }) => entry.status === status).length,
+                disabled: locked, testId: "submission-filter-" + status,
+              }))}>
+              {(visible.length > 0 || selected.length > 0) && <div data-testid="submission-list">
+                {bulkMode && <SelectionBar id="submissions-select-all" label={title} emptyFocusId="submissions-search"
+                  hiddenCount={selection.hiddenCount} selectedCount={selected.length} totalCount={regular.length} allSelected={selection.allSelected}
+                  someSelected={selection.someSelected}
+                  onToggleAll={() => { if (!locked) selection.toggleAll() }}
+                  onClear={() => { if (!locked) selection.clear() }} actions={bulkActions} />}
+                {visible.length > 0 && <SubmissionList rows={visible} activeId={active?.entry.id} checked={selection.selected}
+                  busy={locked} bulkMode={bulkMode}
+                  onSelect={(id, trigger) => { setActiveId(id); openDetail(trigger) }} onToggle={selection.toggle} onUndo={reopen}
+                  onDelete={(row, opener) => askDelete([row], opener)} />}
+              </div>}
+              {visible.length === 0 && full && (
+                <EmptyState icon={Inbox} headline={t(needle ? "manager:submissions.noMatches"
+                  : rows.length ? "manager:submissions.statusEmpty.headline" : "manager:submissions.emptyHeadline")}
+                  action={needle ? { label: t("manager:classes.resetFilters"), onClick: () => {
+                    setQuery("")
+                    document.getElementById("submissions-search")?.focus()
+                  } } : undefined} />
+              )}
+            </WorkspaceTabs>
           </div>
-        </div>
-      )}
+        )}
+      </WorkspaceSplit>
       {edit && (
         <SubmissionEditDialog {...edit} target={target} onTarget={chooseTarget} onClose={() => setEdit(undefined)}
           onApproved={(version) => {
@@ -407,10 +436,12 @@ const ConfigSubmissions = () => {
       <DialogPanel open={!!approval} onOpenChange={(open) => { if (!open) setDecisionDialog(undefined) }}
         titleId="submissions-bulk-title" size="s"
         title={t("manager:submissions.approveCount", { count: approval?.rows.length ?? 0 })}
+        subtitle={approval && describeRows(approval.rows).join(" · ")}
         onCloseAutoFocus={restoreDialogFocus}
         footer={<>
             <Button type="button" variant="secondary" onClick={() => setDecisionDialog(undefined)}>{t("common:cancel")}</Button>
-            <Button type="button" disabled={locked || !destination || !approval} onClick={() => approval && approve(approval.rows)}>
+            <Button type="button" disabled={locked || !destination || !approval}
+              onClick={event => approval && approve(approval.rows, event.currentTarget)}>
               {t("manager:submissions.approveCount", { count: approval?.rows.length ?? 0 })}
             </Button>
         </>}>
@@ -431,7 +462,8 @@ const ConfigSubmissions = () => {
         confirmVariant={replacement ? "primary" : "danger"} confirmDisabled={locked}
         onConfirm={() => {
           if (replacement) reopen(replacement, dialogOpener.current, true)
-          if (deletion) void run(deletion, "deleted", ({ entry }) => actions.remove({ id: entry.id, version: entry.version }))
+          if (deletion) void run(deletion, "deleted", ({ entry }) => actions.remove({ id: entry.id, version: entry.version }),
+            [document.activeElement, dialogOpener.current])
         }} />
     </div>
   )

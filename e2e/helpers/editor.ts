@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test"
 
-export const quizListPath = "/manager/config/quiz"
+export const quizListPath = "/manager/config/play"
 export const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true })
 export const saveButton = (page: Page) =>
@@ -169,7 +169,7 @@ export async function openSavedQuiz(page: Page, title: string) {
 }
 
 export async function showArchive(page: Page) {
-  await button(page, "Archiv anzeigen").click()
+  await page.getByRole("tab", { name: /^Archiv/ }).click()
 }
 
 export async function cleanQuizzes(page: Page, title: string) {
@@ -177,40 +177,42 @@ export async function cleanQuizzes(page: Page, title: string) {
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.goto(quizListPath)
   const search = quizSearchField(page)
-  const empty = page.getByText("Noch kein Quiz erstellt", { exact: true })
+  const empty = page.getByText("Noch kein Quiz. Erstelle dein erstes.", { exact: true })
   await search.or(empty).waitFor({ state: "visible" })
   if (await empty.isVisible()) return
   await search.fill(title)
-  const archive = button(page, "Archiv anzeigen")
-  if (await archive.isVisible()) await archive.click()
 
-  const entries = editQuiz(page, title)
+  const entries = page.getByTestId(/^quizz-row-/).filter({ has: page.getByText(title, { exact: true }) })
   const panel = page.getByRole("tabpanel", { name: "Quiz", exact: true })
   // Only delete after verifying every visible quiz has the exact title owned by
   // this test.
-  let count = await entries.count()
-  while (count > 0) {
-    await expect(
-      panel.getByRole("button", { name: / bearbeiten$/ }),
-    ).toHaveCount(count)
-    // Drafts of this browser stand above the quizzes, with a menu of their own.
-    await entries
-      .first()
-      .locator("..")
-      .getByRole("button", { name: "Weitere Optionen", exact: true })
-      .click()
-    await page
-      .getByRole("menuitem", { name: "Quiz löschen", exact: true })
-      .click()
-    const confirm = page.getByRole("alertdialog", {
-      name: "Quiz löschen?",
-      exact: true,
-    })
-    await expect(confirm).toContainText(title)
-    await confirm.getByRole("button", { name: "Löschen", exact: true }).click()
-    count -= 1
-    await expect(entries).toHaveCount(count)
+  for (const name of [/^Aktiv/, /^Archiv/]) {
+    await page.getByRole("tab", { name }).click()
+    let count = await entries.count()
+    while (count > 0) {
+      await expect(
+        panel.getByTestId(/^quizz-row-/),
+      ).toHaveCount(count)
+      // Drafts of this browser stand above the quizzes, with a menu of their own.
+      await entries
+        .first()
+        .locator("xpath=ancestor::*[contains(@class,'workspace-row')]")
+        .getByRole("button", { name: /^Weitere Optionen/ })
+        .click()
+      await page
+        .getByRole("menuitem", { name: "Quiz löschen", exact: true })
+        .click()
+      const confirm = page.getByRole("alertdialog", {
+        name: "Quiz löschen?",
+        exact: true,
+      })
+      await expect(confirm).toContainText(title)
+      await confirm.getByRole("button", { name: "Löschen", exact: true }).click()
+      count -= 1
+      await expect(entries).toHaveCount(count)
+    }
   }
+  await page.getByRole("tab", { name: /^Aktiv/ }).click()
 }
 
 export async function searchCatalog(page: Page, prompt: string) {
@@ -225,12 +227,11 @@ export async function cleanCatalog(page: Page, prompt: string) {
   // The search matches words, so similar questions can stand beside it. A row
   // looks for the button inside itself, so it must not start at the panel.
   const row = panel.getByTestId(/^catalog-row-/).filter({
-    has: page.getByRole("button", { name: `«${prompt}» bearbeiten`, exact: true }),
+    has: page.getByText(prompt, { exact: true }),
   })
   await expect(row).toHaveCount(1)
-  await row
-    .getByRole("button", { name: "Aus Katalog entfernen", exact: true })
-    .click()
+  await row.getByRole("button").click()
+  await page.getByRole("button", { name: "Aus Katalog entfernen", exact: true }).click()
   const confirm = page.getByRole("alertdialog", { name: "Frage aus dem Katalog entfernen?", exact: true })
   await confirm.getByRole("button", { name: "Entfernen", exact: true }).click()
   await expect(row).toHaveCount(0)

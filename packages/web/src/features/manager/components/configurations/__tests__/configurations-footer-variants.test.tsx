@@ -534,43 +534,32 @@ async function flushHostTurn() {
 }
 
 describe("configurations footer variants", () => {
-  it("registers users tab as compact and render-users view", () => {
+  it("renders the users workspace without a footer", () => {
     const html = renderConfigs("users")
     expect(html).toContain('data-testid="users-view"')
     expect(shellProps.variant).toBe("compact")
-    expect(shellProps.footerPolicy).toBe("required")
+    expect(shellProps.footerPolicy).toBe("none")
   })
 
-  it("opts play tab into compact footer variant and keeps play list view", () => {
+  it("offers a footer only on narrow quiz pages", () => {
     const html = renderConfigs("play")
     expect(html).toContain('data-testid="play-view"')
-    expect(shellProps.variant).toBe("compact")
-    expect(shellProps.footerPolicy).toBe("required")
+    expect(shellProps.variant).toBeUndefined()
+    expect(shellProps.footerPolicy).toBe("optional")
   })
 
-  it("pins BUILTIN_TABS play entry to compact variant", async () => {
-    const { BUILTIN_TABS } = await import("../index")
-    const play = BUILTIN_TABS.find((tab) => tab.key === "play")
-    expect(play).toBeDefined()
-    // WP wp-ea1a389d5d03 — six control families now live in page content,
-    // so the play tab no longer needs the full ActionFooter markup; it opts
-    // into the compact icon bar instead.
-    expect(play?.actionFooterVariant).toBe("compact")
-    expect(play?.actionFooter).toBe("required")
-  })
-
-  it("registers catalog tab as compact and keeps actionFooter required", () => {
+  it("registers catalog without footer actions because Create is in its header", () => {
     const html = renderConfigs("catalog")
     expect(html).toContain('data-testid="catalog-view"')
     expect(shellProps.variant).toBe("compact")
-    expect(shellProps.footerPolicy).toBe("required")
+    expect(shellProps.footerPolicy).toBe("none")
   })
 })
 
-const TABS_WITHOUT_FOOTER_ACTIONS = ["results", "gamemode", "running"] as const
+const TABS_WITHOUT_FOOTER_ACTIONS = ["results", "gamemode", "running", "users"] as const
 
 describe("tabs without footer actions", () => {
-  it("passes actionFooter none with a reason for results, gamemode and running", async () => {
+  it("passes actionFooter none with a reason for tabs without actions", async () => {
     const { BUILTIN_TABS } = await import("../index")
     for (const key of TABS_WITHOUT_FOOTER_ACTIONS) {
       const tab = BUILTIN_TABS.find((entry) => entry.key === key)
@@ -629,7 +618,7 @@ describe("tabs without footer actions", () => {
         // Required tab, still no footer: the host must emit AF03. If the
         // effect stopped calling assertPolicy, the none-tabs above would
         // stay silent and this switch would too.
-        activeTab = "play"
+        activeTab = "achievements"
         await renderTab()
         await flushHostTurn()
         const afterRequired = warn.mock.calls.filter((call) =>
@@ -699,7 +688,8 @@ describe("tabs without footer actions", () => {
         await flushHostTurn()
 
         // Real tab mounted inside the real shell's footer host.
-        expect(collectText(container)).toContain("common:loading")
+        expect(collectText(container)).toContain("manager:runningGames.refresh")
+        expect(collectText(container)).toContain("errors:connection.offline")
         expect(hasTestId(container, "console-action-footer-host")).toBe(true)
         expect(noneHits).toEqual([])
         const af03 = () =>
@@ -708,14 +698,14 @@ describe("tabs without footer actions", () => {
 
         // Shell still forwards the next tab's policy. Dropping footerPolicy
         // would keep this required tab silent.
-        activeTab = "play"
+        activeTab = "achievements"
         await act(async () => {
           root?.render(<Configurations data={data} />)
         })
         await flushHostTurn()
         expect(noneHits).toEqual([])
         expect(af03().length).toBeGreaterThan(0)
-        expect(collectText(container)).not.toContain("common:loading")
+        expect(collectText(container)).not.toContain("manager:runningGames.refresh")
       } finally {
         spy.mockRestore()
         warn.mockRestore()

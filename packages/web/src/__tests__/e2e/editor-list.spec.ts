@@ -69,6 +69,8 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1536, height: 864
     await page.keyboard.press("Tab")
     await expect(page.getByTestId("editor-exit")).toBeFocused()
     await page.keyboard.press("Tab")
+    await expect(page.locator("#quiz-cover-trigger")).toBeFocused()
+    await page.keyboard.press("Tab")
     await expect(quizTitle(page)).toBeFocused()
     await openList(page)
     await expect(slides(page).nth(5)).toBeInViewport({ ratio: 1 })

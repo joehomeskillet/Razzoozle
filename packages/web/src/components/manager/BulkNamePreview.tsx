@@ -3,14 +3,15 @@ import { useTranslation } from "react-i18next"
 
 interface BulkNamePreviewProps<T> {
   items: readonly T[]
+  showAll?: boolean
   getName: (item: T) => ReactNode
   children: ReactNode
 }
 
-export default function BulkNamePreview<T>({ items, getName, children }: BulkNamePreviewProps<T>) {
+export default function BulkNamePreview<T>({ items, showAll, getName, children }: BulkNamePreviewProps<T>) {
   const { t } = useTranslation()
   const preview = useRef<HTMLSpanElement>(null)
-  const names = items.slice(0, 5).map(getName)
+  const names = (showAll ? items : items.slice(0, 5)).map(getName)
   const hasNames = names.length > 0
   const remaining = items.length - names.length
 

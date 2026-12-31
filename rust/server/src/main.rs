@@ -466,6 +466,7 @@ mod host_token_tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         )
     }

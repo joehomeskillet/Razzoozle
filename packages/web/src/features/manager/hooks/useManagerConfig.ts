@@ -6,7 +6,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useCallback, useEffect } from "react"
 
 const CONFIG_REQUEST_TIMEOUT_MS = 5_000
-const REFRESH_ON_ENTER_TABS = new Set(["play", "quiz", "results"])
+const REFRESH_ON_ENTER_TABS = new Set(["play", "results"])
 
 // Both lists can arrive out of order. Cached responses may omit the version.
 export function mergeSubmissions<T extends Submission | SubmissionMeta>(current: T[], incoming: T[]): T[] {

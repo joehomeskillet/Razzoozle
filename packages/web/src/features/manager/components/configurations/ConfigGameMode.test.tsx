@@ -8,10 +8,12 @@ import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-
 import managerDe from "@razzoozle/web/locales/de/manager.json"
 
 import ConfigGameMode from "./ConfigGameMode"
-import { mount, reply, resetHarness, sent } from "./testHarness"
+import { mount, reply, resetHarness, sent, setConnected } from "./testHarness"
+import { ACK_TIMEOUT_MS } from "./useAckQueue"
 import { useOptimisticConfigToggle } from "./useOptimisticConfigToggle"
 
 vi.mock("./useOptimisticConfigToggle", { spy: true })
+vi.mock("@razzoozle/web/features/manager/contexts/select-console-tab", () => ({ useSelectConsoleTab: () => vi.fn() }))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("./testHarness")).socketContext)
 vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness")).toast }))
 
@@ -21,6 +23,7 @@ vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness"
 // instead of locale copy that can change independently of this test.
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: "de" },
     t: (key: string, options?: { defaultValue?: string; count?: number; threshold?: number }) => {
       const prefix = "manager:gameMode.flowerBattle."
       const name = key.slice(prefix.length)
@@ -142,13 +145,13 @@ describe("ConfigGameMode — Blüten-Battle mode card (WP-FLB-18)", () => {
     )
   })
 
-  it("renders the mode card unconditionally as a SectionCard without duplicate headings or illustration", () => {
+  it("keeps the mode settings available without duplicate headings or a locked world illustration", () => {
     const html = renderGameMode({
       ...baseConfig,
       experienceModesEnabled: "",
     })
 
-    expect(html).toContain("<h2 class=\"text-base font-semibold wrap-anywhere hyphens-auto text-balance text-ink\">manager:gameMode.flowerBattle.name</h2>")
+    expect(html).toContain(">manager:gameMode.flowerBattle.name</h2>")
     expect(html).not.toContain("manager:gameMode.sections.flowerBattle")
     expect(html).toContain("manager:gameMode.flowerBattle.description")
     // One hint only: the team requirement. The page note covers when it applies.
@@ -293,14 +296,14 @@ describe("ConfigGameMode — calmer defaults page", () => {
     teamMode: true,
   }
 
-  it("Gespeichert erscheint nur an der geänderten Zeile", async () => {
+  async function defaults(config = baseConfig) {
     const container = (await mount(
-      <ConfigProvider data={baseConfig}>
+      <ConfigProvider data={config}>
         <ConfigGameMode />
       </ConfigProvider>,
     )) as unknown as Node
     const find = (id: string) => {
-      const node = all(container).find((n) => (n.id || n.getAttribute?.("id")) === id)
+      const node = all(container).find((n) => (n.id || n.getAttribute?.("id")) === id || n.getAttribute?.("data-testid") === id)
       if (!node) throw new Error(`Missing ${id}`)
       return node
     }
@@ -317,17 +320,81 @@ describe("ConfigGameMode — calmer defaults page", () => {
         .filter((n) => textOf(n).includes("manager:design.saved"))
         .map((n) => n.id || n.getAttribute?.("id"))
 
+    return { click, find, savedRows, saved: () => textOf(container).includes("manager:gameMode.autoSaved") }
+  }
+
+  it("keeps a legacy subset until the worlds switch explicitly writes none or all", async () => {
+    const { click, find, saved } = await defaults({ ...baseConfig, experienceModesEnabled: "classic,flowerbattle" })
+    await click("gamemode-worlds")
+    expect(sent(EVENTS.MANAGER.SET_GAME_CONFIG)).toEqual([])
+    await click("setting-experience-modes-switch")
+    expect(sent(EVENTS.MANAGER.SET_GAME_CONFIG)).toEqual([{ experienceModesEnabled: "" }])
+    await reply(EVENTS.MANAGER.CONFIG, { experienceModesEnabled: "" })
+    expect(saved()).toBe(true)
+    await click("setting-experience-modes-switch")
+    expect(sent(EVENTS.MANAGER.SET_GAME_CONFIG).at(-1)).toEqual({
+      experienceModesEnabled: "classic,pyramidclimb,deepseaescape,flowerbattle",
+    })
+    expect(saved()).toBe(false)
+    await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:manager.saveFailed")
+    expect(find("setting-experience-modes-switch").getAttribute?.("aria-checked")).toBe("false")
+  })
+
+  it("M11: a delayed first echo cannot confirm the second change, which is refused", async () => {
+    const { click, find, savedRows, saved } = await defaults()
+    const preference = vi.fn()
+    Object.assign(window, { localStorage: { setItem: preference } })
+    const writes = () => sent(EVENTS.MANAGER.SET_GAME_CONFIG)
+    expect(saved()).toBe(false)
+    await click("setting-lobby-locked-switch")
+    await click("setting-low-latency-switch")
+    expect(writes()).toEqual([{ joinLocked: true }])
+    expect(preference).toHaveBeenLastCalledWith("razzoozle_low_latency_enabled", "1")
+    await reply(EVENTS.MANAGER.CONFIG, { joinLocked: false, lowLatencyEnabled: false })
+    expect(writes()).toHaveLength(1)
+    expect(saved()).toBe(false)
+    await reply(EVENTS.MANAGER.CONFIG, { joinLocked: true, lowLatencyEnabled: false })
+    expect(writes()).toEqual([{ joinLocked: true }, { lowLatencyEnabled: true }])
+    expect(savedRows()).toEqual([])
+    expect(saved()).toBe(false)
+    await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:manager.saveFailed")
+    expect(find("setting-lobby-locked-switch").getAttribute?.("aria-checked")).toBe("true")
+    expect(find("setting-low-latency-switch").getAttribute?.("aria-checked")).toBe("false")
+    expect(preference).toHaveBeenLastCalledWith("razzoozle_low_latency_enabled", "0")
+    expect(saved()).toBe(false)
+    await click("setting-low-latency-switch")
+    await reply(EVENTS.MANAGER.CONFIG, { lowLatencyEnabled: true })
+    expect(saved()).toBe(true)
+  })
+
+  it.each(["disconnect", "timeout"])("restores the local quick mode preference after %s", async reason => {
+    const { click, saved, find } = await defaults()
+    vi.useFakeTimers()
+    const preference = vi.fn()
+    Object.assign(window, { localStorage: { setItem: preference } })
+    await click("setting-low-latency-switch")
+    if (reason === "disconnect") await setConnected(false)
+    else await act(async () => { vi.advanceTimersByTime(ACK_TIMEOUT_MS) })
+    expect(find("setting-low-latency-switch").getAttribute?.("aria-checked")).toBe("false")
+    expect(preference).toHaveBeenLastCalledWith("razzoozle_low_latency_enabled", "0")
+    expect(saved()).toBe(false)
+  })
+
+  it("Gespeichert erscheint nur an der geänderten Zeile", async () => {
+    const { click, savedRows } = await defaults()
     await click("setting-lobby-locked-switch")
     expect(savedRows()).toEqual([])
     await reply(EVENTS.MANAGER.CONFIG, { joinLocked: true })
     expect(savedRows()).toEqual(["setting-lobby-locked"])
 
+    await click("gamemode-endScreen")
     await click("setting-end-screen-top3-switch")
     expect(savedRows()).toEqual([])
     await reply(EVENTS.MANAGER.CONFIG, { endScreenModes: "full,private" })
     expect(savedRows()).toEqual(["setting-end-screen-top3"])
 
     // A refused change leaves no claim behind.
+    await click("gamemode-flow")
     await click("setting-lobby-locked-switch")
     await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:manager.saveFailed")
     expect(sent(EVENTS.MANAGER.SET_GAME_CONFIG)).toHaveLength(3)
@@ -359,22 +426,22 @@ describe("ConfigGameMode — calmer defaults page", () => {
     expect(html).not.toContain("manager:gameMode.sections.scoring")
   })
 
-  it("Reihenfolge der Schalter wie bisher", () => {
+  it("keeps all controls in the four groups with scoring under game flow", () => {
     const ids = [...renderGameMode(everything).matchAll(/id="(setting-[^"]*?)-title"/g)].map((m) => m[1])
     expect(ids).toEqual([
       "setting-team-mode",
       "setting-low-latency",
       "setting-lobby-locked",
       "setting-randomize-answers",
+      "setting-scoring-mode",
       "setting-experience-modes",
       "setting-flower-battle-powerups",
       "setting-flower-battle-acid-rain",
       "setting-flower-battle-powerup-threshold",
-      "setting-scoring-mode",
-      "setting-klassen-mode",
       "setting-end-screen-full",
       "setting-end-screen-top3",
       "setting-end-screen-private",
+      "setting-klassen-mode",
     ])
   })
 })

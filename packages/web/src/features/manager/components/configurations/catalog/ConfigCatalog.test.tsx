@@ -1,6 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { CatalogEntry } from "@razzoozle/common/types/catalog"
 import {
+  button,
   byLabel,
   choice,
   cleanup,
@@ -11,7 +12,6 @@ import {
   hasText,
   perform,
   render,
-  setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { createInstance } from "i18next"
 import type { ReactNode } from "react"
@@ -21,6 +21,7 @@ import deManager from "@razzoozle/web/locales/de/manager.json"
 import deQuizz from "@razzoozle/web/locales/de/quizz.json"
 
 import ConfigCatalog from "./ConfigCatalog"
+import { setupCatalogDom } from "./catalogTestDom"
 
 const i18nInstance = createInstance()
 await i18nInstance.init({
@@ -40,6 +41,7 @@ const alerts = vi.hoisted(() => [] as {
   open?: boolean
   title?: string
   confirmLabel?: string
+  onConfirm: () => void
 }[])
 
 vi.mock("react-hot-toast", () => ({
@@ -72,23 +74,7 @@ vi.mock(
   () => ({ useLabelManager: () => ({ labels: [] }) }),
 )
 
-vi.mock("@razzoozle/web/components/ui", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@razzoozle/web/components/ui")>()),
-  ActionFooterCompact: ({
-    actions,
-  }: import("@razzoozle/web/components/ui").CompactIconBarProps) =>
-    actions.map(({ key, label, onClick, testId }) => (
-      <button
-        key={key}
-        type="button"
-        aria-label={label}
-        onClick={onClick}
-        data-testid={testId}
-      >
-        {label}
-      </button>
-    )),
-}))
+vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({ default: () => null }))
 
 vi.mock("@radix-ui/react-dialog", () => ({
   Root: ({ children }: { children: ReactNode }) => children,
@@ -115,7 +101,7 @@ vi.mock("@radix-ui/react-dialog", () => ({
 }))
 
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: (props: { open?: boolean; title?: string; confirmLabel?: string }) => {
+  default: (props: (typeof alerts)[number]) => {
     if (props.open) alerts.push(props)
     return null
   },
@@ -138,33 +124,27 @@ const makeEntry = (overrides: Partial<CatalogEntry> = {}): CatalogEntry => ({
 
 beforeEach(() => {
   alerts.length = 0
-  setupDom()
+  setupCatalogDom()
   render(<ConfigCatalog />)
 })
 
 afterEach(cleanup)
 
 describe("ConfigCatalog", () => {
-  it("zeigt den Bruch im Titel und in beiden zugänglichen Namen als Klartext", () => {
-    fire(CATALOG.DATA, [makeEntry({ question: choice("Berechne \\(\\frac{3}{4}\\)") })])
-
+  it("zeigt Brüche im Titel und markiert die richtigen Antworten auch für Screenreader", () => {
+    fire(CATALOG.DATA, [makeEntry({ question: choice("Berechne \\(\\frac{3}{4}\\)", ["0,75", "0,25"]) })])
     expect(hasText("Berechne 3/4")).toBe(true)
-    expect(byLabel("«Berechne 3/4» auswählen")).toBeTruthy()
-    expect(byLabel("«Berechne 3/4» bearbeiten")).toBeTruthy()
+    expect(findAll(p => p.className === "sr-only" && p.children === "Richtig")).toHaveLength(1)
   })
 
-  it("gesperrter Eintrag: Entfernen gesperrt mit Grund", () => {
-    fire(CATALOG.DATA, [
-      makeEntry({
-        id: "locked",
-        canEdit: false,
-        question: choice("Fremde Frage?"),
-      }),
-    ])
-
-    const removeButton = byLabel("Nur eigene Fragen lassen sich ändern.")
-    expect(removeButton.disabled).toBe(true)
-    expect(removeButton.title).toBe("Nur eigene Fragen lassen sich ändern.")
+  it("zeigt Herkunft und Schlagwörter einer fremden Frage ohne Änderungsaktionen", () => {
+    fire(CATALOG.DATA, [makeEntry({ canEdit: false, tags: ["Tiere"], source: "submission" })])
+    for (const text of ["Schreibgeschützt", "Vorschlag", "Tiere", "Nur eigene Fragen lassen sich ändern."]) {
+      expect(hasText(text)).toBe(true)
+    }
+    expect(hasText("Aus Katalog entfernen")).toBe(false)
+    expect(hasText("Frage bearbeiten")).toBe(false)
+    expect(hasText("Auswählen")).toBe(false)
   })
 
   it("Bearbeiten nennt die Sache im Titel", () => {
@@ -175,13 +155,13 @@ describe("ConfigCatalog", () => {
     })
     fire(CATALOG.DATA, [editable])
 
-    click(byLabel("Bearbeiten"), { currentTarget: null })
+    click(button("Frage bearbeiten"), { currentTarget: null })
     const editTitle = find((p) => p["data-dialog-title"] === "true")
     expect(editTitle.children).toBe("Katalogfrage bearbeiten")
 
     click(byLabel("Abbrechen"), { currentTarget: null })
 
-    click(find((p) => p["data-testid"] === "catalog-create-btn"), {
+    click(byLabel("Neue Frage anlegen"), {
       currentTarget: null,
     })
     const createTitle = find((p) => p["data-dialog-title"] === "true")
@@ -193,7 +173,7 @@ describe("ConfigCatalog", () => {
       makeEntry({ id: "locked", canEdit: false, question: choice("Fremde Frage?") }),
     ])
 
-    click(byLabel("Ansehen"), { currentTarget: null })
+    click(button("Ansehen"), { currentTarget: null })
 
     expect(findAll((p) => p["aria-label"] === "Schliessen" && p.type === "button")).toHaveLength(1)
     expect(hasText("Schliessen")).toBe(false)
@@ -252,12 +232,15 @@ describe("ConfigCatalog", () => {
       makeEntry({ id: "igel", canEdit: true, question: choice("Igel?") }),
     ])
 
-    click(byLabel("Aus Katalog entfernen"), { currentTarget: null })
+    click(button("Aus Katalog entfernen"), { currentTarget: null })
 
     expect(alerts.at(-1)).toMatchObject({
       open: true,
       title: "Frage aus dem Katalog entfernen?",
       confirmLabel: "Entfernen",
     })
+    perform(alerts.at(-1)!.onConfirm)
+    expect(byLabel("Neue Frage anlegen").disabled).toBe(true)
+    expect(hasText(deManager.reasons.busy)).toBe(true)
   })
 })

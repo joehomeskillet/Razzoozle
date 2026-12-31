@@ -147,6 +147,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let app = crate::http::router(crate::http::AppState {
             registry: std::sync::Arc::new(tokio::sync::RwLock::new(

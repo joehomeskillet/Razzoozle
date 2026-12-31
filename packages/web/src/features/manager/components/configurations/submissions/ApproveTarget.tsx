@@ -6,12 +6,13 @@ import SearchField from "@razzoozle/web/features/manager/components/console/Sear
 import { fieldLabel } from "@razzoozle/web/features/manager/components/console/formStyles"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import clsx from "clsx"
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { useTranslation } from "react-i18next"
 
 interface ApproveTargetProps {
   value: string
   onChange: (_value: string) => void
+  onOpenChange?: (_open: boolean) => void
   /** The mobile bulk window is already a dialog. */
   inline?: boolean
   /** For a place whose approve button names the destination: filled until there is one. */
@@ -39,7 +40,7 @@ export const getTargetName = (value: string, quizzes: readonly QuizzMeta[], cata
 // Remember recent selections across picker mounts for the lifetime of this page.
 const recentQuizIds: string[] = []
 
-export function ApproveTarget({ value, onChange, inline, variant }: ApproveTargetProps) {
+export function ApproveTarget({ value, onChange, onOpenChange, inline, variant }: ApproveTargetProps) {
   const { t } = useTranslation()
   const { quizz } = useConfig()
   const id = useId()
@@ -48,6 +49,7 @@ export function ApproveTarget({ value, onChange, inline, variant }: ApproveTarge
   const [title, setTitle] = useState<string | null>(null)
   const titleInput = useRef<HTMLInputElement>(null)
   const showTitle = title !== null
+  useEffect(() => () => onOpenChange?.(false), [onOpenChange])
   useLayoutEffect(() => {
     if (showTitle) titleInput.current?.focus()
   }, [showTitle])
@@ -63,6 +65,7 @@ export function ApproveTarget({ value, onChange, inline, variant }: ApproveTarge
 
   const changeOpen = (next: boolean) => {
     setOpen(next)
+    onOpenChange?.(next)
     setQuery("")
     setTitle(null)
   }
@@ -128,16 +131,17 @@ export function ApproveTarget({ value, onChange, inline, variant }: ApproveTarge
   if (inline) return options
 
   return (
-    <div className={clsx("min-w-0", variant ? "flex" : "max-sm:w-full", variant === "primary" && "max-md:col-span-2")}>
-      <Button id={id + "-trigger"} type="button" variant={variant ?? "secondary"}
-        className={variant ? "max-md:w-full max-md:px-2" : "max-w-full sm:max-w-56"}
+    <div className={clsx("min-w-0", variant ? "col-span-2" : "max-sm:w-full")}>
+      <Button id={id + "-trigger"} type="button" variant={variant ? "ghost" : "secondary"}
+        className={variant ? clsx("w-full rounded-sm", variant === "primary" ? "workspace-yellow text-ink"
+          : "underline decoration-2 underline-offset-4") : "max-w-full sm:max-w-56"}
         onClick={() => changeOpen(true)} aria-haspopup="dialog"
         classNameContent={destinationLabel ? "flex flex-col items-start text-left" : undefined}
         aria-label={destinationLabel ? `${label} ${destinationLabel}` : label}>
         {destinationLabel ? <><span className="text-xs">{label}</span><span className="w-full truncate">{destinationLabel}</span></> : label}
       </Button>
       <DialogPanel open={open} onOpenChange={changeOpen} titleId={id + "-target"} contentId={id}
-        title={label} size="m">
+        title={label} size={variant ? "s" : "m"}>
         {options}
       </DialogPanel>
     </div>

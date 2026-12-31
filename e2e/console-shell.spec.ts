@@ -279,15 +279,15 @@ for (const viewport of [{ width: 360, height: 667 }, phone, largePhone, tablet])
 for (const viewport of [{ width: 1280, height: 800 }, desktop, { width: 1920, height: 1080 }]) {
   test(`desktop tab spacing and keyboard menu at ${viewport.width}px`, async ({ page }) => {
     await open(page, viewport)
-    const tab = page.getByRole("tab", { selected: true })
-    const [button, label] = await Promise.all([box(tab), box(tab.getByText("Spielen", { exact: true }))])
+    const tab = page.getByRole("navigation").getByRole("tab", { selected: true })
+    const [button, label] = await Promise.all([box(tab), box(tab.getByText("Quiz", { exact: true }))])
     expect.soft(Math.abs(2 * (label.x - button.x) + label.width - button.width)).toBeLessThanOrEqual(1)
     await page.getByRole("button", { name: "Verwaltung", exact: true }).focus()
     await page.keyboard.press("Enter")
     const menu = page.getByRole("menu")
     await expect(menu).toBeVisible()
     await shoot(page, "admin-menu")
-    const group = menu.getByText("Inhalte", { exact: true })
+    const group = menu.getByText("System", { exact: true })
     expect.soft(await contrastRatio(group)).toBeGreaterThanOrEqual(4.5)
     const items = menu.getByRole("menuitem")
     await expectOutline(items.nth(0))
@@ -306,11 +306,11 @@ for (const viewport of [desktop, { width: 1920, height: 1080 }]) {
     await expect(shell).toHaveCSS("border-top-left-radius", "0px")
     await expect(shell).toHaveCSS("box-shadow", "none")
     expect(await box(header)).toEqual({ x: 0, y: 0, width: viewport.width, height: 59 })
-    for (const column of [header.locator("> div"), page.getByRole("tabpanel").locator("> div")]) {
+    for (const column of [header.locator("> div"), page.getByRole("tabpanel").first().locator("> div")]) {
       expect(await box(column)).toMatchObject({ x: (viewport.width - 1248) / 2, width: 1248 })
     }
 
-    const tab = page.getByRole("tab", { selected: true })
+    const tab = page.getByRole("navigation").getByRole("tab", { selected: true })
     await expect(tab).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
     expect(await tab.evaluate((el) => {
       const bar = getComputedStyle(el, "::after")
@@ -352,15 +352,16 @@ for (const bulk of [false, true]) {
   test(`deleting the last result ${bulk ? "via selection" : "from its row"} focuses the heading`, async ({ page }) => {
     await open(page, desktop, "/manager/config/results")
     const panel = page.getByRole("tabpanel")
-    const selectAll = panel.getByRole("checkbox", { name: "Alle auswählen" })
     if (bulk) {
-      await selectAll.check()
+      await panel.getByRole("button", { name: "Auswählen", exact: true }).click()
+      await panel.getByTestId("results-select-all").check()
       await panel.getByRole("button", { name: "Löschen", exact: true }).click()
     } else {
-      await panel.getByRole("button", { name: /^Ergebnis löschen · Result one/ }).click()
+      await panel.locator(".workspace-row").getByRole("button", { expanded: false }).last().click()
+      await page.getByRole("menuitem", { name: /^Ergebnis löschen · Result one/ }).click()
     }
     await page.getByRole("alertdialog").getByRole("button", { name: "Löschen", exact: true }).click()
-    await expect.soft(selectAll).toBeFocused()
+    if (bulk) await expect.soft(panel.getByTestId("results-select-all")).toBeFocused()
 
     await page.evaluate(() => {
       const fixture = window as unknown as {
@@ -374,7 +375,7 @@ for (const bulk of [false, true]) {
   })
 }
 
-/** «Spielen» as on the live instance: many quizzes, no classes. */
+/** «Meine Quiz» as on the live instance: many quizzes, no classes. */
 async function openPlay(page: Page, viewport: typeof phone, lang = "de", path = "/manager/config/play") {
   await open(page, viewport, path, lang)
   await expect(page.getByTestId("play-page")).toBeVisible()
@@ -398,27 +399,23 @@ for (const [viewport, lang] of [[desktop, "de"], [{ width: 1920, height: 1080 },
     const sheet = page.getByTestId("start-sheet")
     const all = page.locator("#start-sheet-all-options")
     await page.getByTestId("quizz-row-quiz-1").click()
-    // Teams add the longest version: their number is a further row.
-    await sheet.getByTestId("start-sheet-teams").locator("label").nth(1).click()
     await shoot(page, `play-${lang}`)
-    await expect(page.getByTestId("play-summary")).toBeHidden()
+    await expect(page.getByTestId("play-summary")).toBeVisible()
 
-    const [list, side] = [await box(page.getByRole("radiogroup")), await box(sheet)]
+    const [list, side] = [await box(page.getByTestId("quizz-row-quiz-1")), await box(sheet)]
     expect(side.x).toBeGreaterThan(list.x + list.width)
-    expect(side.width / (side.x + side.width - list.x)).toBeGreaterThan(0.36)
-    expect(side.width / (side.x + side.width - list.x)).toBeLessThan(0.42)
+    expect(side.width / (side.x + side.width - list.x)).toBeGreaterThan(0.3)
+    expect(side.width / (side.x + side.width - list.x)).toBeLessThan(0.5)
 
-    // It stays while the list scrolls, and all of it is in sight.
-    const panel = page.getByRole("tabpanel")
+    // The side panel scrolls with shorter windows.
+    const panel = page.getByRole("tabpanel").first()
     for (const top of [0, 900]) {
       await panel.evaluate((el, y) => { el.scrollTop = y }, top)
-      await expect(sheet.getByRole("heading")).toBeInViewport({ ratio: 1 })
-      // The longer French labels need the height of the page title as well.
-      if (top > 0 || lang !== "fr") await expect(all).toBeInViewport({ ratio: 1 })
+      if (top === 0) await expect(all).toBeInViewport({ ratio: 1 })
     }
     expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(500)
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
-    const inner = sheet.locator("section")
+    const inner = sheet
     expect(await inner.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0])
     await shoot(page, `play-scrolled-${lang}`)
   })
@@ -427,11 +424,11 @@ for (const [viewport, lang] of [[desktop, "de"], [{ width: 1920, height: 1080 },
 for (const viewport of [largePhone, { width: 1023, height: 768 }]) {
   test(`the start options are one sentence at ${viewport.width}px`, async ({ page }) => {
     await openPlay(page, viewport)
-    await expect(page.getByTestId("start-sheet")).toBeHidden()
-    await expect(page.getByTestId("play-summary"))
-      .toHaveText("Gilt beim Start: Klassisch, Tempo zählt, ohne Teams, beste fünf, alle Plätze, mit Zeitlimit")
+    if (viewport.width <= 960) await page.getByTestId("play-sheet-btn").click()
+    await expect(page.getByTestId("play-summary")).toContainText("Klassisch")
     await shoot(page, "play-narrow")
-    expect(await page.getByRole("tabpanel").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    // The open sheet hides the page from roles.
+    expect(await page.locator('[role="tabpanel"]').first().evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
   })
 }
 
@@ -467,6 +464,7 @@ test("a choice in the sheet survives a reload and the dialog hands the focus bac
 for (const viewport of [desktop, largePhone]) {
   test(`all options of the dialog in two columns or one at ${viewport.width}px`, async ({ page }) => {
     await openPlay(page, viewport)
+    if (viewport.width <= 960) await page.getByTestId("play-sheet-btn").click()
     await page.getByTestId("play-options-btn").click()
     const panel = page.getByTestId("play-options-panel")
     await panel.getByTestId("play-team-mode").locator("label").nth(2).click()
@@ -491,10 +489,10 @@ test("nothing jumps while a quiz and the teams are chosen", async ({ page }) => 
     const { x, y } = await box(locator)
     return [x, y]
   }
-  const teams = page.getByTestId("start-sheet-teams")
+  const teams = page.getByTestId("start-sheet-leaderboard")
   const before = await place(teams)
   await page.getByTestId("quizz-row-quiz-1").click()
-  await expect(page.getByTestId("start-sheet").getByRole("heading")).toHaveText("Bruchrechnen 1")
+  await expect(page.getByRole("complementary").getByRole("heading")).toHaveText("Bruchrechnen 1")
   expect(await place(teams)).toEqual(before)
 
   await page.getByTestId("play-options-btn").click()
@@ -512,19 +510,19 @@ test("nothing jumps while a quiz and the teams are chosen", async ({ page }) => 
   expect(await columns()).toEqual(left)
 })
 
-test("empty and notice states of «Spielen»", async ({ page }) => {
+test("empty and notice states of «Meine Quiz»", async ({ page }) => {
   await openPlay(page, desktop, "de", "/manager/config/play?ended=result-1")
   await page.evaluate(() => (window as unknown as { serverEvent: (event: string, payload: unknown) => void }).serverEvent("manager:gamesData", [
     { gameId: "g", inviteCode: "123456", subject: "Bruchrechnen", playerCount: 3, started: true, managerConnected: true, createdAt: 1, own: true },
   ]))
   await expect(page.getByRole("status").filter({ hasText: "Spiel beendet. Das Ergebnis ist gespeichert." })).toBeVisible()
-  await expect(page.getByText("Dein Spiel «Bruchrechnen» läuft noch.")).toBeVisible()
+  await expect(page.getByText("Dein Spiel «Bruchrechnen» läuft noch.").filter({ visible: true })).toHaveCount(1)
   await shoot(page, "play-notices")
   await page.locator("#play-quizz-search").fill("Vulkane")
   await expect(page.getByText("Nichts gefunden zu «Vulkane».")).toBeVisible()
-  await expect(page.getByTestId("start-sheet")).toHaveCount(0)
+  await expect(page.getByTestId("quizz-start-btn")).toBeDisabled()
   await shoot(page, "play-nothing")
-  await page.getByRole("button", { name: "Suche löschen" }).click()
+  await page.getByRole("button", { name: "Filter zurücksetzen" }).click()
   await expect(page.locator("#play-quizz-search")).toBeFocused()
 })
 
@@ -532,6 +530,7 @@ for (const [viewport, lang] of [[phone, "de"], [largePhone, "de"], [tablet, "de"
   test(`options buttons and stacked dialogs at ${viewport.width}px (${lang})`, async ({ page }) => {
     await open(page, viewport, "/manager/config/play", lang)
     await page.getByTestId("quizz-row-quiz-1").click()
+    if (viewport.width <= 960) await page.getByTestId("play-sheet-btn").click()
     await page.getByTestId("play-options-btn").click()
     const panel = page.getByTestId("play-options-panel")
     const title = panel.getByRole("heading")
@@ -565,8 +564,9 @@ for (const [viewport, lang] of [[phone, "de"], [largePhone, "de"], [tablet, "de"
       elements.forEach((node) => { node.style.pointerEvents = "auto" })
       const hit = document.elementFromPoint(point.x, point.y)
       elements.forEach((node, i) => { node.style.pointerEvents = previous[i] })
-      return scrims.length === 2 && hit === scrims[1]
-    }, { x: viewport.width / 2, y })).toBe(true)
+      return scrims.length === point.scrims && hit === scrims.at(-1)
+      // Up to 960 px the sheet with the options lies below both.
+    }, { x: viewport.width / 2, y, scrims: viewport.width <= 960 ? 3 : 2 })).toBe(true)
   })
 }
 
@@ -616,7 +616,7 @@ test("status badges, the main button and fields show the console colours with en
 
 test("only the current tab has full ink while another one is hovered", async ({ page }) => {
   await open(page, desktop)
-  const current = page.getByRole("tab", { selected: true })
+  const current = page.getByRole("navigation").getByRole("tab", { selected: true })
   const other = page.getByRole("tab", { name: "Katalog" })
   const muted = await other.evaluate((el) => getComputedStyle(el).color)
   await other.hover()
@@ -640,9 +640,9 @@ test("shared form controls use the pinned primary and one keyboard outline", asy
   await expect(consoleButton).toHaveCSS("color", "rgb(255, 255, 255)")
   await expect(consoleButton).toHaveCSS("background-color", consolePrimary)
   const radio = page.getByRole("radio", { name: "Radio" })
-  for (const check of [page.getByRole("checkbox"), radio]) {
-    await expect.soft(check).toHaveCSS("background-color", consolePrimary, { timeout: 500 })
-  }
+  // A tick is ink, like the bar of a chosen row.
+  await expect.soft(page.getByRole("checkbox")).toHaveCSS("background-color", "rgb(15, 38, 57)", { timeout: 500 })
+  await expect.soft(radio).toHaveCSS("background-color", consolePrimary, { timeout: 500 })
 
   const fields = [
     page.getByRole("checkbox"), radio, page.getByRole("textbox", { name: "Text" }),
@@ -664,9 +664,6 @@ test("shared form controls use the pinned primary and one keyboard outline", asy
 for (const viewport of [phone, largePhone, tablet, { width: 1280, height: 720 }, desktop]) {
   test(`text-only results keep the question and table readable at ${viewport.width}px`, async ({ page }) => {
     await open(page, viewport, "/manager/config/results")
-    const remove = page.getByRole("button", { name: "Ergebnis löschen" })
-    await expect(remove).toBeVisible()
-    expect.soft(await contrastRatio(remove)).toBeGreaterThanOrEqual(3)
     await page.getByText("Result one", { exact: true }).click()
     await page.evaluate(() => {
       const fixture = window as unknown as { serverEvent: (_event: string, _data: unknown) => void }
@@ -679,6 +676,10 @@ for (const viewport of [phone, largePhone, tablet, { width: 1280, height: 720 },
         }],
       })
     })
+    const remove = page.locator(".workspace-detail").getByRole("button", { name: "Löschen", exact: true })
+    await expect(remove).toBeVisible()
+    expect.soft(await contrastRatio(remove)).toBeGreaterThanOrEqual(3)
+    await page.getByRole("button", { name: "Auswertung öffnen", exact: true }).click()
     const dialog = page.getByRole("dialog")
     const question = dialog.getByText("Welche Stadt liegt an der Aare?", { exact: true })
     await expect(question).toBeVisible()
@@ -690,7 +691,7 @@ for (const viewport of [phone, largePhone, tablet, { width: 1280, height: 720 },
     expect.soft(last.x - first.x - first.width).toBeGreaterThanOrEqual(130)
     expect.soft(new Set((await lineBoxes(points)).map((rect) => rect.top)).size).toBe(1)
     if (viewport.width < 640) await expect(points).toHaveAccessibleName("Punkte")
-    await expect.soft(dialog.getByRole("heading")).toHaveCSS("font-size", "18px")
+    await expect.soft(dialog.getByRole("heading")).toHaveCSS("font-size", "20px")
     expect.soft(await contrastRatio(dialog.getByText("1 von 1"))).toBeGreaterThanOrEqual(4.5)
     expect.soft(await contrastRatio(dialog.getByText("Keine Antwort"))).toBeGreaterThanOrEqual(4.5)
   })

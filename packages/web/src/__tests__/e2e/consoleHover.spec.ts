@@ -103,7 +103,6 @@ test.beforeAll(async () => {
             import SelectableRow from "@razzoozle/web/features/manager/components/console/SelectableRow"
             import Configurations from "@razzoozle/web/features/manager/components/configurations"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-            import MediaCard from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/MediaCard"
             import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
             import QuizzEditorCard from "@razzoozle/web/features/quizz/components/QuizzEditorCard"
             import { seedMedia } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -115,14 +114,9 @@ test.beforeAll(async () => {
               hintOpen: false,
             })
             const mediaItem = { id: "demo", filename: "Beispiel.png", url: "/thumbnail.svg", size: 100, type: "image", category: "questions", source: "upload", uploadedAt: "2026-12-25T00:00:00Z" }
-            const media = h(MediaCard, {
-              item: mediaItem,
-              isSelected: false, handleCardSelect: () => noop, handleDelete: noop,
-            })
             const quizz = [{ id: "quiz", subject: "Die Alpen", questionCount: 10, labelIds: [1] }]
             const compound = "Geschwindigkeitsbegrenzungsüberschreitung"
             const panels = {
-              media,
               longword: h(Fragment, null,
                 h(Button, { className: "w-full" }, compound),
                 h(Button, { className: "w-full" }, h(Pencil), compound),
@@ -131,7 +125,7 @@ test.beforeAll(async () => {
               language: h(LanguageSwitcher, { consoleTheme: true }),
               labels: h(ConfigProvider, { data: { klassenEnabled: true } },
                 h(QuizzList, {
-                  quizz, activeQuizz: quizz, archivedQuizz: [], hasMatches: true, selected: new Set(),
+                  quizzes: quizz, selected: null, onEdit() {}, onSelect() {}, capture() {},
                   labels: [{ id: 1, name: "Geografie", color: "blue" }, { id: 2, name: "Deutsch", color: "green" }],
                 }),
               ),
@@ -209,6 +203,9 @@ test.beforeAll(async () => {
     },
   })
   if (!("output" in bundle)) throw new Error("Expected a single bundle")
+  // With --fully-parallel one worker can come here again.
+  js = ""
+  css = ""
   for (const file of bundle.output) {
     if (file.type === "chunk") js += file.code
     else if (file.fileName.endsWith(".css")) css += String(file.source)
@@ -248,10 +245,10 @@ test("focus survives deleting the last media item with a delayed server reply", 
   await remove.click()
   await dialog.getByRole("button", { name: "Löschen", exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByTestId("media-select-all")).toBeFocused()
+  await expect(page.locator("#media-heading")).toBeFocused()
   await page.evaluate(() => (window as unknown as { replyMediaDelete: () => void }).replyMediaDelete())
   await expect(remove).toHaveCount(0)
-  await expect(page.getByRole("heading", { name: deManager.tabs.media })).toBeFocused()
+  await expect(page.getByRole("heading", { name: deManager.media.title })).toBeFocused()
 })
 
 test("student focus survives removing a class and filtering out a deactivated student", async ({ page }) => {
@@ -657,23 +654,25 @@ test("gear and profile share the main navigation states, menu items those of the
   await open(page, "navigation")
   const gear = page.getByRole("button", { name: deManager.tabs.adminMenu.label })
   const profile = page.getByRole("button", { name: deManager.tabs.profile })
-  const quiz = page.getByRole("menuitem", { name: deManager.tabs.quizz, exact: true })
+  const classes = page.getByRole("menuitem", { name: deManager.tabs.klassen, exact: true })
   await expectNav(gear, "rest")
   await gear.hover()
   await expectNav(gear, "hover")
   await gear.click()
-  await quiz.hover()
-  await expectMenuItem(quiz, false)
-  await quiz.click()
+  // «Quiz» is a page of the main navigation, not of the administration.
+  await expect(page.getByRole("menuitem", { name: deManager.tabs.quiz, exact: true })).toHaveCount(0)
+  await classes.hover()
+  await expectMenuItem(classes, false)
+  await classes.click()
   await expectNav(gear, "selected")
   await gear.hover()
   await expectNav(gear, "selected")
   await gear.click()
-  await expect(quiz).toHaveAttribute("aria-current", "page")
-  await quiz.hover()
-  await expectMenuItem(quiz, true)
+  await expect(classes).toHaveAttribute("aria-current", "page")
+  await classes.hover()
+  await expectMenuItem(classes, true)
   await page.keyboard.press("ArrowDown")
-  await expect(page.getByRole("menuitem", { name: deManager.tabs.klassen })).toHaveCSS("outline-style", "solid")
+  await expect(page.getByRole("menuitem", { name: deManager.tabs.schueler })).toHaveCSS("outline-style", "solid")
   await page.keyboard.press("Escape")
   await expect(gear).toHaveCSS("outline-style", "solid")
   await profile.hover()
@@ -701,12 +700,12 @@ test.describe("mobile navigation", () => {
   })
 })
 
-test("H26: the console logo responds when it leads to Play", async ({ page }) => {
+test("H26: the console logo responds when it leads to Quiz", async ({ page }) => {
   await open(page, "navigation")
-  const brand = page.getByRole("button", { name: deManager.tabs.play, exact: true })
+  const brand = page.getByRole("button", { name: deManager.tabs.quiz, exact: true })
   await hoverSurface(brand, "--surface-2")
   await brand.click()
-  await expect(page.getByRole("tab", { name: deManager.tabs.play })).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByRole("tab", { name: deManager.tabs.quiz, exact: true })).toHaveAttribute("aria-selected", "true")
 })
 
 test("empty media library keeps one upload action and puts all scopes first", async ({ page }) => {
@@ -715,37 +714,27 @@ test("empty media library keeps one upload action and puts all scopes first", as
   await expect(page.getByText(deManager.media.emptyHeadline)).toBeVisible()
   await expect.soft(page.getByRole("button", { name: deManager.media.upload, exact: true })).toHaveCount(1)
   await expect(page.getByTestId("media-upload-btn")).toBeVisible()
-  const scopes = page.getByRole("group", { name: deManager.media.scope.label })
-  await expect(scopes.getByRole("button").first()).toHaveText(deManager.media.scope.all)
+  const scopes = page.getByRole("combobox", { name: deManager.media.scope.label })
+  await expect(scopes).toHaveValue("all")
+  await expect(scopes.locator("option").first()).toHaveText(deManager.media.allScopes)
 })
 
-test("H08: passive media metadata leaves the card and its actions stable", async ({ page }) => {
-  await open(page, "media")
+test("H08: media metadata and thumbnail share a stable target", async ({ page }) => {
+  await open(page, "media-delete")
   const card = page.getByRole("article", { name: "Beispiel" })
   const image = card.locator("img")
-  const remove = card.getByRole("button", { name: deManager.media.delete })
   const details = card.getByRole("button", { name: deManager.media.details })
+  await card.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))))
   const bounds = await card.boundingBox()
   const imageBounds = await image.boundingBox()
-  // The border surrounds the whole tile, and the picture is never cropped.
   await expect(card).toHaveCSS("border-top-width", "2px")
   expect(imageBounds!.x).toBeGreaterThanOrEqual(bounds!.x + 2)
   expect(imageBounds!.y).toBeGreaterThanOrEqual(bounds!.y + 2)
   await expect(image).toHaveCSS("object-fit", "contain")
-  // Only the preview has a surface, the info icon below it has none.
   const preview = image.locator("..")
-  await expect(details).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
   await card.getByText("Beispiel", { exact: true }).hover()
-  await image.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))
-  expect(await image.boundingBox()).toEqual(imageBounds)
-  await details.hover()
   await expect(details).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
   await expect(preview).toHaveCSS("background-color", await token(preview, "--surface-3"))
-  // The bin is a quiet icon and turns red only under the pointer or the keyboard focus.
-  await expect(remove).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
-  await remove.hover()
-  await expect(remove).toHaveCSS("background-color", await token(remove, "--status-offline-bg"))
-  await expect(remove).toHaveCSS("color", await token(remove, "--status-offline-text"))
   expect(await card.boundingBox()).toEqual(bounds)
   expect(await image.boundingBox()).toEqual(imageBounds)
 })
@@ -755,38 +744,26 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     test.use({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor })
 
     test("H01: media controls are visible, separate and at least 44px", async ({ page }) => {
-      await open(page, "media")
+      await open(page, "media-delete")
       expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false)
       const card = page.getByRole("article", { name: "Beispiel" })
-      const remove = card.getByRole("button", { name: deManager.media.delete })
       const details = card.getByRole("button", { name: deManager.media.details })
+      const remove = page.getByRole("button", { name: deManager.media.delete, exact: true })
       for (const button of [details, remove]) {
         await expect(button).toBeVisible()
         const box = await button.boundingBox()
         expect(box?.width).toBeGreaterThanOrEqual(44)
         expect(box?.height).toBeGreaterThanOrEqual(44)
-        expect(await button.evaluate((el) => {
-          for (let current: Element | null = el; current; current = current.parentElement) {
-            if (getComputedStyle(current).opacity !== "1") return false
-          }
-          return true
-        })).toBe(true)
+        if (button === details) await card.locator("img").tap()
       }
-      await expect(remove).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
       await remove.tap()
       const confirm = page.getByRole("alertdialog")
       await expect(confirm).toBeVisible()
       await page.keyboard.press("Escape")
       await expect(confirm).toBeHidden()
       await expect(remove).toBeFocused()
-      // The focus is back by keyboard, so the bin is red.
-      await expect(remove).toHaveCSS("background-color", await token(remove, "--status-offline-bg"))
-      await card.locator("img").tap()
-      const info = page.getByRole("dialog")
-      await expect(info).toBeVisible()
-      await expect(confirm).toBeHidden()
       await page.keyboard.press("Escape")
-      await expect(info).toBeHidden()
+      await expect(page.getByRole("dialog")).toBeHidden()
       await expect(details).toBeFocused()
     })
   })

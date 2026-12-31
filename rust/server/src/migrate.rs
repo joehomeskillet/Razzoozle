@@ -75,7 +75,7 @@ fn is_undefined_table_error(err: &sqlx::Error) -> bool {
         .is_some_and(|code| code == "42P01")
 }
 
-/// Verify the core tables and schema changes from migrations 023–032.
+/// Verify the core tables and schema changes from migrations 023–033.
 async fn has_verified_legacy_baseline(pool: &PgPool) -> Result<bool, String> {
     sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM information_schema.tables
@@ -92,6 +92,7 @@ async fn has_verified_legacy_baseline(pool: &PgPool) -> Result<bool, String> {
                       ('users', 'organization_id'),
                       ('classes', 'organization_id'),
                       ('quizzes', 'visibility'),
+                      ('quizzes', 'cover'),
                       ('solo_sessions', 'id'),
                       ('solo_sessions', 'token_hash'),
                       ('solo_sessions', 'consumed_at'),
@@ -441,6 +442,7 @@ pub(crate) mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let registry = crate::state::GameRegistry::new(&None, empty_quiz).await;
         let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
@@ -507,8 +509,8 @@ pub(crate) mod tests {
             tx.commit().await.unwrap();
 
             let expected = match migration.version {
-                24 | 26 | 27 | 29 | 30 | 31 => StatusCode::SERVICE_UNAVAILABLE,
-                32 => StatusCode::OK,
+                24 | 26 | 27 | 29 | 30 | 31 | 32 => StatusCode::SERVICE_UNAVAILABLE,
+                33 => StatusCode::OK,
                 _ => continue,
             };
             let response = app
@@ -627,6 +629,16 @@ pub(crate) mod tests {
             db::get_submissions_full(&scoped, None).await.unwrap().len(),
             2
         );
+        let cover: Option<String> =
+            sqlx::query_scalar("SELECT cover FROM quizzes WHERE id = 'old-quiz'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(cover, None);
+        sqlx::raw_sql(include_str!("../../../db/rollback/033_down.sql"))
+            .execute(&pool)
+            .await
+            .unwrap();
         sqlx::raw_sql(include_str!("../../../db/rollback/032_down.sql"))
             .execute(&pool)
             .await
@@ -654,7 +666,7 @@ pub(crate) mod tests {
             get_migration_status(&pool).await.unwrap(),
             MigrationStatus::Incomplete {
                 applied: 31,
-                expected: 32
+                expected: 33
             }
         );
         pool.close().await;

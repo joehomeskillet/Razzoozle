@@ -23,7 +23,7 @@ const ResultModalHeader = ({ view, onViewChange, onShare }: ResultViewProps) => 
         <RadixDialog.Title asChild>
           <h2
             id={RESULT_MODAL_TITLE_ID}
-            className="text-lg font-semibold wrap-anywhere hyphens-auto text-ink max-sm:line-clamp-2 sm:truncate"
+            className="text-xl font-bold wrap-anywhere hyphens-auto text-ink max-sm:line-clamp-2 sm:truncate"
           >
             {result.subject}
           </h2>
@@ -68,7 +68,7 @@ const ResultModalHeader = ({ view, onViewChange, onShare }: ResultViewProps) => 
         </div>
       )}
       <div className="flex items-center gap-2 max-sm:w-full sm:ml-auto">
-        <Button type="button" size="sm" onClick={onShare}>
+        <Button type="button" variant="secondary" size="sm" className="rounded-sm" onClick={onShare}>
           {t("manager:resultView.share")}
         </Button>
         <ResultExportMenu />

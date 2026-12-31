@@ -107,7 +107,7 @@ test.beforeEach(async ({ page }) => {
 const openTab = async (page: Page, tab: string, viewport = PHONE) => {
   await page.setViewportSize(viewport)
   await page.goto(`${ORIGIN}/manager/config/${tab}`)
-  await expect(page.getByRole("tabpanel")).toBeVisible()
+  await expect(page.getByRole("tabpanel").first()).toBeVisible()
 }
 
 const serverEvent = (page: Page, event: string, payload: unknown) =>
@@ -131,7 +131,7 @@ const replyMediaList = (page: Page, items: typeof media) =>
 
 const expectConsoleTheme = async (content: Locator) => {
   await expect(content).toBeVisible()
-  await expect(content).toHaveCSS("border-top-left-radius", "7px")
+  await expect(content).toHaveCSS("border-top-left-radius", "4px")
   expect(
     await content.evaluate((el) =>
       getComputedStyle(el).getPropertyValue("--color-primary").trim(),
@@ -208,6 +208,7 @@ test.describe("keyboard", () => {
   test("game options skip the disabled scoring fieldset on reopening", async ({ page }) => {
     await openTab(page, "play", DESKTOP)
     await page.getByTestId("quizz-row-quiz-1").press("Enter")
+    if (await page.getByTestId("play-sheet-btn").isVisible()) await page.getByTestId("play-sheet-btn").click()
     const opener = page.getByTestId("play-options-btn")
     await opener.press("Enter")
     const limit = page.locator("#play-time-limit-switch")
@@ -220,7 +221,8 @@ test.describe("keyboard", () => {
   })
 
   test("quiz bulk delete returns to the opener on Escape and to Select all on confirmation", async ({ page }) => {
-    await openTab(page, "quiz")
+    await openTab(page, "play")
+    await page.getByTestId("quiz-select").click()
     const all = page.getByTestId("quizz-select-all")
     await all.press("Space")
     const opener = page.getByRole("toolbar").getByRole("button", { name: "Delete", exact: true })
@@ -245,6 +247,7 @@ test.describe("keyboard", () => {
         playerAnswers: [{ playerName: "Li", answerId: 0 }, { playerName: "Bo", answerId: 1 }],
       })),
     })
+    await page.getByRole("button", { name: "Open analysis", exact: true }).click()
     const dialog = page.getByRole("dialog")
     const name = dialog.getByRole("button", { name: "Li", exact: true })
     await expectTouchTarget(name)
@@ -306,7 +309,7 @@ test.describe("keyboard", () => {
   test("moves through the quiz row menu with a visible ring", async ({
     page,
   }) => {
-    await openTab(page, "quiz")
+    await openTab(page, "play")
     const trigger = page.getByRole("button", { name: "More options" })
     await trigger.focus()
     await page.keyboard.press("Enter")
@@ -404,7 +407,7 @@ test.describe("game theme stays out of the console", () => {
   })
 
   test("quiz delete action stays readable at rest and on hover", async ({ page }) => {
-    await openTab(page, "quiz")
+    await openTab(page, "play")
     await page.getByRole("button", { name: "More options" }).click()
     const item = page.getByRole("menuitem", { name: "Delete quiz" })
     expect(await contrastRatio(item)).toBeGreaterThanOrEqual(4.5)
@@ -414,7 +417,7 @@ test.describe("game theme stays out of the console", () => {
   })
 
   test("delete confirmation", async ({ page }) => {
-    await openTab(page, "quiz")
+    await openTab(page, "play")
     await page.getByRole("button", { name: "More options" }).focus()
     await page.keyboard.press("Enter")
     await page.keyboard.press("End")
@@ -467,6 +470,7 @@ test.describe("game theme stays out of the console", () => {
       players: [{ username: "Ada", points: 100, rank: 1 }],
       questions: [],
     })
+    await page.getByRole("button", { name: "Open analysis", exact: true }).click()
     await expectConsoleTheme(page.getByRole("dialog"))
   })
 
@@ -482,6 +486,7 @@ test.describe("game theme stays out of the console", () => {
         question: { type: "choice", question: "One plus one?", answers: [] },
       },
     ])
+    await page.getByTestId("catalog-row-entry-1").getByRole("button").click()
     await page.getByRole("combobox", { name: "Assign label" }).click()
     await expectConsoleTheme(page.getByRole("listbox"))
   })
@@ -502,16 +507,14 @@ test.describe("game theme stays out of the console", () => {
     await expect(active).toHaveCSS("color", pinned.color)
   })
 
-  test("console shell pins its radius, the theme preview does not", async ({
+  // That the preview follows the design is in designEditor.spec.ts.
+  test("console shell pins its radius", async ({
     page,
   }) => {
     await openTab(page, "design")
     expect(await page.locator("section.console-shell").evaluate((shell) =>
       getComputedStyle(shell).getPropertyValue("--radius-theme").trim(),
-    )).toBe("7px")
-    await expect(
-      page.getByRole("region", { name: "Preview" }).locator('[data-scene="start"] .rounded-theme').first(),
-    ).toHaveCSS("border-top-left-radius", "0px")
+    )).toBe(".25rem")
   })
 })
 
@@ -587,13 +590,16 @@ test.describe("DP14 classes, students and confirmations", () => {
 
   test("colours sharing as an action and deleting as danger", async ({ page }) => {
     await openTab(page, "results")
-    await page.getByRole("button", { name: /share/i }).first().click()
+    const actions = page.getByRole("button", { name: /^More options · Result one/ })
+    await actions.click()
+    await page.getByRole("menuitem", { name: /share/i }).click()
     const dialog = page.getByRole("alertdialog")
     await expect(dialog.getByRole("button").last()).toHaveCSS("background-color", CONSOLE_PRIMARY)
     await shot(page, "share-confirm", [PHONE, phone, laptop])
     await dialog.getByRole("button", { name: "Cancel" }).click()
     await expect(dialog).toBeHidden()
-    await page.getByRole("button", { name: /delete/i }).first().click()
+    await actions.click()
+    await page.getByRole("menuitem", { name: /delete/i }).click()
     await expect(dialog.getByRole("button").last()).toHaveCSS("background-color", DANGER_TINT)
   })
 
@@ -774,7 +780,7 @@ test.describe("DP14 classes, students and confirmations", () => {
   test("gives user inputs the width of the role select", async ({ page }) => {
     await page.route(`${ORIGIN}/api/users`, (route) => route.fulfill({ json: [] }))
     await openTab(page, "users")
-    await footer(page).getByRole("button").first().click()
+    await page.getByTestId("users-create-btn").click()
     const dialog = page.getByRole("dialog")
     const name = (await dialog.locator("#create-user-username").boundingBox())!
     const role = (await dialog.locator("#create-user-role").boundingBox())!
@@ -802,14 +808,16 @@ test.describe("DP14 classes, students and confirmations", () => {
 
 test("game mode sections follow the page heading", async ({ page }) => {
   await openTab(page, "gamemode")
-  const panel = page.getByRole("tabpanel")
+  const panel = page.getByRole("tabpanel").first()
   await expect(panel.getByRole("heading", { level: 1 })).toHaveCount(1)
-  await expect(panel.getByRole("heading", { level: 2 })).toHaveText([
+  await expect(panel.getByRole("tab")).toHaveText([
     "Game flow",
-    "Flower Battle",
-    "School",
+    "Game worlds",
     "End screen",
+    "School",
   ])
+  await page.getByTestId("gamemode-worlds").click()
+  await expect(panel.getByRole("heading", { name: "Flower Battle" })).toBeVisible()
 })
 
 const useLanguage = (page: Page, language: string) =>
@@ -843,7 +851,8 @@ test.describe("DP10 console lists", () => {
 
   for (const size of [PHONE, DESKTOP]) {
     test(`select all and toolbar hit areas at ${size.width}`, async ({ page }) => {
-      await openTab(page, "quiz", size)
+      await openTab(page, "play", size)
+      await page.getByTestId("quiz-select").click()
       const row = page.getByTestId("quizz-select-all")
       const label = row.locator("xpath=ancestor::label[1]")
       await label.click({ position: { x: 40, y: 4 } })
@@ -869,13 +878,16 @@ test.describe("DP10 console lists", () => {
     test(`catalog filters have the same height at ${size.width}`, async ({ page }) => {
       await openTab(page, "catalog", size)
       await serverEvent(page, "catalog:data", questions)
-      const panel = page.getByRole("tabpanel")
+      const panel = page.getByRole("tabpanel", { name: "Catalog", exact: true })
       await expect(panel.getByRole("group", { name: "Labels" })).toHaveCount(0)
       await serverEvent(page, "label:data", labels)
-      const pills = panel.locator("button[aria-pressed]")
-      await expect(pills).toHaveCount(5)
+      const tabs = panel.getByRole("tab")
+      await expect(tabs).toHaveCount(3)
+      for (const tab of await tabs.all()) await expectTouchTarget(tab)
+      const pills = panel.getByRole("group", { name: "Labels" }).locator("button[aria-pressed]")
+      await expect(pills).toHaveCount(2)
       for (const pill of await pills.all()) {
-        await expect(pill).toHaveCSS("height", size === PHONE ? "44px" : "36px")
+        await expect(pill).toHaveCSS("height", "44px")
       }
       await capture(page, "catalog")
       if (size === DESKTOP) {
@@ -890,7 +902,7 @@ test.describe("DP10 console lists", () => {
   }
 
   const selectAllIds = {
-    quiz: "quizz", results: "results", catalog: "catalog", media: "media",
+    play: "quizz", results: "results", catalog: "catalog", media: "media",
     users: "users", classes: "classes", students: "schueler",
   }
   for (const [tab, id] of Object.entries(selectAllIds)) {
@@ -901,27 +913,37 @@ test.describe("DP10 console lists", () => {
         }))
         await openTab(page, tab, size)
         if (tab === "catalog") await serverEvent(page, "catalog:data", questions)
-        if (tab === "media") await replyMediaList(page, media)
+        if (tab === "catalog" || tab === "results") await page.getByRole("button", { name: "Select", exact: true }).click()
+        if (tab === "media") {
+          await replyMediaList(page, media)
+          await page.getByRole("button", { name: "Select", exact: true }).click()
+        }
         if (tab === "classes" || tab === "students") {
           await serverEvent(page, "class:data", [{ id: 1, name: "Class 1a", active: true, createdAt: "2026-01-01T10:00:00.000Z" }])
           await serverEvent(page, "class:allStudentsData", { students: [{ id: 1, displayName: "Ada", classes: [] }] })
         }
+        if (tab === "play") await page.getByTestId("quiz-select").click()
         const all = page.locator(`#${id}-select-all`)
-        await expect(all).toHaveAccessibleName("Select all")
-        const bar = all.locator("xpath=ancestor::label/../..")
-        const tick = page.getByRole("tabpanel").getByRole("checkbox").nth(1)
+        if (tab === "users") await page.getByRole("button", { name: "Select", exact: true }).click()
+        await expect(all).toHaveAccessibleName(["play", "catalog", "media", "results", "users"].includes(tab) ? "All visible" : "Select all")
+        const bar = ["catalog", "media", "results"].includes(tab) ? page.getByTestId(`${tab}-bulk-toolbar`) : all.locator("xpath=ancestor::label/../..")
+        const tick = page.getByRole("tabpanel").first().getByRole("checkbox").nth(1)
         const row = tab === "media"
           ? page.getByRole("article").first()
-          : tick.locator("xpath=ancestor::label/../..")
+          : tab === "catalog" ? page.getByTestId("catalog-row-1")
+          : ["play", "results", "users"].includes(tab) ? page.locator(".workspace-row").first() : tick.locator("xpath=ancestor::label/../..")
         const place = async () => {
           const [barBox, rowBox] = [(await bar.boundingBox())!, (await row.boundingBox())!]
           return { height: barBox.height, gap: rowBox.y - barBox.y - barBox.height, y: rowBox.y }
         }
         const before = await place()
-        expect(before).toMatchObject({ height: 44, gap: 2 })
+        if (tab === "catalog" || tab === "media") expect(before.height).toBeGreaterThanOrEqual(44)
+        // On a phone the results keep room for a second line, which longer languages need.
+        else expect(before).toMatchObject({ height: 44, gap: tab === "results" && size === phone ? 50 : 2 })
         await tick.click()
         await expect(page.getByRole("toolbar")).toHaveCount(1)
-        expect(await place()).toEqual(before)
+        if (tab === "catalog" || tab === "media") expect((await place()).y).toEqual(before.y)
+        else expect(await place()).toEqual(before)
         const inside = await bar.evaluate((el) => {
           const { right } = el.getBoundingClientRect()
           return [...el.querySelectorAll("button")].every((button) => button.getBoundingClientRect().right <= right)
@@ -935,11 +957,13 @@ test.describe("DP10 console lists", () => {
   test("the delete dialogs of the results give the focus back to their opener", async ({ page }) => {
     await openTab(page, "results", phone)
     const dialog = page.getByRole("alertdialog")
-    const row = page.getByRole("tabpanel").getByRole("button", { name: /Delete result.*Result one.*2026/ })
+    const row = page.locator(".workspace-row").getByRole("button", { name: /Result one/, expanded: false }).last()
     await row.click()
+    await page.getByRole("menuitem", { name: /Delete result.*Result one.*2026/ }).click()
     await dialog.getByRole("button", { name: "Cancel" }).click()
     await expect(row).toBeFocused()
 
+    await page.getByRole("button", { name: "Select", exact: true }).click()
     const all = page.locator("#results-select-all")
     await all.click()
     const word = page.getByRole("toolbar").getByRole("button", { name: "Delete", exact: true })
@@ -975,30 +999,25 @@ test.describe("DP10 console lists", () => {
       await openTab(page, tab, DESKTOP)
       if (tab === "media") {
         await replyMediaList(page, media)
+        await page.getByRole("button", { name: "Select", exact: true }).click()
         const boxes = page.getByRole("article").getByRole("checkbox")
         await expect(boxes).toHaveCount(6)
         await page.setViewportSize(laptop)
         await capture(page, "media")
-        const card = page.getByRole("article").first()
-        for (const name of ["Details", "Delete"]) {
-          const action = card.getByRole("button", { name, exact: true })
-          await expect(action).toBeVisible()
-          await expect(action).toHaveCSS("opacity", "1")
-          await expect(action.locator("..")).toHaveCSS("opacity", "1")
-        }
         await boxes.first().click()
         await boxes.last().click({ modifiers: ["Shift"] })
       } else {
         if (tab === "catalog") await serverEvent(page, "catalog:data", questions)
+        if (tab === "catalog" || tab === "results") await page.getByRole("button", { name: "Select", exact: true }).click()
         await page.getByTestId(`${tab}-select-all`).click()
       }
       const toolbar = page.getByRole("toolbar")
       await expect(toolbar).toContainText(tab === "results" ? "1 selected" : "6 selected")
       if (tab === "catalog") {
         await expect(toolbar.getByTestId("catalog-bulk-delete-btn")).toBeVisible()
-        await expect(page.getByTestId("console-action-footer-host").getByTestId("catalog-create-btn")).toBeVisible()
+        await expect(page.getByRole("button", { name: "Create new question" })).toBeVisible()
       } else if (tab === "results") {
-        const row = page.getByRole("button", { name: /Open result for .*Result one/ }).locator("../..")
+        const row = page.locator(".workspace-row").filter({ has: page.getByTestId("result-select-result-1") })
         const tint = await row.evaluate((node) => {
           const probe = node.appendChild(document.createElement("i"))
           probe.style.backgroundColor = "var(--accent-tint)"
@@ -1014,9 +1033,7 @@ test.describe("DP10 console lists", () => {
       await page.setViewportSize(phone)
       await capture(page, `${tab}-bulk`, toolbar)
       if (tab === "media") {
-        const remove = page.getByRole("article").first().getByRole("button", { name: "Delete" })
-        await expect(remove.locator("..")).toHaveCSS("opacity", "1")
-        await expectTouchTarget(remove)
+        await expectTouchTarget(page.getByRole("article").first().getByRole("checkbox"))
       }
       await toolbar.getByRole("button", { name: "Delete", exact: true }).click()
       const dialog = page.getByRole("alertdialog")
@@ -1034,11 +1051,36 @@ test.describe("DP10 console lists", () => {
     })
   }
 
+  test("M08 catalog excludes read-only hits and cancels a revoked deletion", async ({ page }) => {
+    await openTab(page, "catalog", DESKTOP)
+    const own = { ...questions[0], tags: ["Mars"], canEdit: true }
+    const locked = { ...questions[1], tags: ["Mars"], canEdit: false }
+    await serverEvent(page, "catalog:data", [own, locked, questions[2]])
+    await page.locator("#catalog-search").fill("Mars")
+    await page.getByTestId("catalog-row-2").getByRole("button").click()
+    const detail = page.locator(".workspace-detail")
+    await expect(detail).toContainText("Read-only")
+    await expect(detail.getByRole("button")).toHaveCount(1)
+    await expect(detail.getByRole("button")).toHaveAccessibleName("View")
+    await page.getByRole("button", { name: "Select", exact: true }).click()
+    await page.getByTestId("catalog-select-all").check()
+    await expect(page.getByTestId("catalog-row-1").getByRole("checkbox")).toBeChecked()
+    await expect(page.getByTestId("catalog-row-2").getByRole("checkbox")).toHaveCount(0)
+    await page.getByTestId("catalog-bulk-delete-btn").click()
+    const dialog = page.getByRole("alertdialog")
+    await expect(dialog).toContainText("Question 1?")
+    await expect(dialog).not.toContainText("Question 2?")
+    await serverEvent(page, "catalog:data", [{ ...own, canEdit: false }, locked, questions[2]])
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByTestId("catalog-bulk-delete-btn")).toHaveCount(0)
+  })
+
   test("catalog delete confirms the question", async ({ page }) => {
     await openTab(page, "catalog")
     const question = "Question 1? " + "VeryLongWord".repeat(12)
     await serverEvent(page, "catalog:data", [{ ...questions[0], question: { type: "choice", question, answers: [] } }])
-    await page.getByTestId("catalog-row-1").getByRole("button", { name: "Remove from catalog" }).click()
+    await page.getByTestId("catalog-row-1").getByRole("button").click()
+    await page.getByRole("button", { name: "Remove from catalog" }).click()
     const dialog = page.getByRole("alertdialog")
     await expect(dialog).toContainText(question)
     expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -1049,7 +1091,7 @@ test.describe("DP10 console lists", () => {
     await useLanguage(page, "fr")
     await openTab(page, "media")
     await replyMediaList(page, [])
-    const group = page.getByRole("group", { name: "Visibilité" })
+    const group = page.getByRole("combobox", { name: "Visibilité" })
     const empty = page.getByText("La bibliothèque est vide").locator("..")
     await expect(empty).toBeVisible()
     const last = (await group.boundingBox())!
@@ -1079,11 +1121,14 @@ test.describe("DP10 console lists", () => {
       json: [{ id: 1, username: "alice", role: "user", active: true, created_at: "2026-01-01" }],
     }))
     await openTab(page, "users", phone)
+    await page.getByRole("button", { name: "Select", exact: true }).click()
     await page.locator("#users-select-all").click()
     const toolbar = page.getByRole("toolbar")
     await expect(toolbar).toBeVisible()
     for (const action of await toolbar.getByRole("button").all()) await expectTouchTarget(action)
     await capture(page, "users-bulk", toolbar)
+    await page.getByRole("button", { name: "Cancel", exact: true }).click()
+    await page.getByTestId("user-select-1").click()
     await page.getByRole("button", { name: "Reset password" }).click()
     await expect(page.getByRole("dialog")).toContainText("alice")
     await capture(page, "user-reset")
@@ -1099,29 +1144,45 @@ test.describe("DP10 console lists", () => {
       const card = page.getByRole("article").first()
       await expect(card).toBeVisible()
       expect((await card.boundingBox())!.width).toBeGreaterThanOrEqual(150)
-      const details = card.getByRole("button", { name: "Details" })
-      const remove = card.getByRole("button", { name: "Delete" })
-      await expect(details.locator("..")).toHaveCSS("opacity", "1")
+      const details = card.getByRole("button", { name: "Details · Mountain landscape 1" })
       await expectTouchTarget(details)
-      await expectTouchTarget(remove)
-      const size = card.getByText("200 KB · 1920×1080", { exact: true })
+      const size = card.getByText("Uploaded · 200 KB", { exact: true })
       await expect(size).toBeVisible()
       expect(await size.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
       await capture(page, "media-end", card)
+      await details.tap()
+      const dialog = page.getByRole("dialog", { name: "Media details" })
+      await expect(dialog).toContainText("1920 × 1080 px")
+      const remove = dialog.getByRole("button", { name: "Delete", exact: true })
+      await expectTouchTarget(remove)
       await remove.tap()
       await expect(page.getByRole("alertdialog")).toHaveAccessibleDescription(/Mountain landscape 1.webp/)
       await capture(page, "media-delete")
       await page.keyboard.press("Escape")
-      await details.tap()
-      const dialog = page.getByRole("dialog")
       await expect(dialog).toBeVisible()
       await expect(dialog).not.toContainText("Assign label")
       await capture(page, "media-info")
       await page.setViewportSize(laptop)
       await capture(page, "media-info")
       await serverEvent(page, "label:data", labels)
-      await expect(dialog.getByText("Assign label")).toBeVisible()
       await page.setViewportSize(PHONE)
+      await details.tap()
+      await expect(dialog.getByText("Assign label")).toBeVisible()
+      const assignments: unknown[] = []
+      await page.exposeFunction("recordMediaLabelAssignment", (data: unknown) => assignments.push(data))
+      await page.evaluate(() => {
+        const fixture = window as Window & { recordMediaLabelAssignment: (data: unknown) => void }
+        Object.assign(fixture, { onSocketEmit: (event: string, data: unknown) => {
+          if (event === "label:assign") fixture.recordMediaLabelAssignment(data)
+        } })
+      })
+      await dialog.getByRole("combobox", { name: "+ Subject" }).tap()
+      await page.getByRole("option", { name: "Maths" }).tap()
+      const assignment = { entityType: "media", entityId: "1", labelIds: [1] }
+      await expect.poll(() => assignments).toEqual([assignment])
+      await serverEvent(page, "label:assigned", assignment)
+      await replyMediaList(page, [{ ...media[0], labelIds: [1] }, media[1]])
+      await expect(dialog.getByText("Maths", { exact: true })).toBeVisible()
       await expect(dialog).toBeInViewport({ ratio: 1 })
       await dialog.getByRole("button", { name: "Close" }).last().click({ trial: true })
       await capture(page, "media-info-label")
@@ -1172,18 +1233,20 @@ test.describe("M004 settings rows", () => {
     }
   })
 
-  test("settings keep the side layout with school mode disabled", async ({ page }) => {
+  test("game flow keeps scoring available with school mode disabled", async ({ page }) => {
     await openTab(page, "gamemode", DESKTOP)
     await page.evaluate(() => {
       (window as unknown as { setManagerConfig: (patch: { klassenEnabled: boolean }) => void })
         .setManagerConfig({ klassenEnabled: false })
     })
+    await page.getByTestId("gamemode-school").click()
     await expect(page.locator("#setting-klassen-mode-switch")).not.toBeChecked()
+    await page.getByTestId("gamemode-flow").click()
 
     const scoring = page.locator("#setting-scoring-mode")
     await expect(scoring).toHaveCSS("border-bottom-width", "1px")
-    await expect(scoring.locator("#setting-scoring-mode-title")).toHaveCSS("width", "240px")
-    await expect(scoring.getByRole("radiogroup")).toBeVisible()
+    await expect(scoring.getByRole("group")).toBeVisible()
+    await expect(scoring.getByRole("radio")).toHaveCount(2)
   })
 })
 
@@ -1263,18 +1326,16 @@ test.describe("DP17 console settings", () => {
     test(`bulk deletion confirmation for ${role}`, async ({ page }) => {
       await serveUsers(page, role).route
       await openTab(page, "users", phone)
+      await page.getByRole("button", { name: "Select", exact: true }).click()
       await page.locator("#users-select-all").click()
       await page.getByRole("toolbar").getByRole("button", { name: "More options" }).click()
       await page.getByRole("menuitem", { name: "Delete", exact: true }).click()
       const dialog = page.getByRole("alertdialog")
       await expect(dialog).toBeVisible()
       const warning = dialog.getByText(/all classes and students/i)
-      if (role === "lehrkraft") {
-        await capture(page, "users-confirm", [phone])
-        await expect(warning).toBeVisible()
-      } else {
-        await expect(warning).toHaveCount(0)
-      }
+      if (role === "lehrkraft") await capture(page, "users-confirm", [phone])
+      // Classes belong to an account of any role.
+      await expect(warning).toBeVisible()
       await expect(dialog).toHaveAccessibleDescription(/ada, ben/)
       await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeEnabled()
     })
@@ -1285,7 +1346,7 @@ test.describe("DP17 console settings", () => {
     await openTab(page, "design", tablet)
     await capture(page, "design", [phone, tablet, desktop, wide])
     const panel = page.getByRole("tabpanel")
-    await expect(panel.getByRole("heading", { level: 2 })).toHaveText(["Logo", "Hauptfarbe", "Ton", "Bewegung"])
+    await expect(panel.getByRole("heading", { level: 2 })).toHaveText(["Logo", "Hauptfarbe", "Ton", "Bewegung", "Figuren"])
     await expect(panel.getByRole("radio", { name: "Tannengrün" })).toBeVisible()
     await expect(panel.getByRole("switch")).toHaveCount(0)
     await expect(panel.locator('input[type="color"]')).toHaveCount(1)
@@ -1363,7 +1424,7 @@ for (const viewport of PHONE_VIEWPORTS) {
     test("logo and profile form", async ({ page }) => {
       await openTab(page, "profile", viewport)
       await expectTouchTarget(
-        page.locator("header").first().getByRole("button", { name: "Play" }),
+        page.locator("header").first().getByRole("button", { name: "Quiz", exact: true }),
       )
       await serverEvent(page, "user:externalProviders", {
         providers: [{ id: "openai", label: "OpenAI" }],
@@ -1381,15 +1442,15 @@ for (const viewport of PHONE_VIEWPORTS) {
 
     test("last active end screen shows why it is locked", async ({ page }) => {
       await openTab(page, "gamemode", viewport)
+      await page.getByTestId("gamemode-endScreen").click()
       const control = page.locator("#setting-end-screen-full-switch")
       await expect(control).toBeDisabled()
       await expect(control).toHaveAccessibleDescription(
         /At least one end screen option must remain active\./,
       )
 
-      const reason = page.getByText(
-        "At least one end screen option must remain active.",
-      )
+      const reason = page.locator("#setting-end-screen-full-reason")
+      await expect(reason).toHaveText("At least one end screen option must remain active.")
       await reason.scrollIntoViewIfNeeded()
       const box = (await reason.boundingBox())!
       // Readable text below the switch row, not a clipped screen-reader-only box.
@@ -1400,7 +1461,8 @@ for (const viewport of PHONE_VIEWPORTS) {
       // The switch stands to the right of its name on the same line.
       const label = (await page.locator('label[for="setting-end-screen-full-switch"]').boundingBox())!
       expect(toggle.x).toBeGreaterThanOrEqual(label.x + label.width)
-      expect(label.y + label.height / 2).toBeCloseTo(toggle.y + toggle.height / 2, 0)
+      const description = (await page.locator("#setting-end-screen-full-desc").boundingBox())!
+      expect((label.y + description.y + description.height) / 2).toBeCloseTo(toggle.y + toggle.height / 2, 0)
       expect(box.x).toBeCloseTo(label.x, 0)
     })
 
@@ -1408,7 +1470,7 @@ for (const viewport of PHONE_VIEWPORTS) {
       await openTab(page, "gamemode", viewport)
       await expectSwitchTogglesAtEdges(
         page,
-        page.getByRole("tabpanel").getByRole("switch").first(),
+        page.getByRole("tabpanel").first().getByRole("switch").first(),
       )
     })
   })

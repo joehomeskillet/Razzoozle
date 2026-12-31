@@ -11,8 +11,17 @@ const ui = vi.hoisted(() => ({
   entries: [] as Submission[], editor: undefined as Submission | undefined, quizz: [{ id: "q1", subject: "Geography" }],
 }))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
-vi.mock("react-i18next", async () => (await import("../testHarness")).i18n)
+vi.mock("react-i18next", async () => {
+  const { i18n } = await import("../testHarness")
+  return { useTranslation: () => ({ ...i18n.useTranslation(), i18n: { language: "en" } }) }
+})
 vi.mock("react-hot-toast", async () => ({ default: (await import("../testHarness")).toast }))
+vi.mock("../../console/workspace", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../console/workspace")>(),
+  WorkspaceSplit: ({ children, detail }: { children: (_open: () => void) => ReactNode; detail: ReactNode }) =>
+    <>{children(() => undefined)}{detail}</>,
+  WorkspaceList: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({
     submissions: ui.entries.map((s) => ({ ...s, version: s.version + 1, question: s.question.question })),
@@ -81,7 +90,7 @@ const open = async (count: number) => {
   const create = document.createElement.bind(document)
   document.createElement = ((tag: string) => Object.assign(create(tag), { focus: vi.fn() })) as typeof document.createElement
   for (const node of walk(root)) Object.assign(node, { focus: vi.fn() })
-  Object.assign(document, { getElementById: () => null })
+  Object.assign(document, { getElementById: () => null, querySelector: () => null })
   vi.stubGlobal("HTMLElement", root.constructor)
   await reply(manager.SUBMISSIONS_DATA, ui.entries)
 }
@@ -183,6 +192,7 @@ it("reports list failures and reports an acknowledged refusal only once", async 
 
 it("reloads the full list once for a batch even when the last config follows the acknowledgement", async () => {
   await open(2)
+  await click("submission-select-mode")
   await act(async () => control("submissions-select-all").props.onChange?.())
   await click("pick-quiz")
   await click("submission-approve")
@@ -202,6 +212,7 @@ it("reloads the full list once for a batch even when the last config follows the
 
 it("continues bulk approval after a failure and names the failed proposal", async () => {
   await open(3)
+  await click("submission-select-mode")
   for (const id of ["s2", "s0", "s1"]) {
     await act(async () => control("submission-select-" + id).props.onChange?.())
   }

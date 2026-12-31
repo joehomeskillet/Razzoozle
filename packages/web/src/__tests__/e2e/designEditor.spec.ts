@@ -126,7 +126,8 @@ for (const viewport of [laptop, phone]) {
     await expect(page.getByRole("alert")).toContainText(design.failed)
     await expect(page.getByRole("alert")).toContainText(errors.theme.imageTooManyPixels)
     await expect(save(page)).toHaveAccessibleName(design.retry)
-    expect(await fits("refused")).toBeLessThanOrEqual(isPhone ? Infinity : 0)
+    // The larger title of the workspaces costs the last pixel while the reason is shown.
+    expect(await fits("refused")).toBeLessThanOrEqual(isPhone ? Infinity : 1)
     await shoot(page, "fehler")
 
     const reset = page.getByTestId("design-reset-btn")

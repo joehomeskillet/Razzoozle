@@ -31,5 +31,6 @@ it("formatMoment nennt Wochentag, Datum und Uhrzeit", () => {
   expect(formatMoment(new Date(2026, 11, 28, 14, 53).getTime(), "de")).toBe(
     "Montag, 28. Dezember 2026, 14:53",
   )
+  expect(formatMoment(new Date(2026, 11, 28, 14, 53).getTime(), "de", "short")).toBe("28. Dez. 2026, 14:53")
   expect(formatMoment("not-a-date", "de")).toBe("")
 })

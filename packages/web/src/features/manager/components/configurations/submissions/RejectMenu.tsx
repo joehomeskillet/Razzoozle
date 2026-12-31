@@ -2,7 +2,7 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu"
 import Button from "@razzoozle/web/components/Button"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import { ChevronDown } from "lucide-react"
-import { useId, useRef, useState } from "react"
+import { useCallback, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 const rejectionReasons = ["duplicate", "unclear", "wrongSolution", "doesNotFit"] as const
@@ -27,6 +27,12 @@ export function RejectMenu(props: Props) {
   const titleId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const openingDialog = useRef(false)
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null)
+  const attachTrigger = useCallback((button: HTMLButtonElement | null) => {
+    trigger.current = button
+    // Keep the non-modal menu inside the mobile sheet's focus trap.
+    if (button) setPortalContainer(button.closest<HTMLElement>(".workspace-detail"))
+  }, [])
   const [reason, setReason] = useState("custom" in props && props.custom ? "" : undefined)
   const trimmed = reason?.trim() ?? ""
   const valid = !!trimmed && Array.from(trimmed).length <= 500 && !trimmed.includes("\0")
@@ -40,14 +46,15 @@ export function RejectMenu(props: Props) {
         }
       }}>
         <Dropdown.Trigger asChild>
-          <Button ref={trigger} type="button" variant="secondary" disabled={disabled}>
+          <Button ref={attachTrigger} type="button" variant="ghost" disabled={disabled}
+            className="rounded-sm text-status-offline-text underline decoration-2 underline-offset-4">
             {props.label}<ChevronDown aria-hidden />
           </Button>
         </Dropdown.Trigger>
-        <Dropdown.Portal>
+        <Dropdown.Portal container={portalContainer}>
           <Dropdown.Content
             align="end" sideOffset={4}
-            className="console-shell z-40 max-w-64 rounded-theme border border-line bg-surface p-1"
+            className="console-shell workspace z-40 max-w-64 rounded-sm border-2 border-ink-subtle bg-surface p-1"
             onCloseAutoFocus={(event) => {
               if (openingDialog.current) event.preventDefault()
             }}
@@ -119,7 +126,7 @@ export function RejectMenu(props: Props) {
         <p id={titleId + "-private"} className="text-sm text-ink-subtle">{t("manager:submissions.rejectPrivate")}</p>
         <div className="mt-2 flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" onClick={cancel}>{t("common:cancel")}</Button>
-          <Button type="submit" disabled={disabled || !valid}>{t("manager:submissions.reject")}</Button>
+          <Button type="submit" variant="danger" disabled={disabled || !valid}>{t("manager:submissions.reject")}</Button>
         </div>
       </form>}
     </DialogPanel>

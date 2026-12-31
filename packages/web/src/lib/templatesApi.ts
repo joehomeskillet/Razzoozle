@@ -16,12 +16,14 @@ export type TemplateMeta = {
 
 /** Full template with questions, returned by GET /api/templates/:id */
 export type TemplateFull = TemplateMeta & {
+  cover?: string
   questions: Question[]
   etag?: string
 }
 
 /** Body for POST /api/templates and PUT /api/templates/:id (without fromQuizId) */
 export type TemplateWriteBody = {
+  cover?: string | null
   name: string
   category: string
   description: string

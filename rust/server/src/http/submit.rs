@@ -724,6 +724,7 @@ mod tests {
             "Moderation",
             json!([]),
             None,
+            None,
             Some(owner),
         )
         .await

@@ -41,7 +41,7 @@ export const Route = createFileRoute("/manager/config/$tab")({
   // validate $tab: known-but-disallowed keys redirect to the first allowed tab.
   // Unregistered keys still match — no 404 — so future
   // plugin tabs (#217) can land without a hard route registry.
-  beforeLoad: async ({ params }) => {
+  beforeLoad: async ({ params, search }) => {
     const { BUILTIN_TAB_RULES, isTabAllowed, resolveDefaultManagerTab, oldToNewTabKeyMap } =
       await import("@razzoozle/web/features/manager/components/configurations/tabRules")
     const { role, config } = useManagerStore.getState()
@@ -53,7 +53,7 @@ export const Route = createFileRoute("/manager/config/$tab")({
       throw redirect({
         to: "/manager/config/$tab",
         params: { tab: newTab },
-        search: true,
+        search: newTab === "play" ? { ...validateConsoleSearch(search), again: undefined } : true,
         replace: true,
       })
     }

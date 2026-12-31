@@ -368,7 +368,7 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
 
     await test.step("catalog editor: vokabelliste excluded", async () => {
       await page.getByRole("tab", { name: "Katalog", exact: true }).click()
-      await page.getByTestId("catalog-create-btn").click()
+      await page.getByRole("button", { name: "Neue Frage anlegen", exact: true }).click()
       const form = page.getByRole("dialog", { name: "Neue Katalogfrage" })
       await expect(form.getByTestId("question-type-trigger")).toBeVisible()
       await openTypePicker(page)
@@ -382,8 +382,7 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     })
 
     await test.step("manager editor: vokabelliste present", async () => {
-      await page.getByRole("button", { name: "Verwaltung", exact: true }).click()
-      await page.getByRole("menuitem", { name: "Quiz", exact: true }).click()
+      await page.getByRole("tab", { name: "Quiz", exact: true }).click()
       await page.getByTestId("quizz-create-btn").click()
       await openTypePicker(page)
       const vokOption = page.getByTestId("question-type-option-vokabelliste")

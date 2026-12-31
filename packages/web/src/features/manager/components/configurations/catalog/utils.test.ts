@@ -1,5 +1,21 @@
+import { createInstance } from "i18next"
 import { describe, expect, it } from "vitest"
-import { parseTags, prepareCatalogQuestion } from "./utils"
+import { catalogAnswers, parseTags, prepareCatalogQuestion } from "./utils"
+
+it("marks solutions by type, including all accepted answers and no poll options", () => {
+  const { t } = createInstance()
+  const question = { question: "Planet?", answers: ["Mars", "Sonne", "Erde"], solutions: [0, 2], time: 20, cooldown: 5 }
+  expect(catalogAnswers({ ...question, type: "multiple-select" }, t).map(a => a.correct)).toEqual([true, false, true])
+  expect(catalogAnswers({ ...question, type: "poll" }, t).some(a => a.correct)).toBe(false)
+  const slots = [{ options: ["Mars", "Erde"], correctIndex: 1 }]
+  const blank = { ...question, type: "fill-blank" as const, slots }
+  expect(catalogAnswers(blank, t)).toEqual([{ text: "Erde", correct: true }])
+  expect(catalogAnswers({ ...blank, segments: ["Die ", "."] }, t)).toEqual([{ text: "Die Erde.", correct: true }])
+  expect(catalogAnswers({ ...question, type: "slider", correct: 7, unit: "km" }, t)).toEqual([{ text: "7 km", correct: true }])
+  expect(catalogAnswers({ ...question, type: "type-answer", acceptedAnswers: ["Mars", "Erde"] }, t)).toEqual([
+    { text: "Mars", correct: true }, { text: "Erde", correct: true },
+  ])
+})
 
 it("keeps the first occurrence of each trimmed, case-sensitive tag", () => {
   expect(parseTags(" Winter, Schnee, Winter ,, winter, Schnee ")).toEqual([

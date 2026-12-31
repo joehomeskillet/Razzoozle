@@ -18,7 +18,6 @@ export type TabRule = {
 // Built-in tabs in navigation and fallback order.
 export const BUILTIN_TAB_RULES = [
   { key: "play" },
-  { key: "quiz" },
   { key: "catalog" },
   { key: "classes", gated: "klassenEnabled" },
   { key: "students", gated: "klassenEnabled" },
@@ -69,7 +68,8 @@ export const oldToNewTabKeyMap: Record<string, string> = {
   klassen: "classes",
   schueler: "students",
   ki: "ai",
-  quizz: "quiz",
+  quiz: "play",
+  quizz: "play",
 }
 
 /**

@@ -202,6 +202,7 @@ mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.selected_modes.experience_mode = Some(mode);

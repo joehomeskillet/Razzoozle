@@ -1823,6 +1823,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn quiz_cover_roundtrips_and_older_snapshots_stay_automatic() {
+        let mut quiz = crate::state::QuizFixture::load().unwrap();
+        quiz.cover = Some("rz:music".into());
+        let game = Game::new(
+            "game-1".into(),
+            "123456".into(),
+            "mgr".into(),
+            "quiz".into(),
+            quiz,
+        );
+        let mut snapshot = game_to_snapshot(&game);
+        let restored = game_from_snapshot(&snapshot).unwrap();
+        assert_eq!(restored.engine.quiz.cover.as_deref(), Some("rz:music"));
+        snapshot["quizz"].as_object_mut().unwrap().remove("cover");
+        let legacy = game_from_snapshot(&snapshot).unwrap();
+        assert!(game_to_snapshot(&legacy)["quizz"].get("cover").is_none());
+    }
+
+    #[test]
     fn partial_recap_roundtrips_and_accepts_the_older_snapshot_shape() {
         let mut game = Game::new(
             "game-1".into(),
@@ -2735,6 +2754,7 @@ mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
@@ -2817,6 +2837,7 @@ mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
@@ -2876,6 +2897,7 @@ mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
@@ -2910,6 +2932,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let mut game = Game::new(
             "game-revision-rt".to_string(),
@@ -2954,6 +2977,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let mut game = Game::new(
             "game-seed-rt".to_string(),
@@ -3002,6 +3026,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let mut game = Game::new(
             "game-season-rt".to_string(),
@@ -3067,6 +3092,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let mut game = Game::new(
             "game-fx-rt".to_string(),
@@ -3142,6 +3168,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let mut game = Game::new(
             "game-exp-rt".to_string(),
@@ -3211,6 +3238,7 @@ mod tests {
                     questions: vec![],
                     archived: None,
                     theme_id: None,
+                    cover: None,
                 },
             );
             game.selected_modes.experience_mode = Some(mode);

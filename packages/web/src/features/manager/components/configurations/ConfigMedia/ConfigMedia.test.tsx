@@ -1,5 +1,3 @@
-// WP-B: ConfigMedia Footer-Migration Test
-// Tests ActionFooterCompact migration and uploading state management.
 // Node env (SSR): renderToStaticMarkup + mocked portal & i18n.
 
 import { renderToStaticMarkup } from "react-dom/server"
@@ -18,7 +16,7 @@ vi.mock("@radix-ui/react-dialog", async (importOriginal) => {
 })
 
 it("labels an uploaded image by source without calling its storage bucket generated", () => {
-  const html = renderToStaticMarkup(<MediaInfoDialog open onOpenChange={() => {}} item={{
+  const html = renderToStaticMarkup(<MediaInfoDialog open onOpenChange={() => {}} onLabelsChange={() => {}} item={{
     id: "photo", filename: "photo.webp", url: "/media/generated/photo.webp",
     category: "generated", source: "upload", type: "image", size: 2048,
     uploadedAt: "2026-01-01T00:00:00Z",
@@ -27,28 +25,30 @@ it("labels an uploaded image by source without calling its storage bucket genera
   expect(html).not.toContain("manager:media.category.generated")
 })
 
-it("Fenster ist breit und stellt das Bild neben die Angaben", () => {
-  const html = renderToStaticMarkup(<MediaInfoDialog open onOpenChange={() => {}} item={{
+it("shows visibility, dimensions and a labelled preview for a shared file", () => {
+  const html = renderToStaticMarkup(<MediaInfoDialog open onOpenChange={() => {}} onLabelsChange={() => {}} item={{
     id: "photo", filename: "mass-hoch-76b9beec.webp", url: "/media/questions/mass-hoch-76b9beec.webp",
     category: "questions", source: "upload", type: "image", size: 2048,
-    uploadedAt: "2026-01-01T00:00:00Z",
+    uploadedAt: "2026-01-01T00:00:00Z", width: 1600, height: 900, visibility: "global",
   }} />)
   expect(html).toContain("dialog-l")
-  expect(html).toContain("sm:grid-cols-2")
-  expect(html).toContain(">mass-hoch<")
+  expect(html).toContain("manager:media.scope.global")
+  expect(html).toContain("1600 × 900 px")
+  expect(html).toContain('alt="mass-hoch"')
 })
 
 it("names snapshot and design uses and groups hidden references without details", () => {
-  const usage = ["assignment", "design", "restricted", "restricted"].map((kind) => ({
+  const usage = ["assignment", "design", "cover", "restricted", "restricted"].map((kind) => ({
     kind, quizId: "", quizTitle: kind === "restricted" ? "Private" : "Map", questionIndex: 0, questionLabel: "",
   }))
-  const html = renderToStaticMarkup(<MediaInfoDialog open onOpenChange={() => {}} item={{
+  const html = renderToStaticMarkup(<MediaInfoDialog open onOpenChange={() => {}} onLabelsChange={() => {}} item={{
     id: "map", filename: "map.webp", url: "/media/questions/map.webp", usage,
     category: "questions", source: "upload", type: "image", size: 2048,
     uploadedAt: "2026-01-01T00:00:00Z",
   }} />)
   expect(html).toContain("manager:assignments.listTitle")
   expect(html).toContain("manager:tabs.design")
+  expect(html).toContain("quizz:cover.title")
   expect(html.split("manager:media.usage.restricted")).toHaveLength(2)
   expect(html).not.toContain("Private")
 })
@@ -69,20 +69,6 @@ vi.mock("react-i18next", () => ({
       options?.defaultValue ?? key,
   }),
 }))
-
-// Mock ActionFooterHost context to provide a stub host target.
-vi.mock(
-  "@razzoozle/web/features/manager/contexts/action-footer-host-context",
-  () => ({
-    useActionFooterHostOptional: () => ({
-      target: {} as HTMLElement,
-      register: vi.fn(() => () => undefined),
-      registrationCount: 1,
-      setTarget: vi.fn(),
-      variant: "compact",
-    }),
-  }),
-)
 
 // Mock socket context.
 vi.mock(
@@ -137,19 +123,6 @@ vi.mock("./useMediaDragDrop", () => ({
   }),
 }))
 
-// Mock useMediaSelection.
-vi.mock("./useMediaSelection", () => ({
-  useMediaSelection: () => ({
-    bulkDeleteOpen: false,
-    clearSelection: vi.fn(),
-    handleBulkDelete: vi.fn(),
-    handleCardSelect: vi.fn(),
-    selected: new Set(),
-    selectionActive: false,
-    setBulkDeleteOpen: vi.fn(),
-  }),
-}))
-
 // Mock child components.
 vi.mock("./MediaCard", () => ({
   default: () => null,
@@ -157,26 +130,6 @@ vi.mock("./MediaCard", () => ({
 
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   default: () => null,
-}))
-
-vi.mock("@razzoozle/web/components/Button", () => ({
-  default: ({
-    children,
-    ...props
-  }: {
-    children: React.ReactNode
-    [key: string]: unknown
-  }) => <button {...props}>{children}</button>,
-}))
-
-vi.mock("@razzoozle/web/components/manager/FilterGroup", () => ({
-  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}))
-
-vi.mock("@razzoozle/web/components/manager/FilterPill", () => ({
-  default: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
 }))
 
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({
@@ -222,32 +175,13 @@ vi.mock("clsx", () => ({
       .join(" "),
 }))
 
-describe("ConfigMedia — Footer Migration (WP-B)", () => {
-  it("renders ActionFooterCompact with media-upload action", () => {
+describe("ConfigMedia — workspace", () => {
+  it("places one upload action in the header", () => {
     const html = renderToStaticMarkup(<ConfigMedia />)
-    // Check for ActionFooterCompact presence.
-    expect(html).toContain('data-testid="action-footer-compact"')
-    expect(html).toContain('data-testid="media-upload-btn"')
-  })
-
-  it("has media upload action with Upload icon and primary intent", () => {
-    const html = renderToStaticMarkup(<ConfigMedia />)
-    // ActionFooterCompact renders the media-upload button with iconName.
-    expect(html).toMatch(/manager:media\.upload/)
-  })
-
-  it("PageHeader has no upload button in action prop", () => {
-    const html = renderToStaticMarkup(<ConfigMedia />)
-    // Regression check: PageHeader should NOT have an action prop with a button.
-    const pageHeaderMatch = /<div[^>]*data-testid="page-header"[^>]*>[\s\S]*?<\/div>/.exec(html)
-    expect(pageHeaderMatch).toBeTruthy()
-    if (pageHeaderMatch) {
-      const pageHeaderHtml = pageHeaderMatch[0]
-      // Should not contain nested action div (which would indicate old pattern).
-      expect(pageHeaderHtml).not.toContain(
-        'data-testid="page-header-action"',
-      )
-    }
+    expect(html).toContain('data-testid="page-header-action"')
+    expect(html.split('data-testid="media-upload-btn"')).toHaveLength(2)
+    expect(html).toContain("manager:media.upload")
+    expect(html).not.toContain('data-testid="action-footer-compact"')
   })
 
   it("includes hidden file input for upload picker", () => {
@@ -257,14 +191,6 @@ describe("ConfigMedia — Footer Migration (WP-B)", () => {
     expect(html).not.toContain("video/*")
     expect(html).toMatch(/multiple/)
     expect(html).toMatch(/class="hidden"/)
-  })
-
-  it("renders with correct structure (root div, footer at end)", () => {
-    const html = renderToStaticMarkup(<ConfigMedia />)
-    // Should have root div with DnD classes.
-    expect(html).toMatch(/class="relative flex min-h-0 flex-1 flex-col"/)
-    // ActionFooterCompact should be rendered (via portal, which is mocked inline).
-    expect(html).toContain('data-testid="action-footer-compact"')
   })
 
   it("uses mapped token classes (no hardcoded hex)", () => {

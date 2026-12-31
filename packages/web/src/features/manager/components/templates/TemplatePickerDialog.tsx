@@ -28,6 +28,7 @@ export interface TemplatePickerDialogProps {
   hidden?: boolean
   reloadVersion?: number
   onOpenChange: (open: boolean) => void
+  onCloseAutoFocus?: (event: Event) => void
   onRename: (template: TemplateMeta) => void
   onCreate: () => void
 }
@@ -37,6 +38,7 @@ const TemplatePickerDialog = ({
   hidden,
   reloadVersion,
   onOpenChange,
+  onCloseAutoFocus,
   onRename,
   onCreate,
 }: TemplatePickerDialogProps) => {
@@ -222,6 +224,7 @@ const TemplatePickerDialog = ({
       <DialogPanel
         open={open && !hidden && !templateToUse}
         onOpenChange={onOpenChange}
+        onCloseAutoFocus={hidden || templateToUse ? undefined : onCloseAutoFocus}
         titleId="template-picker-title"
         title={t("manager:templates.dialogTitle")}
         size="xl"

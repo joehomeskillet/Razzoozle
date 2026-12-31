@@ -318,7 +318,7 @@ for (const [width, height] of [[320, 568], [390, 844], [1366, 768]]) {
     await button(page, "Nochmals versuchen").click()
     await expect(page.getByText("Noch keine Aufträge")).toBeVisible()
     await capture("empty")
-    await button(page, "Zum Tab Spielen").click()
+    await button(page, "Zur Seite Quiz").click()
     await expect(page.locator("body")).toHaveAttribute("data-tab", "play")
     await button(page, "Spiele").click()
     await expect(page.getByText("Noch keine Ergebnisse")).toBeVisible()

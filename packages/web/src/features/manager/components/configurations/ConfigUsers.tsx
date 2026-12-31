@@ -1,15 +1,13 @@
 import { hasMinPasswordLength } from "@razzoozle/common/validators/auth"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import PageHeader from "@razzoozle/web/components/manager/PageHeader"
-import { SelectionBar } from "@razzoozle/web/components/manager/SelectionBar"
-import { ActionFooterCompact } from "@razzoozle/web/components/ui"
+import Button from "@razzoozle/web/components/Button"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import {
   type FocusTriggerEvent,
   useDeleteFocus,
 } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
-import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
-import { Power, PowerOff, Trash2 } from "lucide-react"
+import { SelectionBar, useEntitySelection, WorkspacePage } from "../console/workspace"
+import { Plus, Power, PowerOff, SquareCheck, Trash2, X } from "lucide-react"
 import { type SyntheticEvent, useCallback, useEffect, useMemo, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -28,10 +26,13 @@ import UserManagementList from "./users/UserManagementList"
 import CreateUserDialog from "./users/CreateUserDialog"
 import ResetPasswordDialog from "./users/ResetPasswordDialog"
 
+const emptyUsers: ManagedUser[] = []
+
 const ConfigUsers = () => {
   const { t } = useTranslation()
   const currentUsername = useManagerStore((s) => s.username)
-  const [users, setUsers] = useState<ManagedUser[]>([])
+  const [loadedUsers, setUsers] = useState<ManagedUser[] | null>(null)
+  const users = loadedUsers ?? emptyUsers
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
 
@@ -43,6 +44,7 @@ const ConfigUsers = () => {
   // Create/Copy dialog
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [username, setUsername] = useState("")
+  const [usernameTaken, setUsernameTaken] = useState(false)
   const [password, setPassword] = useState("")
   const [role, setRole] = useState<"user" | "admin" | "lehrkraft">("user")
   const [creating, setCreating] = useState(false)
@@ -50,21 +52,22 @@ const ConfigUsers = () => {
 
   // Single Actions
   const [pendingId, setPendingId] = useState<number | null>(null)
-  const [resetUser, setResetUser] = useState<ManagedUser | null>(null)
+  const [resetId, setResetId] = useState<number | null>(null)
   const [resetNewPassword, setResetNewPassword] = useState("")
   const [resettingPassword, setResettingPassword] = useState(false)
-  const [pendingDelete, setPendingDelete] = useState<{
-    id: number
-    username: string
-    role: string
-  } | null>(null)
+  const [deleteId, setDeleteId] = useState<number | null>(null)
   const [deleting, setDeleting] = useState(false)
   const deleteFocus = useDeleteFocus("users-select-all", "users-heading")
 
   // Bulk actions
-  const [bulkAction, setBulkAction] = useState<"activate" | "deactivate" | "delete" | null>(null)
-  const [bulkConfirm, setBulkConfirm] = useState(false)
+  const [multiple, setMultiple] = useState(false)
+  const [bulk, setBulk] = useState<{
+    action: "activate" | "deactivate" | "delete"
+    ids: Set<number>
+  } | null>(null)
+  const bulkAction = bulk?.action
   const [bulkProcessing, setBulkProcessing] = useState(false)
+  const busy = creating || resettingPassword || deleting || bulkProcessing || pendingId !== null
 
   // Filtered list & selection hook
   const filteredUsers = useMemo(() => {
@@ -82,23 +85,29 @@ const ConfigUsers = () => {
     })
   }, [users, searchTerm, roleFilter, statusFilter])
 
-  const selection = useEntitySelection<number>(
-    filteredUsers.map((u) => u.id),
-    users.map((u) => u.id),
-  )
+  const resetUser = filteredUsers.find(user => user.id === resetId) ?? null
+  const pendingDelete = filteredUsers.find(user => user.id === deleteId && user.username !== currentUsername)
+  const eligible = (user: ManagedUser) => user.username !== currentUsername
+  const visibleIds = filteredUsers.filter(eligible).map(user => user.id)
+  const eligibleUsers = users.filter(eligible)
+  const selection = useEntitySelection(visibleIds, eligibleUsers.map(user => user.id))
+  const selectedUsers = eligibleUsers.filter(user => selection.selected.has(user.id))
+  const targets = bulk ? eligibleUsers.filter(user => bulk.ids.has(user.id)) : []
+  const canConfirm = bulk && !busy && !loading && !loadError && targets.length > 0 && targets.length === bulk.ids.size
+
+  const endSelection = () => {
+    setMultiple(false)
+    selection.clear()
+    document.getElementById("users-heading")?.focus()
+  }
 
   // Bulk confirm dialog: first five affected usernames + "and N more"
-  const bulkNamePreview = useMemo(() => {
-    const selectedUsers = users.filter((u) => selection.selected.has(u.id))
-    const names = selectedUsers.slice(0, 5).map((u) => u.username)
-    const extra = selectedUsers.length - names.length
-    if (extra > 0) {
-      return `${names.join(", ")} ${t("manager:bulk.andNMore", { count: extra })}`
-    }
-    return names.join(", ")
-  }, [users, selection.selected, t])
-  const bulkDeletesTeacher = bulkAction === "delete" && users.some(
-    (user) => user.role === "lehrkraft" && selection.selected.has(user.id),
+  const bulkNamePreview = targets.slice(0, 5).map(user => user.username).join(", ")
+  const hidden = bulk ? targets.length - visibleIds.filter(id => bulk.ids.has(id)).length : 0
+  const cascadeWarning = (
+    <span className="mt-3 block rounded-sm bg-status-pending-bg p-3 text-status-pending-text">
+      {t("manager:users.deleteConfirmCascade")}
+    </span>
   )
 
   const loadUsersData = useCallback(async () => {
@@ -121,6 +130,7 @@ const ConfigUsers = () => {
 
   const handleCreate = async (event: SyntheticEvent) => {
     event.preventDefault()
+    if (busy || (copySourceId !== null && !filteredUsers.some(user => user.id === copySourceId && eligible(user)))) return
 
     if (!username || !password) {
       toast.error(t("manager:users.invalidInput"))
@@ -136,7 +146,11 @@ const ConfigUsers = () => {
       const response = await createUserApi({ username, password, role })
 
       if (!response.ok) {
-        toast.error(t(response.status === 409 ? "manager:users.usernameTaken" : "manager:users.createFailed"))
+        if (response.status === 409) {
+          setUsernameTaken(true)
+        } else {
+          toast.error(t("manager:users.createFailed"))
+        }
         return
       }
 
@@ -155,6 +169,7 @@ const ConfigUsers = () => {
   }
 
   const handleToggleActive = async (user: ManagedUser, event?: FocusTriggerEvent) => {
+    if (busy || !eligible(user)) return
     const trigger = event?.currentTarget
     setPendingId(user.id)
     try {
@@ -164,8 +179,10 @@ const ConfigUsers = () => {
       }
 
       toast.success(user.active ? t("manager:users.disabled") : t("manager:users.enabled"))
-      // The list reload removes the row's menu button. Let the user keep any new focus.
-      if (trigger && document.activeElement === trigger) deleteFocus.focusList()
+      // Disabling the trigger can move focus to the body. Keep any new focus the user chose.
+      if (trigger && (document.activeElement === trigger || document.activeElement === document.body)) {
+        deleteFocus.focusList()
+      }
       await loadUsersData()
     } catch {
       toast.error(t("manager:users.toggleFailed"))
@@ -175,6 +192,7 @@ const ConfigUsers = () => {
   }
 
   const handleResetPassword = async (targetUser: ManagedUser) => {
+    if (busy || targetUser.id !== resetUser?.id) return
     if (!resetNewPassword) {
       toast.error(t("manager:users.passwordRequired"))
       return
@@ -193,7 +211,7 @@ const ConfigUsers = () => {
       }
 
       toast.success(t("manager:users.passwordReset"))
-      setResetUser(null)
+      setResetId(null)
       setResetNewPassword("")
       await loadUsersData()
     } catch {
@@ -204,7 +222,7 @@ const ConfigUsers = () => {
   }
 
   const handleDelete = async () => {
-    if (!pendingDelete || deleting) return
+    if (!pendingDelete || busy || loading || loadError) return
 
     deleteFocus.release()
     setDeleting(true)
@@ -216,7 +234,7 @@ const ConfigUsers = () => {
       }
 
       toast.success(t("manager:users.deleted", { name: pendingDelete.username }))
-      setPendingDelete(null)
+      setDeleteId(null)
       await loadUsersData()
     } catch {
       toast.error(t("manager:users.deleteFailed"))
@@ -226,12 +244,12 @@ const ConfigUsers = () => {
   }
 
   const handleBulkAction = async () => {
-    if (!bulkAction || selection.selected.size === 0) return
+    if (!canConfirm) return
 
     deleteFocus.release()
     setBulkProcessing(true)
     try {
-      const result = await bulkUserActionApi(bulkAction, Array.from(selection.selected))
+      const result = await bulkUserActionApi(bulk.action, [...bulk.ids])
 
       const parts: string[] = []
       if (result.succeeded.length > 0) {
@@ -246,15 +264,10 @@ const ConfigUsers = () => {
 
       const message = parts.length > 0 ? parts.join(", ") : t("manager:bulk.resultCompleted")
       const incomplete = result.skipped.length > 0 || result.failed.length > 0
-      if (incomplete) {
-        toast.error(message)
-        selection.deselect(result.succeeded)
-      } else {
-        toast.success(message)
-        selection.clear()
-        setBulkConfirm(false)
-        setBulkAction(null)
-      }
+      if (incomplete) toast.error(message)
+      else toast.success(message)
+      selection.deselect(result.succeeded)
+      setBulk(null)
       await loadUsersData()
     } catch {
       toast.error(t("manager:users.bulkFailed"))
@@ -272,6 +285,7 @@ const ConfigUsers = () => {
     }
 
     setCopySourceId(sourceUser.id)
+    setUsernameTaken(false)
     setUsername(`${sourceUser.username}-kopie`)
     setPassword("")
     setRole(sourceUser.role as "user" | "admin" | "lehrkraft")
@@ -279,6 +293,7 @@ const ConfigUsers = () => {
   }
 
   const handleOpenCreateDialog = () => {
+    setUsernameTaken(false)
     setCopySourceId(null)
     setUsername("")
     setPassword("")
@@ -287,76 +302,109 @@ const ConfigUsers = () => {
   }
 
   return (
-    <>
-    <div className="flex flex-1 flex-col gap-4">
-      <PageHeader id="users-heading" title={t("manager:tabs.users")} />
-
-      <UserFilterPanel
-        searchTerm={searchTerm}
-        onSearchChange={setSearchTerm}
-        roleFilter={roleFilter}
-        onRoleFilterChange={setRoleFilter}
-        statusFilter={statusFilter}
-        onStatusFilterChange={setStatusFilter}
-      />
-
-      {/* One block: the list starts right below the bar. */}
-      <div className="flex flex-1 flex-col">
-        <SelectionBar
-          id="users-select-all"
-          emptyFocusId="users-heading"
-          label={t("manager:users.title")}
-          selectedCount={selection.selected.size}
-          totalCount={filteredUsers.length}
-          allSelected={selection.allSelected}
-          someSelected={selection.someSelected}
-          onToggleAll={selection.toggleAll}
-          onClear={selection.clear}
-          actions={([
-            ["activate", Power, t("manager:bulk.activate")],
-            ["deactivate", PowerOff, t("manager:bulk.deactivate")],
-            ["delete", Trash2, t("manager:bulk.deleteSelected")],
-          ] as const).map(([key, icon, label]) => ({
-            key,
-            icon,
-            label,
-            destructive: key === "delete",
-            disabled: bulkProcessing,
-            onClick: (event?: FocusTriggerEvent) => {
-              deleteFocus.capture(event)
-              setBulkAction(key)
-              setBulkConfirm(true)
-            },
-          }))}
+    <WorkspacePage id="users-heading" title={t("manager:tabs.users")} action={{
+      label: t("manager:users.create"), icon: Plus, testId: "users-create-btn", disabled: busy,
+      onClick: handleOpenCreateDialog,
+    }}>
+      <UserManagementList
+        loading={loadedUsers === null && loading}
+        onRetryLoad={loadError ? loadUsersData : undefined}
+        hasAnyUsers={users.length > 0}
+        filteredUsers={filteredUsers}
+        selection={selection}
+        multiple={multiple}
+        selectedUsers={selectedUsers}
+        onEndSelection={endSelection}
+        onResetFilters={() => {
+          setSearchTerm("")
+          setRoleFilter("all")
+          setStatusFilter("all")
+          document.getElementById("users-search")?.focus()
+        }}
+        busy={busy}
+        currentUsername={currentUsername}
+        onToggleActive={handleToggleActive}
+        onCopyUser={handleCopyUser}
+        onOpenResetPassword={user => {
+          setResetId(user.id)
+          setResetNewPassword("")
+        }}
+        onOpenDelete={(user, event) => {
+          deleteFocus.capture(event)
+          setDeleteId(user.id)
+        }}
+      >
+        <UserFilterPanel
+          searchTerm={searchTerm}
+          onSearchChange={setSearchTerm}
+          roleFilter={roleFilter}
+          onRoleFilterChange={setRoleFilter}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
         />
 
-        <UserManagementList
-          loading={loading}
-          onRetryLoad={loadError ? loadUsersData : undefined}
-          hasAnyUsers={users.length > 0}
-          filteredUsers={filteredUsers}
-          selection={selection}
-          pendingId={pendingId}
-          busy={resettingPassword || deleting || bulkProcessing}
-          currentUsername={currentUsername}
-          onToggleActive={handleToggleActive}
-          onCopyUser={handleCopyUser}
-          onOpenResetPassword={(u) => {
-            setResetUser(u)
-            setResetNewPassword("")
-          }}
-          onOpenDelete={(u, event) => {
-            deleteFocus.capture(event)
-            setPendingDelete({ id: u.id, username: u.username, role: u.role })
-          }}
-        />
-      </div>
+        {/* One block: the list starts right below the bar. */}
+        {loadedUsers !== null && !loadError && (
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 text-sm">
+            <span aria-live="polite" className="font-semibold tabular-nums">
+              {t("manager:users.count", { count: filteredUsers.length })}
+            </span>
+            {(multiple || visibleIds.length > 0) && (
+              <Button
+                type="button" variant="ghost" size="sm" disabled={busy}
+                className="underline decoration-2 underline-offset-4"
+                onClick={multiple ? endSelection : () => setMultiple(true)}
+              >
+                {multiple ? <X aria-hidden /> : <SquareCheck aria-hidden />}
+                {multiple ? t("common:cancel") : t("manager:users.select")}
+              </Button>
+            )}
+          </div>
+        )}
+        {multiple && !loadError && (
+          <SelectionBar
+            id="users-select-all"
+            emptyFocusId="users-heading"
+            label={t("manager:users.title")}
+            selectedCount={selectedUsers.length}
+            hiddenCount={selection.hiddenCount}
+            totalCount={visibleIds.length}
+            allSelected={selection.allSelected}
+            someSelected={selection.someSelected}
+            onToggleAll={selection.toggleAll}
+            onClear={selection.clear}
+            actions={([
+              ["activate", Power, t("manager:bulk.activate")],
+              ["deactivate", PowerOff, t("manager:bulk.deactivate")],
+              ["delete", Trash2, t("manager:bulk.deleteSelected")],
+            ] as const).map(([key, icon, label]) => ({
+              key,
+              icon,
+              label,
+              destructive: key === "delete",
+              disabled: busy || loading,
+              onClick: (event?: FocusTriggerEvent) => {
+                deleteFocus.capture(event)
+                setBulk({ action: key, ids: new Set(selectedUsers.map(user => user.id)) })
+              },
+            }))}
+          />
+        )}
+      </UserManagementList>
 
       <CreateUserDialog
         isOpen={isCreateDialogOpen}
-        onClose={() => setIsCreateDialogOpen(false)}
+        onClose={() => {
+          if (creating) return
+          setPassword("")
+          setIsCreateDialogOpen(false)
+        }}
         username={username}
-        onUsernameChange={setUsername}
+        usernameTaken={usernameTaken}
+        onUsernameChange={value => {
+          setUsername(value)
+          setUsernameTaken(false)
+        }}
         password={password}
         onPasswordChange={setPassword}
         role={role}
@@ -369,7 +417,11 @@ const ConfigUsers = () => {
       <ResetPasswordDialog
         user={resetUser}
         isOpen={Boolean(resetUser)}
-        onClose={() => setResetUser(null)}
+        onClose={() => {
+          if (resettingPassword) return
+          setResetNewPassword("")
+          setResetId(null)
+        }}
         newPassword={resetNewPassword}
         onPasswordChange={setResetNewPassword}
         resetting={resettingPassword}
@@ -379,14 +431,15 @@ const ConfigUsers = () => {
       {/* Delete Confirmation Alert */}
       <AlertDialog
         open={Boolean(pendingDelete)}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
+        onOpenChange={open => !open && setDeleteId(null)}
         title={t("manager:users.deleteConfirmTitle")}
         description={
-          pendingDelete
-            ? pendingDelete.role === "lehrkraft"
-              ? `${t("manager:users.deleteConfirmDescription", { name: pendingDelete.username })}\n\n${t("manager:users.deleteConfirmCascade")}`
-              : t("manager:users.deleteConfirmDescription", { name: pendingDelete.username })
-            : ""
+          pendingDelete && (
+            <>
+              {t("manager:users.deleteConfirmDescription", { name: pendingDelete.username })}
+              {cascadeWarning}
+            </>
+          )
         }
         confirmLabel={t("manager:users.delete")}
         confirmDisabled={deleting}
@@ -396,26 +449,22 @@ const ConfigUsers = () => {
 
       {/* Bulk Action Confirmation Alert */}
       <AlertDialog
-        open={bulkConfirm}
-        onOpenChange={(open) => !open && setBulkConfirm(false)}
+        open={Boolean(bulk)}
+        onOpenChange={open => !open && setBulk(null)}
         title={
           bulkAction === "activate"
-            ? t("manager:users.bulkConfirmTitleActivate", { count: selection.selected.size })
+            ? t("manager:users.bulkConfirmTitleActivate", { count: targets.length })
             : bulkAction === "deactivate"
-              ? t("manager:users.bulkConfirmTitleDeactivate", { count: selection.selected.size })
-              : bulkAction === "delete"
-                ? t("manager:users.bulkConfirmTitleDelete", { count: selection.selected.size })
-                : ""
+              ? t("manager:users.bulkConfirmTitleDeactivate", { count: targets.length })
+              : t("manager:users.bulkConfirmTitleDelete", { count: targets.length })
         }
         description={
-          bulkDeletesTeacher ? (
-            <>
-              {bulkNamePreview}
-              <span className="mt-3 block text-status-offline-text">
-                {t("manager:users.deleteConfirmCascade")}
-              </span>
-            </>
-          ) : bulkAction ? bulkNamePreview : ""
+          <>
+            {bulkNamePreview}
+            {targets.length > 5 && <> {t("manager:bulk.andNMore", { count: targets.length - 5 })}</>}
+            {hidden > 0 && <span className="mt-2 block">{t("manager:bulk.hiddenSelected", { count: hidden })}</span>}
+            {bulkAction === "delete" && targets.length > 0 && cascadeWarning}
+          </>
         }
         confirmLabel={
           bulkAction === "activate"
@@ -427,26 +476,11 @@ const ConfigUsers = () => {
                 : undefined
         }
         confirmVariant={bulkAction === "delete" ? "danger" : "primary"}
-        confirmDisabled={bulkProcessing}
+        confirmDisabled={!canConfirm}
         onConfirm={handleBulkAction}
         onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
       />
-    </div>
-
-    <ActionFooterCompact
-      instanceId="users"
-      actions={[
-        {
-          key: "create",
-          iconName: "Create",
-          intent: "primary",
-          label: t("manager:users.create"),
-          onClick: handleOpenCreateDialog,
-          testId: "users-create-btn",
-        },
-      ]}
-    />
-    </>
+    </WorkspacePage>
   )
 }
 

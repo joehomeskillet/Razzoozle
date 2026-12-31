@@ -26,7 +26,7 @@ export const useMediaSelection = ({
         return prev
       }
 
-      const live = new Set(known.map((item) => item.id))
+      const live = new Set(known.filter(item => item.canDelete !== false).map(item => item.id))
       const next = new Set([...prev].filter((id) => live.has(id)))
 
       return next.size === prev.size ? prev : next
@@ -73,9 +73,10 @@ export const useMediaSelection = ({
     setAnchor(id)
   }
 
+  const selectedItems = known.filter(item => selected.has(item.id) && item.canDelete !== false)
   const handleBulkDelete = (event?: MouseEvent) => {
     event?.preventDefault()
-    const ids = known.filter((item) => selected.has(item.id)).map((item) => item.id)
+    const ids = selectedItems.map(item => item.id)
     if (ids.length === 0) return
     deleteMedia(ids, (summary) => {
       // Each acknowledged deletion already prunes its id via known.
@@ -123,6 +124,7 @@ export const useMediaSelection = ({
     handleBulkDelete,
     handleCardSelect,
     selected,
+    selectedItems,
     selectionActive,
     setBulkDeleteOpen,
     toggleAll,

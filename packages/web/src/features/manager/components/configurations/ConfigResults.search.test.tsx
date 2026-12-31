@@ -8,7 +8,7 @@ import { Route as ConfigTabRoute } from "@razzoozle/web/pages/manager/config.$ta
 import {
   createMemoryHistory, createRootRoute, createRouter, Outlet, RouterProvider, type AnyRoute,
 } from "@tanstack/react-router"
-import { act } from "react"
+import { act, type ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const config = vi.hoisted(() => ({
@@ -26,6 +26,12 @@ vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({ useC
 vi.mock("@razzoozle/web/features/manager/contexts/select-console-tab", () => ({ useSelectConsoleTab: () => () => {} }))
 vi.mock("@razzoozle/web/features/manager/components/configurations", async () => await import("./ConfigResults"))
 vi.mock("./assignments/AssignmentList", () => ({ default: () => <p>Auftragsliste</p> }))
+vi.mock("@razzoozle/web/features/manager/components/console/workspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@razzoozle/web/features/manager/components/console/workspace")>()),
+  WorkspaceList: ({ children }: { children: ReactNode }) => children,
+  WorkspaceSplit: ({ children, detail }: { children: (open: () => void) => ReactNode; detail: ReactNode }) =>
+    <>{children(() => {})}{detail}</>,
+}))
 vi.mock("@razzoozle/web/features/manager/components/ResultModal", () => ({
   default: (props: { result: { id: string }; view: string; onViewChange: (view: string) => void; onClose: () => void }) => (
     <section data-testid="dialog" data-view={props.view}>
@@ -79,7 +85,7 @@ afterEach(cleanup)
 it("Schulmodus aus: das Wort Aufträge kommt nicht vor", async () => {
   await open()
   expect(hasText("Brüche")).toBe(true)
-  expect(hasText("Montag, 28. Dezember 2026, 13:53")).toBe(true)
+  expect(hasText("28. Dez. 2026, 13:53")).toBe(true)
   expect(findAll((props) => `${props["aria-label"]} ${props.title}`.includes("Auftr"))).toEqual([])
   expect(hasText("Auftr")).toBe(false)
 })
@@ -98,9 +104,12 @@ it("Öffnen setzt die Adresse, Zurück und Schliessen führen zur Liste mit glei
 
   click(row("Brüche"))
   await settle()
-  expect(router.state.location.search).toEqual({ result: "r1" })
+  expect(router.state.location.search).toEqual({})
   expect(emitted(EVENTS.RESULTS.GET)).toEqual(["r1"])
   fire(EVENTS.RESULTS.DATA, details("r1"))
+  click(button("Auswertung öffnen"))
+  await settle()
+  expect(router.state.location.search).toEqual({ result: "r1" })
   expect(hasText("Fenster r1")).toBe(true)
 
   act(() => router.history.back())
@@ -109,17 +118,16 @@ it("Öffnen setzt die Adresse, Zurück und Schliessen führen zur Liste mit glei
   expect(find((props) => props.id === "results-search").value).toBe("brü")
   expect(hasText("Kantone")).toBe(false)
 
-  click(row("Brüche"))
+  click(button("Auswertung öffnen"))
   await settle()
-  fire(EVENTS.RESULTS.DATA, details("r1"))
   click(button("Nach Person"))
   await settle()
   expect(router.state.location.search).toEqual({ result: "r1", view: "personen" })
   expect(dialog()[0]["data-view"]).toBe("personen")
 
   click(button("Zu"))
-  expect(dialog()).toEqual([])
   await settle()
+  expect(dialog()).toEqual([])
   expect(router.state.location.search).toEqual({})
   expect(find((props) => props.id === "results-search").value).toBe("brü")
 
@@ -156,15 +164,20 @@ it("?result=<unbekannt> zeigt die Liste mit Satz, kein leeres Fenster", async ()
 
 const reject = () => fire(EVENTS.MANAGER.ERROR_MESSAGE, "errors:results.notFound")
 
-it("zwei schnelle Klicks: ein Schritt im Verlauf und nur das letzte Ergebnis", async () => {
+it("zwei schnelle Klicks: nur das letzte Ergebnis lässt sich auswerten", async () => {
   const router = await open()
   click(row("Brüche"))
   click(row("Kantone"))
   await settle()
-  expect(router.state.location.search).toEqual({ result: "r2" })
+  expect(router.state.location.search).toEqual({})
 
-  expect(emitted(EVENTS.RESULTS.GET)).toEqual(["r2"])
+  expect(emitted(EVENTS.RESULTS.GET)).toEqual(["r1"])
+  fire(EVENTS.RESULTS.DATA, details("r1"))
+  expect(hasText("Auswertung öffnen")).toBe(false)
+  expect(emitted(EVENTS.RESULTS.GET)).toEqual(["r1", "r2"])
   fire(EVENTS.RESULTS.DATA, details("r2"))
+  click(button("Auswertung öffnen"))
+  await settle()
   expect(hasText("Fenster r2")).toBe(true)
 
   act(() => router.history.back())
@@ -196,7 +209,7 @@ it("ein Fehler gehört zu seiner Anfrage, auch bei zwei schnellen Klicks", async
   reject()
   await settle()
   expect(hasText("Ergebnis nicht gefunden.")).toBe(false)
-  expect(router.state.location.search).toEqual({ result: "r2" })
+  expect(router.state.location.search).toEqual({})
   expect(emitted(EVENTS.RESULTS.GET)).toEqual(["r1", "r2"])
 
   reject()

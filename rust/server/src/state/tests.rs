@@ -215,6 +215,7 @@ fn test_active_game_cap() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let rt = tokio::runtime::Runtime::new().unwrap();
     let mut registry = rt.block_on(GameRegistry::new(&None, empty_quiz.clone()));
@@ -257,6 +258,7 @@ fn test_create_game_rejects_missing_or_unknown_quiz_id() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let rt = tokio::runtime::Runtime::new().unwrap();
     let mut registry = rt.block_on(GameRegistry::new(&None, empty_quiz));
@@ -312,6 +314,7 @@ fn test_add_player_rejects_duplicate_client_id() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let mut game = Game::new(
         "game-1".to_string(),
@@ -351,6 +354,7 @@ fn test_evict_stale_games_recovers_poisoned_mutex() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let rt = tokio::runtime::Runtime::new().unwrap();
     let mut registry = rt.block_on(GameRegistry::new(&None, empty_quiz.clone()));
@@ -405,6 +409,7 @@ fn test_evict_stale_games_skips_game_with_connected_player() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let rt = tokio::runtime::Runtime::new().unwrap();
     let mut registry = rt.block_on(GameRegistry::new(&None, empty_quiz.clone()));
@@ -452,6 +457,7 @@ fn test_game_eviction_clears_players() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let rt = tokio::runtime::Runtime::new().unwrap();
     let mut registry = rt.block_on(GameRegistry::new(&None, empty_quiz.clone()));
@@ -3396,6 +3402,7 @@ fn test_player_cap_allows_join_under_configured_limit() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let mut game = Game::new(
         "game-1".to_string(),
@@ -3428,6 +3435,7 @@ fn test_player_cap_allows_join_exactly_at_configured_limit_boundary() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let mut game = Game::new(
         "game-1".to_string(),
@@ -3474,6 +3482,7 @@ fn test_player_cap_rejects_join_above_configured_limit() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let mut game = Game::new(
         "game-1".to_string(),
@@ -3506,6 +3515,7 @@ fn test_player_cap_unconfigured_falls_back_to_previous_hard_ceiling_behavior() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
     let game = Game::new(
         "game-1".to_string(),
@@ -3527,6 +3537,7 @@ fn test_participant_cap_from_selected_modes_wiring() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
 
     // Test case 1: Valid cap value (50) passes through
@@ -3626,6 +3637,7 @@ fn test_participant_cap_snapshot_stores_clamped_value_not_raw_client_value() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
 
     // Test: client sends 250 (over ceiling 200), both player_cap AND snapshot.participant_cap must show 200
@@ -3693,6 +3705,7 @@ fn test_participant_cap_snapshot_roundtrip_preserves_value() {
         questions: vec![],
         archived: None,
         theme_id: None,
+        cover: None,
     };
 
     // Create a game with a participant cap

@@ -100,7 +100,7 @@ const socketModule = `
   export const io = () => socket
 `
 
-export async function buildApp() {
+export async function buildApp(entry = "src/main.tsx") {
   const bundle = await build({
     root: WEB,
     configFile: false,
@@ -118,7 +118,7 @@ export async function buildApp() {
       write: false,
       assetsInlineLimit: Infinity,
       target: ["chrome100", "ios16.0"],
-      rolldownOptions: { input: join(WEB, "src/main.tsx"), output: { codeSplitting: false } },
+      rolldownOptions: { input: join(WEB, entry), output: { codeSplitting: false } },
     },
   })
   if (!("output" in bundle)) throw new Error("Expected one bundle")
@@ -135,6 +135,7 @@ export async function buildApp() {
   }
   app.html = (await readFile(join(WEB, "index.html"), "utf8")).replace("/src/main.tsx", "/app.js")
     .replace("</head>", `<link rel="stylesheet" href="/app.css">${PROBE}</head>`)
+  if (entry !== "src/main.tsx") return
   // The offline page takes its colours and texts from the build.
   const config = await loadConfigFromFile({ command: "build", mode: "production" }, join(WEB, "vite.config.ts"))
   const plugins = await Promise.all((config?.config.plugins ?? []).flat() as (Plugin | Promise<Plugin>)[])

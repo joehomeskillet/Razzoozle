@@ -51,7 +51,7 @@ cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
 CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 ```
 
-Apri `http://localhost:3000/manager` e accedi con l’amministratore iniziale. Crea o importa un quiz, poi avvia la partita dal vivo dall’interfaccia dell’host.
+Apri `http://localhost:3000/manager` e accedi con l’amministratore iniziale. In **Quiz**, crea o importa un quiz e poi apri la sua sala d’attesa.
 
 ### Opzione 2: Docker (consigliato per la produzione)
 
@@ -69,7 +69,8 @@ Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socke
 
 | | Caratteristica |
 | --- | --- |
-| 🎨 | **Scheda Design** — logo, colore principale, suono, movimento e personaggi con anteprima di proiettore e telefono. I colori troppo chiari per un testo leggibile vengono scuriti. |
+| 🎨 | **Design** — logo, colore principale, suono, movimento e personaggi con anteprima di proiettore e telefono. I colori troppo chiari per un testo leggibile vengono scuriti. |
+| 🖼️ | **Copertine dei quiz** — scegli una **Copertina** nell’editor delle domande o mantieni il suggerimento con **Automatica**. |
 | ▲ ◆ ● ■ | Il [manifesto del design](docs/design/MANIFEST.md) spiega come riconoscere le stesse risposte sul telefono e sul grande schermo. |
 | 🎯 | **Schermate di gioco** — il proiettore riprende la disposizione del telefono, con la domanda sopra le tessere di risposta e una barra del tempo. Nelle domande a scelta, le stesse forme identificano le risposte sui due schermi. |
 | 🧑‍🎨 | **Avatar dei giocatori** — per impostazione predefinita ogni giocatore riceve un avatar di Raz o Zoo, in vari colori e con accessori. Gli avatar appaiono nella sala d’attesa, nella classifica, sul podio e nei premi. |
@@ -85,7 +86,7 @@ Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socke
 | 🖼️ | **Immagini IA locali** — genera immagini di domanda/tema sul dispositivo via ComfyUI (Z-Image), o collega provider cloud — le chiavi rimangono lato server. |
 | 🌍 | **6 lingue + PWA** — inglese, tedesco, francese, spagnolo, italiano, cinese (`9` namespace ciascuna); installabile, offline-aware. |
 | 📺 | **Chiosco proiettore + ripristino dopo riavvio** — viste `/display` e `/satellite`, modalità a bassa latenza, checkpoint automatici dello stato di gioco e della coda di invio dei risultati, tolleranza di riconnessione (`10 s`) e server MCP per il controllo tramite strumenti di IA. |
-| 🎛️ | **Console dell'host unificata** — un'interfaccia host riprogettata con sistema basato su righe, azioni multi-selezione, operazioni di massa e controlli coerenti in tutte le `17` schede integrate. |
+| 🎛️ | **Azioni di gruppo nella console** — seleziona più voci per gestirle insieme. |
 
 La versione 10.0 ha registrato **7645 test superati** (5685 per il web, 341 per common e 1619 nell’esecuzione predefinita del workspace Rust). Si aggiungono 2504 controlli del layout e 290 test end-to-end in Chromium. I test di integrazione PostgreSQL si eseguono separatamente con `rust/gate.sh`.
 
@@ -145,9 +146,19 @@ Assegna un quiz a una classe con una scadenza e un numero di tentativi. Gli alun
 
 ---
 
-## Scheda Design
+## Console di gestione
 
-Imposta logo, colore principale, suono e movimento, con un’anteprima del proiettore e del telefono. In **Personaggi** scegli la modalità completa, ridotta o disattivata. Con un logo o un nome dell’app personalizzato, i personaggi restano disattivati finché non scegli una modalità.
+Il menu **Quiz** apre **I miei quiz**, la pagina iniziale della console. Seleziona un quiz a sinistra per preparare la prossima partita a destra. In altre pagine, come **Risultati**, i dettagli della voce selezionata compaiono accanto all’elenco. Sugli schermi stretti il pannello dei dettagli si apre dal basso. Raz è l’icona dell’app.
+
+<div align="center">
+<img src="docs/screenshots/manager.webp" width="680" alt="I miei quiz a sinistra e preparazione della prossima partita a destra" />
+</div>
+
+---
+
+## Design
+
+Apri **Design** nel menu **Amministrazione**. Imposta logo, colore principale, suono e movimento, con un’anteprima del proiettore e del telefono. In **Personaggi** scegli la modalità completa, ridotta o disattivata. Con un logo o un nome dell’app personalizzato, i personaggi restano disattivati finché non scegli una modalità.
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="Pannello di controllo della progettazione dell'host con impostazioni di tema e anteprima dal vivo" />

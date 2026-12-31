@@ -75,6 +75,8 @@ export const ensureKlassenModeEnabled = (host: Page) =>
     it on. */
 async function ensureGameModeSwitch(host: Page, settingId: string) {
   await host.goto("/manager/config/gamemode")
+  if (settingId === "setting-experience-modes") await host.getByTestId("gamemode-worlds").click()
+  if (settingId === "setting-klassen-mode") await host.getByTestId("gamemode-school").click()
   const toggle = host.locator(`#${settingId} [role='switch']`)
   await expect(toggle).toBeVisible({ timeout: 30_000 })
   const checked = await toggle.getAttribute("aria-checked")

@@ -830,6 +830,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let ctx = HandlerCtx {
             registry: Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await)),

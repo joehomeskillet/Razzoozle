@@ -56,6 +56,7 @@ export const UndoLine = ({ onUndo }: { onUndo: () => void }) => {
     move: t("quizz:reorderSlide.moved", { index: undoIndex + 1 }),
     duplicate: t("quizz:list.duplicated"),
     settings: t("quizz:bulk.settingsChanged"),
+    cover: t("quizz:cover.changed"),
   }[undoKind]
 
   return (

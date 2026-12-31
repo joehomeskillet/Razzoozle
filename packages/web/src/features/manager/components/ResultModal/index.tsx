@@ -10,7 +10,7 @@ import {
   ResultModalProvider,
   useResultModal,
 } from "@razzoozle/web/features/manager/contexts/result-modal-context"
-import { useLayoutEffect, useRef, type MouseEvent } from "react"
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react"
 
 // The dialog title (`result.subject`) is rendered inside ResultModalHeader; this
 // shared id wires Radix's `aria-labelledby` to that heading.
@@ -32,6 +32,8 @@ interface PersonViewProps extends ResultViewProps {
 
 interface Props extends PersonViewProps {
   result: GameResult
+  names?: { visible: boolean; toggle: () => void }
+  shareConfirmation?: ReactNode
   onClose: () => void
   onCloseAutoFocus?: (event: Event) => void
 }
@@ -107,7 +109,7 @@ export const ResultModalContent = ({ view, onViewChange, onShare, person, onPers
 // urgent confirmation — so it should carry `role="dialog"`, not
 // `role="alertdialog"`. Parts used: Root/Portal/Overlay/Content; the Title and
 // Close live in ResultModalHeader.
-const ResultModal = ({ result, onClose, onCloseAutoFocus, ...view }: Props) => (
+const ResultModal = ({ result, names, shareConfirmation, onClose, onCloseAutoFocus, ...view }: Props) => (
   <RadixDialog.Root
     open
     onOpenChange={(next) => {
@@ -117,18 +119,19 @@ const ResultModal = ({ result, onClose, onCloseAutoFocus, ...view }: Props) => (
     }}
   >
     <RadixDialog.Portal>
-      <RadixDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-black/40" />
+      <RadixDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-overlay" />
       <RadixDialog.Content
         aria-labelledby={RESULT_MODAL_TITLE_ID}
         aria-describedby={undefined}
         onCloseAutoFocus={onCloseAutoFocus}
         data-person-dialog={view.person === undefined ? undefined : ""}
         // Portaled out of .console-shell: re-pin the console tokens here.
-        className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog dialog-sized dialog-xl overflow-hidden rounded-theme border-2 border-hairline bg-surface focus:outline-none"
+        className="workspace console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog dialog-sized dialog-xl overflow-hidden rounded-sm border-2 border-ink bg-surface focus:outline-none"
       >
-        <ResultModalProvider result={result} onClose={onClose}>
+        <ResultModalProvider result={result} onClose={onClose} names={names}>
           <ResultModalContent {...view} />
         </ResultModalProvider>
+        {shareConfirmation}
       </RadixDialog.Content>
     </RadixDialog.Portal>
   </RadixDialog.Root>

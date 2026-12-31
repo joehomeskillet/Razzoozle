@@ -48,7 +48,8 @@ const ResultMatrix = ({ onOpenQuestion, onOpenPerson }: {
   onOpenPerson?: (key: string) => void
 }) => {
   const { result, players } = useResultModal()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const numbers = new Intl.NumberFormat(i18n?.language, { maximumFractionDigits: 1 })
   const { questions, rows, scoredTotal, averageCorrect } = useMemo(
     () => buildResultMatrix(result, players),
     [result, players],
@@ -64,8 +65,8 @@ const ResultMatrix = ({ onOpenQuestion, onOpenPerson }: {
         <p className="text-sm text-ink-muted">
           {hasTotals && t("manager:resultView.average", {
             count: rows.length,
-            correct: Math.round(averageCorrect * 10) / 10,
-            total: scoredTotal,
+            correct: numbers.format(averageCorrect),
+            total: numbers.format(scoredTotal),
           })}
         </p>
         <div className="ml-auto">

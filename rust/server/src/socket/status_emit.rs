@@ -1771,6 +1771,7 @@ pub(crate) mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         )
     }
@@ -2589,6 +2590,7 @@ pub(crate) mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         assert_eq!(
@@ -2673,6 +2675,7 @@ pub(crate) mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.flower_battle_seed = 42_424_242;
@@ -2714,6 +2717,7 @@ pub(crate) mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);

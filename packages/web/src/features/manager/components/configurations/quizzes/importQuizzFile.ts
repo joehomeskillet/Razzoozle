@@ -8,7 +8,7 @@ import {
   parseImportRow,
   parseQuestionCsv,
 } from "@razzoozle/common/utils/csvQuestionParser"
-import { questionValidator, quizzValidator } from "@razzoozle/common/validators/quizz"
+import { questionValidator, quizzValidator, readQuizCover } from "@razzoozle/common/validators/quizz"
 
 const DEFAULT_COOLDOWN = 5
 
@@ -46,7 +46,7 @@ export interface QuizzImportPreview {
 }
 
 export const importTitleValidator = quizzValidator.shape.subject
-const jsonImportValidator = quizzValidator.omit({ subject: true })
+const jsonImportValidator = quizzValidator.omit({ subject: true }).extend({ cover: readQuizCover.optional() })
 
 export function decodeQuizFile(buffer: ArrayBuffer, allowWindows1252: boolean) {
   const bytes = new Uint8Array(buffer)

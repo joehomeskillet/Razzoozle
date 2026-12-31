@@ -29,6 +29,9 @@ const MEDIA_REFERENCES: &str = r#"
             THEN questions ELSE '[]'::jsonb END) WITH ORDINALITY AS elem(obj, ord)
         WHERE obj->'media'->>'url' IS NOT NULL
         UNION ALL
+        SELECT 'cover', id, subject, '', 0, cover, owner_id = $1
+        FROM quizzes WHERE cover LIKE '/media/%'
+        UNION ALL
         SELECT kind, id, title, '', 0, asset #>> '{}', visible
         FROM designs, jsonb_path_query(data, 'strict $.** ? (@.type() == "string")') asset
         WHERE asset #>> '{}' LIKE '/media/%'
@@ -73,6 +76,23 @@ async fn get_media_usage_batch(
     Ok(usage_map)
 }
 
+// The manager needs the sharing state and delete permission, never the owner's ID.
+fn media_access(
+    me: Option<i64>,
+    user_id: i64,
+    owner: Option<i64>,
+    global: bool,
+) -> (&'static str, bool) {
+    let visibility = if global {
+        "global"
+    } else if owner == Some(user_id) {
+        "own"
+    } else {
+        "private"
+    };
+    (visibility, me.is_none() || me == owner)
+}
+
 /// Load media assets from the database.
 /// Returns a vector of serde_json objects with the shape matching Node's MediaMeta.
 /// A failed query is an error: an empty list would look like an empty library.
@@ -105,10 +125,12 @@ pub async fn get_media_list(
         Option<i32>,
         Option<i32>,
         chrono::DateTime<chrono::Utc>,
+        Option<i64>,
+        bool,
     )> = match scope_filter {
         "own" => {
             match sqlx::query_as(
-                    "SELECT id, filename, url, size, type, category, source, width, height, uploaded_at \
+                    "SELECT id, filename, url, size, type, category, source, width, height, uploaded_at, owner_id, is_global \
                      FROM media_assets \
                      WHERE owner_id = $1 \
                      ORDER BY uploaded_at DESC"
@@ -126,7 +148,7 @@ pub async fn get_media_list(
         }
         "global" => {
             match sqlx::query_as(
-                    "SELECT id, filename, url, size, type, category, source, width, height, uploaded_at \
+                    "SELECT id, filename, url, size, type, category, source, width, height, uploaded_at, owner_id, is_global \
                      FROM media_assets \
                      WHERE is_global = true \
                      ORDER BY uploaded_at DESC"
@@ -144,7 +166,7 @@ pub async fn get_media_list(
         _ => {
             // "all" or unknown → default to all
             match sqlx::query_as(
-                    "SELECT id, filename, url, size, type, category, source, width, height, uploaded_at \
+                    "SELECT id, filename, url, size, type, category, source, width, height, uploaded_at, owner_id, is_global \
                      FROM media_assets \
                      WHERE ($1::bigint IS NULL OR owner_id = $1 OR is_global = true) \
                      ORDER BY uploaded_at DESC"
@@ -163,10 +185,7 @@ pub async fn get_media_list(
     };
 
     // Batch-fetch label IDs for all media assets in one query
-    let media_ids: Vec<&str> = rows
-        .iter()
-        .map(|(id, _, _, _, _, _, _, _, _, _)| id.as_str())
-        .collect();
+    let media_ids: Vec<&str> = rows.iter().map(|row| row.0.as_str()).collect();
     let label_map = super::labels::get_media_label_ids_batch(pool, &media_ids).await;
 
     // Batch-fetch media usage for all media items in one query
@@ -174,8 +193,22 @@ pub async fn get_media_list(
 
     let mut result = Vec::new();
 
-    for (id, filename, url, size, media_type, category, source, width, height, uploaded_at) in rows
+    for (
+        id,
+        filename,
+        url,
+        size,
+        media_type,
+        category,
+        source,
+        width,
+        height,
+        uploaded_at,
+        owner,
+        global,
+    ) in rows
     {
+        let (visibility, can_delete) = media_access(me, owner_id, owner, global);
         // uploaded_at is a TIMESTAMPTZ decoded into DateTime<Utc>; emit as RFC3339.
         let uploaded_at_rfc3339 = uploaded_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
 
@@ -188,6 +221,8 @@ pub async fn get_media_list(
             "category": category,
             "source": source,
             "uploadedAt": uploaded_at_rfc3339,
+            "visibility": visibility,
+            "canDelete": can_delete,
         });
 
         // Add width only if non-null
@@ -438,6 +473,15 @@ pub async fn hydrate_media_from_pg(pool: &Option<sqlx::PgPool>, config_base: &st
 mod tests {
     use super::*;
 
+    #[test]
+    fn media_access_distinguishes_sharing_from_delete_permission() {
+        assert_eq!(media_access(Some(1), 1, Some(1), false), ("own", true));
+        assert_eq!(media_access(Some(1), 1, Some(1), true), ("global", true));
+        assert_eq!(media_access(Some(1), 1, Some(2), true), ("global", false));
+        assert_eq!(media_access(Some(1), 1, None, true), ("global", false));
+        assert_eq!(media_access(None, 1, Some(2), false), ("private", true));
+    }
+
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
     async fn r93h_media_usage_counts_snapshots_and_hides_foreign_details() {
@@ -446,8 +490,8 @@ mod tests {
             r#"CREATE TEMP TABLE media_assets (LIKE public.media_assets INCLUDING DEFAULTS);
             INSERT INTO media_assets (id,filename,url,size,type,category,source,uploaded_at,owner_id)
                 VALUES ('img','map.png','/media/questions/map.png',1,'image','questions','upload',now(),11);
-            CREATE TEMP TABLE quizzes (id text, subject text, questions jsonb, owner_id bigint);
-            INSERT INTO quizzes VALUES ('private','Private title','[{},{"question":"Secret?", "media":{"url":"/media/questions/map.png"}}]',22);
+            CREATE TEMP TABLE quizzes (id text, subject text, questions jsonb, owner_id bigint, cover text);
+            INSERT INTO quizzes VALUES ('private','Private title','[{},{"question":"Secret?", "media":{"url":"/media/questions/map.png"}}]',22,'/media/questions/map.png');
             CREATE TEMP TABLE assignments (id text, quiz_subject text, questions jsonb, owner_id bigint);
             INSERT INTO assignments SELECT 'a','Map',questions,11 FROM quizzes;
             CREATE TEMP TABLE game_results (id text, subject text, questions jsonb, owner_id bigint);
@@ -468,19 +512,22 @@ mod tests {
         let pool = Some(pool);
         let list = get_media_list(&pool, Some(11), 11, None).await.unwrap();
         let usage = list[0]["usage"].as_array().unwrap();
-        assert_eq!(usage.len(), 8);
+        assert_eq!(usage.len(), 9);
         assert!(!list[0].to_string().to_lowercase().contains("private"));
         let restricted = usage
             .iter()
             .filter(|entry| entry["kind"] == "restricted")
             .collect::<Vec<_>>();
-        assert_eq!(restricted.len(), 3);
+        assert_eq!(restricted.len(), 4);
         assert!(restricted.iter().all(|entry| entry["quizId"] == ""
             && entry["questionLabel"] == ""
             && entry["questionIndex"] == 0));
         let admin = get_media_list(&pool, None, 11, None).await.unwrap();
         let usage = admin[0]["usage"].as_array().unwrap();
-        assert_eq!(usage.len(), 8);
+        assert_eq!(usage.len(), 9);
+        assert!(usage
+            .iter()
+            .any(|entry| entry["kind"] == "cover" && entry["quizId"] == "private"));
         assert!(usage
             .iter()
             .any(|entry| entry["quizTitle"] == "Private title"));
@@ -495,7 +542,7 @@ mod tests {
             .await
             .unwrap();
         sqlx::query(
-            "CREATE TEMP TABLE quizzes (id text, subject text, questions jsonb, owner_id bigint)",
+            "CREATE TEMP TABLE quizzes (id text, subject text, questions jsonb, owner_id bigint, cover text)",
         )
         .execute(&pool)
         .await

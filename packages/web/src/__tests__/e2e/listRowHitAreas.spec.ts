@@ -260,7 +260,7 @@ test.describe("results page", () => {
     await page.goto(FIXTURE)
     await page.addStyleTag({ content: css })
     await page.addScriptTag({ type: "module", content: js })
-    await expect(page.getByTestId("result-select-0")).toBeVisible()
+    await expect(page.getByRole("button", { name: deManager.result.select, exact: true })).toBeVisible()
     await settle(page)
   }
   const settle = (page: Page) => page.evaluate(() =>
@@ -277,50 +277,52 @@ test.describe("results page", () => {
     await open(page, 390)
     for (const time of ["10:15", "14:30"]) {
       const name = `Mathe · Donnerstag, 24. Dezember 2026, ${time}`
-      await expect(page.getByRole("button", { name: `Ergebnis für «${name}» öffnen` })).toHaveCount(1)
-      await expect(page.getByRole("button", { name: `Link teilen · ${name}` })).toHaveCount(1)
-      const remove = page.getByRole("button", { name: `Ergebnis löschen · ${name}` })
+      const row = page.locator(".workspace-row").filter({ has: page.getByRole("button", { name: `Ergebnis für «${name}» öffnen` }) })
+      const trigger = row.getByRole("button", { expanded: false })
+      await expect(trigger).toHaveAccessibleName(`${deManager.quizz.moreActions} · ${name}`)
+      await trigger.click()
+      await expect(page.getByRole("menuitem", { name: `Link teilen · ${name}` })).toHaveCount(1)
+      const remove = page.getByRole("menuitem", { name: `Ergebnis löschen · ${name}` })
       await remove.press("Enter")
       await expect(page.getByRole("alertdialog")).toHaveAccessibleDescription(deManager.result.deleteConfirm.replace("{{name}}", name))
       await page.keyboard.press("Escape")
-      await expect(remove).toBeFocused()
+      await expect(trigger).toBeFocused()
     }
   })
 
-  test("delete is a quiet icon that turns red on hover and keyboard focus", async ({ page }) => {
+  test("the result actions have a single keyboard-accessible menu trigger", async ({ page }) => {
     await open(page, 1366)
-    const remove = page.getByRole("button", { name: deManager.result.delete }).first()
-    const box = await remove.boundingBox()
-    const share = await page.getByRole("button", { name: deManager.result.share.action }).first().boundingBox()
-    // Last in the row, 44px, right after sharing.
-    expect(box).toMatchObject({ y: share!.y, width: 44, height: 44 })
-    expect(box!.x).toBeGreaterThan(share!.x)
-
-    const quiet = async () => {
-      await expect(remove).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
-      await expect(remove).toHaveCSS("color", await token(remove, "--ink-muted"))
-    }
-    const red = async () => {
-      await expect(remove).toHaveCSS("background-color", await token(remove, "--status-offline-bg"))
-      await expect(remove).toHaveCSS("color", await token(remove, "--status-offline-text"))
-      expect(await remove.boundingBox()).toEqual(box)
-    }
-    await quiet()
-    await remove.hover()
-    await red()
-    await page.mouse.move(0, 0)
-    await quiet()
-    await page.getByRole("button", { name: deManager.result.share.action }).first().focus()
-    await page.keyboard.press("Tab")
+    const row = page.locator(".workspace-row").first()
+    await expect(row.getByRole("button")).toHaveCount(2)
+    const trigger = row.getByRole("button", { expanded: false })
+    const box = (await trigger.boundingBox())!
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    // The menu button matches «not pressed» as well, so the choice goes by its name.
+    await row.getByRole("button", { name: /^Ergebnis für «Mathe/ }).press("ArrowRight")
+    await expect(trigger).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(page.getByRole("menuitem", { name: /Link teilen/ })).toBeFocused()
+    await page.keyboard.press("ArrowDown")
+    const remove = page.getByRole("menuitem", { name: /Ergebnis löschen/ })
     await expect(remove).toBeFocused()
-    await red()
+    await expect(remove).toHaveCSS("color", await token(remove, "--status-offline-text"))
   })
 
   for (const width of [390, 1366]) {
     test(`the first tick leaves the first row in place at ${width}px`, async ({ page }) => {
       await open(page, width)
+      // On a wide screen the details already stand beside the list.
+      if (width > 960) await page.getByRole("button", { name: /^Ergebnis für «Mathe/ }).first().click()
+      const picture = page.locator(".workspace-row img").first()
+      const pictureBox = (await picture.boundingBox())!
+      const listWidth = (await page.locator(".workspace-row").first().boundingBox())!.width
+      await page.getByRole("button", { name: deManager.result.select, exact: true }).click()
       const tick = page.getByTestId("result-select-0")
-      const row = tick.locator("xpath=ancestor::label/../..")
+      const row = tick.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' workspace-row ')]")
+      // Choosing several keeps the rows as they are: the same picture at the same place, the same width.
+      await expect(picture).toBeVisible()
+      expect((await picture.boundingBox())!.x).toBe(pictureBox.x)
+      expect((await row.boundingBox())!.width).toBe(listWidth)
       const title = row.getByText("Mathe", { exact: true })
       const before = { row: await row.boundingBox(), title: await title.boundingBox() }
       await tick.check()
@@ -329,13 +331,17 @@ test.describe("results page", () => {
 
       const bar = page.getByTestId("results-bulk-toolbar")
       const barBox = (await bar.boundingBox())!
-      expect(barBox.height).toBe(44)
+      // Two lines on a phone, reserved before the first tick.
+      const barHeight = width < 640 ? 92 : 44
+      expect(barBox.height).toBe(barHeight)
       expect(before.row!.y - barBox.y - barBox.height).toBe(2)
       expect(before.row!.height).toBeGreaterThanOrEqual(56)
-      // One line: nothing leaves the bar, and the ticks stand in one column.
+      // Nothing leaves the bar, and the ticks stand in one column.
       expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
-      const all = (await page.locator("#results-select-all").boundingBox())!
-      expect(all.x).toBe((await tick.boundingBox())!.x)
+      const marks = await page.locator("[data-testid^=result-select-] > span:last-child").evaluateAll((els) =>
+        els.map((el) => { const { x, width, height } = el.getBoundingClientRect(); return [x, width, height] }))
+      expect(marks).toHaveLength(3)
+      for (const mark of marks) expect(mark).toEqual(marks[0])
 
       // Ice blue with an ink bar of 4px on the left edge.
       await expect(row).toHaveCSS("background-color", await row.evaluate((el) => {
@@ -354,28 +360,30 @@ test.describe("results page", () => {
       const clear = bar.getByRole("button", { name: deManager.bulk.clearSelection })
       await expect(clear.locator(".lucide-x")).toHaveCSS("stroke-width", "2px")
       await clear.click()
-      await expect(page.getByRole("checkbox", { name: deManager.bulk.selectAll, exact: true })).toBeFocused()
+      await expect(page.locator("#results-select-all")).toBeFocused()
       await expect(page.getByRole("toolbar")).toHaveCount(0)
       expect(await row.boundingBox()).toEqual(before.row)
-      expect((await bar.boundingBox())!.height).toBe(44)
+      expect((await bar.boundingBox())!.height).toBe(barHeight)
     })
   }
 
   test("rows form one surface with a line above, between and below", async ({ page }) => {
     await open(page, 1366)
-    const rows = page.locator("[data-testid^=result-select-]").locator("xpath=ancestor::label/../..")
+    await page.getByRole("button", { name: deManager.result.select, exact: true }).click()
+    const rows = page.locator(".workspace-row")
     await expect(rows).toHaveCount(3)
     const boxes = await rows.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()))
     for (const [index, box] of boxes.entries()) {
-      expect(box.height).toBe(56)
-      if (index > 0) expect(box.top - boxes[index - 1].bottom).toBe(1)
+      expect(box.height).toBeGreaterThanOrEqual(56)
+      expect(box.height).toBe(boxes[0].height)
+      if (index > 0) expect(box.top).toBe(boxes[index - 1].bottom)
     }
-    const list = rows.first().locator("xpath=../..")
+    const list = rows.first().locator("xpath=..")
     await expect(list).toHaveCSS("border-top-width", "1px")
     for (const row of await rows.all()) {
       await expect(row).toHaveCSS("border-radius", "0px")
       await expect(row).toHaveCSS("outline-style", "none")
-      await expect(row.locator("..")).toHaveCSS("border-bottom-width", "1px")
+      await expect(row).toHaveCSS("border-bottom-width", "1px")
     }
   })
 })

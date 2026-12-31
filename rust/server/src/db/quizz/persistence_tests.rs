@@ -26,12 +26,17 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
         "Übung Brüche",
         json!([legacy]),
         None,
+        Some("rz:books"),
         Some(owner),
     )
     .await
     .unwrap();
     let (original, revision) = get_quiz(&pool, &id, Some(owner)).await.unwrap().unwrap();
     assert_eq!(revision, created);
+    assert_eq!(original.cover.as_deref(), Some("rz:books"));
+    let meta = get_quizzes_meta(&pool, Some(owner)).await;
+    assert_eq!(meta[0]["cover"], "rz:books");
+    assert!(meta[0].get("questions").is_none());
     assert_eq!(original.subject, "Übung Brüche");
     assert_eq!(original.questions[0].solutions, Some(vec![1]));
     assert_eq!(
@@ -61,6 +66,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
             "Version A",
             canonical.clone(),
             None,
+            None,
             Some(owner),
             Some(&edit_token)
         ),
@@ -69,6 +75,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
             &id,
             "Version B",
             canonical.clone(),
+            None,
             None,
             Some(owner),
             Some(&edit_token)
@@ -81,6 +88,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
     };
     let (saved, actual_revision) = get_quiz(&pool, &id, Some(owner)).await.unwrap().unwrap();
     assert_eq!(saved.subject, saved_subject);
+    assert_eq!(saved.cover, original.cover);
     assert_eq!(saved.archived, Some(true));
     assert_eq!(saved_revision, actual_revision);
     let edit_token = saved_revision.to_rfc3339();
@@ -90,6 +98,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
             &id,
             "Foreign",
             canonical.clone(),
+            None,
             None,
             Some(other),
             Some(&edit_token)
@@ -103,6 +112,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
             &id,
             "Invalid revision",
             canonical.clone(),
+            None,
             None,
             Some(owner),
             Some("stale")
@@ -120,6 +130,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
             &copy,
             "Copy",
             canonical.clone(),
+            None,
             None,
             true,
             Some(owner),
@@ -174,6 +185,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
             "Stale editor",
             canonical,
             None,
+            None,
             Some(owner),
             Some(&edit_token)
         )
@@ -211,6 +223,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
         "Legacy editor",
         all_questions.clone(),
         None,
+        None,
         Some(owner),
         None,
     )
@@ -233,6 +246,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
             &id,
             "Resurrected",
             all_questions,
+            None,
             None,
             Some(owner),
             None
@@ -266,7 +280,7 @@ async fn duplicate_fixture() -> (Option<PgPool>, String, i64, [i64; 2]) {
         .await
         .unwrap();
     let pool = Some(connection);
-    create_quiz(&pool, &source, "Source", json!([]), None, Some(owner))
+    create_quiz(&pool, &source, "Source", json!([]), None, None, Some(owner))
         .await
         .unwrap();
     let mut labels = [0; 2];
@@ -327,6 +341,7 @@ async fn duplicate_copies_both_labels_and_preserves_the_source() {
         "Copy",
         json!([]),
         theme.clone(),
+        None,
         false,
         Some(owner),
         &label_ids,
@@ -356,6 +371,7 @@ async fn duplicate_keeps_the_labels_from_the_validated_question_snapshot() {
         "Source",
         old_questions,
         None,
+        None,
         Some(owner),
         None,
     )
@@ -373,6 +389,7 @@ async fn duplicate_keeps_the_labels_from_the_validated_question_snapshot() {
         "Updated",
         json!([{"question": "New", "time": 20, "cooldown": 5}]),
         None,
+        None,
         Some(owner),
         None,
     )
@@ -389,6 +406,7 @@ async fn duplicate_keeps_the_labels_from_the_validated_question_snapshot() {
         &copy,
         "Copy",
         questions,
+        None,
         None,
         false,
         Some(owner),
@@ -429,6 +447,7 @@ async fn duplicate_rejects_a_source_owned_by_someone_else() {
         "Copy",
         json!([]),
         None,
+        None,
         false,
         Some(other),
         &labels,
@@ -466,6 +485,7 @@ async fn duplicate_rolls_back_when_copying_labels_fails() {
         &copy,
         "Copy",
         json!([]),
+        None,
         None,
         false,
         Some(owner),

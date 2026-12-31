@@ -156,7 +156,7 @@ test("takes three catalog questions and one from another quiz in at most nine mo
   for (const prompt of sourcePrompts.slice(0, 3)) {
     await picker.getByRole("checkbox", { name: prompt }).click()
   }
-  await picker.getByRole("button", { name: "Meine Quizze", exact: true }).click()
+  await picker.getByRole("button", { name: "Meine Quiz", exact: true }).click()
   await picker.getByRole("button", { name: quizData.sourceTitle, exact: true }).click()
   await picker.getByRole("checkbox", { name: sourcePrompts[3] }).click()
   const insert = picker.getByTestId("picker-insert")
@@ -174,6 +174,7 @@ test("takes three catalog questions and one from another quiz in at most nine mo
 test("corrects two errors in a 15-question CSV and imports it in at most six mouse clicks", async ({ page, quizData }) => {
   await page.goto(quizListPath)
   const start = await inputCount(page, "clicks")
+  await page.locator('[data-testid="quizz-create-btn"] + div > button').click()
   await page.getByTestId("quizz-import-btn").click()
   const preview = page.getByTestId("quizz-csv-preview")
   const fileChooser = page.waitForEvent("filechooser")

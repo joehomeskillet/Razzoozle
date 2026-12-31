@@ -248,7 +248,7 @@ export async function openLiveGame(
     await host.goto(new URL("/manager/config/play", baseURL).href)
     await host.getByRole("textbox", { name: "Quiz suchen" }).fill(title)
     await host.getByText(title, { exact: true }).click()
-    await button(host, "Spieloptionen").click()
+    await button(host, "Alle Spieloptionen").click()
     const optionPanel = host.getByRole("dialog", { name: "Spieloptionen" })
     const experience = optionPanel.getByRole("combobox", {
       name: /^(Experience-Modus|Spielwelt)$/,

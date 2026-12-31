@@ -47,7 +47,7 @@ test.beforeAll(async () => {
             import { createRoot } from "react-dom/client"
             import { Toaster } from "react-hot-toast"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-            import ConfigManageQuizz from "@razzoozle/web/features/manager/components/configurations/quizzes/ConfigManageQuizz"
+            import ConfigSelectQuizz from "@razzoozle/web/features/manager/components/configurations/ConfigSelectQuizz"
             import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
@@ -55,6 +55,8 @@ test.beforeAll(async () => {
             export const getClientId = () => "fixture"
             export const useSocket = () => ({ socket, isConnected: true, reconnect: () => {} })
             export const useEvent = () => {}
+            export const useRouter = () => ({ subscribe: () => () => {} })
+            export const useSearch = () => ({})
             export const useNavigate = () => (target) => { globalThis.navigated = target }
 
             await i18n.changeLanguage("de")
@@ -63,7 +65,7 @@ test.beforeAll(async () => {
             createRoot(document.getElementById("root")).render(
               h("main", { className: "console-shell flex h-svh flex-col overflow-y-auto p-4" },
                 h(ConfigProvider, { data: { quizz: [], results: [], submissions: [], klassenEnabled: false } },
-                  h(ConfigManageQuizz)),
+                  h(ConfigSelectQuizz)),
                 h(Toaster)))
           `
         },

@@ -41,13 +41,14 @@ export function formatDay(iso: string | number, locale: string, now?: Date): str
   }).format(date)
 }
 
-export function formatMoment(iso: string | number, locale: string): string {
+/** Day and time in full, or short for rows with little room. */
+export function formatMoment(iso: string | number, locale: string, length: "long" | "short" = "long"): string {
   const date = parseWhen(iso)
   if (!date) return ""
   const day = new Intl.DateTimeFormat(locale, {
-    weekday: "long",
+    weekday: length === "long" ? "long" : undefined,
     day: "numeric",
-    month: "long",
+    month: length,
     year: "numeric",
   }).format(date)
   const time = new Intl.DateTimeFormat(locale, {

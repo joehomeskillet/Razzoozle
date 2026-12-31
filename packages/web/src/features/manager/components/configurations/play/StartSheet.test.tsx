@@ -33,41 +33,23 @@ const onOpenAll = vi.fn()
 const html = (...args: Parameters<typeof sheet>) => renderToStaticMarkup(sheet(...args))
 const group = (markup: string, id: string) =>
   new RegExp(`<fieldset[^>]*data-testid="start-sheet-${id}"[\\s\\S]*?</fieldset>`).exec(markup)?.[0]
-const checked = (markup = "") => /<input[^>]*checked=""[^>]*value="([^"]*)"/.exec(markup)?.[1]
 
 describe("StartSheet", () => {
   it("nennt das gewählte Quiz mit Fragenzahl, sonst das nächste Spiel", () => {
     expect(html()).toMatch(/<h2[^>]*>Brüche<\/h2>/)
     expect(html()).toContain("manager:selectQuizz.meta.questions=12")
     const empty = html({}, config, { id: "", subject: "", questionCount: 0 })
-    expect(empty).toMatch(/<h2[^>]*>manager:play\.nextGame<\/h2>/)
+    expect(empty).toMatch(/<h2[^>]*>manager:quizList\.choose<\/h2>/)
     // Everything works without a quiz: the choice counts for the next game.
     expect(empty).not.toContain('disabled=""')
   })
 
-  it("Anzahl Teams steht nur mit Teams da, ohne Team-Modus auch keine Teams", () => {
-    expect(group(html(), "team-count")).toBeUndefined()
-    expect(checked(group(html({ teams: "self", teamCount: 2 }), "team-count"))).toBe("2")
-    const withoutTeams = html({ teams: "self" }, { ...config, teamMode: false })
-    expect(withoutTeams).not.toContain("start-sheet-team")
-  })
-
-  it("Pyramide: Teams stehen fest auf Automatisch, mit worldTeams", () => {
-    const markup = html({ experienceMode: "pyramidClimb" })
-    const teams = group(markup, "teams")
-    expect(teams).toMatch(/<fieldset[^>]* disabled=""/)
-    expect(checked(teams)).toBe("auto")
-    const note = /aria-describedby="([^"]+)"/.exec(teams ?? "")?.[1]
-    expect(markup).toMatch(new RegExp(`<p id="${note}"[^>]*>manager:play.worldTeams</p>`))
-    expect(html()).not.toContain("manager:play.worldTeams")
-  })
-
-  it("nennt die Teams einer Spielwelt im Satz, wenn die Zeile dafür fehlt", () => {
-    const off = { ...config, teamMode: false }
-    expect(html({ experienceMode: "flowerBattle" }, off)).toContain("manager:play.short.teamsAuto")
-    expect(html({ experienceMode: "flowerBattle" }, off)).not.toContain("start-sheet-team")
-    expect(html({}, off)).not.toContain("manager:play.short.teams")
-    expect(html({ experienceMode: "flowerBattle" })).not.toContain("manager:play.short.teams")
+  it("fasst die Teamwahl zusammen und lässt die Detailwahl im Dialog", () => {
+    expect(group(html(), "teams")).toBeUndefined()
+    expect(html({ teams: "self" })).toContain("manager:play.short.teamsSelf")
+    expect(html({ experienceMode: "pyramidClimb" })).toContain("manager:play.short.teamsAuto")
+    expect(html({ experienceMode: "flowerBattle" }, { ...config, teamMode: false })).toContain("manager:play.short.teamsAuto")
+    expect(html()).not.toContain("manager:play.short.teams")
   })
 
   it("zeigt in einer Spielwelt keine Zwischenrangliste und bei einem Schlussbild keine Wahl", () => {
@@ -90,8 +72,8 @@ describe("StartSheet", () => {
     try {
       inputs.find(({ value }) => value === "top3")?.onChange()
       expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ endScreen: "top3", teams: "self", teamCount: 3 }))
-      inputs.find(({ value }) => value === 2)?.onChange()
-      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ teamCount: 2, endScreen: "full" }))
+      inputs.find(({ value }) => value === "all")?.onChange()
+      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ leaderboard: "all", endScreen: "full" }))
     } finally {
       await resetHarness()
     }

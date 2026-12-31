@@ -8,17 +8,18 @@ import { oldToNewTabKeyMap, resolveDefaultManagerTab } from "./tabRules"
 
 describe("Manager Configuration Tabs", () => {
   describe("oldToNewTabKeyMap", () => {
-    it("maps all 4 old German/alternate keys to new English keys", () => {
+    it("maps all 5 old German/alternate keys to new English keys", () => {
       expect(oldToNewTabKeyMap).toEqual({
         klassen: "classes",
         schueler: "students",
         ki: "ai",
-        quizz: "quiz",
+        quiz: "play",
+        quizz: "play",
       })
     })
 
-    it("has exactly 4 entries", () => {
-      expect(Object.keys(oldToNewTabKeyMap)).toHaveLength(4)
+    it("has exactly 5 entries", () => {
+      expect(Object.keys(oldToNewTabKeyMap)).toHaveLength(5)
     })
   })
 
@@ -83,9 +84,9 @@ describe("Manager Configuration Tabs", () => {
       expect(result).toBe("ai")
     })
 
-    it("maps stale old key from localStorage (quizz→quiz)", () => {
+    it.each(["quiz", "quizz"])("maps %s from localStorage to play", (key) => {
       const storage = (window as any).localStorage
-      storage.setItem(STORAGE_KEY, "quizz")
+      storage.setItem(STORAGE_KEY, key)
 
       const result = resolveDefaultManagerTab({
         devMode: false,
@@ -93,7 +94,7 @@ describe("Manager Configuration Tabs", () => {
         role: "user",
       })
 
-      expect(result).toBe("quiz")
+      expect(result).toBe("play")
     })
 
     it("returns new key (not fallback) when stale old key is in storage and allowed", () => {
@@ -180,7 +181,6 @@ describe("Manager Configuration Tabs", () => {
       const keys = BUILTIN_TABS.map((t) => t.key)
       const expectedKeys = [
         "play",
-        "quiz",
         "catalog",
         "classes",
         "students",
@@ -234,12 +234,12 @@ describe("Manager Configuration Tabs", () => {
 
     it("matches AF00 matrix for core tabs", () => {
       const byKey = Object.fromEntries(BUILTIN_TABS.map((t) => [t.key, t.actionFooter]))
-      expect(byKey.play).toBe("required")
-      expect(byKey.quiz).toBe("required")
+      expect(byKey.play).toBe("optional")
+      expect(byKey.quiz).toBeUndefined()
       expect(byKey.gamemode).toBe("none")
       expect(byKey.results).toBe("none")
       expect(byKey.labels).toBe("required")
-      expect(byKey.media).toBe("required")
+      expect(byKey.media).toBe("none")
     })
 
     it("ActionFooterPolicy union is assignable for all three variants", () => {

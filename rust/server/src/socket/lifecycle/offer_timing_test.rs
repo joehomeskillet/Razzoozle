@@ -88,6 +88,7 @@ mod tests {
                 questions: vec![choice_q(); 3],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
@@ -185,6 +186,7 @@ mod tests {
                 questions: vec![choice_q(); 3],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);

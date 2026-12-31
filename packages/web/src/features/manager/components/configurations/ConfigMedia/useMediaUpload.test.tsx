@@ -31,6 +31,19 @@ const upload = async (media: () => ReturnType<typeof useUpload>, ...files: File[
 }
 const png = (name: string) => new File(["x"], name, { type: "image/png" })
 
+it("M09 identifies each file in a mixed upload at the exact byte limit", async () => {
+  const media = await mountHook(useUpload)
+  const limit = png("limit.png")
+  const huge = png("huge.png")
+  Object.defineProperty(limit, "size", { value: 8_000_000 })
+  Object.defineProperty(huge, "size", { value: 8_000_001 })
+  await upload(media, limit, huge, new File(["x"], "film.mp4", { type: "video/mp4" }))
+  expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([expect.objectContaining({ filename: "limit.png" })])
+  await acknowledge(EVENTS.MEDIA.UPLOAD, true)
+  expect(toast.error.mock.calls).toEqual([["manager:media.tooLarge"], ["manager:media.unsupported"]])
+  expect(toast.success).toHaveBeenCalledWith("manager:media.uploaded · limit.png")
+})
+
 it("sends only formats the server accepts", async () => {
   const media = await mountHook(useUpload)
   await upload(media, new File(["x"], "film.mp4", { type: "video/mp4" }), png("a.png"))
@@ -38,7 +51,7 @@ it("sends only formats the server accepts", async () => {
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:media.unsupported")
   expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([expect.objectContaining({ filename: "a.png" })])
   await acknowledge(EVENTS.MEDIA.UPLOAD, true)
-  expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:media.uploaded")
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:media.uploaded · a.png")
   expect(media().uploading).toBe(false)
 })
 

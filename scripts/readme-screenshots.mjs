@@ -102,6 +102,16 @@ export const SCREENSHOT_TARGETS = [
     description: "Avatar-Auswahl im Warteraum mit acht Gesichtern und Vorschau",
   },
   {
+    name: "manager",
+    filename: "manager.webp",
+    width: 1280,
+    height: 800,
+    deviceScaleFactor: 1,
+    isMobile: false,
+    route: "/manager/config/play",
+    description: "Meine Quiz mit fünf Beispielquiz und der Vorbereitung für das nächste Spiel",
+  },
+  {
     name: "admin",
     filename: "admin.webp",
     width: 1280,
@@ -163,6 +173,20 @@ export const SWISS_QUIZ_QUESTIONS = [
     cooldown: 5,
   },
 ]
+
+const MANAGER_QUIZZES = [
+  ["Schweizer Geografie", "rz:history", SWISS_QUIZ_QUESTIONS.length],
+  ["Das Sonnensystem", "rz:space", 8],
+  ["Brüche kürzen", "rz:geometry", 10],
+  ["Tiere im Wald", "rz:animals", 7],
+  ["Wortarten", "rz:books", 6],
+].map(([subject, cover, questionCount], index) => ({
+  id: `readme-quiz-${index + 1}`,
+  subject,
+  cover,
+  questionCount,
+  updatedAt: new Date(Date.UTC(2026, 11, 31 - index)).toISOString(),
+}))
 
 let e2eHooksRegistered = false
 
@@ -593,6 +617,45 @@ function captureContext(browser, config, target) {
   })
 }
 
+export async function captureManager(page, stagingDir, browser) {
+  const target = SCREENSHOT_TARGETS.find(({ name }) => name === "manager")
+  await page.setViewportSize({ width: target.width, height: target.height })
+
+  // Only this page sees the fixtures. There are no extra server-side quizzes to delete.
+  const withDemoQuizzes = (packet) => {
+    if (!packet.startsWith('42["manager:config",')) return packet
+    const [event, config] = JSON.parse(packet.slice(2))
+    return `42${JSON.stringify([event, { ...config, quizz: MANAGER_QUIZZES }])}`
+  }
+  await page.route(/\/(?:socket\.io|ws)\/?\?.*transport=polling/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue()
+    const response = await route.fetch()
+    const body = (await response.text()).split("\x1e").map(withDemoQuizzes).join("\x1e")
+    const headers = response.headers()
+    delete headers["content-length"]
+    delete headers["content-encoding"]
+    await route.fulfill({ response, headers, body })
+  })
+  await page.routeWebSocket(/\/(?:socket\.io|ws)\/?\?.*transport=websocket/, (client) => {
+    const server = client.connectToServer()
+    server.onMessage((message) => {
+      client.send(typeof message === "string" ? withDemoQuizzes(message) : message)
+    })
+  })
+
+  await page.goto(target.route)
+  const rows = page.getByTestId(/^quizz-row-/)
+  const detail = page.getByRole("complementary", { name: "Spiel vorbereiten", exact: true })
+  const expectedTitles = MANAGER_QUIZZES.map(({ subject }) => subject)
+  await expect(rows).toContainText(expectedTitles, { timeout: 20_000 })
+  await rows.first().click()
+  await captureScreenshot(page, target, stagingDir, browser, async () => {
+    await expect(rows).toHaveCount(expectedTitles.length)
+    await expect(rows).toContainText(expectedTitles)
+    await expect(detail.getByRole("heading", { name: expectedTitles[0], exact: true })).toBeVisible()
+  })
+}
+
 async function captureDeepSeaFrames(browser, baseURL, stagingDir, deviceScaleFactor) {
   const context = await captureContext(browser, { baseURL }, { ...DEEP_SEA_RACE_VIEWPORT, deviceScaleFactor })
   try {
@@ -689,6 +752,7 @@ export async function runDryRun(config, outDir) {
     `  WebP-Encoder: ${cwebpVersion ? `cwebp (${cwebpVersion})` : "Playwright Chromium Canvas (Fallback)"}, WebP 32x18 geprüft`,
   )
   console.log(`  Beispielquiz: ${SWISS_QUIZ_QUESTIONS.length} Schweizer Allgemeinwissen-Fragen (de)`)
+  console.log(`  Meine Quiz: ${MANAGER_QUIZZES.length} Beispielquiz nur im Aufnahmebrowser`)
   console.log(`  Erfundene Kinder (${FICTIONAL_KIDS.length}): ${FICTIONAL_KIDS.join(", ")}`)
   console.log(`  Ablauf: ${SCREENSHOT_TARGETS.length} Bilder aufnehmen, Spiel und Quiz löschen, vollständigen Bildsatz veröffentlichen`)
   for (const target of SCREENSHOT_TARGETS) {
@@ -850,6 +914,7 @@ async function runLiveCapture(config, stagingDir) {
       expect(adminPage.getByRole("region", { name: "Vorschau", exact: true })).toBeVisible({ timeout: 20_000 }),
     )
 
+    await captureManager(adminPage, stagingDir, browser)
     await captureDeepSeaRace(browser, stagingDir)
   } finally {
     if (adminContext) await adminContext.close()

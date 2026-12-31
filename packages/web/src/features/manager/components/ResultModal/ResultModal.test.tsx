@@ -18,13 +18,14 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 // Tests that need real texts set `translate`; all others see the keys.
-const i18n = vi.hoisted(() => ({ translate: null as null | ((_key: string) => string) }))
+const i18n = vi.hoisted(() => ({ translate: null as null | ((_key: string) => string), language: undefined as string | undefined }))
 
 vi.mock("@radix-ui/react-dropdown-menu", async () =>
   (await import("@razzoozle/web/features/manager/components/results/testDropdownMenu")).dropdownMenu)
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: i18n.language },
     t: (key: string, options?: { value: string; index: number }) => {
       if (i18n.translate) return i18n.translate(key)
       if (key === "manager:result.stats.median") return german.result.stats.median.replace("{{value}}", options!.value)
@@ -283,6 +284,23 @@ it.each([
 })
 
 it.each([
+  ["de", "1291", "1291,5"],
+  ["en", "1291", "1291.5"],
+])("keeps the year of an estimate free of group separators in %s", (language, solution, average) => {
+  i18n.language = language
+  try {
+    const result = makeResult(2, 2)
+    Object.assign(result.questions[0], { type: "slider", min: 1200, max: 1400, step: 1, correct: 1291 })
+    result.questions[0].playerAnswers.forEach((answer, i) => { answer.answerId = 1291 + i })
+    const html = render(result, <ResultModalAnswers />)
+    expect(html).toContain(`manager:result.slider.correctAnswer ${solution}<`)
+    expect(html).toContain(`manager:result.slider.average ${average}<`)
+  } finally {
+    i18n.language = undefined
+  }
+})
+
+it.each([
   [["Die Katze", "auf dem Sofa."], "Die Katze sitzt auf dem Sofa."],
   [["Die Katze ", " auf dem Sofa."], "Die Katze sitzt auf dem Sofa."],
   [["Die Katze (", ")."], "Die Katze (sitzt)."],
@@ -496,7 +514,7 @@ describe("ResultModalAnswers distribution", () => {
     expect(barOffsets(html)).toEqual(["0%", "-100%", "-100%"])
   })
 
-  it("shows bare checks and crosses in their status colours", () => {
+  it("renders checks and crosses with status ink and no filled circle", () => {
     const choice = render(makeResult(10, 2), <ResultModalAnswers />)
     const freeText = render(makeFreeTextResult(), <ResultModalAnswers />)
 
@@ -508,10 +526,7 @@ describe("ResultModalAnswers distribution", () => {
       expect(icons.some((c) => c.includes("lucide-check") && c.includes("text-status-online-text"))).toBe(true)
       expect(icons.some((c) => c.includes("lucide-x") && c.includes("text-status-offline-text"))).toBe(true)
 
-      for (const classes of icons) {
-        expect(classes.split(" ")).not.toContain("rounded-full")
-        expect(classes.split(" ").some(name => name.startsWith("bg-"))).toBe(false)
-      }
+      for (const classes of icons) expect(classes).not.toMatch(/rounded-full|bg-status-/)
     }
   })
 

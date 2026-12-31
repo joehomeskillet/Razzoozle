@@ -84,6 +84,25 @@ it("starts a new quiz with a blank title and tracks title edits", () => {
   expect(editor.isDirty).toBe(false)
 })
 
+it("tracks cover edits through undo, reset and a late save acknowledgement", () => {
+  mount({ ...quizz("A")!, cover: "rz:animals" })
+  act(() => editor.setCover("rz:books"))
+  expect(editor.isDirty).toBe(true)
+  expect(editor.undoKind).toBe("cover")
+  act(() => editor.undo())
+  expect(editor.cover).toBe("rz:animals")
+  expect(editor.isDirty).toBe(false)
+  act(() => editor.setCover("/media/questions/map.png"))
+  const sent = editor.createSnapshot()
+  expect(JSON.parse(sent).cover).toBe("/media/questions/map.png")
+  act(() => editor.setCover(null))
+  act(() => editor.markSaved({ snapshot: sent }))
+  expect(editor.isDirty).toBe(true)
+  expect(JSON.parse(editor.createSnapshot())).not.toHaveProperty("cover")
+  act(() => editor.undo("list"))
+  expect(editor.isDirty).toBe(false)
+})
+
 describe("saving", () => {
   it("keeps edits made during the request unsaved", () => {
     mount(quizz("A", "B"))

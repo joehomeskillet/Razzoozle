@@ -119,7 +119,7 @@ const NAV_GROUPS: { labelKey: string; keys: readonly string[] }[] = [
   },
   {
     labelKey: "manager:tabs.groups.content",
-    keys: ["quiz", "catalog", "media", "submissions"],
+    keys: ["catalog", "media", "submissions"],
   },
   {
     labelKey: "manager:tabs.groups.school",
@@ -147,14 +147,10 @@ const TOP_TAB_KEYS = [
 
 /**
  * Desktop "Verwaltung" menu sections (Owner-Entscheid + Reachability-Gate).
- * Owner-named targets: quiz / classes / students / labels / design.
+ * Owner-named targets: classes / students / labels / design.
  * Extra system keys stay reachable after the sidebar is gone.
  */
 const MENU_SECTIONS: { labelKey: string; keys: readonly string[] }[] = [
-  {
-    labelKey: "manager:tabs.adminMenu.sections.content",
-    keys: ["quiz"],
-  },
   {
     labelKey: "manager:tabs.adminMenu.sections.school",
     keys: ["classes", "students", "labels"],
@@ -529,6 +525,7 @@ const ConsoleShell = ({
                       active={item.key === activeKey}
                       tabIndex={item.key === topTabStop ? 0 : -1}
                       orientation="horizontal"
+                      className="min-w-11 justify-center"
                       onClick={() => onSelect(item.key)}
                     />
                   ))}
@@ -541,7 +538,7 @@ const ConsoleShell = ({
                 {headerActions}
                 {/* Verwaltung gear: desktop only — mobile already reaches every
                     tab via the Drawer (no second mobile nav surface). */}
-                {isDesktop && (
+                {isDesktop && adminSections.length > 0 && (
                   <DropdownMenu.Root>
                     <DropdownMenu.Trigger asChild>
                       <Button

@@ -23,7 +23,7 @@ async function waitForTestId(page: Page, id: string, timeoutMs = 15_000) {
 async function findMediaCardByFilename(page: Page, filename: string): Promise<number> {
   const index = await page.evaluate((fn: string) => {
     const cards = Array.from(document.querySelectorAll('article'));
-    return cards.findIndex(card => card.innerText.includes(fn));
+    return cards.findIndex(card => card.title === fn);
   }, filename);
   if (index < 0) throw new Error(`Media card for "${filename}" not found`);
   return index;
@@ -74,8 +74,7 @@ async function assertUsageBadges(page: Page): Promise<void> {
     const index = await findMediaCardByFilename(page, filename);
     const hasBadge = await page.evaluate((idx: number) => {
       const card = document.querySelectorAll('article')[idx];
-      const badge = card?.querySelector?.('div[title] span');
-      return badge?.textContent?.includes('1×') ?? false;
+      return card?.innerText.includes('1×') ?? false;
     }, index);
     if (!hasBadge) throw new Error(`Badge "1×" not found for used media "${filename}"`);
   }
@@ -83,9 +82,9 @@ async function assertUsageBadges(page: Page): Promise<void> {
   const unusedOk = await page.evaluate(() => {
     const cards = Array.from(document.querySelectorAll('article'));
     return cards.every(card => {
-      const isUnused = card.innerText.includes('boump') || card.innerText.includes('.wav');
+      const isUnused = card.title.includes('boump') || card.title.endsWith('.wav');
       if (!isUnused) return true;
-      return !card.querySelector?.('div[title] span');
+      return !card.querySelector('button[aria-description]');
     });
   });
   if (!unusedOk) throw new Error('Unused media should not have badge');
@@ -105,17 +104,13 @@ async function assertInfoDialogUsage(page: Page): Promise<void> {
   await page.waitForTimeout(300);
 
   const hasUsageSection = await page.evaluate(() => {
-    const headings = Array.from(document.querySelectorAll('label, h3, h4, div'));
-    return headings.some(el => 
-      el.textContent?.includes('Used in') || 
-      el.textContent?.includes('Verwendet in') || 
-      el.textContent?.includes('E2E All Types')
-    );
+    const text = document.querySelector('.workspace-detail')?.textContent ?? '';
+    return /Used in|Verwendet in/.test(text) && text.includes('E2E All Types');
   });
   if (!hasUsageSection) throw new Error('Usage section or quiz title not found');
 
   // Robustly close the info dialog
-  await closeDialogRobust(page);
+  if (await page.evaluate(() => !!document.querySelector('[role="dialog"]'))) await closeDialogRobust(page);
   
   // Verify it's actually closed
   const stillOpen = await page.evaluate(() => {
@@ -130,24 +125,27 @@ async function assertDeleteWarning(page: Page): Promise<void> {
   console.log('[TEST] Asserting delete warning...');
   const index = await findMediaCardByFilename(page, 'image001-1-22340b26.webp');
 
-  // Click delete button (language-safe selector)
   await page.evaluate((idx: number) => {
-    const card = document.querySelectorAll('article')[idx];
-    const deleteBtn = card?.querySelector?.('button[aria-label*="delete" i]') || 
-                      card?.querySelector?.('button[aria-label*="löschen" i]');
-    (deleteBtn as HTMLButtonElement)?.click?.();
+    document.querySelectorAll('article')[idx]?.querySelector('button')?.click();
   }, index);
+  await page.waitForTimeout(300);
+  const sheet = await page.evaluate(() => !!document.querySelector('[role="dialog"]'));
+  // Click delete button (language-safe selector)
+  await page.evaluate(() => {
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.workspace-detail button'));
+    buttons.find(btn => /^(Delete|Löschen)$/i.test(btn.innerText.trim()))?.click();
+  });
   await page.waitForTimeout(500);
 
   const hasWarning = await page.evaluate(() => {
-    return document.body.innerText.includes('Löschen entfernt es dort nicht') || 
-           document.body.innerText.includes('will not remove it there');
+    const text = document.querySelector('[role="alertdialog"]')?.textContent ?? '';
+    return /Beim Löschen bleiben die Verweise bestehen|Deleting the file leaves a broken reference/.test(text);
   });
   if (!hasWarning) throw new Error('Delete warning not found');
 
   // Click cancel button (language-safe)
   await page.evaluate(() => {
-    const buttons = Array.from(document.querySelectorAll('button'));
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'));
     const cancelBtn = buttons.find(btn => 
       btn.innerText.includes('Abbrechen') || 
       btn.innerText.includes('Cancel')
@@ -167,6 +165,7 @@ async function assertDeleteWarning(page: Page): Promise<void> {
     await page.waitForTimeout(300);
   }
 
+  if (sheet) await closeDialogRobust(page);
   // B1 regression: info dialog must NOT open after delete cancel
   const isDialogOpen = await page.evaluate(() => {
     return document.querySelector('[role="dialog"]') !== null;

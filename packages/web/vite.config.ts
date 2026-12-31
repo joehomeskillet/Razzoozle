@@ -209,10 +209,10 @@ export default defineConfig({
         scope: "/",
         // Existing installs cache unversioned icons first for up to seven days.
         icons: [
-          { src: "/pwa-192.png?v=zurpin", sizes: "192x192", type: "image/png" },
-          { src: "/pwa-512.png?v=zurpin", sizes: "512x512", type: "image/png" },
+          { src: "/pwa-192.png?v=razzoo", sizes: "192x192", type: "image/png" },
+          { src: "/pwa-512.png?v=razzoo", sizes: "512x512", type: "image/png" },
           {
-            src: "/pwa-maskable-512.png?v=zurpin",
+            src: "/pwa-maskable-512.png?v=razzoo",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",
@@ -416,7 +416,7 @@ export default defineConfig({
     assetsInlineLimit(file) {
       if (/\/KaTeX_[^/]+\.woff2$/u.test(file)) return false
       // Many small drawings of which a view shows one or two.
-      if (/\/assets\/rz\/(?:avatar|crest|power|recap|team|trophy|world|zeichen)\//u.test(file)) return false
+      if (/\/assets\/rz\/(?:avatar|cover|crest|power|recap|team|trophy|world|zeichen)\//u.test(file)) return false
     },
     chunkSizeWarningLimit: 700,
     rollupOptions: {

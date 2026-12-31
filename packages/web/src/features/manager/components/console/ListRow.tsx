@@ -2,6 +2,7 @@ import Button from "@razzoozle/web/components/Button"
 import clsx from "clsx"
 import type { LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
+import SelectableRow, { type SelectableRowProps } from "./SelectableRow"
 import {
   rowActionBase,
   rowActionGroupClass,
@@ -48,6 +49,8 @@ export interface ListRowProps {
    * item of the row. Pixel-neutral when unset.
    */
   selection?: ReactNode
+  /** Roving workspace choice. Its actions remain siblings of the button. */
+  choice?: Omit<SelectableRowProps, "title" | "meta" | "selected">
   /** No longer drawn. Still passed by StudentList, ConfigResults and ConfigCatalog. */
   leading?: ReactNode
   /** Trailing icon-button cluster (each gets aria-label + focus ring). */
@@ -82,6 +85,7 @@ const ListRow = ({
   title,
   meta,
   selection,
+  choice,
   actions,
   onClick,
   bodyLabel,
@@ -127,7 +131,9 @@ const ListRow = ({
           exceed the 6px the clickable body's -my-1.5 reaches below its line. */}
       <div className="flex min-h-11 items-center gap-3 max-sm:flex-wrap max-sm:gap-y-3">
         {selection}
-        {onClick ? (
+        {choice ? (
+          <SelectableRow title={title} meta={meta} selected={selected} {...choice} />
+        ) : onClick ? (
           <button
             type="button"
             onClick={onClick}
@@ -169,6 +175,7 @@ const ListRow = ({
                   size={showLabel ? "sm" : "icon"}
                   type="button"
                   onClick={act}
+                  tabIndex={choice ? -1 : undefined}
                   disabled={actionDisabled}
                   aria-label={title ?? label}
                   aria-expanded={ariaExpanded}

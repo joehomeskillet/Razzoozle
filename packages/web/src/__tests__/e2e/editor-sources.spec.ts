@@ -57,7 +57,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 640, height: 800 
     else expect(second.y).toBeGreaterThan(first.y)
 
     await page.getByRole("checkbox", { name: /Erste Frage/ }).check()
-    await page.getByRole("button", { name: "Meine Quizze" }).click()
+    await page.getByRole("button", { name: "Meine Quiz" }).click()
     await page.getByRole("button", { name: "Anderes Quiz" }).click()
     await page.getByRole("checkbox", { name: /Aus dem Quiz/ }).check()
     await expect(insert).toHaveText("2 Fragen einfügen")

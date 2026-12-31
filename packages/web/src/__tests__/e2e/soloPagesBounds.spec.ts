@@ -360,6 +360,43 @@ for (const mode of ["solo", "practice", "study"]) {
   })
 }
 
+// A page that shows nothing but a notice looks like the other notices of the phone (PhoneNotice).
+const unknownAssignment = "/quizz/long/assignment/unknown"
+for (const [width, height] of [[360, 640], [390, 844], [1366, 768]]) {
+  test(`a lone notice stands on the night with Raz and a focused button at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    for (const [name, path, language = "de"] of [
+      ["auftrag-unbekannt", unknownAssignment],
+      ["solo-laden", "/quizz/missing/solo"],
+      ["ueben-laden", "/quizz/missing/practice"],
+      ["ansehen-gesperrt", "/quizz/locked/study"],
+      ...["en", "es", "fr", "it", "zh"].map(language => [`auftrag-unbekannt-${language}`, unknownAssignment, language]),
+    ]) {
+      await open(page, path, undefined, language)
+      const message = page.getByRole("alert")
+      await expect(message).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      await shoot(page, `hinweis-${name}-${height}`)
+      await expect(page.locator('[data-testid="phone-figure"][data-figure="notice"]'), name).toBeVisible()
+      await expect(message).toBeInViewport({ ratio: 1 })
+      const action = page.getByRole("button").first()
+      await expect(action, name).toBeFocused()
+      for (const button of await page.getByRole("button").all()) {
+        await expect(button).toBeInViewport({ ratio: 1 })
+        expect((await button.boundingBox())!.width).toBeLessThanOrEqual(384)
+      }
+      // One dark ground, so no edge of a field can cut through the letters.
+      const grounds = await page.locator(".phone-board-above, .phone-board-below")
+        .evaluateAll(fields => fields.map(field => getComputedStyle(field).backgroundColor))
+      expect(new Set(grounds).size).toBe(1)
+      expect(grounds[0]).not.toBe("rgb(255, 255, 255)")
+      const [fg, bg] = await message.evaluate(el => [getComputedStyle(el).color, getComputedStyle(el.closest(".phone-board-above")!).backgroundColor])
+      expect(contrastRatio(hex(fg), hex(bg))).toBeGreaterThan(4.5)
+      if (width >= 768) expect((await message.boundingBox())!.width).toBeLessThanOrEqual(384)
+    }
+  })
+}
+
 test("study hides solutions if an assignment opens during review", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await open(page, "/quizz/demo/study")
@@ -823,8 +860,8 @@ test("a child can work through an assignment with the keyboard alone", async ({ 
   await expect(page.getByRole("status").filter({ hasText: game.assignments.submitted })).toBeFocused()
   await tabTo(button(game.assignments.done))
   await press("Enter")
-  await expect(page.getByText(game.assignments.loggedOut)).toBeFocused()
-  await tabTo(button(game.assignments.login))
+  await expect(page.getByText(game.assignments.loggedOut)).toBeInViewport()
+  await expect(button(game.assignments.login)).toBeFocused()
 })
 
 test("the assignment header fits at 320 pixels in all six languages", async ({ page }) => {
@@ -1152,6 +1189,7 @@ async function open(page: Page, path: string, colorPrimary?: string, language = 
     if (url.pathname.startsWith("/api/quizz/assigned/")) return route.fulfill(assigned)
     if (url.pathname === "/api/quizz/live/study") return route.fulfill({ status: 403, body: "game_live" })
     if (url.pathname === "/api/quizz/live/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
+    if (url.pathname === "/api/assignment/unknown") return route.fulfill({ status: 404, json: { error: "not_found" } })
     if (url.pathname === "/api/emoji-pin-set") return route.fulfill({ json: emojiSet.map(emoji => ({ emoji, label: emoji })) })
     if (url.pathname === assignmentApi) return route.fulfill({ json: {
       ...examples.get.success[0].body, quizzId: "long", quizSubject: subject, className: "Klasse 4b",
@@ -1360,6 +1398,7 @@ async function checkTitle(page: Page) {
 }
 
 const copies = { de: game, en: englishGame, es: spanishGame, fr: frenchGame, it: italianGame, zh: chineseGame }
+const hex = (rgb: string) => `#${rgb.match(/\d+/g)!.slice(0, 3).map(part => Number(part).toString(16).padStart(2, "0")).join("")}`
 const fiveLines = "Warum schwimmt ein grosses Schiff aus Stahl auf dem Wasser, obwohl eine kleine Münze aus Stahl sofort untergeht?"
 
 for (const [width, height] of [[320, 568], [568, 320], [667, 331], [844, 340], [844, 390]]) {

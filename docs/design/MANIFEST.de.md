@@ -47,7 +47,7 @@ _Sketch · Die Schritte der Lösung beginnen an derselben linken Kante._
 
 _Sketch · Lesen und Antworten am Beamer._
 
-**Manager (10.5).** «Spielen» und «Quiz verwalten» teilen sich die Seite «Quiz». Jedes Quiz hat ein Titelbild. Links steht die Liste, rechts stehen die Details zum gewählten Eintrag. Auf schmalen Bildschirmen öffnen sich die Details als Blatt von unten. Die einzige gelbe Hauptaktion steht bei den Details.
+**Manager (10.5).** Unter **Quiz** verwaltest du in **Meine Quiz** deine Quiz und bereitest das nächste Spiel vor. Jedes Quiz hat ein Titelbild. Links steht die Liste, rechts stehen die Details zum gewählten Eintrag. Auf schmalen Bildschirmen öffnen sich die Details von unten. Die Hauptaktion steht bei den Details. Gelb steht für den Spielstart oder das Übernehmen eines Vorschlags.
 
 Die Formen bleiben kantig. Eine Linie trennt die Zeilen, ein Balken links markiert die Auswahl. Filter stehen in eckigen Segmenten, Textaktionen sind unterstrichen. Der Editor hat Spalten ohne Karten.
 
@@ -110,4 +110,4 @@ Eine Geste läuft einmal nach dem bestätigten Ereignis. Bei reduzierter Bewegun
 
 **10.4** bringt Raz und Zoo, neue Avatare und Trophäenkacheln sowie eckige Formen. Der Beamer folgt dem Aufbau des Handys. Die Skizzen zeigen diese Gestaltungsregeln.
 
-**10.5 ist geplant.** Der neu aufgebaute Manager vereint Spielen und Verwalten auf der Seite «Quiz».
+**10.5** bringt den neu aufgebauten [Manager](MANAGER_WORKSPACE.md), wählbare Titelbilder und Raz als App-Symbol.

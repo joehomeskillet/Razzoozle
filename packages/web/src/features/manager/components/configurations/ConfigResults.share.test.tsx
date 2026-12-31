@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs"
 
 import { EVENTS } from "@razzoozle/common/constants"
+import Button from "@razzoozle/web/components/Button"
 import type { ReactNode } from "react"
 import { act } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import ConfigResults from "./ConfigResults"
+import type { WorkspaceRowProps } from "../console/workspace"
 import { mount, reply, resetHarness, sent, setConnected, toast } from "./testHarness"
 
 // Radix portals into document.body and restores focus on a timer. The shared
@@ -571,11 +573,25 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 vi.mock("react-i18next", async () => (await import("./testHarness")).i18n)
 vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness")).toast }))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
-  useConfig: () => ({ results }),
+  useConfig: () => ({ results, quizz: [] }),
 }))
 vi.mock("@razzoozle/web/components/manager/SelectionBar", () => ({ SelectionBar: () => null }))
 vi.mock("@razzoozle/web/components/DateInput", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/console/workspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@razzoozle/web/features/manager/components/console/workspace")>()),
+  WorkspaceList: ({ children }: { children: ReactNode }) => children,
+  WorkspaceSplit: ({ children, detail }: { children: (open: () => void) => ReactNode; detail: ReactNode }) =>
+    <>{children(() => {})}{detail}</>,
+  WorkspaceRow: ({ ariaLabel, onSelect, actions }: WorkspaceRowProps) => (
+    <>
+      <Button type="button" aria-label={ariaLabel} onClick={event => onSelect(event.currentTarget)} />
+      {actions?.map(action => (
+        <Button key={action.key} type="button" aria-label={action.title} onClick={action.onClick} />
+      ))}
+    </>
+  ),
+}))
 vi.mock("@razzoozle/web/features/manager/components/ResultModal", async (importOriginal) => {
   const { default: ResultModal } = await importOriginal<
     typeof import("@razzoozle/web/features/manager/components/ResultModal")
@@ -660,6 +676,11 @@ const dialogButton = (label: string) => {
 
 const resultModal = () =>
   findAll(view, (node) => attribute(node, "data-testid") === "result-modal")[0] ?? null
+const analysisButton = () => findAll(view, (node) => node.tagName === "BUTTON" &&
+  node.textContent === "manager:result.openAnalysis")[0] ?? null
+const replyResult = (id: string) => reply(EVENTS.RESULTS.DATA, {
+  ...results.find((result) => result.id === id), id, players: [], questions: [],
+})
 
 const click = async (node: DomNode) => {
   await act(async () => {
@@ -732,28 +753,30 @@ it("copies the public link once after confirmation and returns focus", async () 
 })
 
 it("opens a finished result while nothing is being shared and ignores unsolicited replies", async () => {
-  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
-  expect(resultModal()?.textContent ?? null).toBeNull()
+  await replyResult("result-1")
+  expect(analysisButton()).toBeNull()
 
   await click(openRowButton(0))
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
-  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  await replyResult("result-1")
+  await click(analysisButton()!)
 
   expect(dialogs()).toHaveLength(0)
   expect(resultModal()?.textContent).toBe("result-1")
 })
 
-it("returns focus to the opened result row on Escape, even when the click does not focus it", async () => {
+it("returns focus to the analysis trigger on Escape, even when the click does not focus it", async () => {
   detailDialog.real = true
   vi.stubGlobal("HTMLInputElement", window.HTMLInputElement)
-  const button = openRowButton(1)
-  await click(button)
+  await click(openRowButton(1))
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-2"])
   await reply(EVENTS.RESULTS.DATA, {
     ...results[1],
     players: [],
     questions: [],
   })
+  const button = analysisButton()!
+  await click(button)
   await settle()
   const details = () => findAll(body(), (node) => attribute(node, "role") === "dialog")
   expect(details()).toHaveLength(1)
@@ -773,7 +796,8 @@ it("shares the open result from its dialog, which stays open and gets the focus 
   detailDialog.real = true
   vi.stubGlobal("HTMLInputElement", window.HTMLInputElement)
   await click(openRowButton(1))
-  await reply(EVENTS.RESULTS.DATA, { ...results[1], players: [], questions: [] })
+  await replyResult("result-2")
+  await click(analysisButton()!)
   await settle()
 
   const button = dialogButton("manager:resultView.share")
@@ -793,18 +817,32 @@ it("discards an in-flight detail reply when opening share on another row and ret
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
 
   const shareB = await openShare(1)
-  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  await replyResult("result-1")
 
   expect(dialogs()).toHaveLength(1)
-  expect(resultModal()?.textContent ?? null).toBeNull()
+  expect(analysisButton()).toBeNull()
 
   await click(dialogButton("common:cancel"))
   await settle()
 
   expect(dialogs()).toHaveLength(0)
-  expect(resultModal()?.textContent ?? null).toBeNull()
+  expect(analysisButton()).toBeNull()
   expect(document.activeElement).toBe(shareB)
   expect(writeText).not.toHaveBeenCalled()
+})
+
+it("keeps loaded details when sharing another row is cancelled", async () => {
+  await click(openRowButton(0))
+  await replyResult("result-1")
+  const originalAnalysis = analysisButton()
+  expect(originalAnalysis).not.toBeNull()
+
+  const shareB = await openShare(1)
+  await click(dialogButton("common:cancel"))
+  await settle()
+
+  expect(analysisButton()).toBe(originalAnalysis)
+  expect(document.activeElement).toBe(shareB)
 })
 
 it("ignores a pending detail reply even if it arrives after the share dialog closed, and lets reopening work", async () => {
@@ -818,11 +856,12 @@ it("ignores a pending detail reply even if it arrives after the share dialog clo
   expect(dialogs()).toHaveLength(0)
   expect(document.activeElement).toBe(shareB)
 
-  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
-  expect(resultModal()?.textContent ?? null).toBeNull()
+  await replyResult("result-1")
+  expect(analysisButton()).toBeNull()
 
   await click(openRowButton(0))
-  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  await replyResult("result-1")
+  await click(analysisButton()!)
   expect(resultModal()?.textContent).toBe("result-1")
 })
 
@@ -832,13 +871,13 @@ it("coalesces double clicks on the same row and keeps share dismissal clean", as
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
 
   const shareB = await openShare(1)
-  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  await replyResult("result-1")
 
   await click(dialogButton("common:cancel"))
   await settle()
 
   expect(dialogs()).toHaveLength(0)
-  expect(resultModal()?.textContent ?? null).toBeNull()
+  expect(analysisButton()).toBeNull()
   expect(document.activeElement).toBe(shareB)
 })
 
@@ -851,7 +890,8 @@ it("shows the open reply when a discarded result is opened again, without a seco
   await click(openRowButton(0))
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
 
-  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  await replyResult("result-1")
+  await click(analysisButton()!)
   expect(resultModal()?.textContent).toBe("result-1")
 })
 
@@ -861,10 +901,11 @@ it("shows only the result opened last", async () => {
   // One request at a time, so every reply has an owner.
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
 
-  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
-  expect(resultModal()?.textContent ?? null).toBeNull()
+  await replyResult("result-1")
+  expect(analysisButton()).toBeNull()
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1", "result-2"])
-  await reply(EVENTS.RESULTS.DATA, { id: "result-2" })
+  await replyResult("result-2")
+  await click(analysisButton()!)
   expect(resultModal()?.textContent).toBe("result-2")
 })
 
@@ -883,6 +924,7 @@ it.each([
 
   await click(openRowButton(0))
   expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1", "result-1"])
-  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  await replyResult("result-1")
+  await click(analysisButton()!)
   expect(resultModal()?.textContent).toBe("result-1")
 })

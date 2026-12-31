@@ -202,6 +202,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let state = crate::http::AppState {
             registry: Arc::new(RwLock::new(

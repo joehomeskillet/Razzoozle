@@ -333,6 +333,7 @@ mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         game.flower_battle_seed = 424_242;
@@ -371,6 +372,7 @@ mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
 
@@ -398,6 +400,7 @@ mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             },
         );
         populated.season_state.mode = razzoozle_engine::flower_battle::SeasonMode::Balanced;

@@ -117,8 +117,9 @@ pub async fn get_quizzes(
         serde_json::Value,
         Option<bool>,
         Option<String>,
+        Option<String>,
     )> = match sqlx::query_as(
-        "SELECT id, subject, questions, archived, theme_id FROM quizzes \
+        "SELECT id, subject, questions, archived, theme_id, cover FROM quizzes \
              WHERE ($1::bigint IS NULL OR owner_id = $1) ORDER BY id",
     )
     .bind(me)
@@ -132,7 +133,7 @@ pub async fn get_quizzes(
         }
     };
 
-    for (id, subject, questions_json, archived, theme_id) in rows {
+    for (id, subject, questions_json, archived, theme_id, cover) in rows {
         // Deserialize questions from JSONB
         let questions = match decode_questions(questions_json) {
             Ok(q) => q,
@@ -147,6 +148,7 @@ pub async fn get_quizzes(
             questions,
             archived,
             theme_id,
+            cover,
         };
 
         result.insert(id, quiz);
@@ -162,8 +164,8 @@ pub async fn get_quiz(
     me: Option<i64>,
 ) -> Result<Option<(Quizz, DateTime<Utc>)>, String> {
     let pool = pool.as_ref().ok_or("no database configured")?;
-    let row: Option<(String, Value, Option<bool>, Option<String>, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT subject, questions, archived, theme_id, COALESCE(updated_at, created_at, 'epoch') \
+    let row: Option<(String, Value, Option<bool>, Option<String>, Option<String>, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT subject, questions, archived, theme_id, cover, COALESCE(updated_at, created_at, 'epoch') \
          FROM quizzes WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
     )
     .bind(id)
@@ -172,18 +174,21 @@ pub async fn get_quiz(
     .await
     .map_err(|error| error.to_string())?;
 
-    row.map(|(subject, questions, archived, theme_id, updated_at)| {
-        let questions = decode_questions(questions).map_err(|error| error.to_string())?;
-        Ok((
-            Quizz {
-                subject,
-                questions,
-                archived,
-                theme_id,
-            },
-            updated_at,
-        ))
-    })
+    row.map(
+        |(subject, questions, archived, theme_id, cover, updated_at)| {
+            let questions = decode_questions(questions).map_err(|error| error.to_string())?;
+            Ok((
+                Quizz {
+                    subject,
+                    questions,
+                    archived,
+                    theme_id,
+                    cover,
+                },
+                updated_at,
+            ))
+        },
+    )
     .transpose()
 }
 
@@ -222,9 +227,9 @@ pub async fn get_quizzes_meta(pool: &Option<PgPool>, me: Option<i64>) -> Vec<ser
         None => return Vec::new(),
     };
 
-    let rows: Vec<(String, String, Option<bool>, i32, Vec<i64>, DateTime<Utc>)> =
+    let rows: Vec<(String, String, Option<bool>, Option<String>, i32, Vec<i64>, DateTime<Utc>)> =
         match sqlx::query_as(
-            "SELECT q.id, q.subject, q.archived, \
+            "SELECT q.id, q.subject, q.archived, q.cover, \
              CASE WHEN jsonb_typeof(q.questions) = 'array' \
                   THEN jsonb_array_length(q.questions) ELSE 0 END as question_count, \
              COALESCE(array_agg(ql.label_id) FILTER (WHERE ql.label_id IS NOT NULL), ARRAY[]::bigint[]) as label_ids, \
@@ -247,8 +252,8 @@ pub async fn get_quizzes_meta(pool: &Option<PgPool>, me: Option<i64>) -> Vec<ser
         };
 
     let mut result = Vec::new();
-    for (id, subject, archived, question_count, label_ids, updated_at) in rows {
-        let quizz_obj = serde_json::json!({
+    for (id, subject, archived, cover, question_count, label_ids, updated_at) in rows {
+        let mut quizz_obj = serde_json::json!({
             "id": id,
             "subject": subject,
             "archived": archived.unwrap_or(false),
@@ -256,6 +261,9 @@ pub async fn get_quizzes_meta(pool: &Option<PgPool>, me: Option<i64>) -> Vec<ser
             "labelIds": label_ids,
             "updatedAt": updated_at,
         });
+        if let Some(cover) = cover {
+            quizz_obj["cover"] = cover.into();
+        }
         result.push(quizz_obj);
     }
 
@@ -269,6 +277,7 @@ pub async fn create_quiz(
     subject: &str,
     questions: serde_json::Value,
     theme_id: Option<String>,
+    cover: Option<&str>,
     owner_id: Option<i64>,
 ) -> Result<DateTime<Utc>, String> {
     let pool = match pool {
@@ -276,7 +285,7 @@ pub async fn create_quiz(
         None => return Err("errors:quizz.failedToSave".to_string()),
     };
 
-    create_quiz_on(pool, id, subject, questions, theme_id, owner_id).await
+    create_quiz_on(pool, id, subject, questions, theme_id, cover, owner_id).await
 }
 
 async fn create_quiz_on(
@@ -285,16 +294,18 @@ async fn create_quiz_on(
     subject: &str,
     questions: Value,
     theme_id: Option<String>,
+    cover: Option<&str>,
     owner_id: Option<i64>,
 ) -> Result<DateTime<Utc>, String> {
     sqlx::query_scalar(
-        "INSERT INTO quizzes (id, subject, questions, archived, theme_id, owner_id) \
-         VALUES ($1, $2, $3, false, $4, $5) RETURNING updated_at",
+        "INSERT INTO quizzes (id, subject, questions, archived, theme_id, cover, owner_id) \
+         VALUES ($1, $2, $3, false, $4, $5, $6) RETURNING updated_at",
     )
     .bind(id)
     .bind(subject)
     .bind(questions)
     .bind(theme_id)
+    .bind(cover)
     .bind(owner_id)
     .fetch_one(executor)
     .await
@@ -302,12 +313,15 @@ async fn create_quiz_on(
 }
 
 /// Lock the owner-scoped row while checking its revision and updating it in place.
+/// Cached editors omit cover (keep). Explicit null resets to automatic.
+#[allow(clippy::too_many_arguments)]
 pub async fn update_quiz(
     pool: &Option<PgPool>,
     id: &str,
     subject: &str,
     questions: Value,
     theme_id: Option<String>,
+    cover: Option<Option<&str>>,
     me: Option<i64>,
     expected_updated_at: Option<&str>,
 ) -> Result<DateTime<Utc>, String> {
@@ -332,6 +346,7 @@ pub async fn update_quiz(
 
     let updated_at = sqlx::query_scalar(
         "UPDATE quizzes SET subject = $2, questions = $3, theme_id = $4, \
+         cover = CASE WHEN $6 THEN $7 ELSE cover END, \
          updated_at = GREATEST(clock_timestamp(), $5::timestamptz + interval '1 microsecond') \
          WHERE id = $1 RETURNING updated_at",
     )
@@ -340,6 +355,8 @@ pub async fn update_quiz(
     .bind(questions)
     .bind(theme_id)
     .bind(current)
+    .bind(cover.is_some())
+    .bind(cover.flatten())
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
@@ -382,8 +399,8 @@ pub async fn get_quiz_for_duplication(
     me: Option<i64>,
 ) -> Result<Option<(Quizz, Vec<i64>)>, String> {
     let pool = pool.as_ref().ok_or("no database configured")?;
-    let row: Option<(String, Value, Option<bool>, Option<String>, Vec<i64>)> = sqlx::query_as(
-        "SELECT subject, questions, archived, theme_id, \
+    let row: Option<(String, Value, Option<bool>, Option<String>, Option<String>, Vec<i64>)> = sqlx::query_as(
+        "SELECT subject, questions, archived, theme_id, cover, \
                 ARRAY(SELECT label_id FROM quiz_labels WHERE quiz_id = quizzes.id ORDER BY label_id) \
          FROM quizzes WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
     )
@@ -393,18 +410,21 @@ pub async fn get_quiz_for_duplication(
     .await
     .map_err(|error| error.to_string())?;
 
-    row.map(|(subject, questions, archived, theme_id, label_ids)| {
-        let questions = decode_questions(questions).map_err(|error| error.to_string())?;
-        Ok((
-            Quizz {
-                subject,
-                questions,
-                archived,
-                theme_id,
-            },
-            label_ids,
-        ))
-    })
+    row.map(
+        |(subject, questions, archived, theme_id, cover, label_ids)| {
+            let questions = decode_questions(questions).map_err(|error| error.to_string())?;
+            Ok((
+                Quizz {
+                    subject,
+                    questions,
+                    archived,
+                    theme_id,
+                    cover,
+                },
+                label_ids,
+            ))
+        },
+    )
     .transpose()
 }
 
@@ -422,6 +442,7 @@ pub async fn duplicate_quiz(
     new_subject: &str,
     questions: Value,
     theme_id: Option<String>,
+    cover: Option<&str>,
     archived: bool,
     owner_id: Option<i64>,
     label_ids: &[i64],
@@ -433,8 +454,8 @@ pub async fn duplicate_quiz(
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
     let inserted = sqlx::query(
-        "INSERT INTO quizzes (id, subject, questions, archived, theme_id, owner_id) \
-         SELECT $1, $2, $3, $4, $5, $6 FROM quizzes \
+        "INSERT INTO quizzes (id, subject, questions, archived, theme_id, owner_id, cover) \
+         SELECT $1, $2, $3, $4, $5, $6, $9 FROM quizzes \
          WHERE id = $7 AND ($8::bigint IS NULL OR owner_id = $8) FOR SHARE",
     )
     .bind(new_id)
@@ -445,6 +466,7 @@ pub async fn duplicate_quiz(
     .bind(owner_id)
     .bind(source_id)
     .bind(me)
+    .bind(cover)
     .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
@@ -545,7 +567,7 @@ pub(crate) async fn approve_submission_to_quiz(
             id
         }
         SubmissionQuiz::New { id, subject, owner } => {
-            create_quiz_on(&mut *tx, id, subject, questions, None, Some(owner))
+            create_quiz_on(&mut *tx, id, subject, questions, None, None, Some(owner))
                 .await
                 .map_err(|error| {
                     tracing::warn!(%error, "Could not create quiz for submission");
@@ -696,7 +718,7 @@ mod tests {
     async fn mutation_without_pool_returns_err_or_zero() {
         // No DATABASE_URL / pool: mutations must not silently succeed.
         assert!(
-            create_quiz(&None, "x", "s", serde_json::json!([]), None, Some(1))
+            create_quiz(&None, "x", "s", serde_json::json!([]), None, None, Some(1))
                 .await
                 .is_err()
         );
@@ -731,7 +753,7 @@ mod tests {
         let mut expected = Vec::new();
         for (name, questions, count) in quizzes {
             let id = format!("{prefix}-{name}");
-            let updated_at = create_quiz(&scoped, &id, name, questions, None, Some(owner))
+            let updated_at = create_quiz(&scoped, &id, name, questions, None, None, Some(owner))
                 .await
                 .unwrap();
             expected.push(serde_json::json!({
@@ -791,6 +813,7 @@ mod tests {
                 "cooldown": 5,
                 "time": 20
             }]),
+            None,
             None,
             Some(owner),
         )

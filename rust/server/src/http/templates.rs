@@ -47,6 +47,8 @@ pub struct TemplateMeta {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TemplateFull {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
     pub id: String,
     pub category: String,
     pub name: String,
@@ -63,6 +65,8 @@ pub struct TemplateFull {
 
 #[derive(Debug, Deserialize)]
 pub struct TemplateWriteBody {
+    #[serde(default, deserialize_with = "cover_update")]
+    pub cover: Option<Option<String>>,
     pub name: String,
     pub category: String,
     #[serde(default)]
@@ -74,6 +78,7 @@ pub struct TemplateWriteBody {
 
 #[derive(Debug, Deserialize)]
 pub struct TemplateCreateBody {
+    pub cover: Option<String>,
     pub name: String,
     pub category: String,
     #[serde(default)]
@@ -85,6 +90,17 @@ pub struct TemplateCreateBody {
     #[serde(rename = "fromQuizId")]
     #[serde(default)]
     pub from_quiz_id: Option<String>,
+}
+
+// Distinguish a cached editor (absent) from an explicit reset (null).
+fn cover_update<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(d).map(Some)
+}
+
+fn invalid_cover(key: &'static str) -> (StatusCode, String) {
+    (StatusCode::BAD_REQUEST, key.to_owned())
 }
 
 fn templates_dir() -> PathBuf {
@@ -244,6 +260,7 @@ fn get_template_in_dir(
 
     let full = TemplateFull {
         revision: template_revision(raw.as_bytes()),
+        cover: v.get("cover").and_then(Value::as_str).map(str::to_owned),
         id: v
             .get("id")
             .and_then(|x| x.as_str())
@@ -290,28 +307,30 @@ pub async fn handle_create_template(
         .ok_or_else(|| (StatusCode::FORBIDDEN, "Admin access required".to_string()))?;
 
     // Determine questions: from fromQuizId or from body
-    let questions = if let Some(quiz_id) = body.from_quiz_id {
+    let (questions, cover) = if let Some(quiz_id) = body.from_quiz_id {
         safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
         let registry = state.registry.read().await;
-        registry
+        let quiz = registry
             .quizzes
             .get(&quiz_id)
-            .map(|q| {
-                serde_json::to_value(&q.questions)
-                    .unwrap_or(Value::Array(vec![]))
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
-            })
-            .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Quiz {} not found", quiz_id)))?
+            .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Quiz {} not found", quiz_id)))?;
+        let questions = serde_json::to_value(&quiz.questions)
+            .unwrap_or(Value::Array(vec![]))
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let cover = crate::socket::validation::cover_for_copy(quiz.cover.as_deref())
+            .map_err(invalid_cover)?;
+        (questions, cover.map(str::to_owned))
     } else {
-        body.questions
+        (body.questions, body.cover)
     };
 
     let dir = templates_dir();
     create_template_in_dir(
         &dir,
         TemplateWriteBody {
+            cover: Some(cover),
             name: body.name,
             category: body.category,
             description: body.description,
@@ -382,7 +401,8 @@ fn create_template_in_dir(
     let id = next_template_id(dir, &base_id);
 
     // Build template object
-    let template = serde_json::json!({
+    let cover = body.cover.flatten();
+    let mut template = serde_json::json!({
         "id": id,
         "category": body.category,
         "name": body.name,
@@ -390,6 +410,10 @@ fn create_template_in_dir(
         "tags": body.tags,
         "questions": body.questions,
     });
+    if let Some(value) = cover.as_deref() {
+        crate::socket::validation::validate_cover(value).map_err(invalid_cover)?;
+        template["cover"] = value.into();
+    }
 
     // Atomic write: tmp + rename
     fs::create_dir_all(dir)
@@ -409,6 +433,7 @@ fn create_template_in_dir(
 
     let full = TemplateFull {
         revision: template_revision(json_str.as_bytes()),
+        cover,
         id,
         category: body.category,
         name: body.name,
@@ -452,11 +477,18 @@ fn update_template_in_dir(
     if !path.exists() {
         return Err((StatusCode::NOT_FOUND, "Template not found".to_string()));
     }
-    if let Some(expected) = if_match {
+    let keep_cover = body.cover.is_none();
+    let mut cover = body.cover.flatten();
+    if if_match.is_some() || keep_cover {
         let content = fs::read(&path)
             .map_err(|e| super::internal_error("Failed to read template revision", e))?;
-        if expected != template_revision(&content).as_str() {
+        if if_match.is_some_and(|expected| expected != template_revision(&content).as_str()) {
             return Err((StatusCode::CONFLICT, "errors:quizz.conflict".to_string()));
+        }
+        if keep_cover {
+            let old: Value = serde_json::from_slice(&content)
+                .map_err(|e| super::internal_error("Failed to read template", e))?;
+            cover = old.get("cover").and_then(Value::as_str).map(str::to_owned);
         }
     }
 
@@ -467,7 +499,7 @@ fn update_template_in_dir(
     strip_submitters(&mut body.questions);
 
     // Build updated template object
-    let template = serde_json::json!({
+    let mut template = serde_json::json!({
         "id": id,
         "category": body.category,
         "name": body.name,
@@ -475,6 +507,12 @@ fn update_template_in_dir(
         "tags": body.tags,
         "questions": body.questions,
     });
+    if let Some(value) = cover.as_deref() {
+        if !keep_cover || !value.starts_with("rz:") {
+            crate::socket::validation::validate_cover(value).map_err(invalid_cover)?;
+        }
+        template["cover"] = value.into();
+    }
 
     // Atomic write: tmp + rename
     let tmp_path = path.with_file_name(format!("{}.json.tmp", id));
@@ -490,6 +528,7 @@ fn update_template_in_dir(
 
     let full = TemplateFull {
         revision: template_revision(json_str.as_bytes()),
+        cover,
         id,
         category: body.category,
         name: body.name,
@@ -580,12 +619,15 @@ pub async fn handle_create_from_template(
         uuid::Uuid::new_v4().simple()
     );
 
+    let cover = crate::socket::validation::cover_for_copy(tpl.get("cover").and_then(Value::as_str))
+        .map_err(invalid_cover)?;
     db::create_quiz(
         &state.db_pool,
         &new_id,
         &subject,
         questions.clone(),
         None,
+        cover,
         Some(user.user_id),
     )
     .await
@@ -599,12 +641,16 @@ pub async fn handle_create_from_template(
 
     db::refresh_quiz(&state.db_pool, &state.registry, &new_id).await;
 
-    Ok(Json(serde_json::json!({
+    let mut quiz = serde_json::json!({
         "id": new_id,
         "subject": subject,
         "questions": questions,
         "archived": false,
-    })))
+    });
+    if let Some(value) = cover {
+        quiz["cover"] = value.into();
+    }
+    Ok(Json(quiz))
 }
 
 #[cfg(test)]
@@ -641,6 +687,64 @@ mod tests {
     }
 
     #[test]
+    fn legacy_template_edit_preserves_an_unknown_quiz_cover() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("map.json");
+        let mut template = serde_json::json!({
+            "id": "map", "name": "Map", "category": "custom", "questions": [], "cover": "rz:future",
+        });
+        std::fs::write(&path, template.to_string()).unwrap();
+        let update = |body| {
+            super::update_template_in_dir(
+                dir.path(),
+                "map".into(),
+                serde_json::from_value(body).unwrap(),
+                None,
+            )
+        };
+        assert!(update(template.clone()).is_err());
+        template.as_object_mut().unwrap().remove("cover");
+        template["name"] = "Renamed".into();
+        update(template).unwrap();
+        let stored = load_template_file(&path).unwrap().0;
+        assert_eq!(stored["name"], "Renamed");
+        assert_eq!(stored["cover"], "rz:future");
+    }
+
+    #[test]
+    fn quiz_cover_survives_template_storage_legacy_edits_and_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut json = serde_json::json!({
+            "name": "Map", "category": "custom", "questions": [], "cover": "rz:space",
+        });
+        let create = serde_json::from_value(json.clone()).unwrap();
+        let created = super::create_template_in_dir(dir.path(), create).unwrap().1;
+        let read = || {
+            super::get_template_in_dir(dir.path(), &created.id)
+                .unwrap()
+                .cover
+        };
+        assert_eq!(read().as_deref(), Some("rz:space"));
+        let update = |value| {
+            super::update_template_in_dir(
+                dir.path(),
+                created.id.clone(),
+                serde_json::from_value(value).unwrap(),
+                None,
+            )
+        };
+        json.as_object_mut().unwrap().remove("cover");
+        update(json.clone()).unwrap();
+        assert_eq!(read().as_deref(), Some("rz:space"));
+        json["cover"] = "/media/../file".into();
+        assert!(update(json.clone()).is_err());
+        assert_eq!(read().as_deref(), Some("rz:space"));
+        json["cover"] = serde_json::Value::Null;
+        update(json).unwrap();
+        assert_eq!(read(), None);
+    }
+
+    #[test]
     fn template_writes_and_quiz_creation_strip_submitter_names() {
         let dir = tempfile::tempdir().unwrap();
         let question = serde_json::json!({
@@ -649,6 +753,7 @@ mod tests {
             "submittedBy": "Private submitter"
         });
         let body = || TemplateWriteBody {
+            cover: None,
             name: "Cities".into(),
             category: "custom".into(),
             description: String::new(),
@@ -697,6 +802,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let registry = GameRegistry::new(&None, empty_quiz).await;
 
@@ -1013,6 +1119,7 @@ mod tests {
     #[tokio::test]
     async fn test_create_template_requires_admin() {
         let body = TemplateCreateBody {
+            cover: None,
             name: "Test Template".to_string(),
             category: "test".to_string(),
             description: String::new(),
@@ -1043,6 +1150,7 @@ mod tests {
 
         let template_id = "tpl-test".to_string();
         let body = TemplateWriteBody {
+            cover: None,
             name: "Updated Template".to_string(),
             category: "test".to_string(),
             description: String::new(),
@@ -1144,6 +1252,7 @@ mod tests {
     fn stale_template_write_returns_conflict_and_keeps_the_other_tab_changes() {
         let dir = tempfile::tempdir().unwrap();
         let body = |name: &str, questions: Vec<serde_json::Value>| TemplateWriteBody {
+            cover: None,
             name: name.into(),
             category: "custom".into(),
             description: String::new(),
@@ -1232,6 +1341,7 @@ mod tests {
         let create_err = super::create_template_in_dir(
             &dir,
             TemplateWriteBody {
+                cover: None,
                 name: "Bad Slider Create".to_string(),
                 category: "math".to_string(),
                 description: String::new(),
@@ -1246,6 +1356,7 @@ mod tests {
         let created = super::create_template_in_dir(
             &dir,
             TemplateWriteBody {
+                cover: None,
                 name: "Empty Shell".to_string(),
                 category: "custom".to_string(),
                 description: String::new(),
@@ -1266,6 +1377,7 @@ mod tests {
             &dir,
             created.id.clone(),
             TemplateWriteBody {
+                cover: None,
                 name: "Updated Bad".to_string(),
                 category: "math".to_string(),
                 description: String::new(),
@@ -1282,6 +1394,7 @@ mod tests {
             &dir,
             created.id.clone(),
             TemplateWriteBody {
+                cover: None,
                 name: "Ready".to_string(),
                 category: "math".to_string(),
                 description: String::new(),

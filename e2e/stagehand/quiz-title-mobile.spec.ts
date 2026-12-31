@@ -8,8 +8,7 @@
  * of e2e/).
  *
  * Validates design.md's D13 mobile list-action pattern for the quiz
- * management list (QuizzList.tsx, under the "Quiz" nav tab — NOT the "Play"
- * landing tab's quiz picker, which carries no overflow menu at all): at
+ * management list (QuizzList.tsx, under the "Quiz" landing tab): at
  * <600px each row's title stays laid out (non-zero width) and secondary
  * actions collapse into an overflow trigger (aria-haspopup="menu" ->
  * role="menu" containing >=1 role="menuitem").
@@ -94,21 +93,13 @@ async function runQuizTitleMobileTest() {
     await waitForTestIdPrefix(page, 'quizz-row-');
 
     // ============ NAVIGATE: open the D12 mobile Drawer, select "Quiz" tab ============
-    // Below the 920px rail breakpoint (design.md), nav lives in a hamburger
-    // Drawer (ConsoleShell.tsx) — the "Quiz" tab (QuizzList.tsx) is the D13
-    // row-with-overflow-menu view; "Play" (default landing) has no overflow
-    // menu at all, so this navigation step is required, not optional.
     const openNavSel = 'button[aria-label="Open navigation"], button[aria-label="Navigation öffnen"]';
     await page.waitForSelector(openNavSel, { state: 'visible', timeout: 10_000 });
     await page.locator(openNavSel).first().click();
     await clickButtonByText(page, 'Quiz');
 
     // ============ FIRST QUIZ ROW: title stays laid out at 375px (D13) ============
-    // ListRow renders the title as a `span.truncate.font-semibold` — no row
-    // testid exists on this tab, so scope by class + document order (first
-    // match = first row) instead of Locator.locator() chaining, which this
-    // SDK's Locator class does not support.
-    const titleSelector = 'span.truncate.font-semibold';
+    const titleSelector = '[data-testid^="quizz-row-"] span.font-semibold';
     await page.waitForSelector(titleSelector, { state: 'visible', timeout: 15_000 });
 
     const box = await page.evaluate((sel) => {
@@ -127,7 +118,7 @@ async function runQuizTitleMobileTest() {
     console.log(`Quiz title visible + laid out at 375px (${Math.round(box.width)}px wide).`);
 
     // ============ OVERFLOW MENU: aria-haspopup -> role=menu -> role=menuitem ============
-    const overflowSelector = 'button[aria-haspopup="menu"]';
+    const overflowSelector = '.workspace-row button[aria-haspopup="menu"]';
     const overflowVisible = await page.locator(overflowSelector).first().isVisible();
     if (!overflowVisible) {
       throw new Error('Overflow trigger (aria-haspopup="menu") not visible at 375px — D13 collapse did not happen');

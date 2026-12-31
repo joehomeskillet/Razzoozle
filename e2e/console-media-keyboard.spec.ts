@@ -114,9 +114,10 @@ test("selects one named card with Tab and Space", async ({ page }) => {
   const alphaSelect = alpha.getByRole("checkbox", { name: "Select Alpha" })
   const betaSelect = beta.getByRole("checkbox", { name: "Select Beta" })
   await expect(alpha.getByRole("button", { name: "Details" })).toBeVisible()
-  await expect(beta.getByRole("button", { name: "Delete" })).toBeVisible()
+  await expect(beta.getByRole("button", { name: "Details" })).toBeVisible()
+  await page.getByRole("button", { name: "Select", exact: true }).click()
 
-  await page.getByRole("button", { name: "Before" }).focus()
+  await page.locator("#media-select-all").focus()
   await page.keyboard.press("Tab")
   await expect(alphaSelect).toBeFocused()
   await page.keyboard.press("Space")
@@ -127,6 +128,7 @@ test("selects one named card with Tab and Space", async ({ page }) => {
 test("returns Escape from the info dialog to the button that opened it", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await open(page)
   const info = card(page, "Alpha").getByRole("button", { name: "Details" })
   const dialog = page.getByRole("dialog")
@@ -138,7 +140,7 @@ test("returns Escape from the info dialog to the button that opened it", async (
   await expect(dialog).toBeHidden()
   await expect(info).toBeFocused()
 
-  await page.getByRole("button", { name: "Before" }).focus()
+  await page.getByTestId("media-upload-btn").focus()
   await clickWithoutTakingFocus(info)
   await expect(dialog.getByRole("heading", { name: "Alpha" })).toBeVisible()
   await page.keyboard.press("Escape")
@@ -147,22 +149,24 @@ test("returns Escape from the info dialog to the button that opened it", async (
 })
 
 test("opens details from the usage badge without selecting the card", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await open(page)
   const alpha = card(page, "Alpha")
   await alpha.getByText("1×").click()
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Alpha" })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(alpha.getByRole("button", { name: "Details" })).toBeFocused()
-  await expect(alpha.getByRole("checkbox")).toHaveAttribute("aria-checked", "false")
+  await expect(alpha.getByRole("checkbox")).toHaveCount(0)
 })
 
 test("returns focus to Details on the card after opening its thumbnail", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await open(page)
   const alpha = card(page, "Alpha")
   const dialog = page.getByRole("dialog")
 
-  await page.getByRole("button", { name: "Before" }).focus()
-  await alpha.getByRole("img", { name: "Alpha" }).click({ position: { x: 10, y: 65 } })
+  await page.getByTestId("media-upload-btn").focus()
+  await alpha.locator("img").click({ position: { x: 10, y: 65 } })
   await expect(dialog.getByRole("heading", { name: "Alpha" })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
@@ -172,15 +176,16 @@ test("returns focus to Details on the card after opening its thumbnail", async (
 test("moves focus above the list once a deletion runs, also if it is rejected", async ({ page }) => {
   await open(page)
   const beta = card(page, "Beta")
-  const remove = beta.getByRole("button", { name: "Delete" })
+  await beta.getByRole("button", { name: "Details" }).click()
+  const remove = page.getByRole("button", { name: "Delete", exact: true })
   const alert = page.getByRole("alertdialog")
 
-  await page.getByRole("button", { name: "Before" }).focus()
+  await page.getByTestId("media-upload-btn").focus()
   await clickWithoutTakingFocus(remove)
   await alert.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(alert).toBeHidden()
   await expect(beta).toBeVisible()
-  await expect(page.getByRole("checkbox", { name: "Select all", exact: true })).toBeFocused()
+  await expect(page.locator("#media-heading")).toBeFocused()
 })
 
 test("cancels delete back to the same button and moves above the list when the card is gone", async ({
@@ -188,7 +193,8 @@ test("cancels delete back to the same button and moves above the list when the c
 }) => {
   await open(page)
   const alpha = card(page, "Alpha")
-  const remove = alpha.getByRole("button", { name: "Delete" })
+  await alpha.getByRole("button", { name: "Details" }).click()
+  const remove = page.getByRole("button", { name: "Delete", exact: true })
   const alert = page.getByRole("alertdialog")
 
   await remove.focus()
@@ -199,7 +205,7 @@ test("cancels delete back to the same button and moves above the list when the c
   await expect(alert).toBeHidden()
   await expect(remove).toBeFocused()
 
-  await page.getByRole("button", { name: "Before" }).focus()
+  await page.getByTestId("media-upload-btn").focus()
   await clickWithoutTakingFocus(remove)
   await expect(alert).toBeVisible()
   await alert.getByRole("button", { name: "Cancel", exact: true }).click()
@@ -213,5 +219,5 @@ test("cancels delete back to the same button and moves above the list when the c
   await expect(alpha).toHaveCount(0)
   await expect(card(page, "Beta")).toBeVisible()
   await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(1)
-  await expect(page.getByRole("checkbox", { name: "Select all", exact: true })).toBeFocused()
+  await expect(page.locator("#media-heading")).toBeFocused()
 })

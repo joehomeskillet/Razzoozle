@@ -4,11 +4,11 @@ import {
   SocketContext,
   type SocketContextValue,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import MediaCard from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/MediaCard"
+import { EVENTS } from "@razzoozle/common/constants"
+import ConfigMedia from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/ConfigMedia"
 import i18n from "@razzoozle/web/i18n"
 import "@razzoozle/web/index.css"
 import managerEn from "@razzoozle/web/locales/en/manager.json"
-import { useState } from "react"
 import { createRoot } from "react-dom/client"
 
 i18n.addResourceBundle("en", "manager", managerEn, true, true)
@@ -16,6 +16,16 @@ i18n.addResourceBundle("en", "manager", managerEn, true, true)
 const listeners = new Map<string, Set<(...args: never[]) => void>>()
 const socket = {
   connected: true,
+  timeout: () => ({
+    emit(event: string, payload: { id?: string }, reply: (err: null, data: unknown) => void) {
+      if (event === EVENTS.MEDIA.LIST) reply(null, items)
+      if (event === EVENTS.MEDIA.DELETE) {
+        if (payload.id === "beta") return reply(null, "errors:media.saveFailed")
+        items = items.filter(item => item.id !== payload.id)
+        reply(null, true)
+      }
+    },
+  }),
   emit() {
     return socket
   },
@@ -51,45 +61,16 @@ const media = (id: string, filename: string): MediaMeta => ({
   uploadedAt: "2026-01-01T00:00:00.000Z",
 })
 
-const Gallery = () => {
-  const [items, setItems] = useState([
-    {
-      ...media("alpha", "Alpha.png"),
-      usage: [{ quizId: "q1", quizTitle: "Animals", questionIndex: 0, questionLabel: "Cat?" }],
-    },
-    media("beta", "Beta.png"),
-  ])
-  const [selected, setSelected] = useState(new Set<string>())
-
-  return (
-    <main>
-      <input id="media-select-all" type="checkbox" aria-label="Select all" />
-      <button type="button">Before</button>
-      {items.map((item) => (
-        <MediaCard
-          key={item.id}
-          item={item}
-          isSelected={selected.has(item.id)}
-          handleCardSelect={(id) => () => {
-            setSelected((prev) => {
-              const next = new Set(prev)
-              if (next.has(id)) next.delete(id)
-              else next.add(id)
-              return next
-            })
-          }}
-          handleDelete={(id) => {
-            if (id === "beta") return // Simulate a rejected delete.
-            setItems((current) => current.filter((entry) => entry.id !== id))
-          }}
-        />
-      ))}
-    </main>
-  )
-}
+let items = [
+  {
+    ...media("alpha", "Alpha.png"),
+    usage: [{ quizId: "q1", quizTitle: "Animals", questionIndex: 0, questionLabel: "Cat?" }],
+  },
+  media("beta", "Beta.png"),
+]
 
 createRoot(document.getElementById("root")!).render(
   <SocketContext.Provider value={connection}>
-    <Gallery />
+    <main className="console-shell"><ConfigMedia /></main>
   </SocketContext.Provider>,
 )

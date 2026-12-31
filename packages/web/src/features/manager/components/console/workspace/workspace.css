@@ -1,0 +1,51 @@
+/* Scope the 10.5 shapes to workspace content, including portalled controls. */
+.workspace { --radius-theme: .25rem; }
+.workspace .lucide { stroke-linecap: square; stroke-linejoin: miter; }
+.workspace .rounded-lg { border-radius: .25rem; }
+.workspace input, .workspace .button-secondary { border-width: 2px; }
+.workspace button.workspace-yellow { text-decoration-line: none; }
+.workspace button.workspace-yellow:enabled { background-color: var(--sonne); }
+.workspace button.workspace-yellow:enabled:active { background-color: var(--color-accent); }
+.workspace button.workspace-yellow:disabled { background-color: var(--surface-3); }
+.workspace .workspace-row { padding-inline: .5rem; }
+.workspace .workspace-row button:disabled { opacity: .6; }
+.workspace .workspace-row button:focus-visible { outline-offset: -2px; }
+.workspace .workspace-row button[aria-haspopup] { border-radius: .25rem; }
+.workspace .workspace-detail > span:first-child { border-radius: 0; }
+.workspace-split-column .workspace-detail > header { position: sticky; top: 0; z-index: 1; }
+
+.workspace.dialog-sheet {
+  max-height: calc(var(--app-height, 100vh) - 1rem);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@supports (height: 100dvh) {
+  .workspace.dialog-sheet { max-height: calc(100dvh - 1rem); }
+}
+.workspace.dialog-sheet .workspace-detail { border: 0; }
+
+.workspace-media-preview :is(img, video) {
+  max-height: min(24rem, max(1rem, calc(var(--app-height, 100vh) - 10rem)));
+}
+
+.workspace-footer [data-testid="action-footer-actions-zone"] {
+  flex-flow: row wrap;
+}
+.workspace-footer [data-testid="action-footer-actions-zone"] > div { flex: 1 1 7rem; }
+/* Beside the summary both buttons need one line: a second one hides the list at 200 % zoom. */
+@media (min-width: 640px) {
+  .workspace-footer [data-testid="action-footer-actions-zone"] > div { flex: none; }
+}
+.workspace-footer button { width: 100%; white-space: nowrap; }
+
+/* The list keeps its width while nothing is chosen or found. */
+@media (min-width: 961px) {
+  .workspace-split > div:first-child { max-width: calc(100% - max(100% / 3, 22.5rem) - 1.5rem); }
+}
+
+/* One notice, beside its button: in the details, or on the page while those are a closed sheet. */
+.workspace-notice-detail { display: none; }
+.dialog-sheet .workspace-notice-detail { display: flex; }
+@media (min-width: 961px) {
+  .workspace-notice-detail { display: flex; }
+  .workspace-notice-page { display: none; }
+}

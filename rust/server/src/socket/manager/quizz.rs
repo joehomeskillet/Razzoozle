@@ -117,20 +117,9 @@ fn register_get(socket: &SocketRef, ctx: HandlerCtx) {
                 match db::get_quiz(&ctx.db_pool, &id, me).await {
                     Ok(Some((quiz, updated_at))) => {
                         // themeId/archived only present when Some (not null) — Node parity
-                        let mut payload = serde_json::json!({
-                            "id": id,
-                            "subject": quiz.subject,
-                            "questions": quiz.questions,
-                            "updatedAt": updated_at,
-                        });
-                        if let Some(obj) = payload.as_object_mut() {
-                            if let Some(archived) = quiz.archived {
-                                obj.insert("archived".to_string(), serde_json::json!(archived));
-                            }
-                            if let Some(theme_id) = quiz.theme_id {
-                                obj.insert("themeId".to_string(), serde_json::json!(theme_id));
-                            }
-                        }
+                        let mut payload = json!(quiz);
+                        payload["id"] = id.into();
+                        payload["updatedAt"] = json!(updated_at);
                         socket.emit(constants::quizz::DATA, &payload).ok();
                     }
                     Ok(None) => {
@@ -315,6 +304,15 @@ async fn write_quiz(
     };
     validate_questions(&mut questions, true)?;
     let theme_id = validation::validate_theme_id(payload)?;
+    let cover = match payload.get("cover") {
+        None => None,
+        Some(Value::Null) if update => Some(None),
+        Some(Value::String(value)) => {
+            validation::validate_cover(value)?;
+            Some(Some(value.as_str()))
+        }
+        _ => return Err("errors:quizz.invalidPayload"),
+    };
     safe_asset_id(&id).map_err(|_| "errors:quizz.notFound")?;
 
     let (event, updated_at) = if update {
@@ -325,6 +323,7 @@ async fn write_quiz(
             subject,
             questions,
             theme_id,
+            cover,
             me,
             expected_updated_at,
         )
@@ -338,6 +337,7 @@ async fn write_quiz(
             subject,
             questions,
             theme_id,
+            cover.flatten(),
             Some(user.user_id),
         )
         .await
@@ -471,10 +471,13 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
 
                         // Validate the same snapshot whose labels will be copied.
                         let mut copy = serde_json::json!(quiz);
-                        let theme_id = match validate_questions(&mut copy["questions"], false)
-                            .and_then(|()| validation::validate_theme_id(&copy))
+                        let (theme_id, cover) = match validate_questions(&mut copy["questions"], false)
+                            .and_then(|()| {
+                                let cover = validation::cover_for_copy(quiz.cover.as_deref())?;
+                                Ok((validation::validate_theme_id(&copy)?, cover))
+                            })
                         {
-                            Ok(theme_id) => theme_id,
+                            Ok(fields) => fields,
                             Err(e) => {
                                 socket.emit(constants::quizz::ERROR, e).ok();
                                 return;
@@ -489,6 +492,7 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                             &new_subject,
                             copy["questions"].take(),
                             theme_id,
+                            cover,
                             quiz.archived.unwrap_or(false),
                             Some(user.user_id),
                             &label_ids,

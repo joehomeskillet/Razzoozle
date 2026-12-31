@@ -14,6 +14,7 @@ import {
   forms,
   four,
   laptop,
+  libraryImage,
   openFixture,
   openList,
   openSettings,
@@ -281,6 +282,52 @@ for (const language of ["de", "en", "es", "fr", "it", "zh"]) {
     expect(close.x + close.width).toBeLessThanOrEqual(header.x + header.width)
     expect(state.y).toBeGreaterThanOrEqual(header.y)
     expect(state.y + state.height).toBeLessThanOrEqual(header.y + header.height)
+  })
+}
+
+for (const viewport of tablets) {
+  test(`quiz cover selection at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderShell", {
+      subject: TITLE, questions: [choice], unchanged: true, library: [libraryImage("1", "hill.svg")],
+    })
+    const trigger = page.getByRole("button", { name: "Titelbild ändern" })
+    const dialog = page.getByRole("dialog", { name: "Titelbild", exact: true })
+    const auto = dialog.getByRole("button", { name: "Automatisch" })
+    const preview = trigger.locator("img")
+    const original = await preview.getAttribute("src")
+    await trigger.click()
+    await expect(auto).toHaveAttribute("aria-pressed", "true")
+    await expect(dialog.locator("img")).toHaveCount(13)
+    await expect.poll(() => dialog.locator("img").evaluateAll((images) =>
+      images.every((image) => (image as HTMLImageElement).naturalWidth > 0))).toBe(true)
+    const bounds = await box(dialog)
+    expect(bounds.x).toBeGreaterThanOrEqual(0)
+    expect(bounds.y).toBeGreaterThanOrEqual(0)
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width)
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height)
+    expect(await dialog.evaluate((el) => [el, ...el.querySelectorAll("[data-dialog-body], button")].every(
+      (item) => item.scrollWidth <= item.clientWidth + 1,
+    ))).toBe(true)
+    await shoot(page, `cover-${viewport.width}`)
+    await page.keyboard.press("Escape")
+    await expect(trigger).toBeFocused()
+    await expect(saveButton(page)).toBeDisabled()
+    await trigger.click()
+    await dialog.getByRole("button", { name: "Maya-Pyramide" }).click()
+    await expect(trigger).toBeFocused()
+    await expect(preview).not.toHaveAttribute("src", original!)
+    await expect(saveButton(page)).toBeEnabled()
+    await page.keyboard.press("Control+z")
+    await expect(saveButton(page)).toBeDisabled()
+    await trigger.click()
+    await dialog.getByRole("button", { name: "Eigenes Bild" }).click()
+    await dialog.getByRole("button", { name: /hill/ }).click()
+    await dialog.getByRole("button", { name: "Auswahl hinzufügen" }).click()
+    await expect(preview).toHaveAttribute("src", FIXTURE_URL + "hill.svg")
+    await trigger.click()
+    await auto.click()
+    await expect(preview).toHaveAttribute("src", original!)
+    await expect(saveButton(page)).toBeDisabled()
   })
 }
 

@@ -51,7 +51,7 @@ cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
 CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 ```
 
-打开 `http://localhost:3000/manager`，使用初始管理员登录。创建或导入测验，然后在主持人界面开始实时对局。
+打开 `http://localhost:3000/manager`，使用初始管理员登录。在**测验**中创建或导入测验，然后进入该测验的等候室。
 
 ### 选项 2：Docker（推荐用于生产环境）
 
@@ -69,7 +69,8 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 
 | | 功能 |
 | --- | --- |
-| 🎨 | **设计标签** —— 设置标识、主色、声音、动效和角色，并预览投影仪和手机画面。过浅而影响文字阅读的颜色会自动加深。 |
+| 🎨 | **设计** —— 设置标识、主色、声音、动效和角色，并预览投影仪和手机画面。过浅而影响文字阅读的颜色会自动加深。 |
+| 🖼️ | **测验封面** —— 在题目编辑器中选择**封面**，或保留**自动**建议。 |
 | ▲ ◆ ● ■ | [设计宣言](docs/design/MANIFEST.md)说明玩家如何在手机和大屏幕上识别相同的答案。 |
 | 🎯 | **游戏界面** —— 投影画面沿用手机布局，题目在答案方块上方，并显示倒计时进度条。选择题在两种屏幕上用相同的形状标记答案。 |
 | 🧑‍🎨 | **玩家头像** —— 默认分配 Raz 或 Zoo 头像，带有不同颜色和配饰。头像显示在等候室、排行榜、领奖台和奖项中。 |
@@ -85,7 +86,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 🖼️ | **本地 AI 图像** —— 通过 ComfyUI（Z-Image）在设备上生成题目/主题图像，或接入云提供商 —— API 密钥保留在服务器端。 |
 | 🌍 | **6 种语言 + PWA** —— 英文、德文、法文、西班牙文、意大利文、中文（各含 `9` 个命名空间）；可安装，离线感知。 |
 | 📺 | **投影仪展示 + 重启恢复** —— `/display` 和 `/satellite` 投影仪视图、低延迟模式、游戏状态与结果发送队列的自动检查点、重连宽限（`10 s`），以及用于 AI 工具控制的 MCP 服务器。 |
-| 🎛️ | **统一主持人控制台** —— 重新设计的主持人 UI，采用行基系统、多选操作、批量操作和涵盖全部 `17` 个内置管理标签的一致控制。 |
+| 🎛️ | **管理控制台的批量操作** —— 可同时选择并处理多个条目。 |
 
 第 10.0 版共有 **7645 项测试通过**（Web 5685 项、Common 341 项、Rust 工作区默认运行 1619 项）。另有 2504 项布局检查和 290 项端到端测试在 Chromium 中运行。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
 
@@ -145,9 +146,19 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 
 ---
 
-## 设计标签
+## 管理控制台
 
-设置标识、主色、声音和动效，并预览投影仪和手机画面。在**角色**设置中，可选择完整、精简或关闭。使用自定义标识或应用名称时，默认关闭角色，直到你选择其他模式。
+**测验**菜单打开控制台的首页**我的测验**。在左侧选择测验，在右侧准备下一场游戏。在**结果**等其他页面中，所选条目的详情显示在列表旁边。在窄屏上，详情面板从底部展开。Raz 是应用图标。
+
+<div align="center">
+<img src="docs/screenshots/manager.webp" width="680" alt="左侧是我的测验，右侧是下一场游戏的准备面板" />
+</div>
+
+---
+
+## 设计
+
+在**管理**菜单中打开**设计**。设置标识、主色、声音和动效，并预览投影仪和手机画面。在**角色**设置中，可选择完整、精简或关闭。使用自定义标识或应用名称时，默认关闭角色，直到你选择其他模式。
 
 <div align="center">
 <img src="docs/screenshots/admin.webp" width="680" alt="主持人设计控制面板，显示主题设置和实时预览" />

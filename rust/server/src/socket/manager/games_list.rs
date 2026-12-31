@@ -871,6 +871,7 @@ mod tests {
                     questions: vec![],
                     archived: None,
                     theme_id: None,
+                    cover: None,
                 },
             )]));
             let id = create_game(&mut registry);
@@ -983,6 +984,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         registry
             .write()
@@ -1073,6 +1075,7 @@ mod tests {
             questions: vec![],
             archived: None,
             theme_id: None,
+            cover: None,
         };
         let mut registry = GameRegistry::new(&None, quiz.clone()).await;
         registry.reload_quizzes(HashMap::from([("q".into(), quiz)]));
@@ -1180,6 +1183,7 @@ mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             };
             reg.reload_quizzes(HashMap::from([("q".into(), quiz)]));
             let low = serde_json::json!({ "enabled": false });
@@ -1290,6 +1294,7 @@ mod tests {
                 questions: vec![],
                 archived: None,
                 theme_id: None,
+                cover: None,
             };
             registry.reload_quizzes(HashMap::from([("q".into(), quiz)]));
             for (owner, own) in [(Some(1), true), (Some(9), false), (None, false)] {

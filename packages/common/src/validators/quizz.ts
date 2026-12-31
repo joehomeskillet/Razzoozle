@@ -853,6 +853,26 @@ export const questionReadValidator = z.preprocess(
   buildQuestionValidator(false),
 )
 
+// Keep this order stable. It determines the automatic cover for each quiz ID.
+export const QUIZ_MOTIFS = [
+  "rz:animals", "rz:books", "rz:computer", "rz:geometry", "rz:history", "rz:lab", "rz:music", "rz:space",
+] as const
+export const QUIZ_COVERS = [
+  ...QUIZ_MOTIFS,
+  "rz:classic", "rz:deep_sea_escape", "rz:flower_battle", "rz:pyramid_climb",
+] as const
+
+const coverMotif = z.enum(QUIZ_COVERS)
+const quizCover = z.string({ error: "errors:quizz.invalidPayload" }).refine(
+  (value) => !value.includes("\0") && (coverMotif.safeParse(value).success || questionMediaValidator.shape.url.safeParse(value).success),
+  "errors:quizz.invalidMediaUrl",
+)
+// A newer server or export may use a motif this client cannot display.
+export const readQuizCover = z.preprocess(
+  (value) => typeof value === "string" && value.startsWith("rz:") && !coverMotif.safeParse(value).success ? undefined : value,
+  quizCover.optional(),
+)
+
 const buildQuizzValidator = (
   qSchema: typeof questionValidator  ,
   strict: boolean,
@@ -875,6 +895,7 @@ const buildQuizzValidator = (
       // Archived quizzes stay on disk + remain editable, but are hidden from the
       // "play" list. Optional so every pre-existing quizz.json validates unchanged.
       archived: z.boolean({ error: "errors:quizz.invalidPayload" }).optional(),
+      cover: (strict ? quizCover : readQuizCover).optional(),
       // References a theme-template id; absent/"" = global theme. Optional so every
       // pre-existing quizz.json validates unchanged (back-compat).
       themeId: z

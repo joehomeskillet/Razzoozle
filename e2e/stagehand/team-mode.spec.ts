@@ -103,7 +103,7 @@ async function clickNav(page: Page, ...labels: string[]) {
 async function ensureTeamModeCapability(page: Page) {
   await clickNav(page, 'System', 'system');
   await page.waitForTimeout(300);
-  await clickNav(page, 'Game mode', 'Spielmodus', 'gamemode', 'Game Mode', 'Modi');
+  await clickNav(page, 'Game defaults', 'Spielvorgaben', 'Game mode', 'Spielmodus', 'gamemode', 'Modi');
   await page.waitForTimeout(600);
   await page.evaluate(() => {
     const nodes = Array.from(document.querySelectorAll('label, button, [role="switch"], div'));

@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Submission } from "@razzoozle/common/types/submission"
+import common from "../../locales/de/common.json" with { type: "json" }
 import de from "../../locales/de/manager.json" with { type: "json" }
 import fr from "../../locales/fr/manager.json" with { type: "json" }
 
@@ -31,6 +32,8 @@ test.beforeAll(async () => {
     },
   })
   if (!("output" in bundle)) throw new Error("Expected a single fixture bundle")
+  // With --fully-parallel one worker can come here again.
+  script = ""
   let css = ""
   for (const file of bundle.output) {
     if (file.type === "chunk") script += file.code
@@ -53,33 +56,88 @@ const entries: Submission[] = Array.from({ length: 20 }, (_, i) => ({
 }))
 const quiz = "Géographie de la Suisse et préparation à la dernière évaluation de l’année scolaire"
 
-async function deliver(page: Page, records: Submission[], token?: string) {
-  await page.evaluate(([submissions, token, subject]) => {
+async function deliver(page: Page, records: Submission[], token?: string, allArchived = false) {
+  await page.evaluate(([submissions, token, subject, allArchived]) => {
     const harness = window as unknown as {
       setManagerConfig: (_patch: object) => void
       serverEvent: (_event: string, _payload: unknown) => void
     }
     harness.setManagerConfig({
       submitToken: token,
-      quizz: [{ id: "q1", subject }, { id: "q2", subject: "Archived", archived: true }],
+      quizz: [{ id: "q1", subject, archived: allArchived }, { id: "q2", subject: "Archived", archived: true }],
       submissions: submissions.map(({ question, ...entry }) => ({ ...entry, question: question.question })),
     })
     harness.serverEvent("manager:submissionsData", submissions)
-  }, [records, token, quiz] as const)
+  }, [records, token, quiz, allArchived] as const)
 }
 
-async function open(page: Page, width: number, height: number, lang: "de" | "fr") {
+async function open(page: Page, width: number, height: number, lang: "de" | "fr", at = path) {
   await page.setViewportSize({ width, height })
   await page.addInitScript((language) => localStorage.setItem("i18nextLng", language), lang)
   await page.route(origin + "/**", (route) => {
     const url = route.request().url()
-    if (url === origin + path) return route.fulfill({ contentType: "text/html", body: html })
+    if (url === origin + at) return route.fulfill({ contentType: "text/html", body: html })
     if (url === origin + "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
     return route.abort()
   })
-  await page.goto(origin + path)
-  await expect(page.getByTestId("submissions-review")).toBeVisible()
+  await page.goto(origin + at)
+  if (at === path) await expect(page.getByTestId("submissions-review")).toBeVisible()
 }
+
+test("filters proposals by title, author and category", async ({ page }) => {
+  await open(page, 768, 1024, "de")
+  const [first, second] = entries
+  await deliver(page, [first, { ...second, submittedBy: "Weltraumfan", category: "history" }])
+  await page.getByTestId("submission-select-mode").click()
+  const selection = page.getByTestId("submission-select-s0")
+  await selection.check()
+  const search = page.getByRole("textbox", { name: "Vorschläge durchsuchen" })
+  for (const query of ["   weltraumFAN ", de.submissions.category.history, second.question.question]) {
+    await search.fill(query)
+    await expect(page.getByTestId("submission-row-s0")).toHaveCount(0)
+    await expect(page.getByTestId("submission-row-s1")).toBeVisible()
+    await expect(page.getByRole("toolbar")).toContainText(de.bulk.hiddenSelected.replace("{{count}}", "1"))
+  }
+  await search.fill("ohne Treffer")
+  await expect(page.getByText(de.submissions.noMatches)).toBeVisible()
+  await page.getByRole("button", { name: de.classes.resetFilters }).click()
+  await expect(search).toBeFocused()
+  await expect(selection).toBeChecked()
+})
+
+const capture = process.env.M015_CAPTURE
+test("proposal screenshot comparison", async ({ page }) => {
+  test.skip(!capture, "Set M015_CAPTURE to before or after to capture the comparison")
+  const topics = [
+    ["Bei wie viel Grad Celsius gefriert Wasser?", "Blitzfuchs", "science"],
+    ["In welchem Jahr landeten Menschen erstmals auf dem Mond?", "Weltraumfan", "history"],
+    ["Welcher Fluss fliesst durch Bern?", "Aarefisch", "geography"],
+    ["Was bedeutet die Abkürzung CPU?", "Pixelpanda", "technology"],
+  ] as const
+  const proposals = topics.map(([question, submittedBy, category], index): Submission => ({
+    ...entries[index], submittedBy, category, submittedAt: `2026-12-${30 - index}T10:00:00Z`,
+    question: { ...entries[1].question, question, answers: ["0 °C", "10 °C", "−10 °C", "100 °C"], solutions: [0] },
+  }))
+  const output = fileURLToPath(new URL("../../../../../scratchpad/m015b-bilder/", import.meta.url))
+  for (const [width, height] of [[1440, 960], [768, 1024], [390, 844], [360, 640], [1366, 768]]) {
+    await open(page, width, height, "de")
+    await deliver(page, proposals, "fixture-token")
+    const row = page.locator("#submission-open-s0")
+    await expect(row).toBeVisible()
+    await page.screenshot({ path: join(output, `${capture}-${width}x${height}.png`), animations: "disabled" })
+    if (width <= 960) await row.click()
+    await page.screenshot({ path: join(output, `${capture}-${width}x${height}-detail.png`), animations: "disabled" })
+    if (width === 1440) {
+      await page.getByRole("button", { name: de.submissions.editor.target, exact: true }).click()
+      await expect(page.getByRole("dialog")).toBeVisible()
+      await page.screenshot({ path: join(output, `${capture}-1440x960-target.png`), animations: "disabled" })
+      await page.getByRole("dialog").getByRole("button", { name: quiz, exact: true }).first().click()
+      const rejection = await openReason(page)
+      await expect(rejection).toBeVisible()
+      await page.screenshot({ path: join(output, `${capture}-1440x960-reject.png`), animations: "disabled" })
+    }
+  }
+})
 
 /** The decision buttons, row by row from the top, with their widths. */
 const actionRows = (page: Page) => page.getByTestId("submission-actions").getByRole("button").evaluateAll((buttons) => {
@@ -90,10 +148,10 @@ const actionRows = (page: Page) => page.getByTestId("submission-actions").getByR
   }
   return [...rows.values()]
 })
-/** The pinned primary of the console. */
-const FILLED = "rgb(12, 49, 73)"
+/** The workspace's yellow primary action. */
+const FILLED = "rgb(255, 229, 119)"
 
-for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 1024, height: 768 }, { width: 1366, height: 768 }]) {
+for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1366, height: 768 }]) {
   for (const lang of ["de", "fr"] as const) {
     test(`list, detail, actions and share at ${width} × ${height} (${lang})`, async ({ page, context }) => {
       const copy = (lang === "de" ? de : fr).submissions
@@ -104,10 +162,10 @@ for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, heig
       const detail = page.getByTestId("submission-detail")
       const row = page.getByTestId("submission-row-s0")
       await expect(row).toContainText("Bern ist die Bundesstadt der Schweiz")
-      if (width < 768) {
+      if (width <= 960) {
         await expect(detail).toBeHidden()
         await row.getByRole("button").click()
-        await expect(list).toBeHidden()
+        await expect(page.getByRole("dialog", { name: copy.review }).getByTestId("submission-detail")).toBeVisible()
       } else {
         await expect(list).toBeVisible()
         const left = (await list.boundingBox())!
@@ -122,7 +180,7 @@ for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, heig
       await expect(approve).toHaveCount(0)
       await page.mouse.move(0, 0)
       await expect(target).toHaveCSS("background-color", FILLED)
-      if (width < 768) expect(await actionRows(page)).toEqual([[width - 32], Array(2).fill((width - 40) / 2)])
+      expect((await actionRows(page)).map((buttons) => buttons.length)).toEqual([1, 2])
       await target.click()
       await expect(page.getByRole("dialog").getByRole("button", { name: "Archived" })).toHaveCount(0)
       await page.getByRole("dialog").getByRole("button", { name: quiz }).click()
@@ -134,7 +192,7 @@ for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, heig
       await expect(approve.getByText(quiz, { exact: true })).toBeVisible()
       await expect(target).not.toHaveCSS("background-color", FILLED)
       await expect(page.getByTestId("submission-actions").getByRole("button").first()).toHaveAttribute("data-testid", "submission-approve")
-      if (width < 768) expect(await actionRows(page)).toEqual(Array(2).fill(Array(2).fill((width - 40) / 2)))
+      expect((await actionRows(page)).map((buttons) => buttons.length)).toEqual([1, 1, 2])
       await expect(row).toContainText("Bern ist die Bundesstadt der Schweiz")
 
       await detail.getByRole("button", { name: copy.rejectMenu }).click()
@@ -145,7 +203,8 @@ for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, heig
       await reason.getByRole("button", { name: lang === "de" ? "Abbrechen" : "Annuler", exact: true }).click()
       await expect(detail.getByRole("button", { name: copy.rejectMenu })).toBeFocused()
 
-      if (width < 768) await detail.getByRole("button", { name: lang === "de" ? "Zurück" : "Retour", exact: true }).click()
+      if (width <= 960) await page.getByRole("dialog", { name: copy.review }).locator("[data-dialog-close-button]").click()
+      await page.getByTestId("submission-select-mode").click()
       await row.getByRole("checkbox").check()
       const selection = page.getByRole("toolbar")
       await expect(selection).toBeVisible()
@@ -160,6 +219,11 @@ for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, heig
         await selection.getByRole("button", { name: (lang === "de" ? de : fr).quizz.moreActions }).click()
         await page.getByRole("menuitem", { name: copy.reject }).click()
         await expect(page.getByRole("dialog", { name: copy.rejectTitle }).getByText(copy.rejectPrivate)).toBeVisible()
+        await page.keyboard.press("Escape")
+      } else if (width <= 960) {
+        await selection.getByRole("button", { name: copy.editor.approve }).click()
+        const picker = page.getByRole("dialog", { name: copy.approveCount.replace("{{count}}", "1") })
+        await expect(picker.getByRole("button", { name: quiz }).first()).toBeVisible()
         await page.keyboard.press("Escape")
       } else {
         await expect(approve).toHaveAccessibleName(copy.approveCount.replace("{{count}}", "1") + " " + quiz)
@@ -194,7 +258,7 @@ test("decided rows show their destination or reason and ask before deletion", as
     { ...initial, status: "approved", decidedAt: initial.submittedAt, target: { kind: "quiz", id: "q1", subject: quiz } },
     { ...second, status: "rejected", decidedAt: second.submittedAt, rejectionReason: "Gibt es schon" },
   ])
-  await page.getByRole("button", { name: /^Übernommen/ }).click()
+  await page.getByRole("tab", { name: /^Übernommen/ }).click()
   const row = page.getByTestId("submission-row-s0")
   await expect(row.getByRole("link")).toHaveAttribute("href", "/manager/quizz/q1")
   await expect(row).toContainText("24.12.26")
@@ -207,9 +271,10 @@ test("decided rows show their destination or reason and ask before deletion", as
   await expect(confirm).toContainText("Bern ist die Bundesstadt der Schweiz")
   await confirm.getByRole("button", { name: "Abbrechen" }).click()
   await expect(remove).toBeFocused()
+  await page.getByTestId("submission-select-mode").click()
   await row.getByRole("checkbox").check()
   await expect(page.getByRole("toolbar").getByRole("button", { name: "Löschen" })).toBeVisible()
-  await page.getByRole("button", { name: /^Abgelehnt/ }).click()
+  await page.getByRole("tab", { name: /^Abgelehnt/ }).click()
   await expect(page.getByTestId("submission-row-s1")).toContainText("Gibt es schon")
 })
 
@@ -220,7 +285,8 @@ test("draft_survives_a_new_list", async ({ page }) => {
   const row = page.getByTestId("submission-row-s15")
   await row.scrollIntoViewIfNeeded()
   await row.getByRole("button").click()
-  const scroll = await list.evaluate((el) => el.scrollTop)
+  const scrollPosition = () => list.evaluate((el) => el.closest(".console-scroll")?.scrollTop ?? 0)
+  const scroll = await scrollPosition()
   expect(scroll).toBeGreaterThan(0)
   await page.getByTestId("submission-edit").click()
   const question = page.locator("#question-text")
@@ -231,7 +297,44 @@ test("draft_survives_a_new_list", async ({ page }) => {
   await deliver(page, revised)
   await expect(question).toHaveValue("Mein Entwurf bleibt erhalten")
   await expect(row.getByRole("button", { includeHidden: true })).toHaveAttribute("aria-current", "true")
-  expect(await list.evaluate((el) => el.scrollTop)).toBe(scroll)
+  expect(await scrollPosition()).toBe(scroll)
+})
+
+test("keeps the selected question on screen in a tall detail column", async ({ page }) => {
+  await open(page, 1366, 768, "de")
+  await deliver(page, entries.map(({ question, ...entry }) => ({
+    ...entry, question: { ...question, answers: ["Zürich", "Bern", "Genf", "Lausanne"] },
+  })))
+  const column = page.getByRole("complementary", { name: de.submissions.review })
+  await expect(column).toBeVisible()
+  await expect.poll(() => column.evaluate(element =>
+    element.getBoundingClientRect().bottom - element.closest(".console-scroll")!.getBoundingClientRect().bottom,
+  )).toBeLessThanOrEqual(1)
+  await page.getByTestId("submission-row-s15").getByRole("button").click()
+  const detail = page.getByTestId("submission-detail")
+  const title = detail.getByRole("heading", { name: entries[15].question.question })
+  await expect(title).toBeInViewport({ ratio: 1 })
+  await detail.getByRole("button", { name: de.submissions.editor.target, exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: quiz }).click()
+  expect(await column.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
+  await page.getByTestId("submission-approve").scrollIntoViewIfNeeded()
+  await expect(page.getByTestId("submission-approve")).toBeInViewport()
+  await expect(title).toBeInViewport({ ratio: 1 })
+  if (capture === "after") await page.screenshot({
+    path: fileURLToPath(new URL("../../../../../scratchpad/m015b-bilder/after-1366x768-long-list.png", import.meta.url)),
+    animations: "disabled",
+  })
+})
+
+test("shows the in-game name and its visibility before direct approval", async ({ page }) => {
+  await open(page, 1440, 960, "de")
+  await deliver(page, [entries[1], { ...entries[2], submittedBy: "" }])
+  const detail = page.getByTestId("submission-detail")
+  await expect(detail.getByText(de.submissions.editor.gameName, { exact: true })).toBeVisible()
+  await expect(detail.getByText(entries[1].submittedBy, { exact: true })).toBeVisible()
+  await expect(detail.getByText(de.submissions.editor.gameNameHint, { exact: true })).toBeVisible()
+  await page.locator("#submission-open-s2").click()
+  await expect(detail.getByText(de.submissions.editor.gameNameHint, { exact: true })).toHaveCount(0)
 })
 
 const manager = EVENTS.MANAGER
@@ -262,6 +365,115 @@ const proposal = entries[1]
 const newcomer = entries[2]
 const customReason = "Die Fragestellung ist mehrdeutig."
 
+test("keeps the proposal and checkboxes when reactivating the current tab", async ({ page }) => {
+  await open(page, 1440, 960, "de")
+  await deliver(page, [proposal, newcomer])
+  await page.getByTestId("submission-select-mode").click()
+  await page.getByTestId("submission-select-s1").check()
+  const row = page.locator("#submission-open-s2")
+  await row.click()
+  await page.getByTestId("submission-filter-pending").click()
+  await expect(page.getByTestId("submission-select-s1")).toBeChecked()
+  await expect(row).toHaveAttribute("aria-current", "true")
+})
+
+test("names the proposal and describes its metadata to assistive technology", async ({ page }) => {
+  await open(page, 1440, 960, "de")
+  await deliver(page, [proposal, { ...newcomer, status: "approved", target: { kind: "quiz", id: "q1", subject: quiz } }])
+  const row = page.locator("#submission-open-s1")
+  await expect(row).toHaveAccessibleName(proposal.question.question)
+  await expect(row).toHaveAccessibleDescription(/Geografie.*Catherine de Montmorency-Wüthrich.*24\.12\.26/)
+  await page.getByTestId("submission-filter-approved").click()
+  await expect(page.locator("#submission-open-s2")).toHaveAccessibleDescription(new RegExp(quiz))
+})
+
+test("shows complete phone titles and only shows checkboxes in selection mode", async ({ page }) => {
+  await open(page, 360, 640, "de")
+  const question = "In welchem Jahr landeten Menschen erstmals auf dem Mond?"
+  await deliver(page, [{ ...proposal, question: { ...proposal.question, question } }])
+  const row = page.getByTestId("submission-row-s1")
+  const title = row.getByText(question, { exact: true })
+  await expect(title).toBeVisible()
+  expect(await title.evaluate(element => element.scrollHeight <= element.clientHeight)).toBe(true)
+  await expect(page.getByRole("checkbox")).toHaveCount(0)
+  await page.getByRole("button", { name: de.result.select, exact: true }).click()
+  await row.getByRole("checkbox").check()
+  await page.getByRole("button", { name: common.cancel, exact: true }).click()
+  await expect(page.getByRole("checkbox")).toHaveCount(0)
+  await page.getByRole("button", { name: de.result.select, exact: true }).click()
+  await expect(row.getByRole("checkbox")).not.toBeChecked()
+})
+
+test("labels submission and decision dates, including older records with neither decision date nor target", async ({ page }) => {
+  await open(page, 1440, 960, "de")
+  await deliver(page, [
+    { ...proposal, status: "approved", decidedAt: "2026-12-26T10:00:00Z" },
+    { ...newcomer, status: "approved" },
+  ])
+  await page.getByTestId("submission-filter-approved").click()
+  const detail = page.getByTestId("submission-detail")
+  await expect(detail.getByText("Eingereicht am", { exact: true })).toBeVisible()
+  await expect(detail.getByText("Entschieden am", { exact: true })).toBeVisible()
+  await expect(detail.getByText(/^24\.12\.26/)).toBeVisible()
+  await expect(detail.getByText(/^26\.12\.26/)).toBeVisible()
+  await page.locator("#submission-open-s2").click()
+  await expect(detail.getByText("Eingereicht am", { exact: true })).toBeVisible()
+  await expect(detail.getByText("Entschieden am", { exact: true })).toHaveCount(0)
+})
+
+test("renders formulas in the detail heading and avoids repeating legacy questions", async ({ page }) => {
+  await open(page, 1440, 960, "de")
+  const question = String.raw`Was ist \(\frac{1}{2}\)?`
+  const olderQuestion = "Ergänze den Satz"
+  await deliver(page, [
+    { ...proposal, question: { ...proposal.question, question } },
+    { ...newcomer, question: { ...newcomer.question, question: olderQuestion, type: "fill-blank" } },
+  ])
+  const detail = page.getByTestId("submission-detail")
+  await expect(detail.getByRole("heading").locator(".katex")).toBeVisible()
+  await expect(detail.locator("details")).not.toHaveAttribute("open", "")
+  await page.locator("#submission-open-s2").click()
+  await expect(detail.getByText(olderQuestion, { exact: true })).toHaveCount(1)
+})
+
+test("keeps focus in search when an approval is acknowledged", async ({ page }) => {
+  await open(page, 1440, 960, "de")
+  await deliver(page, [proposal, newcomer])
+  await watchDecisions(page)
+  await page.getByRole("button", { name: copy.editor.target, exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: copy.editor.catalog, exact: true }).click()
+  await page.getByTestId("submission-approve").click()
+  const search = page.getByRole("textbox", { name: copy.search })
+  await search.fill("Bundesstadt")
+  await answerDecision(page, { ok: true, version: 4 })
+  await expect(page.getByTestId("submission-filter-pending")).toHaveText("Offen1")
+  await expect(search).toBeFocused()
+  await page.keyboard.press("Space")
+  await expect(search).toHaveValue("Bundesstadt ")
+})
+
+test("tablet detail actions apply only to the displayed proposal during bulk selection", async ({ page }) => {
+  await open(page, 768, 1024, "de")
+  await deliver(page, [proposal, newcomer])
+  await watchDecisions(page)
+  await page.getByTestId("submission-select-mode").click()
+  const selected = page.getByTestId("submission-select-s1")
+  await selected.check()
+  await page.locator("#submission-open-s2").click()
+  const sheet = page.getByRole("dialog", { name: copy.review })
+  await expect(sheet.getByRole("heading", { name: newcomer.question.question })).toBeVisible()
+  await sheet.getByRole("button", { name: copy.editor.target, exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: copy.editor.catalog, exact: true }).click()
+  await sheet.getByTestId("submission-approve").click()
+  expect(await decisions(page)).toEqual([
+    { event: manager.APPROVE_SUBMISSION, payload: { id: newcomer.id, version: newcomer.version, toCatalog: true } },
+  ])
+  await answerDecision(page, { ok: true, version: 4 })
+  await expect(sheet.getByText(proposal.question.question, { exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(selected).toBeChecked()
+})
+
 async function openReason(page: Page) {
   await page.getByRole("button", { name: copy.rejectMenu }).click()
   await page.getByRole("menuitem", { name: copy.reasons.other }).click()
@@ -269,6 +481,62 @@ async function openReason(page: Page) {
   await dialog.getByRole("textbox").fill(customReason)
   return dialog
 }
+
+test("M10 sends one destination per approval and presents a remotely decided proposal as read-only", async ({ page }) => {
+  await open(page, 1440, 960, "de")
+  await watchDecisions(page)
+  const remote = entries[3]
+  await deliver(page, [proposal, newcomer, remote])
+  const openTab = page.getByTestId("submission-filter-pending")
+  const target = page.getByRole("button", { name: copy.editor.target, exact: true })
+  const approve = page.getByTestId("submission-approve")
+  await target.click()
+  await page.getByRole("dialog").getByRole("button", { name: quiz }).first().click()
+  await approve.click()
+  await expect(openTab).toHaveText("Offen3")
+  await answerDecision(page, { ok: true, version: 4 })
+  await expect(openTab).toHaveText("Offen2")
+  await expect(page.locator("#submission-open-s2")).toBeFocused()
+
+  const approved: Submission = { ...proposal, status: "approved", version: 4, target: { kind: "quiz", id: "q1", subject: quiz } }
+  await deliver(page, [approved, newcomer, remote], undefined, true)
+  await expect(approve).toHaveCount(0)
+  await target.click()
+  const picker = page.getByRole("dialog")
+  await expect(picker.getByRole("button", { name: quiz })).toHaveCount(0)
+  await expect(picker.getByRole("button", { name: "Archived" })).toHaveCount(0)
+  await picker.getByRole("button", { name: copy.editor.catalog, exact: true }).click()
+  await approve.click()
+  await answerDecision(page, { ok: true, version: 4 })
+  await expect(openTab).toHaveText("Offen1")
+
+  const inCatalog: Submission = { ...newcomer, status: "approved", version: 4, target: { kind: "catalog", id: "c1" } }
+  await deliver(page, [approved, inCatalog, { ...remote, status: "approved", version: 4 }], undefined, true)
+  await expect(openTab).toHaveText("Offen0")
+  await expect(page.locator("#submission-open-s3")).toHaveCount(0)
+  await page.getByTestId("submission-filter-approved").click()
+  await page.locator("#submission-open-s3").click()
+  await expect(page.getByTestId("submission-detail")).toContainText(remote.question.question)
+  await expect(approve).toHaveCount(0)
+  expect(await decisions(page)).toEqual([
+    { event: manager.APPROVE_SUBMISSION, payload: { id: proposal.id, version: 3, quizzId: "q1" } },
+    { event: manager.APPROVE_SUBMISSION, payload: { id: newcomer.id, version: 3, toCatalog: true } },
+  ])
+})
+
+test("after the last approval the mobile sheet returns keyboard focus to the open tab", async ({ page }) => {
+  await open(page, 390, 844, "de")
+  await watchDecisions(page)
+  await deliver(page, [proposal])
+  await page.locator("#submission-open-s1").click()
+  const sheet = page.getByRole("dialog", { name: copy.review })
+  await sheet.getByRole("button", { name: copy.editor.target }).click()
+  await page.getByRole("dialog").getByRole("button", { name: copy.editor.catalog, exact: true }).click()
+  await sheet.getByTestId("submission-approve").click()
+  await answerDecision(page, { ok: true, version: 4 })
+  await expect(sheet).toBeHidden()
+  await expect(page.getByTestId("submission-filter-pending")).toBeFocused()
+})
 
 for (const scenario of ["A", "B"] as const) {
   test(`decision identity ${scenario}: custom reason stays with the original proposal`, async ({ page }) => {
@@ -291,6 +559,7 @@ test("decision identity C: mobile approval keeps its selection across refresh", 
   await open(page, 390, 844, "de")
   await watchDecisions(page)
   await deliver(page, [proposal, newcomer])
+  await page.getByTestId("submission-select-mode").click()
   await page.getByTestId("submission-select-s1").check()
   await page.getByRole("toolbar").getByRole("button", { name: de.quizz.moreActions }).click()
   await page.getByRole("menuitem", { name: copy.editor.approve }).click()
@@ -355,7 +624,7 @@ test("legacy approvals warn before reopening", async ({ page }) => {
   await open(page, 1024, 768, "de")
   await watchDecisions(page)
   await deliver(page, [{ ...proposal, status: "approved", version: 0 }])
-  await page.getByRole("button", { name: /^Übernommen/ }).click()
+  await page.getByRole("tab", { name: /^Übernommen/ }).click()
   await expect(page.getByTestId("submission-row-s1")).toContainText("Ziel nicht gespeichert")
   await page.getByRole("button", { name: copy.reopen, exact: true }).click()
   expect(await decisions(page)).toEqual([])
@@ -372,7 +641,7 @@ test("foreign quiz IDs stay hidden and targetChanged explains that removal faile
   await watchDecisions(page)
   const target = { kind: "quiz", id: "private-quiz-title" } as const
   await deliver(page, [{ ...proposal, status: "approved", target }])
-  await page.getByRole("button", { name: /^Übernommen/ }).click()
+  await page.getByRole("tab", { name: /^Übernommen/ }).click()
   const row = page.getByTestId("submission-row-s1")
   await expect(row.getByRole("link")).toHaveCount(0)
   await expect(row).toContainText(copy.statusFilter.approved)
@@ -380,4 +649,83 @@ test("foreign quiz IDs stay hidden and targetChanged explains that removal faile
   await page.getByRole("button", { name: copy.reopen, exact: true }).click()
   await answerDecision(page, { error: "errors:submission.targetChanged" })
   await expect(page.getByRole("alertdialog")).toContainText("Die Frage lässt sich nicht aus dem Ziel entfernen.")
+})
+
+/** The wheel over a detail column that has nothing to scroll moves the page. */
+async function wheelOverColumn(page: Page) {
+  const column = page.locator("aside.workspace-split-column")
+  await expect(column).toBeVisible()
+  expect(await column.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0)
+  const pageTop = () => column.evaluate(element => element.closest(".console-scroll")!.scrollTop)
+  expect(await pageTop()).toBe(0)
+  await column.hover()
+  await page.mouse.wheel(0, 400)
+  await expect.poll(pageTop).toBeGreaterThan(0)
+}
+
+test("the wheel over the proposal details scrolls the page", async ({ page }) => {
+  await open(page, 1440, 1200, "de")
+  await deliver(page, entries)
+  await wheelOverColumn(page)
+})
+
+test("the wheel over the result details scrolls the page", async ({ page }) => {
+  await open(page, 1440, 960, "de", "/manager/config/results")
+  await page.evaluate(() => (window as unknown as { setManagerConfig: (_patch: object) => void }).setManagerConfig({
+    results: Array.from({ length: 30 }, (_, i) => ({ id: "r" + i, subject: "Result " + i, date: "2026-12-24T10:00:00Z", playerCount: 1 })),
+  }))
+  await page.getByText("Result 29", { exact: true }).waitFor()
+  await page.locator(".workspace-row button[aria-pressed]").first().click()
+  await page.evaluate(() => document.querySelector(".workspace-split")!.closest(".console-scroll")!.scrollTo(0, 0))
+  await wheelOverColumn(page)
+})
+
+const long = entries.slice(0, 3).map((entry, i): Submission => ({
+  ...entry,
+  question: { ...entries[1].question, question: "Welche Stadt ist gemeint? ".repeat(6) + i, answers: ["Zürich", "Bern", "Genf", "Lausanne"] },
+}))
+
+const shots = process.env.M019_CAPTURE
+const scrollSizes = shots
+  ? [{ width: 1440, height: 960 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]
+  : [{ width: 360, height: 640 }, { width: 1366, height: 768 }]
+
+for (const { width, height } of scrollSizes) {
+  test(`the next proposal starts at the top after an approval at ${width} × ${height}`, async ({ page }) => {
+    await open(page, width, height, "de")
+    await deliver(page, long)
+    await watchDecisions(page)
+    const phone = width <= 960
+    if (phone) await page.locator("#submission-open-s0").click()
+    const scroller = phone
+      ? page.getByRole("dialog", { name: copy.review }).locator("[data-dialog-body]")
+      : page.locator("aside.workspace-split-column")
+    await scroller.getByRole("button", { name: copy.editor.target, exact: true }).click()
+    await page.getByRole("dialog").getByRole("button", { name: copy.editor.catalog, exact: true }).click()
+    await scroller.evaluate(element => { element.scrollTop = element.scrollHeight })
+    if (!shots) expect(await scroller.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+    await page.getByTestId("submission-approve").click()
+    await answerDecision(page, { ok: true, version: 4 })
+    await expect(scroller.getByRole("heading", { name: long[1].question.question })).toBeAttached()
+    if (shots) await page.screenshot({
+      path: fileURLToPath(new URL(`../../../../../scratchpad/m019-bilder/${shots}-${width}x${height}.png`, import.meta.url)),
+      animations: "disabled",
+    })
+    if (shots !== "before") await expect.poll(() => scroller.evaluate(element => element.scrollTop)).toBe(0)
+  })
+}
+
+test("keeps focus in search when a reopening is acknowledged", async ({ page }) => {
+  await open(page, 1440, 960, "de")
+  await deliver(page, [proposal, newcomer].map(entry => ({
+    ...entry, status: "approved" as const, target: { kind: "quiz" as const, id: "q1", subject: quiz },
+  })))
+  await watchDecisions(page)
+  await page.getByTestId("submission-filter-approved").click()
+  await page.getByTestId("submission-detail").getByRole("button", { name: copy.reopen }).click()
+  const search = page.getByRole("textbox", { name: copy.search })
+  await search.fill("Bundesstadt")
+  await answerDecision(page, { ok: true, version: 4 })
+  await expect(page.getByTestId("submission-filter-approved")).toHaveText("Übernommen1")
+  await expect(search).toBeFocused()
 })

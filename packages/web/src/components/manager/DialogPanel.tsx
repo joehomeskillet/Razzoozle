@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog"
 import { Portal, Overlay } from "@radix-ui/react-dialog"
 import clsx from "clsx"
 import { X, type LucideIcon } from "lucide-react"
-import type { ReactNode, SyntheticEvent } from "react"
+import type { ComponentProps, ReactNode, SyntheticEvent } from "react"
 import { useTranslation } from "react-i18next"
 
 /** 512, 672, 896 and 1152 px wide. From `m` on the dialog fills a phone. */
@@ -17,8 +17,9 @@ export interface DialogPanelProps {
   contentId?: string
   contentTestId?: string
   onOpenAutoFocus?: (event: Event) => void
+  onInteractOutside?: ComponentProps<typeof Dialog.Content>["onInteractOutside"]
   /** Keeps title and footer in place while the body scrolls. Wins over `maxWidth`. */
-  size?: DialogSize
+  size?: DialogSize | "sheet"
   maxWidth?: "md" | "lg"
   /** @deprecated All panels scroll when their content exceeds the viewport. */
   scrollable?: boolean
@@ -74,6 +75,7 @@ const DialogPanel = ({
   contentId,
   contentTestId,
   onOpenAutoFocus,
+  onInteractOutside,
   children,
   size,
   maxWidth = "lg",
@@ -101,6 +103,7 @@ const DialogPanel = ({
           aria-labelledby={titleId}
           onClickCapture={swallowWhenClosed}
           onKeyDownCapture={swallowWhenClosed}
+          onInteractOutside={onInteractOutside}
           onOpenAutoFocus={
             onOpenAutoFocus ?? (contentId
               ? (event) => {
@@ -130,7 +133,10 @@ const DialogPanel = ({
           }
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
-            "console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-dialog overflow-y-auto wrap-anywhere rounded-theme border-2 border-hairline bg-surface",
+            "console-shell fixed z-50 overflow-y-auto wrap-anywhere bg-surface",
+            size === "sheet"
+              ? "workspace animate-sheet-in inset-x-0 bottom-0 rounded-t-sm border-2 border-b-0 border-ink"
+              : "dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out w-dialog rounded-theme border-2 border-hairline",
             size
               ? `dialog-sized dialog-${size}`
               : ["console-scroll max-h-dvh p-6", maxWidth === "md" ? "max-w-md" : "max-w-lg"],
@@ -173,7 +179,8 @@ const DialogPanel = ({
             <div
               data-dialog-body
               tabIndex={0}
-              className="console-scroll min-h-0 flex-auto overflow-y-auto overscroll-contain px-6 pt-2 pb-6 focus-visible:-outline-offset-2"
+              className={clsx("console-scroll min-h-0 flex-auto overflow-y-auto overscroll-contain pt-2 focus-visible:-outline-offset-2",
+                size !== "sheet" && "px-6 pb-6")}
             >
               {children}
             </div>

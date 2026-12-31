@@ -163,6 +163,7 @@ fn quiz() -> Quizz {
         questions: vec![question],
         archived: None,
         theme_id: None,
+        cover: None,
     }
 }
 

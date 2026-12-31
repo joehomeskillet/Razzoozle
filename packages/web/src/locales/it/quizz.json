@@ -197,6 +197,22 @@
     "tokensMismatch": "L’elenco di parole non corrisponde alla frase. Ricrea l’elenco a partire dalla frase.",
     "rebuildTokens": "Ricrea l’elenco di parole"
   },
+  "cover": {
+    "title": "Copertina",
+    "change": "Cambia copertina",
+    "motifs": "Illustrazioni",
+    "custom": "Immagine personale",
+    "auto": "Automatica",
+    "changed": "Copertina modificata",
+    "animals": "Animali",
+    "books": "Libri",
+    "computer": "Computer",
+    "geometry": "Geometria",
+    "history": "Storia",
+    "lab": "Laboratorio",
+    "music": "Musica",
+    "space": "Spazio"
+  },
   "editor": {
     "offline": "Connessione interrotta. Le modifiche sono conservate.",
     "saveTimeout": "Il server non ha ancora confermato il salvataggio. Ricarica l’editor per poter salvare di nuovo. Le tue modifiche saranno conservate in una bozza locale.",

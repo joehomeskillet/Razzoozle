@@ -1,4 +1,5 @@
 import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
+import { SelectConsoleTabProvider } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { createInstance } from "i18next"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
@@ -26,7 +27,9 @@ it("uses the German console terms in the game-mode screen", async () => {
   const html = renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
       <ConfigProvider data={{ quizz: [], results: [], submissions: [] }}>
-        <ConfigGameMode />
+        <SelectConsoleTabProvider onSelect={() => {}}>
+          <ConfigGameMode />
+        </SelectConsoleTabProvider>
       </ConfigProvider>
     </I18nextProvider>,
   )
