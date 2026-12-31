@@ -173,6 +173,12 @@ export interface SoloCheckAnswerResponse {
   // Poll response: true if this is a poll question (neutral feedback, no sfx/haptic,
   // no streak impact). Absent or false for regular questions.
   poll?: boolean
+  // True for a question without points («Keine (Übung)»): it has a verdict, but does
+  // not count and leaves the streak alone. Older servers do not send it.
+  practice?: boolean
+  // A part of the answer was right, also in practice questions (0 points). Older
+  // servers do not send it.
+  partial?: boolean
   // Solution text after a wrong answer to a scored question, or the exact value
   // beside a slider answer that was only close. Absent when the
   // quiz's solutions are not open to this viewer (same rule as study mode), while

@@ -98,6 +98,9 @@ test.beforeAll(async () => {
     },
   })
   if (!("output" in bundle)) throw new Error("Expected a single bundle")
+  // Playwright can run this hook again when it reuses the worker for another group.
+  fixture.js = ""
+  fixture.css = ""
   for (const file of bundle.output) {
     if (file.type === "chunk") fixture.js += file.code
     else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
@@ -108,7 +111,9 @@ test.beforeEach(async ({ page }) => {
   const url = "https://reveal.invalid/"
   await page.route("**/*", (route) => route.request().url() === url
     ? route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><body><div id="root"></div></body></html>' })
-    : route.abort())
+    : route.request().url() === `${url}missing-map.png`
+      ? route.fulfill({ status: 404 })
+      : route.abort())
   await page.goto(url)
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
@@ -669,6 +674,102 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [1024, 768], [960, 540
   }
 }
 
+const LONG_LESSON = [
+  "Wasser im Glas ist flüssig.", "Ein Teil verdunstet.", "Wasser steigt als Dampf auf.", "Oben ist die Luft kälter.",
+  "Der Dampf kühlt dort ab.", "Es entstehen kleine Tropfen.", "Viele Tropfen bilden eine Wolke.", "Der Wind trägt sie weiter.",
+  "Die Tropfen wachsen.", "Grosse Tropfen fallen als Regen.", "Manche fallen als Schnee.", "Schnee sammelt sich auf Bergen.",
+  "Im Frühling schmilzt er.", "Wasser fliesst in Bächen ab.", "Bäche fliessen in Flüsse.", "Ein Teil versickert im Boden.",
+  "Quellen bringen es zurück.", "Flüsse münden ins Meer.", "Die Sonne wärmt das Meer.", "Der Kreislauf beginnt neu.",
+].map((line, i) => `${i + 1}. ${line}`)
+/** 100 words, the most the server accepts. Word 84 is "Wandergruppe". */
+const LONG_PAIRS = `Der/Artikel neugierige/Adjektiv Pfadfinder/Nomen zeichnet/Verb die/Artikel Karte/Nomen und/Konjunktion beobachtet/Verb
+  die/Artikel Vögel/Nomen am/Präposition Fluss/Nomen Seine/Pronomen jüngere/Adjektiv Schwester/Nomen erklärt/Verb ihm/Pronomen
+  die/Artikel Schilder/Nomen auf/Präposition dem/Artikel Weg/Nomen und/Konjunktion zählt/Verb die/Artikel bunten/Adjektiv Häuser/Nomen
+  Ein/Artikel freundlicher/Adjektiv Nachbar/Nomen bringt/Verb frisches/Adjektiv Wasser/Nomen weil/Konjunktion die/Artikel beiden/Pronomen
+  seit/Präposition dem/Artikel Aufbruch/Nomen fast/Adverb nichts/Pronomen getrunken/Verb haben/Verb Nach/Präposition einer/Artikel
+  langen/Adjektiv Rast/Nomen folgen/Verb sie/Pronomen dem/Artikel schmalen/Adjektiv Weg/Nomen über/Präposition die/Artikel Brücke/Nomen
+  auf/Präposition der/Pronomen bereits/Adverb mehrere/Pronomen Schülerinnen/Nomen auf/Präposition ihre/Pronomen Lehrperson/Nomen warten/Verb
+  Die/Artikel Lehrperson/Nomen öffnet/Verb den/Artikel Rucksack/Nomen verteilt/Verb reife/Adjektiv Äpfel/Nomen und/Konjunktion lobt/Verb
+  heute/Adverb besonders/Adverb laut/Adverb und/Konjunktion herzlich/Adverb die/Artikel ganze/Adjektiv müde/Adjektiv kleine/Adjektiv
+  Wandergruppe/Nomen Danach/Adverb singen/Verb alle/Pronomen ein/Artikel fröhliches/Adjektiv Lied/Nomen und/Konjunktion laufen/Verb
+  langsam/Adverb zum/Präposition kleinen/Adjektiv Bahnhof/Nomen neben/Präposition dem/Artikel alten/Adjektiv Schulhaus/Nomen`
+  .split(/\s+/).map((pair) => { const [token, pos] = pair.split("/"); return { token: token!, pos: pos! } })
+
+for (const [width, height] of [[1366, 768], [1920, 1080]] as const) {
+  for (const beamer of [true, false]) {
+    test.describe(`N315 long contents on the ${beamer ? "beamer" : "host"} at ${width}x${height}`, () => {
+      test.use({ viewport: { width, height } })
+      test.beforeEach(({ page }) => useAppFont(page))
+      const screen = beamer ? "beamer" : "host"
+
+      test("a lesson of 20 short lines ends on the screen in the question and in the reveal", async ({ page }) => {
+        const question = "Wie funktioniert der Wasserkreislauf?"
+        for (const status of ["SELECT_ANSWER", "SHOW_RESPONSES"]) {
+          const phase = status === "SELECT_ANSWER" ? "frage" : "aufloesung"
+          await show(page, status, { ...responses, type: "micro-lesson", question, time: 60, totalPlayer: 24, answers: [LONG_LESSON.join("\n")] }, beamer, "de", true)
+          const last = page.getByTestId("microlesson-container").getByText("Der Kreislauf beginnt neu.")
+          await expect(last, phase).toBeInViewport({ ratio: 1 })
+          await expect(page.getByRole("heading", { name: question }), phase).toBeInViewport({ ratio: 1 })
+          await shot(page, `n315-merktext-${phase}-${screen}`)
+          expect(await unreadable(page), phase).toEqual([])
+        }
+      })
+
+      test("a short lesson keeps its size, and a wide formula never covers a second column", async ({ page }) => {
+        const formula = "\\(\\frac{Verdunstung + Niederschlag + Abfluss + Versickerung + Speicher}{Sonne + Wind + Luft + Meer + Berge + Seen}\\)"
+        for (const [name, answers] of [
+          ["kurz", ["Der Aletschgletscher ist der grösste Gletscher der Alpen.", "Er ist rund zwanzig Kilometer lang und liegt im Wallis."]],
+          ["formel", [...LONG_LESSON.slice(0, 14), formula]],
+        ] as const) {
+          await show(page, "SHOW_RESPONSES", { ...responses, type: "micro-lesson", question: "Wusstest du das?", answers }, beamer)
+          const text = page.getByTestId("microlesson-container").locator("p")
+          await expect(text).toContainText(name === "kurz" ? "Wallis" : "Verdunstung")
+          await expect(text).toBeInViewport({ ratio: 1 })
+          await expect(text).toHaveCSS("column-count", "auto")
+          if (name === "kurz") await expect(text).not.toHaveAttribute("style", /font-size/)
+          await shot(page, `n315-merktext-${name}-${screen}`)
+        }
+      })
+
+      for (const [name, pairs, question] of [
+        ["84 words", LONG_PAIRS.slice(0, 84), "Bestimme die Wortarten im Text."],
+        ["100 words", LONG_PAIRS, "Bestimme die Wortarten im Text."],
+        ["100 words below a long question", LONG_PAIRS, "Bestimme die Wortarten im Text über den Ausflug der Klasse. ".repeat(5).trim()],
+        ["100 long words", LONG_PAIRS.map(({ token }) => ({ token: `${token}${"überwachungsaufgabe".repeat(2)}`, pos: "Nomen" })), "Bestimme die Wortarten im Text."],
+      ] as const) {
+        test(`the solution of ${name} ends with its last pair or with the number of the missing ones`, async ({ page }) => {
+          await show(page, "SHOW_RESPONSES", { ...responses, type: "wortarten", question, correctTokenPos: pairs }, beamer)
+          const rows = page.locator(".stage-board-below div:has(> span + span + span)")
+          await expect(rows).toHaveCount(pairs.length)
+          await page.evaluate(() => document.fonts.ready)
+          const more = page.getByText(/^und \d+ weiteres? W[oö]rt(er)?$/)
+          if (name === "84 words") {
+            await expect(more).toHaveCount(0)
+            await expect(rows.last()).toHaveText("Wandergruppe · Nomen")
+            await expect(rows.last()).toBeInViewport({ ratio: 1 })
+          }
+          if (name === "100 long words") await expect(more).toBeInViewport({ ratio: 1 })
+          await shot(page, `n315-wortarten-${name.replaceAll(" ", "-")}-${screen}`)
+          const shown = await rows.evaluateAll((all) => all.filter((row) => getComputedStyle(row).visibility === "visible").length)
+          expect(shown).toBeGreaterThan(10)
+          if (shown < pairs.length) await expect(more).toHaveText(new RegExp(`^und ${pairs.length - shown} `))
+          else await expect(more).toHaveCount(0)
+          await expect(page.getByRole("heading").first()).toBeInViewport({ ratio: 1 })
+          expect(await unreadable(page)).toEqual([])
+          if (!beamer && shown < pairs.length) {
+            // The host reaches the missing words with the wheel.
+            await rows.first().hover()
+            await page.mouse.wheel(0, 10_000)
+            await expect(rows.last()).toBeInViewport({ ratio: 1 })
+            await expect(rows.last()).toBeVisible()
+            await expect(more).toHaveCount(0)
+          }
+        })
+      }
+    })
+  }
+}
+
 test.describe("richtig ist ohne Farbe erkennbar", () => {
   test.use({ viewport: { width: 1920, height: 1080 } })
   test.beforeEach(({ page }) => useAppFont(page))
@@ -788,6 +889,25 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
       }
     }
 
+    if (width >= 1366) {
+      test("a missing stage map replaces the solution hint and recovers with a valid image", async ({ page }) => {
+        const question = { ...responses, question: "Wo ist A oder B?", type: "drop-pin" }
+        await show(page, "SHOW_RESPONSES", {
+          ...question, dropPin: { ...dropPin, imageUrl: "/missing-map.png" },
+        }, true)
+        const reveal = page.getByTestId("drop-pin-reveal")
+        await expect(reveal.getByRole("alert")).toHaveText(de.dropPin.imageFailed)
+        await expect(reveal).not.toContainText(de.dropPin.correctLocation)
+        await expect(reveal.locator("svg, img:visible")).toHaveCount(0)
+        await expect(reveal.getByTestId("drop-pin-reveal-zone-0")).toHaveCount(0)
+
+        await show(page, "SHOW_RESPONSES", { ...question, dropPin }, true)
+        await expect(reveal.getByText(de.dropPin.correctLocation, { exact: false })).toBeVisible()
+        await expect(reveal.getByTestId("drop-pin-reveal-zone-0")).toBeVisible()
+        await expect(reveal.getByRole("alert")).toHaveCount(0)
+      })
+    }
+
     test("presenter reveals zones, word pairs and confidence", async ({ page }) => {
       const beamer = width >= 1366 || width === 375
       await show(page, "SHOW_RESPONSES", { ...responses, question: "Wo ist A oder B?", type: "drop-pin", dropPin }, beamer)
@@ -891,7 +1011,7 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
               expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height)
             }
 
-            const layout = header.locator("xpath=following-sibling::div")
+            const layout = card.locator("[data-stage-pairs]")
             await expect(layout).toHaveCSS("display", grid ? "grid" : "flex")
             const rendered = await layout.locator(":scope > div").evaluateAll(items => items.map(item => {
               const { y } = item.getBoundingClientRect()

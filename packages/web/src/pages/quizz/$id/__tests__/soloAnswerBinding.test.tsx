@@ -1,3 +1,4 @@
+import examples from "@razzoozle/common/contracts/assignment-examples.json"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import { SoloAutoAdvance } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
 import { loadAnswerField } from "@razzoozle/web/features/game/phone/answers/PhoneAnswers"
@@ -488,6 +489,36 @@ it.each([200, 503])("closes the steps at the deadline and leaves the action reac
   expect(next).toBeDefined()
   await flushAct(() => (reactProps(next!)!.onClick as () => void)())
   expect(useSoloStore.getState().currentIndex).toBe(1)
+})
+
+it("offers a new start when the question of a restored run was deleted", async () => {
+  const { status, body } = examples.checkAnswer.errors.find(({ code }) => code === "invalid_question_index")!
+  storage.set("razzoozle_solo_progress", JSON.stringify({
+    quizzId: "quiz", mode: "ranked", submissionId: "run-1", subject: "Schweiz",
+    questions: [choice("Hauptstadt"), choice("Am Rhein")], currentIndex: 1, phase: "answering",
+    playerName: "Anna", totalPoints: 500, streak: 1, answerEndsAt: Date.now() + 20_000,
+    answers: [{ questionIndex: 0, correct: true, points: 500, achievements: [], answerId: 0 }],
+  }))
+  await flushAct(() => root.render(<SoloPlayPage />))
+  fetchMock.mockResolvedValueOnce(new Response(body, { status }))
+  await flushAct(async () => {
+    await useSoloStore.getState().submitAnswer("quiz", { answerId: 0 })
+  })
+
+  const alert = findElement(container, (node) => node.getAttribute("role") === "alert")
+  expect(alert).toHaveProperty("textContent", "errors:game.quizChanged")
+  const restart = findElement(container, (node) =>
+    node.tagName === "BUTTON" && Boolean(findElement(node, (el) => reactProps(el)?.children === "game:phone.solo.restart")))
+  expect(restart).toBeDefined()
+
+  fetchMock.mockResolvedValueOnce(Response.json({ subject: "Schweiz", questions: [choice("Hauptstadt")] }))
+  await flushAct(() => (reactProps(restart!)!.onClick as () => void)())
+  expect(fetchMock.mock.lastCall![0]).toBe("/api/quizz/quiz/solo")
+  expect(useSoloStore.getState()).toMatchObject({
+    phase: "name", error: null, currentIndex: 0, totalPoints: 0, answers: [], questions: [{ question: "Hauptstadt" }],
+  })
+  // The old run does not come back with the next visit.
+  expect([...storage.keys()].filter((key) => key.startsWith("razzoozle_solo_progress"))).toEqual([])
 })
 
 describe("Solo answers stay with their question", () => {

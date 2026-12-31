@@ -474,9 +474,10 @@ test("fix_two_rows_and_import_fifteen", async ({ page }) => {
   await expect(confirm).toHaveText("15 Fragen importieren")
   await expect(dialog.locator("ol .katex")).toHaveCount(2)
 
-  // "Andere Datei wählen" opens the native file picker directly.
+  // "Andere Datei wählen" asks first; without a new file the corrections stay.
   const otherPicker = page.waitForEvent("filechooser")
   await dialog.getByTestId("quizz-csv-other-file").click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Verwerfen" }).click()
   await (await otherPicker).setFiles([])
   await expect(confirm).toHaveText("15 Fragen importieren")
 
@@ -633,6 +634,7 @@ test("choosing an oversized replacement file preserves row corrections", async (
 
   const otherPicker = page.waitForEvent("filechooser")
   await dialog.getByTestId("quizz-csv-other-file").click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Verwerfen" }).click()
   await (await otherPicker).setFiles({
     name: "ZuGross.csv",
     mimeType: "text/csv",
@@ -642,6 +644,65 @@ test("choosing an oversized replacement file preserves row corrections", async (
   await expect(dialog.getByRole("alert")).toContainText("zu gross")
   await expect(dialog.getByText("Zeile 2 stimmt jetzt")).toBeVisible()
   await expect(dialog.getByTestId("quizz-csv-confirm")).toHaveText("1 Frage importieren")
+})
+
+test("corrections of an import are only thrown away after a question", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await open(page, "/empty")
+  await createFrom(page, "quizz-import-btn")
+  const dialog = page.getByRole("dialog")
+  const picker = page.waitForEvent("filechooser")
+  await dialog.getByRole("button", { name: "Datei wählen" }).click()
+  await (await picker).setFiles({
+    name: "Start.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Frage;Antwort 1;Antwort 2;Richtig\nLücke?;Ja;Nein;5"),
+  })
+  await dialog.getByRole("checkbox").nth(1).check()
+  const title = dialog.getByLabel("Titel des Quiz", { exact: true })
+  await title.fill("Wasser")
+
+  const question = page.getByRole("alertdialog", { name: "Ungespeicherte Änderungen" })
+  const cancel = dialog.getByRole("button", { name: "Abbrechen", exact: true })
+  const otherFile = dialog.getByTestId("quizz-csv-other-file")
+  let choosers = 0
+  page.on("filechooser", () => { choosers += 1 })
+  for (const [leave, focus] of [
+    [() => page.mouse.click(5, 5), title],
+    [() => page.keyboard.press("Escape"), title],
+    [() => cancel.click(), cancel],
+    [() => otherFile.click(), otherFile],
+  ] as const) {
+    await title.focus()
+    await leave()
+    await expect(question).toBeVisible()
+    await capture(page, "import-discard-1366x768.png")
+    await question.getByRole("button", { name: "Abbrechen" }).click()
+    await expect(question).toHaveCount(0)
+    await expect(title).toHaveValue("Wasser")
+    await expect(dialog.getByText("Zeile 2 stimmt jetzt")).toBeVisible()
+    await expect(focus).toBeFocused()
+  }
+  expect(choosers).toBe(0)
+
+  await page.keyboard.press("Escape")
+  await question.getByRole("button", { name: "Verwerfen" }).click()
+  await expect(question).toHaveCount(0)
+  await expect(dialog).toHaveCount(0)
+
+  // Without changes the window closes at once.
+  await createFrom(page, "quizz-import-btn")
+  const again = page.waitForEvent("filechooser")
+  await dialog.getByRole("button", { name: "Datei wählen" }).click()
+  await (await again).setFiles({
+    name: "Neu.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Frage;Antwort 1;Antwort 2;Richtig\nLücke?;Ja;Nein;5"),
+  })
+  await expect(title).toHaveValue("Neu")
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  await expect(question).toHaveCount(0)
 })
 
 test("Quiz ohne updatedAt steht zuletzt und zeigt kein Datum", async ({ page }) => {

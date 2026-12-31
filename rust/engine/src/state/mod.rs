@@ -99,6 +99,8 @@ impl std::error::Error for GameError {}
 pub struct Answer {
     pub answer_input: AnswerInput,
     pub response_time_ms: i64,
+    /// Host timer adjustment when this answer was accepted, excluding restart grace.
+    pub time_adjustment_secs: i64,
     pub opaque_item_ids: bool,
 }
 
@@ -382,6 +384,7 @@ impl GameState {
             Answer {
                 answer_input,
                 response_time_ms,
+                time_adjustment_secs: self.answer_time_adjustment_secs,
                 opaque_item_ids: false,
             },
         );
@@ -406,8 +409,19 @@ impl GameState {
         if !self.time_limit {
             return i32::MAX;
         }
+        let (adjustment_secs, last_answer_ms) = self.current_answers.values().fold(
+            (self.answer_time_adjustment_secs, 0),
+            |(adjustment, latest), answer| {
+                (
+                    adjustment.max(answer.time_adjustment_secs),
+                    latest.max(answer.response_time_ms),
+                )
+            },
+        );
+        let last_answer_secs = last_answer_ms / 1000 + i64::from(last_answer_ms % 1000 != 0);
         i64::from(question_time)
-            .saturating_add(self.answer_time_adjustment_secs.max(0))
+            .saturating_add(adjustment_secs.max(0))
+            .max(last_answer_secs)
             .clamp(1, i64::from(i32::MAX)) as i32
     }
 

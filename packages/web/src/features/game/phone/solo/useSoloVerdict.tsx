@@ -6,6 +6,7 @@ import { Check, X } from "lucide-react"
 import { useEffect, useMemo, useRef, type ComponentProps } from "react"
 import { useTranslation } from "react-i18next"
 import type { PinPoint } from "../../components/answers/HotspotImage"
+import { usePinImageFailure } from "../../components/answers/imageContain"
 import { posLabel } from "../../components/stage/AnswerRevealPanel"
 import { formatGameSolution, gameNumberFormat, gameValueFormat } from "../../utils/score"
 import type { DraftValue, PhoneAnswerProps, PhoneQuestion } from "../answers/types"
@@ -23,7 +24,8 @@ function verdictOf(question: PhoneQuestion, result: SoloCheckAnswerResponse, mis
   if (result.poll || isUnscoredQuestionType(question.type)) return "unscored"
   if (result.correct) return "right"
   if (missed) return "missed"
-  return result.points > 0 ? "partial" : "wrong"
+  // Assignments and older servers only put a partial in the points.
+  return result.partial || result.points > 0 ? "partial" : "wrong"
 }
 
 /** The parts of an answer that are right, as the field counts them. null = the solution is only a text and does not tell. */
@@ -85,6 +87,7 @@ export function useSoloVerdict(
   const verdict = result && verdictOf(asked, result, missed)
   const solution = hidden ? undefined : result?.correctAnswer
   const zones = hidden ? undefined : result?.dropPin
+  const pinImage = usePinImageFailure(zones?.imageUrl)
 
   /** What the answer field marks. */
   const tiles = asked.type === undefined || asked.type === "choice" || asked.type === "boolean" || asked.type === "multiple-select"
@@ -110,7 +113,7 @@ export function useSoloVerdict(
   const points = result && result.points > 0 && verdict !== "unscored" && scored
     ? gameNumberFormat(lang)(result.points)
     : undefined
-  const named = solution && asked.type === "wortarten"
+  const named = pinImage.imageFailed ? undefined : solution && asked.type === "wortarten"
     ? solution.split(", ").map(pos => posLabel(pos, t)).join(", ")
     : solution && (asked.type === "slider" || asked.type === "mathematik")
       ? formatGameSolution(solution, gameValueFormat(lang))
@@ -139,8 +142,8 @@ export function useSoloVerdict(
         )}
         {zones && (
           <>
-            <p className="phone-text">{t(zones.hotspots.length === 1 ? "game:phone.result.pinArea" : "game:phone.result.pinZones")}</p>
-            <PinSolution {...zones} playerPin={(value as PinPoint | null) ?? undefined} />
+            {!pinImage.imageFailed && <p className="phone-text">{t(zones.hotspots.length === 1 ? "game:phone.result.pinArea" : "game:phone.result.pinZones")}</p>}
+            <PinSolution {...zones} imageFailure={pinImage} playerPin={(value as PinPoint | null) ?? undefined} />
           </>
         )}
       </div>
@@ -152,13 +155,13 @@ export function useSoloVerdict(
     marks,
     outcome,
     /** Takes the place of the field where the solution is a place in the picture. */
-    board: zones && <AnswerBoard edge={50} below={value !== null && <p className="phone-text">{t("game:phone.result.yourPin")}</p>} />,
+    board: zones && <AnswerBoard edge={50} below={!pinImage.imageFailed && value !== null && <p className="phone-text">{t("game:phone.result.yourPin")}</p>} />,
     /** Stays on the page, so that the verdict is read out when it comes. */
     status: (
       <p className="sr-only" role="status">
         <RichText
           text={[said, points && `+${points}`, named && `${t("game:phone.result.solution")} ${named}`,
-            zones && t("game:phone.result.spokenPin")]
+            zones && !pinImage.imageFailed && t("game:phone.result.spokenPin")]
             .filter(Boolean).join(t("game:phone.result.separator"))}
         />
       </p>

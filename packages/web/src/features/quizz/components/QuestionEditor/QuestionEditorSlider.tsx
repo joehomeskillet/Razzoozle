@@ -3,9 +3,10 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import clsx from "clsx"
-import { useId } from "react"
+import { type ChangeEvent, useId } from "react"
 import { useTranslation } from "react-i18next"
 import { EditorCard } from "./editorParts"
+import { useDecimalInput } from "./useDecimalInput"
 
 const precisionOptions = [
   ["exact", "exact"],
@@ -16,13 +17,22 @@ const precisionOptions = [
 type SliderField = "min" | "max" | "correct" | "step" | "unit"
 type SliderIssue = { field: string; message: string }
 
-/** Settings and solution for an estimate, shared with the public question form. */
+/** Settings and solution for an estimate. */
 export default function QuestionEditorSlider({ issue }: { issue?: SliderIssue }) {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
   const id = useId()
   const { min, max, correct, step, precision } = currentQuestion
   const errors: Partial<Record<SliderField, string>> = {}
+  const write = (field: SliderField, value: number | undefined) => updateQuestion(currentIndex, { [field]: value })
+  const increment = step != null && step > 0 ? step : 1
+  const numbers = {
+    correct: useDecimalInput(correct, value => write("correct", value), { allowNegative: true, increment }),
+    min: useDecimalInput(min, value => write("min", value), { allowNegative: true, increment }),
+    max: useDecimalInput(max, value => write("max", value), { allowNegative: true, increment }),
+    // The optional step may be empty. An unreadable step must still fail save validation.
+    step: useDecimalInput(step, value => write("step", value), { invalidValue: 0 }),
+  }
 
   // Use the same range and f64 limits as the write validators.
   if (min != null && max != null) {
@@ -34,6 +44,7 @@ export default function QuestionEditorSlider({ issue }: { issue?: SliderIssue })
   }
   if (step != null && step <= 0) errors.step = "errors:quizz.sliderStepPositive"
   for (const field of ["min", "max", "correct", "step"] as const) {
+    if (numbers[field].invalid) errors[field] = field === "step" ? "errors:quizz.sliderStepPositive" : "errors:quizz.sliderMissing"
     if (Math.abs(currentQuestion[field] ?? 0) > Number.MAX_SAFE_INTEGER) {
       errors[field] = "errors:quizz.sliderBounds"
     }
@@ -53,21 +64,16 @@ export default function QuestionEditorSlider({ issue }: { issue?: SliderIssue })
         <label className="flex flex-col gap-1">
           <span className="text-sm font-medium text-ink-muted">{t(`quizz:slider.${field}`)}</span>
           <Input
+            {...(field === "unit" ? {
+              value: currentQuestion.unit ?? "",
+              placeholder: t("quizz:slider.unitPlaceholder"),
+              onChange: ({ target }: ChangeEvent<HTMLInputElement>) => updateQuestion(currentIndex, { unit: target.value }),
+            } : numbers[field].input)}
             name={field}
             data-issue-path={field}
-            type={field === "unit" ? "text" : "number"}
-            step={field === "unit" ? undefined : "any"}
-            placeholder={field === "unit" ? t("quizz:slider.unitPlaceholder") : undefined}
-            value={currentQuestion[field] ?? ""}
             aria-invalid={message ? true : undefined}
             aria-describedby={clsx(messageId, field === "correct" && accepted && acceptedId,
               field === "correct" && nearest !== undefined && offGridId) || undefined}
-            onChange={({ target }) => {
-              const number = target.value.trim() === "" ? NaN : Number(target.value)
-              updateQuestion(currentIndex, {
-                [field]: field === "unit" ? target.value : Number.isFinite(number) ? number : undefined,
-              })
-            }}
             className="w-full aria-invalid:border-status-offline-text"
           />
         </label>

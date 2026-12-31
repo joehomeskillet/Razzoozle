@@ -57,6 +57,8 @@ test.beforeAll(async () => {
             export const useEvent = () => {}
             export const useRouter = () => ({ subscribe: () => () => {} })
             export const useSearch = () => ({})
+            export const useBlocker = () => ({ status: "idle" })
+            export const Link = () => null
             export const useNavigate = () => (target) => { globalThis.navigated = target }
 
             await i18n.changeLanguage("de")

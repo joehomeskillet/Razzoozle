@@ -23,6 +23,18 @@ it("keeps the first occurrence of each trimmed, case-sensitive tag", () => {
   ])
 })
 
+it.each([
+  { segments: ["Die Bundesstadt heisst", "."], text: "Die Bundesstadt heisst Bern." },
+  { segments: ["Die Bundesstadt (", ")."], text: "Die Bundesstadt (Bern)." },
+  { segments: ["Die Bundesstadt heisst ", " und liegt an der Aare."], text: "Die Bundesstadt heisst Bern und liegt an der Aare." },
+])("joins the catalog solution as $text", ({ segments, text }) => {
+  const { t } = createInstance()
+  expect(catalogAnswers({
+    question: "Bundesstadt?", type: "fill-blank", time: 20, cooldown: 5,
+    segments, slots: [{ options: ["Zürich", "Bern"], correctIndex: 1 }],
+  }, t)).toEqual([{ text, correct: true }])
+})
+
 describe("prepareCatalogQuestion", () => {
   it("returns_the_validation_path_for_the_actual_field", () => {
     expect(prepareCatalogQuestion({

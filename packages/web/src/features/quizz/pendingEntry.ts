@@ -82,13 +82,17 @@ export const adoptPendingEntry = <T extends Entry>(input: T): PendingEntry<T> =>
     const sentence = question.sentenceDraft?.trim()
     if (!sentence) return { question }
     const chunks = question.chunks ?? []
+    const clearedDraft = { sentenceDraft: undefined, sentenceDraftChunks: undefined }
     if (words(sentence) === words(chunks.join(" "))) {
-      return { question: { ...question, sentenceDraft: undefined } }
+      return { question: { ...question, ...clearedDraft } }
     }
+    const before = question.sentenceDraftChunks
+    const changed = before !== undefined && JSON.stringify(before) !==
+      JSON.stringify(chunks.filter((chunk) => chunk.trim()))
     const generated = autoGenerateChunks(sentence)
-    const message = chunksAreGenerated(chunks) ? chunkIssue(generated) : "errors:quizz.sentenceDraftPending"
+    const message = changed || !chunksAreGenerated(chunks) ? "errors:quizz.sentenceDraftPending" : chunkIssue(generated)
     if (message) return { question, issue: { path: ["sentenceDraft"], message } }
-    return { question: { ...question, chunks: generated, sentenceDraft: undefined } }
+    return { question: { ...question, chunks: generated, ...clearedDraft } }
   }
 
   return { question }

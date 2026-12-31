@@ -10,7 +10,7 @@ it("csv_has_plain_formulas", async () => {
     id: "result", date: "2026-12-30", subject: "Quiz", players: [],
     questions: [{
       question: fraction, type: "choice", time: 20, cooldown: 5,
-      answers: [equation, "5$"], solutions: [0],
+      answers: [equation, "5*3*2 = ?"], solutions: [0],
       playerAnswers: [{ playerName: "Ada", answerId: 0 }, { playerName: "Ben", answerId: 1 }],
     }],
   }
@@ -23,7 +23,7 @@ it("csv_has_plain_formulas", async () => {
 
   expect(csv).not.toContain("\\frac")
   expect(csv).toContain(`"1";"3/4";"Ada";"'=1";"Yes";""`)
-  expect(csv).toContain('"1";"3/4";"Ben";"5$";"No";""')
+  expect(csv).toContain('"1";"3/4";"Ben";"5*3*2 = ?";"No";""')
 
   const download = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:result")
   vi.stubGlobal("document", { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } })

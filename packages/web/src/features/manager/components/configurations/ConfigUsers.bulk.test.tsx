@@ -167,6 +167,15 @@ it("keeps focus in the search field while a status change finishes", async () =>
   expect(document.activeElement).toBe(search)
 })
 
+it("finds an account by its words in any order and without accents", async () => {
+  mocks.fetchUsers.mockResolvedValue([admin, { ...admin, id: 2, username: "zoé.müller" }])
+  await mount(<ConfigUsers />)
+  await act(async () => mocks.search("muller zoe "))
+  expect(mocks.listed).toBe(1)
+  await act(async () => mocks.search(" "))
+  expect(mocks.listed).toBe(2)
+})
+
 it("keeps a skipped account selected and does not report success", async () => {
   await mount(<ConfigUsers />)
   await act(async () => {

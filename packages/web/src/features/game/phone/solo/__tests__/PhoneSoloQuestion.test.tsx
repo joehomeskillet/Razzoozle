@@ -1,6 +1,6 @@
 import { QUESTION_TYPES, type QuestionType } from "@razzoozle/common/constants"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
-import { cleanup, findAll, perform } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { cleanup, find, findAll, perform } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import game from "../../../../../locales/de/game.json"
 import SoloFooterControls from "../../../components/solo/SoloFooterControls"
@@ -91,6 +91,16 @@ it.each(QUESTION_TYPES)("every_type_has_a_field (%s)", async type => {
   expect(text()).toContain("Wie heisst die Bundesstadt?")
 })
 
+it.each(["ranked", "practice", "assignment"] as const)("every section of a lesson can be read after its display time (%s)", async mode => {
+  await mount(ask("micro-lesson", { answers: ["Erstens", "Zweitens", "Drittens"], time: 5 }), { mode })
+  await settle(() => vi.advanceTimersByTimeAsync(60_000))
+  for (const section of ["Erstens", "Zweitens", "Drittens"]) {
+    expect(text()).toContain(section)
+    if (section !== "Drittens") await tap("solo-microlesson-next")
+  }
+  expect(text()).not.toContain("Keine Antwort")
+})
+
 it("solo_result_on_the_question_board: right", async () => {
   const sent = replies({ correct: true, points: 1850 })
   await mount(cities)
@@ -168,6 +178,19 @@ it("names a partly right answer and marks each step", async () => {
   expect(marks(/^solo-slot-row-/)).toEqual([undefined, undefined])
 })
 
+it("names a partly right answer to a question without points", async () => {
+  const pairs = ask("matching", { leftItems: ["Uri", "Jura"].map(label => ({ label, options: ["Altdorf", "Delsberg"], correctIndex: 0 })) })
+  const answer = { answerText: "[0,0]", correctAnswer: "Uri → Altdorf · Jura → Delsberg", practice: true }
+  await result(pairs, { ...answer, partial: true })
+  expect(text()).toContain("Teilweise richtig")
+  expect(text()).not.toMatch(/falsch|\+/)
+  expect(marks(/^solo-slot-row-/)).toEqual(["right", "wrong"])
+  expect(hapticError).not.toHaveBeenCalled()
+  // Older servers do not tell.
+  await result(pairs, answer)
+  expect(text()).toContain("Leider falsch")
+})
+
 it.each([
   ["fill-blank", { slots: [{ options: ["Bern", "Chur"], correctIndex: 0 }, { options: ["Uri", "Zug"], correctIndex: 0 }], segments: ["", "", ""] },
     { answerText: "[0,1]", correctAnswer: "Bern · Uri" }, /^solo-slot-row-/, ["right", "wrong"]],
@@ -200,6 +223,11 @@ it("shows where the pin belongs", async () => {
   expect(byId("drop-pin-reveal")).toBeDefined()
   expect(text()).toContain("Die Lösung liegt im markierten Bereich")
   expect(text()).toContain("Der Pin ist deine Antwort.")
+  perform(() => find(p => p.src === dropPin.imageUrl).onError?.())
+  expect(text()).toContain(game.dropPin.imageFailed)
+  expect(text()).not.toContain(game.phone.result.pinArea)
+  expect(text()).not.toContain(game.phone.result.spokenPin)
+  expect(text()).not.toContain(game.phone.result.yourPin)
   await result(map, { answerText: '{"x":0.9,"y":0.9}' })
   expect(allById("drop-pin-reveal")).toEqual([])
 })

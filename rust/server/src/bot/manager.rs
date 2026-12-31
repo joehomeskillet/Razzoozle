@@ -4,7 +4,7 @@
 use crate::socket::items::maybe_advance_pyramid;
 use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
 use crate::state::Game;
-use rand::Rng;
+use rand::{seq::IteratorRandom, Rng};
 use razzoozle_engine::eval::{slider_selectable_value, slider_tolerance, AnswerInput};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants::Bot;
@@ -128,8 +128,8 @@ fn pick_answer(question: &Question) -> (Option<f64>, Option<Vec<i32>>, Option<St
             (None, None, Some(pick_slots(question)))
         }
         Some(QuestionType::DropPin) => (None, None, Some(pick_drop_pin(question))),
-        Some(QuestionType::Mathematik) => (None, None, None),
-        Some(QuestionType::Wortarten) => (None, None, None),
+        Some(QuestionType::Mathematik) => (None, None, Some(pick_mathematik(question))),
+        Some(QuestionType::Wortarten) => (None, None, Some(pick_wortarten(question))),
         Some(QuestionType::WordCloud) => (None, None, None),
         Some(QuestionType::Brainstorm) => (None, None, None),
         Some(QuestionType::Confidence) => (None, None, None),
@@ -241,6 +241,54 @@ fn pick_type_answer(question: &Question) -> String {
     }
 
     format!("bot-guess-{}", rand::thread_rng().gen::<u32>())
+}
+
+fn pick_mathematik(question: &Question) -> String {
+    let correct = question.correct.unwrap_or(0.0);
+    if rand::thread_rng().gen::<f64>() < Bot::CORRECT_RATE {
+        return correct.to_string();
+    }
+
+    let tolerance = question.tolerance.unwrap_or(0.0);
+    // Step outside the tolerance, with room for floating-point rounding.
+    let offset = tolerance
+        + (tolerance * 0.01)
+            .max(correct.abs() * f64::EPSILON)
+            .max(1.0);
+    let guess = correct + offset.copysign(-correct);
+    guess.clamp(-f64::MAX, f64::MAX).to_string()
+}
+
+fn pick_wortarten(question: &Question) -> String {
+    let solutions = question.solutions.as_deref().unwrap_or_default();
+    let labels = question.pos_set.as_deref().unwrap_or_default();
+    let disabled = question.disabled_tokens.as_deref().unwrap_or_default();
+    let mut rng = rand::thread_rng();
+    let want_correct = rng.gen::<f64>() < Bot::CORRECT_RATE;
+    let tags: Vec<_> = solutions
+        .iter()
+        .enumerate()
+        .map(|(index, &solution)| {
+            if disabled.contains(&(index as i32)) {
+                return "";
+            }
+            let correct = labels
+                .get(solution as usize)
+                .map(String::as_str)
+                .unwrap_or("");
+            if want_correct {
+                correct
+            } else {
+                labels
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|&label| label != correct)
+                    .choose(&mut rng)
+                    .unwrap_or(correct)
+            }
+        })
+        .collect();
+    serde_json::json!(tags).to_string()
 }
 
 fn pick_sentence_builder(question: &Question) -> String {
@@ -624,6 +672,80 @@ mod tests {
             hotspots: None,
             hotspot_space: None,
         }
+    }
+
+    #[test]
+    fn all_scored_question_types_get_evaluable_bot_answers() {
+        use razzoozle_engine::eval::evaluate_answer;
+        use razzoozle_protocol::quizz::Quizz;
+        use std::{collections::HashSet, mem::discriminant};
+
+        let quiz: Quizz =
+            serde_json::from_str(include_str!("../../../../e2e/fixtures/all-types-quiz.json"))
+                .unwrap();
+        let mut seen = HashSet::new();
+        for mut question in quiz.questions {
+            let kind = question.r#type.clone().unwrap();
+            seen.insert(discriminant(&kind));
+            if kind == QuestionType::Wortarten {
+                question.disabled_tokens = Some(vec![0]);
+            }
+            if kind == QuestionType::Mathematik {
+                question.correct = Some(-42.5);
+                question.tolerance = Some(2.0);
+                question.decimals = Some(1);
+            }
+            if kind.is_unscored() {
+                let (key, keys, text) = pick_answer(&question);
+                assert_eq!(key.is_some(), kind == QuestionType::Poll);
+                assert!(keys.is_none() && text.is_none(), "{kind:?}");
+                continue;
+            }
+            let mut saw_correct = false;
+            let mut saw_wrong = false;
+            for _ in 0..128 {
+                let (answer_key, answer_keys, answer_text) = pick_answer(&question);
+                assert!(
+                    answer_key.is_some()
+                        || answer_keys.as_ref().is_some_and(|a| !a.is_empty())
+                        || answer_text.as_ref().is_some_and(|a| !a.is_empty()),
+                    "{kind:?} produced an empty answer"
+                );
+                match kind {
+                    QuestionType::Mathematik => assert!(answer_text
+                        .as_deref()
+                        .unwrap()
+                        .parse::<f64>()
+                        .unwrap()
+                        .is_finite()),
+                    QuestionType::Wortarten => {
+                        let tags: Vec<String> =
+                            serde_json::from_str(answer_text.as_deref().unwrap()).unwrap();
+                        assert_eq!(tags.len(), question.tokens.as_ref().unwrap().len());
+                        assert!(tags[0].is_empty());
+                        assert!(tags[1..].iter().all(|tag| question
+                            .pos_set
+                            .as_ref()
+                            .unwrap()
+                            .contains(tag)));
+                    }
+                    _ => {}
+                }
+                let answer = AnswerInput {
+                    answer_key,
+                    answer_keys,
+                    answer_text,
+                };
+                let result = evaluate_answer(&question, &answer);
+                saw_correct |= result.correct;
+                saw_wrong |= !result.correct;
+            }
+            assert!(saw_correct, "{kind:?} never produced a correct answer");
+            if matches!(kind, QuestionType::Mathematik | QuestionType::Wortarten) {
+                assert!(saw_wrong, "{kind:?} never produced a wrong answer");
+            }
+        }
+        assert_eq!(seen.len(), 17);
     }
 
     #[test]

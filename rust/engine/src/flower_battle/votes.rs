@@ -101,6 +101,7 @@ pub enum VoteError {
     InvalidChoice,
     SelfTarget,
     RepeatTarget,
+    TargetUnderAttack,
     WrongKind,
 }
 
@@ -112,6 +113,7 @@ impl std::fmt::Display for VoteError {
             Self::InvalidChoice => write!(f, "choice not in candidate set"),
             Self::SelfTarget => write!(f, "cannot target own team"),
             Self::RepeatTarget => write!(f, "cannot target same team twice in a row"),
+            Self::TargetUnderAttack => write!(f, "target already has a negative effect"),
             Self::WrongKind => write!(f, "choice kind does not match vote session"),
         }
     }

@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![8,982 passing tests](https://img.shields.io/badge/tests-8982%20passed-26B6B0)
+![9,210 passing tests](https://img.shields.io/badge/tests-9210%20passed-26B6B0)
 
 **[▶ Live demo](https://rust.razzoozle.xyz)** · **[🌐 Showcase](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Docs](docs/)** · **[Report an issue](https://github.com/joehomeskillet/Razzoozle/issues)** · *forked from [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -88,7 +88,7 @@ Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket
 | 📺 | **Beamer kiosk + restart recovery** — `/display` & `/satellite` projector views, low-latency mode, automatic game-state and result-outbox checkpoints, reconnect grace (`10 s`), and an MCP server for AI-tool control. |
 | 🎛️ | **Bulk actions in Manager** — select several entries and act on them together. |
 
-Release 10.5.2 recorded **8,982 passing tests** (6,885 web, 374 common, and 1,723 in the default Rust workspace run). Another 3,230 layout checks and 345 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
+Release 10.5.3 recorded **9,210 passing tests** (7,089 web, 374 common, and 1,747 in the default Rust workspace run). Another 3,349 layout checks and 345 end-to-end tests run in Chromium, and PostgreSQL integration tests run separately under `rust/gate.sh`.
 
 Server safeguards include path-traversal allowlisting, caps of 100 active games and 200 players per game, rate limits of 1,200 solo requests per minute per throttle key and 60 game creations per hour per account, login and PIN throttles, and server-issued host tokens. The Docker image includes a liveness check (`rust/Dockerfile`). Historically load-tested to **600 concurrent players**.
 

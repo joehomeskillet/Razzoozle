@@ -50,6 +50,51 @@ it.each([
   expect(find(p => p["data-testid"] === "fillblank-slot-1-opt-1").defaultValue).toBe(otherChoices[1])
 })
 
+it("keeps a cleared solution's previous wording across distractor edits and undo", () => {
+  const slots = [
+    { options: ["Hund", "Katze"], correctIndex: 1 },
+    { options: ["Maus", "Katze", "Fuchs"], correctIndex: 0 },
+  ]
+  const original = "Die [Katze] jagt die [Maus]."
+  const cleared = "Die [] jagt die [Maus]."
+  const create = vi.spyOn(document, "createElement")
+  mountEditor(<QuestionEditorFillBlank />, [choice("Q", [], { type: "fill-blank", segments: ["Die ", " jagt die ", "."], slots })])
+  const fields = create.mock.results.map(result => result.value)
+  const sentence = fields.find(node => node.tagName === "TEXTAREA") as HTMLTextAreaElement
+  const distractor = fields.find(node => node.getAttribute("data-testid") === "fillblank-slot-1-opt-2") as HTMLInputElement
+  create.mockRestore()
+
+  const input = (field: HTMLInputElement | HTMLTextAreaElement, value: string, caret: number, inputType = "insertText") => {
+    field.setSelectionRange ??= vi.fn()
+    const listener = vi.mocked(field.addEventListener).mock.calls.find(([type]) => type === "input")?.[1] as EventListener
+    perform(() => {
+      Object.assign(field, { value, selectionStart: caret, selectionEnd: caret })
+      listener(Object.assign(new Event("input"), { inputType }))
+    })
+  }
+
+  input(sentence, cleared, "Die [".length)
+  input(distractor, "Wolf", 4)
+  expect(editor.currentQuestion.slots).toEqual([
+    { options: ["Hund", ""], correctIndex: 1 },
+    { options: ["Maus", "Katze", "Wolf"], correctIndex: 0 },
+  ])
+  input(sentence, "Die [Kater] jagt die [Maus].", "Die [Kater".length)
+  expect(editor.currentQuestion.slots).toEqual([
+    { options: ["Hund", "Kater"], correctIndex: 1 },
+    { options: ["Maus", "Kater", "Wolf"], correctIndex: 0 },
+  ])
+  expect(find(p => p["data-testid"] === "fillblank-slot-1-opt-1").value).toBe("Kater")
+
+  input(sentence, cleared, "Die [".length, "historyUndo")
+  expect(editor.currentQuestion.slots?.[1].options).toEqual(["Maus", "Katze", "Wolf"])
+  input(distractor, "Fuchs", 5, "historyUndo")
+  expect(editor.currentQuestion.slots?.[1]).toEqual(slots[1])
+  input(sentence, original, "Die [Katze".length, "historyUndo")
+  expect(editor.currentQuestion.slots).toEqual(slots)
+  expect(editor.isDirty).toBe(false)
+})
+
 it("the remove button carries the number of its field", () => {
   const slots = [{ options: ["die", "der", "das"], correctIndex: 1 }]
   mountEditor(<QuestionEditorFillBlank />, [choice("Q", [], { type: "fill-blank", segments: ["", " Hund"], slots })])

@@ -1,11 +1,20 @@
 import { AI } from "@razzoozle/common/constants"
+import type { AIProviderPublic } from "@razzoozle/common/types/ai"
 
 export const clampQuizCount = (value: number) =>
   Math.min(AI.QUIZ_MAX_QUESTIONS, Math.max(AI.QUIZ_MIN_QUESTIONS, value))
 
-// Static privacy/help copy per provider. Local stays on-host; the cloud
-// providers transmit topic + question text to an external service. Custom
-// openai-compatible providers fall back to a generic external-service notice.
+// Keep in sync with is_local_base_url in rust/server/src/socket/ai_utils.rs.
+export const isLocalTextProvider = ({ kind, baseUrl }: AIProviderPublic) => {
+  if (kind !== "openai-compatible" || !baseUrl) return false
+  try {
+    return ["localhost", "127.0.0.1", "host.docker.internal"].includes(new URL(baseUrl).hostname)
+  } catch {
+    return false
+  }
+}
+
+// Privacy copy for known providers, with a generic fallback for external URLs.
 const PROVIDER_PRIVACY: Record<
   string,
   { key: string; defaultValue: string; external: boolean }
@@ -36,10 +45,12 @@ const PROVIDER_PRIVACY: Record<
   },
 }
 
-export const providerPrivacy = (id: string) =>
-  PROVIDER_PRIVACY[id] ?? {
+export const providerPrivacy = (provider: AIProviderPublic) => {
+  if (isLocalTextProvider(provider)) return PROVIDER_PRIVACY.local
+  return (provider.id === "local" ? undefined : PROVIDER_PRIVACY[provider.id]) ?? {
     key: "manager:ai.privacy.external",
     defaultValue:
       "Sendet deine Themen und Fragetexte an einen externen Dienst. Prüfe dessen Datenschutzbestimmungen.",
     external: true,
   }
+}

@@ -14,9 +14,8 @@
 
 use super::answer::answer_token_gate;
 use super::HandlerCtx;
-use razzoozle_engine::flower_battle::{
-    is_eligible_voter, validate_target_choice, VoteChoice, VoteError, VoteKind,
-};
+use crate::socket::lifecycle::flower_battle_votes_tick::validate_target;
+use razzoozle_engine::flower_battle::{is_eligible_voter, VoteChoice, VoteError, VoteKind};
 use razzoozle_protocol::constants;
 use razzoozle_protocol::experience::{PowerupVoteAck, PowerupVotePayload, TargetVotePayload};
 use socketioxide::extract::{Data, SocketRef};
@@ -371,23 +370,9 @@ async fn handle_powerup_target_vote_inner(
         return;
     };
 
-    // Trust-boundary: never rely on client for self/repeat — always re-check.
-    let prev = game
-        .flower_battle_previous_attacker
-        .get(&target_team_id)
-        .and_then(|p| p.as_deref());
-    if let Err(e) = validate_target_choice(&attacker_team_id, &target_team_id, prev) {
-        tracing::warn!(
-            "submitPowerupTargetVote denied: {} (game={}, attacker={}, target={}, client_id={})",
-            e,
-            game_id,
-            attacker_team_id,
-            target_team_id,
-            device
-        );
-        reply.denied(denied_reason(&e));
-        return;
-    }
+    // Trust-boundary: never rely on the client for a legal target — always re-check.
+    // Reported below: a vote that is over ends the dialog, whatever the target.
+    let target_check = validate_target(&game, &attacker_team_id, &target_team_id);
 
     // Clone before mut-borrow of flower_battle_votes (disjoint-field NLL is not always free).
     let previous_snapshot = game.flower_battle_previous_attacker.clone();
@@ -429,11 +414,8 @@ async fn handle_powerup_target_vote_inner(
     // Keep VoteState's previous_attacker map in sync with game map before vote.
     vote_state.previous_attacker_by_team = previous_snapshot;
 
-    match vote_state.vote(
-        client_id.clone(),
-        VoteChoice::TargetTeam(target_team_id.clone()),
-        now,
-    ) {
+    let choice = VoteChoice::TargetTeam(target_team_id.clone());
+    match target_check.and_then(|()| vote_state.vote(client_id.clone(), choice, now)) {
         Ok(()) => {
             let vote_count = vote_state.votes.len();
             tracing::info!(
@@ -470,6 +452,7 @@ mod tests {
     use crate::socket::status_emit::tests::PollingSocketClient;
     use crate::state::{GameRegistry, QuizFixture};
     use razzoozle_engine::flower_battle::VoteState;
+    use razzoozle_protocol::experience::FlowerBattleEffect;
     use serde_json::json;
     use std::sync::Arc;
     use tokio::sync::RwLock;
@@ -614,6 +597,32 @@ mod tests {
         assert!(game_ref.lock().unwrap().flower_battle_votes["red"]
             .votes
             .is_empty());
+
+        // An attack reached blue since the dialog opened: the phone may pick again.
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.flower_battle_effects
+                .push_effect("blue", FlowerBattleEffect::acid_rain("green", 0));
+            let vote = game.flower_battle_votes.get_mut("red").unwrap();
+            vote.deadline_ms = now_ms() + 60_000;
+        }
+        submit(Some("under-attack")).await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].1["accepted"], false);
+        assert_eq!(events[0].1["reason"], "invalid_choice");
+        assert!(game_ref
+            .lock()
+            .unwrap()
+            .flower_battle_votes
+            .remove("red")
+            .unwrap()
+            .votes
+            .is_empty());
+
+        // Once the vote is resolved, the same target ends the dialog.
+        submit(Some("resolved")).await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].1["reason"], VOTE_CLOSED);
 
         // Clients without a message id keep the generic error event.
         submit(None).await;

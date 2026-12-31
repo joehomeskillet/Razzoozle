@@ -38,9 +38,10 @@ const ALL_OPTIONS: &[&str] = &[
     OPTION_LOCUST_SWARM,
 ];
 
-/// Documented safe fallback when no valid 3-option set can be built.
-/// Never panics — always returns fertilizer triple.
-const FALLBACK_OPTIONS: [&str; 3] = [OPTION_FERTILIZER, OPTION_FERTILIZER, OPTION_FERTILIZER];
+/// Documented safe fallback when no valid 3-option set can be built: without a
+/// target for an attack, an active shield or sunbeam leaves two options. All three
+/// positive ones are then a real choice, three times the same is none.
+const FALLBACK_OPTIONS: [&str; 3] = [OPTION_FERTILIZER, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD];
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -178,6 +179,7 @@ fn has_umbrella(active_effects: &[FlowerBattleEffect]) -> bool {
 
 #[derive(Clone, Copy)]
 pub enum OfferTargets {
+    /// No team this one may attack now.
     NoOpponent,
     Opponents,
     OpponentsWithoutAcidRain,
@@ -189,9 +191,9 @@ pub enum OfferTargets {
 /// team already carries an active negative status (acid_rain or locust_swarm)
 /// is deliberately **not** checked here — `acid_rain` never checked it either,
 /// because `active_effects` is the *offering* team's own effect list, not the
-/// target's. That coexistence rule (max one negative per team) is enforced at
-/// apply time in `effects::apply_effects` (`EffectError::NegativeAlreadyActive`),
-/// same single enforcement point both options already share.
+/// target's. That coexistence rule (max one negative per team) lives in
+/// `EffectsState::validate_attack_target`: the caller asks it before it names
+/// opponents in `targets`, the target vote and the apply step ask it again.
 fn is_option_available(
     option_id: &str,
     active_effects: &[FlowerBattleEffect],
@@ -231,7 +233,7 @@ fn valid_option_sets<'a>(available: &[&'a str]) -> Vec<[&'a str; 3]> {
 //< Select 3 option ids for an offer (deterministic under `seed`).
 ///
 /// Rules: distinct when possible; ≥1 positive; ≤1 negative; exclusion filters.
-/// Fallback when no valid set: `[fertilizer, fertilizer, fertilizer]`.
+/// Fallback when no valid set: the three positive options.
 pub fn select_offer_options(
     seed: u64,
     active_effects: &[FlowerBattleEffect],
@@ -283,7 +285,7 @@ fn offer_id_from_seed(seed: u64) -> String {
 ///
 /// Targeted options need an opponent. Acid rain also needs to be enabled.
 ///
-/// On empty/unusable option pools, returns fertilizer fallback (`Ok`), never panics.
+/// On empty/unusable option pools, returns the positive fallback (`Ok`), never panics.
 /// [`OfferGenerationError`] is reserved for future strict modes.
 pub fn generate_powerup_offer(
     game_id: &str,

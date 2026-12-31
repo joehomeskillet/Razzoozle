@@ -109,16 +109,20 @@ pub struct EvalResult {
 
 /// Normalize text: trim, lowercase, NFD decompose, then remove combining marks
 /// Matches Node.js normalizeText() behavior: "Café" → "cafe"
+/// Fold typographic punctuation and spaces before lowercasing, as in the web normalizer.
 pub fn normalize_text(s: &str) -> String {
     s.trim()
+        .chars()
+        .map(|c| match c {
+            '’' | '‘' | 'ʼ' | '´' | '`' => '\'',
+            '‐' | '‑' | '–' => '-',
+            '\u{00a0}' | '\u{202f}' => ' ',
+            _ => c,
+        })
+        .collect::<String>()
         .to_lowercase()
         .nfd()
-        .collect::<String>()
-        .chars()
-        .filter(|c| {
-            let code = *c as u32;
-            !(0x0300..=0x036f).contains(&code)
-        })
+        .filter(|c| !('\u{0300}'..='\u{036f}').contains(c))
         .collect()
 }
 
@@ -155,7 +159,10 @@ fn match_answer(submitted: &str, accepted_answers: &[String], match_mode: &str) 
     for accepted in accepted_answers {
         match match_mode {
             "exact" => {
-                if submitted == accepted {
+                // Match JavaScript trim(), which the phone applies before submitting.
+                let whitespace =
+                    |c: char| (c.is_whitespace() && c != '\u{0085}') || c == '\u{feff}';
+                if submitted.trim_matches(whitespace) == accepted.trim_matches(whitespace) {
                     return true;
                 }
             }
@@ -974,15 +981,11 @@ mod tests {
     #[test]
     fn sentence_builder_correct() {
         let mut q = test_question(QuestionType::SentenceBuilder);
-        q.chunks = Some(vec![
-            "The".to_string(),
-            "quick".to_string(),
-            "fox".to_string(),
-        ]);
+        q.chunks = Some(vec!["C'est".into(), "Jean-Luc".into()]);
         let ans = AnswerInput {
             answer_key: None,
             answer_keys: None,
-            answer_text: Some("The quick fox".to_string()),
+            answer_text: Some("C’est\u{202f}Jean–Luc".into()),
         };
         let result = evaluate_answer(&q, &ans);
         assert!(result.correct);
@@ -1156,6 +1159,78 @@ mod tests {
         };
         let result = evaluate_answer(&q, &ans);
         assert!(result.correct, "cafe should match Café in normalized mode");
+    }
+
+    #[test]
+    fn type_answer_exact_trims_both_sides() {
+        let mut question = test_question(QuestionType::TypeAnswer);
+        question.match_mode = Some("exact".into());
+        for (accepted, submitted, correct) in [
+            ("Bern ", "Bern", true),
+            ("\u{a0}Bern", "Bern\u{202f}", true),
+            ("Bern", "\u{feff}Bern ", true),
+            ("Bern", "\u{85}Bern", false),
+            ("St. Gallen", "St.\u{a0}Gallen", false),
+            ("Bern", "bern", false),
+            ("Café", "Cafe", false),
+        ] {
+            question.accepted_answers = Some(vec![accepted.into()]);
+            let answer = AnswerInput {
+                answer_key: None,
+                answer_keys: None,
+                answer_text: Some(submitted.into()),
+            };
+            assert_eq!(
+                evaluate_answer(&question, &answer).correct,
+                correct,
+                "{accepted:?} vs {submitted:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn type_answer_folds_typographic_punctuation_and_spaces() {
+        let mut question = test_question(QuestionType::TypeAnswer);
+        for (plain, variant) in [
+            ("l'eau", "l’eau"),
+            ("l'eau", "l‘eau"),
+            ("l'eau", "lʼeau"),
+            ("l'eau", "l´eau"),
+            ("l'eau", "l`eau"),
+            ("Jean-Luc", "Jean‐Luc"),
+            ("Jean-Luc", "Jean‑Luc"),
+            ("Jean-Luc", "Jean–Luc"),
+            ("très bien", "très\u{00a0}bien"),
+            ("très bien", "très\u{202f}bien"),
+        ] {
+            for (accepted, submitted) in [(plain, variant), (variant, plain)] {
+                question.accepted_answers = Some(vec![accepted.into()]);
+                let mut answer = AnswerInput {
+                    answer_key: None,
+                    answer_keys: None,
+                    answer_text: Some(submitted.into()),
+                };
+                question.match_mode = None;
+                assert_eq!(
+                    evaluate_answer(&question, &answer),
+                    EvalResult {
+                        correct: true,
+                        base: 1.0,
+                    },
+                    "default: {accepted:?} vs {submitted:?}"
+                );
+                question.match_mode = Some("exact".into());
+                assert!(!evaluate_answer(&question, &answer).correct);
+                question.match_mode = Some("fuzzy".into());
+                assert!(evaluate_answer(&question, &answer).correct);
+                // The spelling variant must not use up the single allowed edit.
+                answer.answer_text = Some(format!("{submitted}!"));
+                assert!(
+                    evaluate_answer(&question, &answer).correct,
+                    "fuzzy: {accepted:?} vs {submitted:?} with one typo"
+                );
+            }
+        }
     }
 
     fn fuzzy_type_answer(accepted: &str, submitted: &str) -> EvalResult {

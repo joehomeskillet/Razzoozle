@@ -70,8 +70,9 @@ const RunningGamesSection = () => {
   const [selectedId, setSelectedId] = useState<string>()
   // The game pending an End confirmation; drives the AlertDialog.
   const [confirmation, setConfirmation] = useState<{ gameId: string; fromSheet: boolean }>()
-  const [ending, setEnding] = useState(false)
+  const [ending, setEnding] = useState<{ fromSheet: boolean }>()
   const opener = useRef<HTMLElement | null>(null)
+  const sheetOpener = useRef<HTMLElement | null>(null)
   const refresh = useCallback(() => {
     if (active && socket.connected) socket.emit(EVENTS.MANAGER.LIST_GAMES)
   }, [active, socket])
@@ -81,7 +82,7 @@ const RunningGamesSection = () => {
     setGames(data)
     const visible = data.filter(game => matches(game, scope))
     // A vanished selection closes the sheet instead of replacing the game under a finger.
-    setSelectedId(id => id ? visible.find(game => game.gameId === id)?.gameId : visible[0]?.gameId)
+    setSelectedId(id => visible.find(game => game.gameId === id)?.gameId)
     setConfirmation(target => data.some(game => game.gameId === target?.gameId) ? target : undefined)
   }, [active, isConnected, scope]))
 
@@ -117,11 +118,12 @@ const RunningGamesSection = () => {
   }
 
   const handleEnd = async () => {
-    if (!pendingEnd || ending) return
+    if (!confirmation || !pendingEnd || ending) return
+    if (confirmation.fromSheet) opener.current = sheetOpener.current
     setConfirmation(undefined)
-    setEnding(true)
+    setEnding({ fromSheet: confirmation.fromSheet })
     const confirmed = await sendNow(EVENTS.MANAGER.END_GAME, { gameId: pendingEnd.gameId })
-    setEnding(false)
+    setEnding(undefined)
     if (!confirmed) return
 
     toast.success(t("manager:runningGames.ended"))
@@ -136,7 +138,7 @@ const RunningGamesSection = () => {
     navigate({ to: "/party/manager/$gameId", params: { gameId: game.gameId } })
   }
 
-  const detail = selected && !confirmation?.fromSheet ? (
+  const detail = selected && !ending?.fromSheet ? (
     <WorkspaceDetail
       key={selected.gameId}
       title={selected.subject}
@@ -155,13 +157,13 @@ const RunningGamesSection = () => {
       ]}
       primary={{
         label: t("manager:runningGames.takeOver"), tone: "yellow", icon: Play,
-        disabled: ending, onClick: handleTakeOver(selected),
+        disabled: !!ending, onClick: handleTakeOver(selected),
       }}
       danger={{
-        label: t("manager:runningGames.end"), icon: CircleStop, disabled: ending,
+        label: t("manager:runningGames.end"), icon: CircleStop, disabled: !!ending,
         onClick: trigger => {
           const fromSheet = !!trigger.closest('[role="dialog"]')
-          if (!fromSheet) opener.current = trigger
+          opener.current = trigger
           setConfirmation({ gameId: selected.gameId, fromSheet })
         },
       }}
@@ -192,7 +194,8 @@ const RunningGamesSection = () => {
           }}
         />
       ) : (
-        <WorkspaceSplit detailKey={selected?.gameId} detail={detail} sheetTitle={t("manager:runningGames.details")}>
+        <WorkspaceSplit detailKey={selected?.gameId} detail={detail} sheetTitle={t("manager:runningGames.details")}
+          overlayOpen={!!pendingEnd && confirmation?.fromSheet}>
           {openDetail => (
             <WorkspaceTabs<Scope>
               label={t("manager:tabs.running")}
@@ -216,7 +219,7 @@ const RunningGamesSection = () => {
                         selected={game.gameId === selectedId}
                         onSelect={trigger => {
                           setSelectedId(game.gameId)
-                          opener.current = trigger
+                          sheetOpener.current = trigger
                           openDetail(trigger)
                         }}
                         meta={
@@ -246,6 +249,13 @@ const RunningGamesSection = () => {
       <AlertDialog
         open={!!pendingEnd}
         onOpenChange={open => { if (!open) setConfirmation(undefined) }}
+        onKeyDown={event => {
+          // The alert can receive focus before Radix registers it above the sheet.
+          if (event.key !== "Escape" || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          event.stopPropagation()
+          setConfirmation(undefined)
+        }}
         onCloseAutoFocus={event => {
           event.preventDefault()
           const target = opener.current
@@ -258,7 +268,7 @@ const RunningGamesSection = () => {
           pin: pin(pendingEnd.inviteCode),
         })}
         confirmLabel={t("manager:runningGames.end")}
-        confirmDisabled={ending || !isConnected}
+        confirmDisabled={!!ending || !isConnected}
         onConfirm={() => void handleEnd()}
       />
     </WorkspacePage>

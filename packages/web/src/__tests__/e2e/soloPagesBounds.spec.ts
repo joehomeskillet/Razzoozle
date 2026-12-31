@@ -139,6 +139,8 @@ test.beforeAll(async () => {
             import Room from "@razzoozle/web/features/game/components/states/Room"
             import { PhoneWait } from "@razzoozle/web/features/game/phone/states/PhoneWait"
             import { PhoneSoloFinish } from "@razzoozle/web/features/game/phone/solo/PhoneSoloFinish"
+            import { PhoneNotice } from "@razzoozle/web/features/game/phone/PhoneNotice"
+            import { LeaveBoard } from "@razzoozle/web/features/game/phone/leave"
             import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
             import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -220,6 +222,8 @@ test.beforeAll(async () => {
               const screens = {
                 "/brand": h(Background, { field: "light", scrollable: true }),
                 "/404": h(AnimatedErrorPage, { variant: "notFound" }),
+                "/full": h("div", { className: "flex h-dvh flex-col" }, h(PhoneNotice, { id: "full", onAction: () => {}, onSecond: () => {} })),
+                "/leave": h(LeaveBoard, { open: true, onStay: () => {}, onLeave: () => {} }),
                 "/start": stage(Start, { subject, time: 5 }),
                 "/podium": stage(Podium, { subject, top: players }, { stickers: Boolean(colorPrimary) }),
                 "/leaderboard": rankingStage(Leaderboard, { oldLeaderboard: fullRanking, leaderboard: fullRanking }),
@@ -410,6 +414,24 @@ test("study hides solutions if an assignment opens during review", async ({ page
   await expect(page.getByTestId("study-question")).toContainText(study[1].question)
 })
 
+for (const [width, height] of [[320, 568], [667, 331]]) {
+  test(`study offers a lost step again at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await open(page, "/quizz/demo/study")
+    await expect(page.getByTestId("study-question")).toContainText(study[0].question)
+    await page.route("**/study", route => route.abort(), { times: 1 })
+    await page.getByTestId("study-next").click()
+    await expect(page.getByRole("alert")).toHaveText(errors.game.networkError)
+    await shoot(page, "study-step-lost")
+    const retry = page.getByRole("button", { name: common.offlinePage.retry })
+    await expect(retry).toBeInViewport({ ratio: 1 })
+    await expect(page.getByTestId("study-next")).toBeInViewport({ ratio: 1 })
+    await retry.click()
+    await expect(page.getByTestId("study-question")).toContainText(study[1].question)
+    await expect(page.getByRole("alert")).toHaveCount(0)
+  })
+}
+
 for (const mode of ["solo", "practice"]) {
   test(`${mode} keeps the question without scoring when an assignment opens`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -429,7 +451,7 @@ for (const mode of ["solo", "practice"]) {
     await expect(answer).toBeDisabled()
     await expect(page.getByTestId("solo-note")).toHaveCount(0)
     await expect(page.getByRole("button", { name: game.solo.finish })).toBeHidden()
-    const key = mode === "practice" ? "razzoozle_solo_progress:practice" : "razzoozle_solo_progress"
+    const key = `razzoozle_solo_progress:${mode === "practice" ? "practice" : "ranked"}:demo`
     const progress = await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!), key)
     expect(progress).toMatchObject({ currentIndex: 1, answers: [{ correct: true }], totalPoints: 100, streak: 1 })
   })
@@ -446,6 +468,89 @@ for (const mode of ["solo", "practice"]) {
     await expect(page.getByTestId(mode === "solo" ? "solo-finished" : "practice-finished")).toBeVisible()
   })
 }
+
+for (const mode of ["solo", "practice"]) {
+  test(`${mode} offers a new start when the question of a continued run was deleted`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await open(page, `/quizz/demo/${mode}`)
+    await startRun(page, "")
+    await answerAndGoOn(page, game.solo.next)
+    // The page is loaded again, and the quiz has lost its second question.
+    await open(page, `/quizz/demo/${mode}`)
+    const gone = examples.checkAnswer.errors.find(e => e.code === "invalid_question_index")!
+    await page.route("**/check-answer", route => route.fulfill(gone))
+    await page.route("**/api/quizz/demo/solo", route => route.fulfill({ json: { subject, questions: [choice] } }))
+    await expect(page.getByText(/Frage 2 von 2$/)).toBeVisible()
+    await page.getByTestId("solo-choice-tile-1").click()
+    const message = page.getByRole("alert")
+    await expect(message).toHaveText(errors.game.quizChanged)
+    for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [1366, 768]]) {
+      await page.setViewportSize({ width, height })
+      await expect(message).toBeInViewport({ ratio: 1 })
+      for (const button of await page.getByRole("button").all()) await expect(button).toBeInViewport({ ratio: 1 })
+      await shoot(page, `${mode}-frage-geloescht-${width}`)
+    }
+    await page.getByRole("button", { name: game.phone.solo.restart }).click()
+    await startRun(page, "")
+    await expect(page.getByText(/Frage 1 von 1$/)).toBeVisible()
+  })
+}
+
+test("the browser goes back and forward between the end of a solo run and its leaderboard", async ({ page }) => {
+  await open(page, "/quizz/demo/solo")
+  await page.route("**/solo-score", route => route.fulfill({ json: { leaderboard: [{ playerName: "Lena", score: 200, answeredAt: "2026-12-25" }] } }))
+  await startRun(page, "")
+  await answerAndGoOn(page, game.solo.next)
+  await answerAndGoOn(page, game.solo.finish)
+  const opener = page.getByRole("button", { name: game.solo.soloLeaderboard })
+  const leaderboard = page.getByTestId("solo-finished-leaderboard")
+  await opener.click()
+  await expect(leaderboard).toBeVisible()
+  for (let round = 0; round < 2; round += 1) {
+    await page.evaluate(() => history.back())
+    await expect(page.getByTestId("solo-finished")).toBeVisible()
+    await expect(opener).toBeFocused()
+    await page.evaluate(() => history.forward())
+    await expect(leaderboard).toBeVisible()
+    await expect(page.getByRole("button", { name: common.back })).toBeFocused()
+  }
+})
+
+test("a reload keeps the leaderboard of a solo run open, and the next run starts with its own end", async ({ page }) => {
+  await open(page, "/quizz/demo/solo")
+  await page.route("**/solo-score", route => route.fulfill({ json: { leaderboard: [{ playerName: "Lena", score: 200, answeredAt: "2026-12-25" }] } }))
+  const opener = page.getByRole("button", { name: game.solo.soloLeaderboard })
+  const leaderboard = page.getByTestId("solo-finished-leaderboard")
+  const end = page.getByTestId("solo-finished")
+  const play = async () => {
+    await startRun(page, "")
+    await answerAndGoOn(page, game.solo.next)
+    await answerAndGoOn(page, game.solo.finish)
+    await expect(end).toBeVisible()
+    await expect(opener).toBeVisible()
+  }
+  await play()
+  await opener.click()
+  await expect(leaderboard).toBeVisible()
+
+  await page.reload()
+  await renderPage(page, "/quizz/demo/solo")
+  await expect(leaderboard).toBeVisible()
+  await page.getByRole("button", { name: common.back }).click()
+  await expect(end).toBeVisible()
+  await expect(opener).toBeFocused()
+
+  // The way forward still leads to the leaderboard of the first run.
+  await page.getByRole("button", { name: game.phone.solo.replay }).click()
+  await page.evaluate(() => history.forward())
+  await page.waitForFunction(() => Boolean(history.state?.soloRanking))
+  await play()
+  await expect(leaderboard).toHaveCount(0)
+  await opener.click()
+  await expect(leaderboard).toBeVisible()
+  await page.getByRole("button", { name: common.back }).click()
+  await expect(end).toBeVisible()
+})
 
 const reviewed = [
   ...study.map(question => ({ time: 20, cooldown: 5, ...question })),
@@ -908,6 +1013,72 @@ test("study and practice labels fit at 320 pixels in all six languages", async (
       expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     }
   }
+})
+
+test("the study heading is one sentence in all six languages", async ({ page }) => {
+  for (const [language, heading] of [
+    ["de", "Lernen, Frage 1 von 7"], ["en", "Study, question 1 of 7"], ["es", "Estudiar, pregunta 1 de 7"],
+    ["fr", "Étude, question 1 sur 7"], ["it", "Studio, domanda 1 di 7"], ["zh", "学习，第 1 题，共 7 题"],
+  ]) {
+    await open(page, "/quizz/demo/study", undefined, language)
+    await expect.soft(page.getByTestId("study-page").locator("header p")).toHaveText(heading!)
+  }
+})
+
+for (const [mode, path, heading] of [
+  ["solo", "/quizz/demo/solo", "Frage 2 von 2"], ["practice", "/quizz/demo/practice", "Üben, Frage 2 von 2"], ["assignment", assignmentPath, "Frage 2 von 2"],
+] as const) {
+  test(`the next question of ${mode} is announced once`, async ({ page }) => {
+    await open(page, path)
+    await page.route("**/attempt", route => route.fulfill({ json: { ...examples.attempt.success[0].body, questions: [choice, choice] } }))
+    await startRun(page, path)
+    await page.getByTestId("solo-choice-tile-0").click()
+    const next = page.getByRole("button", { name: game.solo.next, exact: true })
+    await expect(next).toBeVisible()
+    await page.evaluate(() => {
+      const said: string[] = []
+      Reflect.set(window, "said", said)
+      new MutationObserver(changes => {
+        for (const { target } of changes) {
+          const live = (target instanceof Element ? target : target.parentElement)
+            ?.closest("[aria-live]:not([aria-live=off]), [role=status], [role=alert]")
+          if (live?.textContent?.trim()) said.push(live.textContent.trim())
+        }
+      }).observe(document.body, { subtree: true, childList: true, characterData: true })
+    })
+    await next.click()
+    await expect(page.getByTestId("solo-choice-tile-0")).toBeEnabled()
+    // The clock goes on and stays silent.
+    await page.waitForTimeout(2500)
+    expect(await page.evaluate(() => Reflect.get(window, "said"))).toEqual([heading])
+  })
+}
+
+test("text actions on a dark ground stay readable under the mouse", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const checkActions = async (name: string) => {
+    await page.evaluate(() => document.fonts.ready)
+    const actions = page.locator(".button-ghost:visible")
+    await expect(actions.first(), name).toBeVisible()
+    for (const action of await actions.all()) {
+      await action.hover()
+      expect(await action.evaluate(el => el.matches(":hover")), name).toBe(true)
+      await action.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+      await checkControlContrast(action, `${name}, hover`)
+    }
+  }
+  for (const path of ["/quizz/learn/solo", "/quizz/live/study", "/quizz/assigned/practice", "/finished", "/full", "/leave"]) {
+    await open(page, path)
+    await checkActions(path)
+  }
+  await open(page, assignmentPath)
+  await chooseName(page, "Mia Keller")
+  await checkActions("assignment sign-in")
+  await enterPin(page)
+  await page.getByRole("button", { name: game.assignments.login }).click()
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Mia Keller")
+  await checkActions("assignment overview")
 })
 
 for (const count of [0, 6, 20, 28]) {
@@ -2065,8 +2236,9 @@ test("A020 scene goes back to start when the stored name is refused at the end",
   await answerAndGoOn(page, game.solo.next)
   // A run stored by an older page can hold a name the server refuses.
   await page.evaluate(() => {
-    const run = JSON.parse(sessionStorage.getItem("razzoozle_solo_progress")!)
-    sessionStorage.setItem("razzoozle_solo_progress", JSON.stringify({ ...run, playerName: "x" }))
+    const key = "razzoozle_solo_progress:ranked:demo"
+    const run = JSON.parse(sessionStorage.getItem(key)!)
+    sessionStorage.setItem(key, JSON.stringify({ ...run, playerName: "x" }))
   })
   await open(page, "/quizz/demo/solo")
   await answerAndGoOn(page, game.solo.finish)

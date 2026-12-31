@@ -648,8 +648,8 @@ describe("PyramidItemButtons (B4-B5 integration: button→picker wiring)", () =>
     setupPyramidContext()
     await i18n.changeLanguage(lang)
     try {
-      for (const [count, label] of [[1, singular], [2, plural]] as const) {
-        countForMock.mockReturnValue(count)
+      for (const [pushDownCount, label] of [[0, singular], [1, plural]] as const) {
+        countForMock.mockImplementation((_gameId, _playerId, itemId) => itemId === "skip" ? 1 : pushDownCount)
         const html = renderToStaticMarkup(createElement(PyramidItemButtons, { board: true, phase: "SELECT_ANSWER" }))
         expect(html).toContain(`<p>${label}</p>`)
       }

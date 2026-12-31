@@ -5,8 +5,8 @@ import type {
 } from "@razzoozle/common/types/game"
 import {
   createPlayerResolver,
-  hasAnswer,
   isScoredQuestion,
+  rosterQuestionCells,
   type PlayerResolver,
 } from "@razzoozle/web/features/manager/components/results/resultMatrix"
 import { isAnswerCorrect as isAnswerCorrectPure } from "@razzoozle/web/features/manager/utils/answerCorrectness"
@@ -63,14 +63,6 @@ type Props = PropsWithChildren<{
   names?: { visible: boolean; toggle: () => void }
 }>
 
-export function summarizeQuestion(question: QuestionResult, totalPlayers: number) {
-  const correctCount = question.playerAnswers.filter((answer) => isAnswerCorrectPure(question, answer)).length
-  return {
-    correctCount,
-    correctPct: totalPlayers > 0 ? Math.round((correctCount / totalPlayers) * 100) : 0,
-  }
-}
-
 export const ResultModalProvider = ({ children, result, onClose, names }: Props) => {
   const [questionIndex, setQuestionIndex] = useState(0)
   const [localShowNames, setShowNames] = useState(true)
@@ -85,7 +77,14 @@ export const ResultModalProvider = ({ children, result, onClose, names }: Props)
   // table instead of crashing on `questionResult.playerAnswers`.
   const questionResult = result.questions[questionIndex] ?? EMPTY_QUESTION_RESULT
 
-  const answeredCount = questionResult.playerAnswers.filter(hasAnswer).length
+  const players = useMemo(
+    () => createPlayerResolver(result, showNames, t),
+    [result, showNames, t],
+  )
+  const cells = rosterQuestionCells(questionResult, totalPlayers, players)
+  const answeredCount = cells.filter((cell) => cell !== "none").length
+  const correctCount = cells.filter((cell) => cell === "correct").length
+  const correctPct = totalPlayers > 0 ? Math.round((correctCount / totalPlayers) * 100) : 0
 
   // Single source of truth for per-player correctness, so the table and the
   // aggregate counts can never drift apart. The logic is extracted to a pure
@@ -93,8 +92,6 @@ export const ResultModalProvider = ({ children, result, onClose, names }: Props)
   // and export functions.
   const isAnswerCorrect = (pa: PlayerAnswerRecord) =>
     isAnswerCorrectPure(questionResult, pa)
-
-  const { correctCount, correctPct } = summarizeQuestion(questionResult, totalPlayers)
 
   const maxAnswerCount = Math.max(
     1,
@@ -108,10 +105,6 @@ export const ResultModalProvider = ({ children, result, onClose, names }: Props)
     ),
   )
 
-  const players = useMemo(
-    () => createPlayerResolver(result, showNames, t),
-    [result, showNames, t],
-  )
   const toggleShowNames = names?.toggle ?? (() => setShowNames((v) => !v))
 
   const playerAwards = (result.recap?.superlatives ?? [])

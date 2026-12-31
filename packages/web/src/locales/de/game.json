@@ -294,6 +294,8 @@
     "noAnswers": "Keine Antworten",
     "andMore_one": "und {{count}} weitere Antwort",
     "andMore_other": "und {{count}} weitere Antworten",
+    "andMoreWords_one": "und {{count}} weiteres Wort",
+    "andMoreWords_other": "und {{count}} weitere Wörter",
     "partCorrect": "richtig",
     "partWrong": "falsch"
   },
@@ -343,7 +345,6 @@
     "denied": "Du kannst hier gerade keine Lösungen sehen. Du kannst aber alleine spielen.",
     "checkAgain": "Nochmals prüfen",
     "badge": "Lernen",
-    "progress": "Frage {{n}} von {{total}}",
     "correctAnswer": "Richtige Antwort",
     "prev": "Zurück",
     "next": "Weiter",
@@ -370,6 +371,7 @@
     "noIdea": "Keine Idee abgegeben",
     "inputPlaceholder": "Deine Idee",
     "emptyState": "Noch keine Ideen eingereicht. Sei der Erste!",
+    "upvoteAria_one": "Idee «{{text}}» unterstützen ({{count}} Stimme)",
     "upvoteAria": "Idee «{{text}}» unterstützen ({{count}} Stimmen)"
   },
   "flowerBattlePlayerStatus": {
@@ -393,11 +395,11 @@
       "options": {
         "fertilizer": {
           "name": "Dünger",
-          "effect": "Lässt deine Blume schneller wachsen"
+          "effect": "Sofort 2 Stufen mehr"
         },
         "sunbeam": {
           "name": "Sonnenstrahl",
-          "effect": "Gibt sofort einen Wachstumsschub"
+          "effect": "Nächstes Wachstum: +1 Stufe"
         },
         "umbrella_shield": {
           "name": "Schirm-Schild",
@@ -433,7 +435,8 @@
       }
     },
     "eventBubble": {
-      "teamAction": "Team {{teamName}}: {{powerupName}}"
+      "teamAction": "Team {{teamName}}: {{powerupName}}",
+      "teamAttack": "Team {{teamName}}: {{powerupName}} trifft {{targetTeamName}}"
     },
     "header": {
       "teamLabel": "Team {{name}}",
@@ -508,9 +511,9 @@
     "thanks": "Danke für deine Einschätzung!",
     "noAnswer": "Keine Einschätzung abgegeben",
     "prompt": "Wie sicher bist du?",
-    "high": "100 % sicher",
-    "medium": "Unsicher",
-    "low": "Geraten"
+    "high": "Sicher",
+    "medium": "Geht so",
+    "low": "Unsicher"
   },
   "microLesson": {
     "done": "Merktext gelesen",
@@ -552,6 +555,7 @@
     "confirmLogoutHint": "Bestätigte Antworten sind gespeichert. Du kannst später weitermachen.",
     "keepPlaying": "Weiter lösen",
     "retrySending": "Nochmals senden",
+    "result_one": "{{count}} von {{total}} richtig · {{percent}} %",
     "result": "{{count}} von {{total}} richtig · {{percent}} %",
     "remainingAttempt": "Noch {{count}} Versuch",
     "remainingAttempts": "Noch {{count}} Versuche",
@@ -578,6 +582,7 @@
   },
   "phone": {
     "study": {
+      "head": "Lernen, Frage {{current}} von {{total}}",
       "done": "Fertig",
       "noVerdict": "Hier gibt es kein Richtig oder Falsch."
     },
@@ -737,8 +742,8 @@
       "powerup": {
         "title": "Was braucht ihr?",
         "picked": "Gewählt: {{name}}",
-        "fertilizer": "Eure Blüte wächst schneller",
-        "sunbeam": "Eure Blüte wächst sofort",
+        "fertilizer": "Sofort 2 Stufen mehr",
+        "sunbeam": "Nächstes Wachstum: +1 Stufe",
         "umbrella_shield": "Schützt vor dem nächsten Angriff",
         "acid_rain": "Bremst ein anderes Team",
         "locust_swarm": "Ein Team wächst eine Runde lang nicht",
@@ -761,11 +766,11 @@
         "title": "Wie sicher seid ihr?",
         "high": {
           "name": "Sicher",
-          "note": "Stimmt es, steigt ihr viel. Sonst fallt ihr weit."
+          "note": "Stimmt es, steigt ihr viel. Sonst fallt ihr halb so weit."
         },
         "medium": {
           "name": "Geht so",
-          "note": "Stimmt es, steigt ihr. Sonst fallt ihr gleich viel."
+          "note": "Stimmt es, steigt ihr. Sonst fallt ihr halb so weit."
         },
         "low": {
           "name": "Unsicher",
@@ -914,6 +919,7 @@
       "end": "Beenden",
       "sendAgain": "Nochmals senden",
       "replay": "Nochmals spielen",
+      "restart": "Neu starten",
       "youGot": "Du hast",
       "thanks": "Schön, warst du",
       "right": "{{correct}} von {{total}} richtig",

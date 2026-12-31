@@ -2,6 +2,7 @@ import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import { questionValidator } from "@razzoozle/common/validators/quizz"
+import { formatFillBlankSentence } from "@razzoozle/web/features/game/utils/fill-blank-spacing"
 import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { solutionLine } from "@razzoozle/web/features/quizz/components/QuestionPreview"
@@ -50,10 +51,7 @@ export function catalogAnswers(question: Question, t: Parameters<typeof solution
       return (question.leftItems ?? []).map(item => solution(`${item.label} – ${item.options[item.correctIndex]}`))
     case "fill-blank":
       if (!question.segments?.length) return (question.slots ?? []).map(slot => solution(slot.options[slot.correctIndex]))
-      return [solution(question.segments.map((text, index) => {
-        const slot = question.slots?.[index]
-        return text + (slot?.options[slot.correctIndex] ?? "")
-      }).join(""))]
+      return [solution(formatFillBlankSentence(question.segments, (question.slots ?? []).map(slot => slot.options[slot.correctIndex])))]
     case "wortarten":
       return (question.tokens ?? []).flatMap((token, index) => question.disabledTokens?.includes(index)
         ? [] : [solution(`${token} – ${question.posSet?.[solutions[index]] ?? ""}`)])

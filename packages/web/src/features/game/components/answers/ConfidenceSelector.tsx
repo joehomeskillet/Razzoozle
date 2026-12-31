@@ -11,15 +11,15 @@ export function ConfidenceSelector({ stage, large }: { stage?: boolean; large?: 
   const levels: Array<{ id: ConfidenceLevel; label: string }> = [
     {
       id: "high",
-      label: t("game:confidence.high", { defaultValue: "100% sicher" }),
+      label: t("game:confidence.high", { defaultValue: "Sicher" }),
     },
     {
       id: "medium",
-      label: t("game:confidence.medium", { defaultValue: "Unsicher" }),
+      label: t("game:confidence.medium", { defaultValue: "Geht so" }),
     },
     {
       id: "low",
-      label: t("game:confidence.low", { defaultValue: "Geraten" }),
+      label: t("game:confidence.low", { defaultValue: "Unsicher" }),
     },
   ]
 

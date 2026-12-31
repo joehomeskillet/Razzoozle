@@ -45,6 +45,26 @@ it("a renamed solution keeps its new wording as a wrong choice of another gap", 
   expect(fromGaps(moveMarks(field, "[] und [Neuenburgersee].", 1), saved).slots[1]).toEqual(slots[1])
 })
 
+it.each([
+  [["Bern", "Basel", "Chur", "Lugano"], ["Bern", "Sion", "Chur", "Lugano"]],
+  [["Bern", "Basel", "Lugano"], ["Bern", "Chur", "Lugano"]],
+])("replaces a shared former solution with one unused successor in %j", (options, expected) => {
+  const slots = [
+    { options: ["Basel", "Genf"], correctIndex: 0 },
+    { options: ["Basel", "Sitten"], correctIndex: 0 },
+    { options, correctIndex: 0 },
+  ]
+  const ids = ["a", "b", "c"]
+  const saved = new Map(ids.map((id, i) => [id, slots[i]]))
+  const field = toGaps(["", " und ", " und ", "."], ids, [
+    { options: ["Sion"], correctIndex: 0 },
+    { options: ["Chur"], correctIndex: 0 },
+    slots[2],
+  ])
+
+  expect(fromGaps(field, saved).slots[2]).toEqual({ options: expected, correctIndex: 0 })
+})
+
 it("only gaps without their own distractors borrow other distinct solutions", () => {
   const slots = [
     { options: ["eins"], correctIndex: 0 },

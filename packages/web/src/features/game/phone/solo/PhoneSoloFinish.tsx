@@ -40,7 +40,7 @@ export function PhoneSoloFinish({
   const lang = i18n.resolvedLanguage ?? i18n.language
   const format = gameNumberFormat(lang)
 
-  const scored = answers.filter(({ poll }) => !poll)
+  const scored = answers.filter(({ poll, practice }) => !poll && !practice)
   const correct = scored.filter(answer => answer.correct).length
   const few = finishKind({ points, correct, total: scored.length }) === "few"
 
@@ -51,18 +51,25 @@ export function PhoneSoloFinish({
   const marked = sorted.some(({ isOwnResult }) => isOwnResult !== undefined)
   const own = rows.find((row, index) => marked ? sorted[index].isOwnResult : row.username === name && row.points === points)
 
-  const [ranking, setRanking] = useState(false)
+  // The history entry tells what is open, also after a reload or a way back from another page.
+  // It names the run, because the way forward can still lead to the leaderboard of an earlier one.
+  const entryOfRun = submissionId ?? true
+  const [entry, setEntry] = useState<unknown>(() =>
+    typeof window === "undefined" ? undefined : window.history.state?.soloRanking)
+  const ranking = rows.length > 0 && entry === entryOfRun
+  useEffect(() => {
+    const onPopState = ({ state }: PopStateEvent) => setEntry(state?.soloRanking)
+    window.addEventListener("popstate", onPopState)
+    return () => window.removeEventListener("popstate", onPopState)
+  }, [])
+
   const back = useRef<HTMLButtonElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
+  const wasRanking = useRef(false)
   useEffect(() => {
-    if (!ranking) return
-    back.current?.focus({ preventScroll: true })
-    const close = () => {
-      setRanking(false)
-      queueMicrotask(() => opener.current?.focus({ preventScroll: true }))
-    }
-    window.addEventListener("popstate", close)
-    return () => window.removeEventListener("popstate", close)
+    if (ranking) back.current?.focus({ preventScroll: true })
+    else if (wasRanking.current) opener.current?.focus({ preventScroll: true })
+    wasRanking.current = ranking
   }, [ranking])
 
   if (ranking) {
@@ -142,8 +149,8 @@ export function PhoneSoloFinish({
                     type="button"
                     className={link}
                     onClick={() => {
-                      window.history.pushState({ ...window.history.state, soloRanking: true }, "")
-                      setRanking(true)
+                      window.history.pushState({ ...window.history.state, soloRanking: entryOfRun }, "")
+                      setEntry(entryOfRun)
                     }}
                   >
                     {t("game:solo.soloLeaderboard")}

@@ -56,7 +56,7 @@ const storeClassDraft = (key: string | null, name: string) => {
   }
 }
 
-type ClassForm = "create" | "edit"
+type ClassForm = "create" | "edit" | "student"
 
 // What the server's create and update handlers answer with. class:error carries
 // no request id, so every other key belongs to another action.
@@ -68,6 +68,13 @@ const FORM_ERRORS: Record<ClassForm, string[]> = {
     "errors:class.classNotOwned",
     "errors:class.updateFailed",
   ],
+  student: [
+    "errors:class.invalidId",
+    "errors:class.invalidBirthdate",
+    "errors:class.birthdateInFuture",
+    "errors:class.cannotManageStudent",
+    "errors:class.updateStudentFailed",
+  ],
 }
 
 const ConfigKlassen = () => {
@@ -75,6 +82,7 @@ const ConfigKlassen = () => {
     classes,
     allClasses,
     hasClasses,
+    loadState,
     allStudents,
     search,
     setSearch,
@@ -92,11 +100,11 @@ const ConfigKlassen = () => {
     handleAssignLabels,
   } = useClassManager({
     onBulkSettled: (success) => bulkSettleRef.current(success),
-    onFormSettled: (saved, error) => formSettleRef.current(saved, error),
+    onFormSettled: (saved, error, id) => formSettleRef.current(saved, error, id),
   })
 
   const bulkSettleRef = useRef<(success: boolean) => void>(() => {})
-  const formSettleRef = useRef<(saved?: ClassForm, error?: string) => void>(() => {})
+  const formSettleRef = useRef<(saved?: ClassForm, error?: string, id?: number) => void>(() => {})
   const { socket, isConnected, reconnect } = useSocket()
   const { t } = useTranslation()
 
@@ -123,16 +131,18 @@ const ConfigKlassen = () => {
   const [pendingBulkAction, setPendingBulkAction] = useState<'activate' | 'deactivate' | 'delete' | null>(null)
   const [bulkOperationLoading, setBulkOperationLoading] = useState(false)
   const bulkConfirmDisabled = bulkOperationLoading || !isConnected
-  // The create or rename request that waits for the server. Replies carry no
+  // The create or edit request that waits for the server. Replies carry no
   // request id, so only one is in flight. `stale`: a dialog was opened since.
+  // `id`: the student whose change is awaited.
   const pendingForm = useRef<{
     form: ClassForm
+    id?: number
     stale?: boolean
   } | null>(null)
   const [pendingFormName, setPendingFormName] = useState<ClassForm | null>(null)
   const formBlocked = pendingFormName !== null || !isConnected
-  const setPendingForm = useCallback((form: ClassForm | null) => {
-    pendingForm.current = form ? { form } : null
+  const setPendingForm = useCallback((form: ClassForm | null, id?: number) => {
+    pendingForm.current = form ? { form, id } : null
     setPendingFormName(form)
   }, [])
 
@@ -207,16 +217,17 @@ const ConfigKlassen = () => {
   } | null>(null)
 
   // The dialog closes on the confirmation only: an error keeps the typed name.
-  formSettleRef.current = (saved, error = "") => {
+  formSettleRef.current = (saved, error, id) => {
     const pending = pendingForm.current
     if (!pending) return
     const answered = saved
-      ? saved === pending.form
-      : FORM_ERRORS[pending.form].includes(error)
+      ? saved === pending.form && id === pending.id
+      : FORM_ERRORS[pending.form].includes(error ?? "")
     if (!answered) return
     if (saved && !pending.stale) {
       if (saved === "create") setIsCreateDialogOpen(false)
-      else setIsEditDialogOpen(false)
+      else if (saved === "edit") setIsEditDialogOpen(false)
+      else setIsEditStudentDialogOpen(false)
     }
     setPendingForm(null)
   }
@@ -288,6 +299,7 @@ const ConfigKlassen = () => {
     setEditStudentFirstName(firstName)
     setEditStudentLastName(lastName)
     setEditStudentBirthdate(birthdate)
+    markPendingFormStale()
     setIsEditStudentDialogOpen(true)
   }
 
@@ -318,6 +330,7 @@ const ConfigKlassen = () => {
         {selectedClassesForDelete.slice(0, 5).map(c => c.name).join(", ")}
         {selectedClassesForDelete.length > 5 && ` ${t("manager:bulk.andNMore", { count: selectedClassesForDelete.length - 5 })}`}
       </p>
+      {selection.hiddenCount > 0 && <p>{t("manager:bulk.hiddenSelected", { count: selection.hiddenCount })}</p>}
       <p>{t("manager:classes.deleteImpactStudents", { count: totalStudents })}</p>
       <p>{t("manager:classes.deleteImpactLabels", { count: totalLabels })}</p>
       <p className="text-xs text-ink-subtle">{t("manager:classes.deleteKeepNote")}</p>
@@ -385,6 +398,7 @@ const ConfigKlassen = () => {
         data-testid="classes-bulk-toolbar"
         label={t("manager:tabs.klassen")}
         selectedCount={selection.selected.size}
+        hiddenCount={selection.hiddenCount}
         totalCount={filteredByStatus.length}
         allSelected={selection.allSelected}
         someSelected={selection.someSelected}
@@ -422,7 +436,11 @@ const ConfigKlassen = () => {
         ]}
       />
 
-      <ClassList
+      {!hasClasses && loadState !== "ready" ? (
+        <p role={loadState === "error" ? "alert" : "status"} className="py-4">
+          {t(loadState === "error" ? "manager:classes.loadFailed" : "common:loading")}
+        </p>
+      ) : <ClassList
         classes={filteredByStatus}
         selectedIds={selection.selected}
         onToggleSelect={selection.toggle}
@@ -454,7 +472,7 @@ const ConfigKlassen = () => {
         }}
         onFetchStudents={handleFetchStudents}
         onAssignLabels={handleAssignLabels}
-      />
+      />}
 
       {/* Create Class Dialog */}
       <DialogPanel
@@ -621,18 +639,24 @@ const ConfigKlassen = () => {
         </p>
         <form onSubmit={(event) => {
           event.preventDefault()
-          if (!editingStudent) return
           const firstName = editStudentFirstName.trim()
           const lastName = editStudentLastName.trim()
-          handleUpdateStudent({
-            id: editingStudent.id,
+          if (!editingStudent || !firstName) return
+          const changes = {
             ...(firstName !== editingStudent.firstName ? { firstName } : {}),
             ...(lastName !== editingStudent.lastName ? { lastName } : {}),
             ...(editStudentBirthdate !== editingStudent.birthdate
               ? { birthdate: editStudentBirthdate || null }
               : {}),
-          })
-          setIsEditStudentDialogOpen(false)
+          }
+          // Nothing to save: no reply would come.
+          if (Object.keys(changes).length === 0) {
+            setIsEditStudentDialogOpen(false)
+            return
+          }
+          if (pendingForm.current || !isConnected || !socket.connected) return
+          setPendingForm("student", editingStudent.id)
+          handleUpdateStudent({ id: editingStudent.id, ...changes })
         }}>
           <label htmlFor="klassen-edit-student-first-name" className={classFormLabel}>
             {t("manager:schueler.firstNamePlaceholder")}
@@ -640,6 +664,7 @@ const ConfigKlassen = () => {
           <Input
             id="klassen-edit-student-first-name"
             value={editStudentFirstName}
+            disabled={pendingFormName !== null}
             onChange={(e) => setEditStudentFirstName(e.target.value)}
             placeholder={t("manager:schueler.firstNamePlaceholder")}
             className="mt-1 w-full"
@@ -651,6 +676,7 @@ const ConfigKlassen = () => {
           <Input
             id="klassen-edit-student-last-name"
             value={editStudentLastName}
+            disabled={pendingFormName !== null}
             onChange={(e) => setEditStudentLastName(e.target.value)}
             placeholder={t("manager:schueler.lastNamePlaceholder")}
             className="mt-1 w-full"
@@ -665,6 +691,7 @@ const ConfigKlassen = () => {
             <DateInput
               id="klassen-edit-student-birthdate"
               value={editStudentBirthdate}
+              disabled={pendingFormName !== null}
               max={todayIso}
               onChange={(e) => setEditStudentBirthdate(e.target.value)}
               className="mt-1"
@@ -674,7 +701,7 @@ const ConfigKlassen = () => {
             <Button type="button" variant="secondary" onClick={() => setIsEditStudentDialogOpen(false)}>
               {t("common:cancel")}
             </Button>
-            <Button type="submit" variant="primary" disabled={!editStudentFirstName.trim()}>
+            <Button type="submit" variant="primary" disabled={!editStudentFirstName.trim() || formBlocked}>
               {t("common:save")}
             </Button>
           </div>

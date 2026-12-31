@@ -111,6 +111,19 @@ describe("Result localized messages", () => {
     expect(await renderResult("de", { ...data, points: 0, practice: true })).toContain("wrong-icon")
   })
 
+  it("does not call a wrong answer partly right for its bonus points", async () => {
+    const data = {
+      correct: false, message: "game:wrong", points: 50, bonusPoints: 50, myPoints: 50, rank: 1, aheadOfMe: null,
+    }
+    const wrong = await renderResult("de", data)
+    expect(wrong).toContain("wrong-icon")
+    expect(wrong).not.toContain(deGame.partlyCorrect)
+    expect(wrong).not.toContain("+50")
+    const older = await renderResult("de", { ...data, points: 70 })
+    expect(older).toContain(deGame.partlyCorrect)
+    expect(older).toContain("+70")
+  })
+
   it("groups points while keeping the legacy solution text", async () => {
     const html = await renderResult("de", {
       correct: false, message: "game:wrong", points: 1536, myPoints: 1536, rank: 1,

@@ -215,7 +215,7 @@ const StudentList = ({
               <RowSelectionControl
                 checked={isSelected}
                 onChange={() => onToggleSelect(student.id)}
-                ariaLabel={`Schüler auswählen: ${composedName}`}
+                ariaLabel={t("manager:schueler.selectRow", { name: composedName })}
                 data-testid={`student-select-${student.id}`}
               />
             ) : undefined}

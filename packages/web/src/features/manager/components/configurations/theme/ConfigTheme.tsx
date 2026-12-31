@@ -90,7 +90,7 @@ const ConfigTheme = () => {
               {(saving || saveState === "saved") && t(`manager:design.${saveState}`)}
             </p>
             {/* Below lg the preview stays at the top: what gets the focus must stop beneath it. */}
-            <fieldset data-testid="design-settings" disabled={saving} className="min-w-0 max-lg:**:scroll-mt-72">
+            <fieldset data-testid="design-settings" disabled={saving} className="min-w-0 max-lg:**:scroll-mt-72 phone-sideways:**:scroll-mt-0">
               <Setting
                 title={t("manager:design.logo")}
                 hint={<>{t("manager:design.logoHint")} {t("manager:design.logoFormat")}</>}
@@ -275,6 +275,8 @@ const ConfigTheme = () => {
               "sticky top-0 z-10 bg-surface",
               // Below lg it stands above the settings and stays there, also over the padding of the panel.
               "max-lg:order-first max-lg:-top-4 max-lg:border-b max-lg:border-line max-lg:pt-1 sm:max-lg:-top-6",
+              // On a phone held sideways it would cover the settings: it scrolls along.
+              "phone-sideways:static",
             )}
           >
             <DesignPreview draft={draft} playKey={playKey} />

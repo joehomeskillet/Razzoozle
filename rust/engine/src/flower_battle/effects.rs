@@ -180,6 +180,19 @@ impl EffectsState {
         self.effects_for(team_id).iter().any(|e| e.is_negative())
     }
 
+    /// Whether an attack fits on `target_team_id`. [`apply_effects`] and the
+    /// server's target vote share this rule.
+    pub fn validate_attack_target(&self, target_team_id: &str) -> Result<(), EffectError> {
+        if target_team_id.is_empty() {
+            return Err(EffectError::MissingTarget);
+        }
+        // Max one negative status per target; shield does not block apply.
+        if self.has_negative(target_team_id) {
+            return Err(EffectError::NegativeAlreadyActive);
+        }
+        Ok(())
+    }
+
     pub fn has_umbrella(&self, team_id: &str) -> bool {
         self.effects_for(team_id)
             .iter()
@@ -256,13 +269,7 @@ pub fn apply_effects(
             }
         }
         OfferedEffect::AcidRain { target_team_id } => {
-            if target_team_id.is_empty() {
-                return Err(EffectError::MissingTarget);
-            }
-            // Max one negative status per target; shield does not block apply.
-            if state.has_negative(&target_team_id) {
-                return Err(EffectError::NegativeAlreadyActive);
-            }
+            state.validate_attack_target(&target_team_id)?;
             let effect = FlowerBattleEffect::acid_rain(acting_team_id, NO_FIXED_EXPIRY);
             state.push_effect(&target_team_id, effect.clone());
             AppliedEffect::Status {
@@ -271,13 +278,7 @@ pub fn apply_effects(
             }
         }
         OfferedEffect::LocustSwarm { target_team_id } => {
-            if target_team_id.is_empty() {
-                return Err(EffectError::MissingTarget);
-            }
-            // Max one negative status per target; shield does not block apply.
-            if state.has_negative(&target_team_id) {
-                return Err(EffectError::NegativeAlreadyActive);
-            }
+            state.validate_attack_target(&target_team_id)?;
             let effect = FlowerBattleEffect::locust_swarm(acting_team_id, NO_FIXED_EXPIRY);
             state.push_effect(&target_team_id, effect.clone());
             AppliedEffect::Status {

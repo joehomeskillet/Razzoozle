@@ -491,6 +491,7 @@ export default defineConfig({
                   id.includes("/features/game/audience") ||
                   id.includes("/features/theme/store") ||
                   id.includes("/features/game/contexts/socket-context") ||
+                  id.includes("/features/game/hooks/useRowsThatFit") ||
                   id.includes("/features/game/stores/lowLatency") ||
                   id.includes("/features/game/stores/manager") ||
                   id.includes("/features/game/utils/createStatus") ||

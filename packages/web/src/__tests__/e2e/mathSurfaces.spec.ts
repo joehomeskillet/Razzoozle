@@ -63,6 +63,30 @@ test.describe("live math surfaces", () => {
     await insideTiles(page.locator('[data-testid^="answer-btn-"]'), 4)
   })
 
+  test("stage and phone choice keep date prefixes and multiplication signs", async ({ page }) => {
+    const question = "1. Aufgabe: 5*3*2 = ?"
+    const answers = ["1. August", "14. August", "2) rot", "- 5"]
+    await openStage(page, "18", { question, answers }, '[data-testid="answer-btn-0"]')
+    await expect(page.getByRole("heading", { name: question, exact: true })).toBeVisible()
+    for (const [index, answer] of answers.entries()) {
+      await expect(page.getByTestId(`answer-btn-${index}`)).toContainText(answer)
+    }
+
+    const sizes = [{ width: 375, height: 667 }, SIZES.player, { width: 440, height: 956 }]
+    const phone = view("16")
+    await open(page, {
+      ...phone, audience: "player", data: { ...phone.data, question, answers },
+      shows: '[data-testid="answer-btn-0"]', settle: 0, content: [],
+    }, "", sizes[0])
+    for (const size of sizes) {
+      await page.setViewportSize(size)
+      await expect(page.getByTestId("question-text")).toHaveAccessibleName(question)
+      for (const [index, answer] of answers.entries()) {
+        await expect(page.getByTestId(`answer-btn-${index}`)).toHaveAccessibleName(`${"ABCD"[index]} ${answer}`)
+      }
+    }
+  })
+
   test("stage reveal: question and all visible choice tiles fit during reveal", async ({ page }) => {
     await openStage(page, "36", { question, answers, solutions: [0] }, '[data-testid="response-tiles"]')
     const tiles = page.getByTestId("response-tiles")

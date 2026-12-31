@@ -131,6 +131,7 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
                     "answerText": &answer.answer_input.answer_text,
                 },
                 "responseTimeMs": answer.response_time_ms,
+                "timeAdjustmentSecs": answer.time_adjustment_secs,
                 "opaqueItemIds": answer.opaque_item_ids,
             })
         })
@@ -292,6 +293,8 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         snapshot["consoleDetachedAtMs"] = detached_at_ms.into();
     }
     // Set these separately: the json! literal above is at the macro recursion limit.
+    snapshot["createdAtMs"] = game.created_at_ms.into();
+    snapshot["lowLatency"] = game.low_latency.into();
     let modes = &mut snapshot["selectedModes"];
     if let Some(leaderboard) = game.selected_modes.leaderboard {
         modes["leaderboard"] = serde_json::json!(leaderboard);
@@ -596,6 +599,7 @@ fn pyramid_item_spawns_to_json(spawns: &[PyramidSpawnState; 3]) -> serde_json::V
 
 /// Restore pyramid_item_spawns from JSON; missing/malformed → default slots (defensive for v1–v11).
 fn pyramid_item_spawns_from_json(value: Option<&serde_json::Value>) -> [PyramidSpawnState; 3] {
+    use razzoozle_protocol::player::ItemTypeId;
     use std::collections::HashSet;
 
     // Default: initialize all three slots to their fresh defaults
@@ -621,15 +625,15 @@ fn pyramid_item_spawns_from_json(value: Option<&serde_json::Value>) -> [PyramidS
                 .get("step")
                 .and_then(|v| v.as_i64())
                 .unwrap_or_default() as i32;
+            // Saved in the wire spelling. The variant names are an older one.
             let item_id = item
                 .get("itemId")
-                .and_then(|v| v.as_str())
-                .and_then(|s| match s {
-                    "Skip" => Some(razzoozle_protocol::player::ItemTypeId::Skip),
-                    "PushDown" => Some(razzoozle_protocol::player::ItemTypeId::PushDown),
-                    _ => None,
+                .and_then(|id| match id.as_str() {
+                    Some("Skip") => Some(ItemTypeId::Skip),
+                    Some("PushDown") => Some(ItemTypeId::PushDown),
+                    _ => ItemTypeId::deserialize(id).ok(),
                 })
-                .unwrap_or(razzoozle_protocol::player::ItemTypeId::Skip);
+                .unwrap_or(spawns[idx].item_id);
 
             let spawn_seq = item.get("spawnSeq").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
 
@@ -962,6 +966,10 @@ fn game_from_snapshot_with_version(
                             answer_text,
                         },
                         response_time_ms,
+                        time_adjustment_secs: answer_obj
+                            .get("timeAdjustmentSecs")
+                            .and_then(|v| v.as_i64())
+                            .unwrap_or(0),
                         opaque_item_ids: answer_obj
                             .get("opaqueItemIds")
                             .and_then(|v| v.as_bool())
@@ -1085,6 +1093,12 @@ fn game_from_snapshot_with_version(
         .filter(|player| player.is_bot != Some(true))
         .map(|player| player.client_id.clone())
         .collect();
+    // Collecting came with v12. Before that, nobody had more than the first one.
+    let most_items = if snapshot_version < 12 {
+        1
+    } else {
+        PlayerItemInventory::MAX_COUNT
+    };
     let mut player_item_inventories: std::collections::HashMap<String, PlayerItemInventory> = snap
         .get("playerItemInventories")
         .and_then(|value| serde_json::from_value(value.clone()).ok())
@@ -1092,7 +1106,7 @@ fn game_from_snapshot_with_version(
             |inventories: &std::collections::HashMap<String, PlayerItemInventory>| {
                 inventories
                     .values()
-                    .all(|inventory| inventory.skip <= 1 && inventory.push_down <= 1)
+                    .all(|items| items.skip <= most_items && items.push_down <= most_items)
             },
         )
         .unwrap_or_default();
@@ -2780,6 +2794,209 @@ mod tests {
         assert_eq!(roundtrip["playerItemInventories"]["client-a"]["skip"], 0);
         assert_eq!(roundtrip["pyramidSkippedQuestionByPlayer"]["client-a"], 3);
         assert_eq!(roundtrip["pyramidPushDownSteps"]["blue"], 2);
+    }
+
+    #[test]
+    fn collected_items_survive_a_restart() {
+        let mut game = Game::new(
+            "game-collected".into(),
+            "INVCOLL".into(),
+            "mgr".into(),
+            "quiz".into(),
+            crate::state::QuizFixture::load().unwrap(),
+        );
+        for name in ["ada", "ben"] {
+            game.add_player(name.into(), name.into(), name.into(), None)
+                .unwrap();
+        }
+        let ada = game.player_item_inventories.get_mut("ada").unwrap();
+        ada.skip = 2;
+        ada.push_down = 3;
+        game.pyramid_item_spawns[1].step = 7;
+        game.pyramid_item_spawns[1].spawn_seq = 1;
+
+        let restore = |version: u32| {
+            restore_single_game_from_envelope(
+                &serde_json::json!({ "version": version, "games": [game_to_snapshot(&game)] }),
+            )
+        };
+        for version in [12, SNAPSHOT_VERSION] {
+            let restored = restore(version);
+            assert_eq!(
+                restored.player_item_inventories, game.player_item_inventories,
+                "v{version}"
+            );
+            // Each slot keeps its kind of item, also after a second restart.
+            assert_eq!(restored.pyramid_item_spawns, game.pyramid_item_spawns);
+            let again = game_from_snapshot(&game_to_snapshot(&restored)).unwrap();
+            assert_eq!(again.pyramid_item_spawns, game.pyramid_item_spawns);
+        }
+        // Nobody could collect an item before v12.
+        let nothing = PlayerItemInventory {
+            skip: 0,
+            push_down: 0,
+        };
+        assert!(restore(11)
+            .player_item_inventories
+            .values()
+            .all(|inventory| *inventory == nothing));
+    }
+
+    /// A field that the snapshot forgets, or that only one side knows, falls back
+    /// to its default after a restart. Nothing else reports that.
+    #[test]
+    fn every_saved_field_of_a_game_survives_a_restart() {
+        use razzoozle_engine::flower_battle::SeasonMode;
+        use razzoozle_protocol::experience::{
+            FlowerBattleEffect, GameResultPlayerProjection, PowerupOffer, TerminalViewKind,
+        };
+        use razzoozle_protocol::game::{
+            EndScreen, ExperienceMode, LeaderboardMode, SelectedModes, TeamAssignment,
+        };
+
+        let quiz = crate::state::QuizFixture::load().unwrap();
+        let fresh = Game::new(
+            "fresh".into(),
+            "000000".into(),
+            "mgr".into(),
+            "fresh".into(),
+            quiz.clone(),
+        );
+        // At most one entry per map and set, so that their order cannot differ.
+        let mut game = Game::new(
+            "game-fields".into(),
+            "123456".into(),
+            "mgr".into(),
+            "quiz".into(),
+            quiz,
+        );
+        game.add_player("ada-socket".into(), "ada".into(), "Ada".into(), None)
+            .unwrap();
+        for player in game.players.iter_mut().chain(&mut game.engine.players) {
+            player.connected = false;
+            player.team_id = Some("red".into());
+            player.identifier_hash = Some("11".into());
+            player.points = 700;
+            player.streak = 2;
+        }
+        game.engine.phase = GamePhase::ShowLeaderboard;
+        game.manager_client_id = Some("host".into());
+        game.console_detached_at_ms = Some(5);
+        game.owner_user_id = Some(7);
+        game.class_id = Some(3);
+        game.created_at_ms -= 40 * 60_000;
+        game.low_latency = true;
+        game.low_latency_config = serde_json::json!({ "enabled": true });
+        game.auto_mode = true;
+        game.last_manager_status = Some((Status::ShowStart, serde_json::json!({ "time": 3 })));
+        game.last_display_status = Some((Status::ShowPrepared, serde_json::json!({ "a": 1 })));
+        game.terminal_view = Some(TerminalViewKind::RecapLeaderboard);
+        game.final_results_projection = Some(FinalResultsProjection {
+            player_rank: Some(1),
+            display_results: vec![GameResultPlayerProjection {
+                username: "Ada".into(),
+                points: 700,
+                rank: 1,
+            }],
+            team_standings: None,
+            winner_team_ids: Some(vec!["red".into()]),
+        });
+        game.experience_revision.store(9, Ordering::Relaxed);
+        // Without `..`: a new mode has to be named here as well.
+        game.selected_modes = SelectedModes {
+            scoring_mode: Some("accuracy".into()),
+            team_mode: Some(true),
+            klassen: Some(true),
+            end_screen: Some(EndScreen::Top3),
+            participant_cap: Some(30),
+            experience_mode: Some(ExperienceMode::FlowerBattle),
+            team_assignment: TeamAssignment::Auto,
+            round_recap: Some(true),
+            leaderboard: Some(LeaderboardMode::All),
+            time_limit: Some(false),
+            team_count: Some(2),
+        };
+        game.player_cap = Some(30);
+        game.flower_battle_previous_attacker
+            .insert("blue".into(), Some("red".into()));
+        game.flower_battle_effects.set_stage("red", 4);
+        game.flower_battle_effects
+            .push_effect("red", FlowerBattleEffect::sunbeam(0));
+        game.flower_battle_offers.insert(
+            ("game-fields".into(), "red".into(), 1),
+            PowerupOffer {
+                id: "offer".into(),
+                offer_type: "sunbeam".into(),
+                expires_at: 8,
+            },
+        );
+        game.flower_battle_sun_points.insert("red".into(), 2);
+        game.flower_battle_player_status_revision = 6;
+        game.flower_battle_winner_team_ids = Some(vec!["red".into()]);
+        game.deep_sea_failed = true;
+        game.finish_broadcast_done = true;
+        game.finale_study = Arc::new(tokio::sync::OnceCell::new_with(Some(Some(
+            crate::http::solo::FinaleStudy {
+                allowed: true,
+                quiz_visible: true,
+            },
+        ))));
+        game.flower_battle_settings =
+            crate::state::FlowerBattleSettings::from_config(Some(false), Some(false), Some(2));
+        game.season_state.mode = SeasonMode::Balanced;
+        game.season_state.dormant_growth.insert("red".into(), 1);
+        game.pyramid_confidence_points.insert("red".into(), 300);
+        let ada = game.player_item_inventories.get_mut("ada").unwrap();
+        ada.skip = 3;
+        game.pyramid_skipped_question_by_player
+            .insert("ada".into(), 1);
+        game.pyramid_push_down_steps.insert("red".into(), 2);
+        game.pyramid_item_spawns[2].step = 4;
+        game.question_order_seed = Some(12);
+        game.shuffled_question_indices = Some(vec![0]);
+        game.starting_teams = [true, false, true, false];
+        game.add_display_pairing("beamer".into(), String::new(), "Beamer".into());
+        game.display_muted = Some(true);
+
+        let restored = game_from_snapshot(&game_to_snapshot(&game)).unwrap();
+
+        macro_rules! fields {
+            (saved: $($saved:ident)*; other: $($other:ident)*;) => {{
+                // Every field of `Game` is in one of the lists, or this does not compile.
+                let Game { $($saved,)* $($other: _,)* } = &game;
+                $(
+                    let expected = format!("{:?}", $saved);
+                    let name = stringify!($saved);
+                    assert_ne!(expected, format!("{:?}", fresh.$saved), "{name} needs a value above");
+                    assert_eq!(format!("{:?}", restored.$saved), expected, "{name}");
+                )*
+            }};
+        }
+        fields! {
+            saved:
+                game_id invite_code manager_client_id console_detached_at_ms owner_user_id
+                class_id host_token players quiz_id created_at_ms low_latency low_latency_config
+                auto_mode last_manager_status last_display_status terminal_view
+                final_results_projection experience_revision selected_modes player_cap
+                flower_battle_previous_attacker flower_battle_effects flower_battle_offers
+                flower_battle_sun_points flower_battle_player_status_revision
+                flower_battle_winner_team_ids deep_sea_failed finish_broadcast_done finale_study
+                flower_battle_seed flower_battle_settings season_state pyramid_confidence_points
+                player_item_inventories pyramid_skipped_question_by_player
+                pyramid_push_down_steps pyramid_item_spawns question_order_seed
+                shuffled_question_indices starting_teams display_pairings display_muted;
+            other:
+                // Saved in some phases or relative to the clock, each with its own restart test.
+                engine interrupted_question window_participants paused paused_state paused_at_ms
+                last_show_result_data flower_battle_votes pyramid_confidence_votes
+                // Of this process, of the connection or of the running round.
+                manager_socket_id manager_session create_request snapshot_instance_id
+                last_activity_ms server_seq cooldown_abort auto_wait auto_deadline deadline_ms
+                deadline_instant removal_signal question_start_at_server_ms pause_resume
+                answer_count_push_pending team_roster_push_pending bot_manager temp_round_recap
+                shuffled_chunks shuffled_items pyramid_confidence_results
+                pyramid_confidence_resolved display_recap;
+        }
     }
 
     #[test]

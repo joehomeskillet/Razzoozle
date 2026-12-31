@@ -117,13 +117,10 @@ fn three_option_rule_positive_and_negative_bounds() {
             .expect("ok");
         let opts = parse_offer_options(&offer.offer_type);
         assert_eq!(opts.len(), 3, "q={q}");
-        // Distinct under normal pool (fallback is the only triple-dup path).
-        if opts != FALLBACK_OPTIONS {
-            let mut uniq = opts.clone();
-            uniq.sort_unstable();
-            uniq.dedup();
-            assert_eq!(uniq.len(), 3, "q={q} dups in {:?}", opts);
-        }
+        let mut uniq = opts.clone();
+        uniq.sort_unstable();
+        uniq.dedup();
+        assert_eq!(uniq.len(), 3, "q={q} dups in {:?}", opts);
         let pos = opts.iter().filter(|id| is_positive(id)).count();
         let neg = opts.iter().filter(|id| is_negative(id)).count();
         assert!(pos >= 1, "q={q} need ≥1 positive: {:?}", opts);
@@ -203,10 +200,10 @@ fn acid_rain_and_locust_swarm_never_coexist_in_one_offer() {
     }
 }
 
-// --- 7. All options excluded → fertilizer fallback (no panic) ---
+// --- 7. Too few options → positive fallback (no panic) ---
 
 #[test]
-fn all_options_excluded_uses_fertilizer_fallback() {
+fn too_few_options_fall_back_to_the_three_positive_ones() {
     // Sunbeam + Umbrella exclude each other; no target excludes acid_rain.
     // fertilizer remains available → still a valid set of size 1 only.
     // Force empty available by filtering: we cannot exclude fertilizer via
@@ -226,7 +223,7 @@ fn all_options_excluded_uses_fertilizer_fallback() {
         .expect("ok");
     assert_eq!(
         parse_offer_options(&offer.offer_type),
-        vec![OPTION_FERTILIZER, OPTION_FERTILIZER, OPTION_FERTILIZER]
+        vec![OPTION_FERTILIZER, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD]
     );
     assert_eq!(offer.expires_at, 42);
 }

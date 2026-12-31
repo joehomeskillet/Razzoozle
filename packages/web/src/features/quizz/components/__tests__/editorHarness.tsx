@@ -136,7 +136,8 @@ export const button = (text: string) =>
   find((p) => !!p.onClick && textOf(p.children) === text)
 
 export const hasText = (text: string) =>
-  findAll((p) => textOf(p.children).includes(text)).length > 0
+  findAll((p) => textOf(p.children).includes(text)).length > 0 ||
+  walk(container).some((node) => String(Reflect.get(node, "nodeValue") ?? Reflect.get(node, "textContent") ?? "").includes(text))
 
 /** Run anything that changes state outside of a rendered click. */
 export const perform = (run: () => void) => act(run)

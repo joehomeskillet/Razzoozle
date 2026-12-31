@@ -10,6 +10,7 @@ import type { GameResult, GameSummary } from "../../../../common/src/types/game"
 import type { ManagerConfig } from "../../../../common/src/types/manager"
 import type { MediaMeta } from "../../../../common/src/types/media"
 import { DEFAULT_THEME } from "../../../../common/src/types/theme"
+import type { AssignmentSummary } from "../../../../common/src/validators/assignment"
 import common from "../../locales/de/common.json" with { type: "json" }
 import manager from "../../locales/de/manager.json" with { type: "json" }
 import managerEs from "../../locales/es/manager.json" with { type: "json" }
@@ -292,6 +293,110 @@ test.beforeAll(async () => {
   await buildApp()
 })
 test.beforeEach(() => test.setTimeout(90_000))
+
+for (const tab of ["achievements", "ai"] as const) {
+  test(`N332: ${tab} protects edits until saved or discarded`, async ({ page }) => {
+    await openPage(page, tab)
+    const field = page.locator(tab === "ai" ? "#ai-model-input" : "#ach-name-streak_3")
+    const goToQuiz = () => page.getByRole("navigation").getByRole("tab", { name: manager.tabs.quiz }).click()
+    const dialog = page.getByRole("alertdialog")
+    const reloadIsBlocked = () => page.evaluate(() =>
+      !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    )
+
+    await field.fill("Entwurf")
+    expect(await reloadIsBlocked()).toBe(true)
+    await goToQuiz()
+    await expect(dialog).toHaveAccessibleName(manager.editor.leaveTitle)
+    await dialog.getByRole("button", { name: common.cancel }).click()
+    await expect(field).toHaveValue("Entwurf")
+
+    const saveEvent = tab === "ai" ? EVENTS.AI.SET_SETTINGS : EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG
+    await page.evaluate(([event, value]) => {
+      Object.assign((window as unknown as { gameReplies: Record<string, unknown> }).gameReplies, { [event]: value })
+    }, [saveEvent, tab === "ai"
+      ? { text: { activeProvider: provider.id, providers: [{ ...provider, model: "Entwurf" }] },
+          image: { activeProvider: "", providers: [] } }
+      : true] as const)
+    await page.getByTestId(tab === "ai" ? "config-ai-save-btn" : "achievements-save-btn").click()
+    expect(await reloadIsBlocked()).toBe(false)
+    await goToQuiz()
+    await expect(page).toHaveURL(/\/manager\/config\/play$/)
+
+    await page.evaluate(() => window.history.back())
+    await expect(page).toHaveURL(new RegExp(`/manager/config/${tab}$`))
+    if (tab === "ai") {
+      await expect(page.getByText(common.loading, { exact: true })).toBeVisible()
+      await CONTENT.ai((event, ...args) => receiveEvent(page, event, ...args))
+      await page.locator("#ai-api-key").fill("example-key")
+    } else {
+      await field.fill("Verwerfen")
+    }
+    expect(await reloadIsBlocked()).toBe(true)
+    await goToQuiz()
+    await dialog.getByRole("button", { name: manager.editor.discard }).click()
+    await expect(page).toHaveURL(/\/manager\/config\/play$/)
+    expect(await reloadIsBlocked()).toBe(false)
+  })
+}
+
+test("N332: clearing the instance AI key requires confirmation", async ({ page }) => {
+  await openPage(page, "ai")
+  const clear = button(page, manager.ai.clearKey)
+  await clear.click()
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toBeVisible()
+  expect(await sent(page, EVENTS.AI.SET_KEY)).toEqual([])
+  await dialog.getByRole("button", { name: common.cancel }).click()
+  expect(await sent(page, EVENTS.AI.SET_KEY)).toEqual([])
+  await clear.click()
+  await dialog.getByRole("button", { name: manager.ai.clearKey }).click()
+  expect(await sent(page, EVENTS.AI.SET_KEY)).toEqual([{ providerId: provider.id, key: "" }])
+  await receiveEvent(page, EVENTS.AI.SETTINGS, {
+    text: { activeProvider: provider.id, providers: [{ ...provider, keyConfigured: false }] },
+    image: { activeProvider: "", providers: [] },
+  })
+  await expect(clear).toBeDisabled()
+})
+
+test("N332: a teacher opens the newly generated quiz directly from the dialog", async ({ page }) => {
+  await openPage(page, "play", laptop, { role: "lehrkraft" })
+  await createFrom(page, "quizz-ai-btn")
+  await CONTENT.ai((event, ...args) => receiveEvent(page, event, ...args))
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel(manager.ai.generate.topic, { exact: true }).fill("Geografie")
+  await dialog.getByRole("button", { name: manager.ai.generate.quiz, exact: true }).click()
+  const [request] = await sent(page, EVENTS.AI.GENERATE_QUIZ) as { requestId: string }[]
+  await receiveEvent(page, EVENTS.AI.QUIZ_GENERATED, {
+    requestId: request.requestId, quizz: { subject: "Geografie", questions: [question] },
+  })
+  await expect.poll(() => sent(page, EVENTS.QUIZZ.SAVE)).toHaveLength(1)
+  await receiveEvent(page, EVENTS.QUIZZ.SAVE_SUCCESS, { id: "generated-quiz", updatedAt: day(0) })
+  const link = dialog.getByRole("link", { name: manager.ai.generate.openInEditor })
+  await expect(link).toHaveAttribute("href", "/manager/quizz/generated-quiz")
+  await link.click()
+  await expect(page).toHaveURL(/\/manager\/quizz\/generated-quiz$/)
+  await expect(dialog).toHaveCount(0)
+})
+
+test("N312: editing AI settings clears the connection result and explains the test lock", async ({ page }) => {
+  await openPage(page, "ai", phone)
+  const testConnection = button(page, manager.ai.test)
+  await testConnection.click()
+  await receiveEvent(page, EVENTS.AI.TEST_RESULT, { ok: true, message: "manager:ai.testOk" })
+  await expect(page.getByText(manager.ai.testOk, { exact: true }).first()).toBeVisible()
+
+  const model = page.getByLabel(manager.ai.model, { exact: true })
+  await model.fill("edited-model")
+  await expect(page.getByText(manager.ai.testOk, { exact: true })).toHaveCount(0)
+  await expect(testConnection).toBeDisabled()
+  await expect(testConnection).toHaveAccessibleDescription(manager.ai.testNeedsSave)
+  await expect(page.getByText(manager.ai.testNeedsSave, { exact: true })).toBeVisible()
+
+  await model.fill(provider.model)
+  await expect(testConnection).toBeEnabled()
+  await expect(page.getByText(manager.ai.testNeedsSave, { exact: true })).toHaveCount(0)
+})
 
 /** The views of the design draft (Ansichten/Desktop, Tablet, Mobil) with its numbers, filled with the same subjects. */
 const REFERENCE = (() => {
@@ -606,6 +711,56 @@ test("M020: a second label waits for the answer to the first and keeps the focus
   await expect(remove).toBeFocused()
 })
 
+for (const [tab, entityType, entityId] of [
+  ["play", "quizz", "quiz-0"], ["classes", "class", "1"], ["catalog", "catalog", "entry-0"],
+] as const) {
+  test(`a label removed first stays away when a second follows at once (${tab})`, async ({ page }) => {
+    const quizz = config.quizz.map((quiz, index) => index ? quiz : { ...quiz, labelIds: [1, 2, 3] })
+    await openPage(page, tab, laptop, { data: { ...config, klassenEnabled: true, quizz } })
+    // A quiz takes its labels from the answer, the other two from the list that follows it.
+    const list = (labelIds: number[]) => tab === "classes"
+      ? receiveEvent(page, EVENTS.CLASS.DATA, [{ id: 1, name: "3a", createdAt: day(0), studentCount: 2, active: true, labelIds }])
+      : receiveEvent(page, EVENTS.CATALOG.DATA, [{ id: "entry-0", question, tags: [], source: "manual", addedAt: day(0), canEdit: true, labelIds }])
+    if (tab !== "play") await list([1, 2, 3])
+    await receiveEvent(page, EVENTS.LABEL.DATA, { labels: ["Algebra", "Brüche", "Geometrie", "Statistik"]
+      .map((name, index) => ({ id: index + 1, name, color: "blue" })) })
+    const remove = (name: string) => button(page, common.removeLabelNamed.replace("{{name}}", name))
+    const add = page.getByRole("combobox", {
+      name: tab === "classes" ? manager.labels.assignTitle : manager.labels.assignLabel, exact: true,
+    }).first()
+    const requests = () => sent(page, EVENTS.LABEL.ASSIGN)
+    const first = { entityType, entityId, labelIds: [2, 3] }
+
+    await remove("Algebra").click()
+    await expect.poll(requests).toEqual([first])
+    const expectLocked = async () => {
+      // Playwright waits for controls that are aria-disabled.
+      await remove("Brüche").click({ force: true })
+      expect(await requests()).toEqual([first])
+      await expect(remove("Brüche")).toHaveAttribute("aria-disabled", "true")
+      await expect(add).toBeDisabled()
+    }
+    await expectLocked()
+    await receiveEvent(page, EVENTS.LABEL.ASSIGNED, first)
+    if (tab !== "play") {
+      await expectLocked()
+      await list([3, 2])
+    }
+    await expect(remove("Algebra")).toHaveCount(0)
+    await expect(add).toBeEnabled()
+    await remove("Brüche").click()
+    await expect.poll(requests).toEqual([first, { ...first, labelIds: [3] }])
+
+    // A refusal leaves what the server has and lets the next change through.
+    await receiveEvent(page, EVENTS.LABEL.ERROR, { message: "errors:label.assignFailed" })
+    await expect(remove("Brüche")).toBeVisible()
+    await add.click()
+    await page.getByRole("option", { name: "Statistik" }).click()
+    await expect.poll(async () => (await requests()).length).toBe(3)
+    await expect(add).toBeDisabled()
+  })
+}
+
 for (const destination of ["existing trigger", "new trigger", "trigger in the sheet", "preview", "another file"] as const) {
   test(`M034: focus after confirming a media label removal (${destination})`, async ({ page }) => {
     const file = { ...media[0], labelIds: destination === "existing trigger" ? [1] : [1, 2] }
@@ -714,6 +869,95 @@ test("running games keep the selected ID across filters and refresh, and lose a 
   await page.getByRole("tab", { name: /Warteraum 0/ }).click()
   await button(page, manager.runningGames.resetFilters).click()
   await expect(page.getByRole("tab", { name: /Alle 1/ })).toHaveAttribute("aria-selected", "true")
+})
+
+test("N302: cancelling an end confirmation keeps the running-game sheet and restores focus", async ({ page }) => {
+  await openPage(page, "running", phone)
+  const other = { ...running, gameId: "game-2", subject: "Geografie" }
+  await receiveEvent(page, EVENTS.MANAGER.GAMES_DATA, [running, other])
+
+  const row = page.getByRole("button", { name: /Kantone/ })
+  const sheet = page.getByRole("dialog", { name: manager.runningGames.details })
+  const end = sheet.getByRole("button", { name: manager.runningGames.end, exact: true })
+  const dialog = page.getByRole("alertdialog", { name: manager.runningGames.endTitle })
+  const cancel = dialog.getByRole("button", { name: common.cancel })
+  await row.click()
+
+  await end.click()
+  await cancel.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(sheet).toContainText("123 450")
+  await expect(end).toBeFocused()
+
+  await end.press("Enter")
+  await expect(cancel).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+  await expect(end).toBeFocused()
+  expect(await sent(page, EVENTS.MANAGER.END_GAME)).toEqual([])
+
+  // Deliver Escape as soon as the confirmation takes focus, before another render can settle it.
+  await page.evaluate(() => {
+    document.addEventListener("focusin", function dismiss(event) {
+      const target = event.target
+      if (!(target instanceof HTMLElement) || !target.closest('[role="alertdialog"]')) return
+      document.removeEventListener("focusin", dismiss)
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))
+    })
+  })
+  await end.press("Enter")
+  await expect(dialog).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+  await expect(end).toBeFocused()
+
+  await end.click()
+  await expect(cancel).toBeFocused()
+  await page.evaluate(([event, games]) => {
+    const { game } = window as unknown as { game: Game }
+    game.receive(event, games)
+    game.receive(event, games)
+  }, [EVENTS.MANAGER.GAMES_DATA, [other]] as const)
+  await expect(dialog).toHaveCount(0)
+  await expect(sheet).toHaveCount(0)
+  expect(await sent(page, EVENTS.MANAGER.END_GAME)).toEqual([])
+
+  await page.evaluate(event => {
+    Object.assign((window as unknown as { gameReplies: Record<string, unknown> }).gameReplies, { [event]: true })
+  }, EVENTS.MANAGER.END_GAME)
+  const otherRow = page.getByRole("button", { name: /Geografie/ })
+  await otherRow.click()
+  await end.click()
+  await dialog.getByRole("button", { name: manager.runningGames.end, exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(sheet).toHaveCount(0)
+  await expect(otherRow).toBeFocused()
+  expect(await sent(page, EVENTS.MANAGER.END_GAME)).toEqual([{ gameId: other.gameId }])
+})
+
+test("N302: returning from the assignment report focuses the row that opened it", async ({ page }) => {
+  const assignment: AssignmentSummary = {
+    id: "a".repeat(32), quizzId: "quiz-1", quizSubject: "Kantone", classId: 1, className: "6a",
+    state: "open", createdAt: Date.parse(day(0)), deadline: null, maxAttempts: null,
+    showSolutions: false, questionCount: 1, maxScore: 1, rosterCount: 0, submittedCount: 0, attemptCount: 0,
+  }
+  // Identical titles make sure focus follows the ID of the second assignment.
+  const other = { ...assignment, id: "b".repeat(32), className: "6b" }
+  await openPage(page, "results", phone, { data: { ...config, klassenEnabled: true } })
+  await page.route("**/api/assignment", route => route.fulfill({ json: { assignments: [assignment, other] } }))
+  await page.route(`**/api/assignment/${other.id}/results`, route => route.fulfill({
+    json: { assignment: other, questions: [], students: [] },
+  }))
+
+  const tab = page.getByRole("group", { name: manager.tabs.results })
+  await tab.getByRole("button", { name: manager.assignments.listTitle }).click()
+  const row = page.getByRole("button", { name: /Kantone.*6b/ })
+  await row.click()
+
+  const back = button(page, manager.assignments.listTitle).filter({ has: page.locator(".lucide-chevron-left") })
+  await expect(back).toBeFocused()
+  await back.press("Enter")
+  await expect(row).toBeFocused()
 })
 
 test("users M12 excludes self, warns about hidden teachers and keeps only unsuccessful selections", async ({ page }) => {
@@ -1455,9 +1699,12 @@ for (const { use, ...device } of [laptop, phone]) {
             expect.soft(await hiddenActions(dialog.last()), name).toEqual([])
             expect.soft(await findings(page, target), name).toEqual([])
             await page.keyboard.press("Escape")
-            const sheet = tab === "results" && width <= 960 && ["ergebnis", "fragen", "blatt"].includes(name)
-            if (sheet || nested) {
-              await expect(dialog).toHaveAccessibleName(sheet ? manager.result.analysis : manager.quizList.prepare)
+            const resultSheet = tab === "results" && ["ergebnis", "fragen", "blatt"].includes(name)
+            const underlyingTitle = resultSheet ? manager.result.analysis
+              : nested ? manager.quizList.prepare
+                : name === "spiel-beenden" ? manager.runningGames.details : null
+            if (width <= 960 && underlyingTitle) {
+              await expect(dialog).toHaveAccessibleName(underlyingTitle)
               await page.keyboard.press("Escape")
             }
             await expect(dialog).toHaveCount(0)
@@ -1597,7 +1844,9 @@ test.describe("result workspace behaviour", () => {
 
     await detail.getByRole("button", { name: manager.result.openAnalysis }).click()
     const analysis = page.getByRole("dialog")
-    await expect(analysis).toContainText("15/20")
+    await expect(analysis).toContainText("14/20")
+    await expect(analysis).toContainText(/60\s*%/)
+    await expect(analysis.getByRole("cell", { name: "Former participant", exact: true })).toBeVisible()
     await analysis.getByText(manager.resultView.byPerson, { exact: true }).click()
     await expect(analysis).toContainText("im Schnitt 0,6 von 1 richtig")
     await analysis.getByRole("button", { name: manager.resultView.hideNames }).click()

@@ -12,8 +12,9 @@ import { MathInput } from "@razzoozle/web/features/quizz/components/QuestionEdit
 import QuestionEditorAnswers, { applyAnswerDraft } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorAnswers"
 import type { useMediaGeneration } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/useMediaGeneration"
 import QuestionEditorTitle from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorTitle"
+import { useDecimalInput } from "@razzoozle/web/features/quizz/components/QuestionEditor/useDecimalInput"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { useContext, useRef } from "react"
+import { type ChangeEvent, useContext, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import type { SubmitIssue } from "./submitAttempt"
 import { suggestScale, type SubmitStep } from "./submitSteps"
@@ -37,47 +38,64 @@ export function SubmitForm({ mediaTools, step, issues, name, category, onName, o
   const feedback = useContext(EditorFeedbackContext)
   const { setMedia, uploadFile, uploading } = mediaTools
   const file = useRef<HTMLInputElement>(null)
+  const previousCorrect = useRef<{ scope: string; value: number }>(undefined)
   const { type = "choice", answers = [], solutions = [], min, max, correct, unit, media } = q
   const update = (patch: Partial<typeof q>) => updateQuestion(currentIndex, patch)
+  const scope = `${q.id}:${type}`
+  const increment = q.step != null && q.step > 0 ? q.step : 1
+  const changeCorrect = (value: number | undefined) => {
+    if (value === undefined) {
+      if (correct !== undefined) previousCorrect.current = { scope, value: correct }
+      update({ correct: undefined })
+      return
+    }
+    const last = correct ?? (previousCorrect.current?.scope === scope ? previousCorrect.current.value : undefined)
+    previousCorrect.current = undefined
+    const previous = last === undefined ? undefined : suggestScale(last)
+    const manual = previous && (min !== previous.min || max !== previous.max)
+    const scale = suggestScale(value)
+    update({ correct: value, ...(manual ? { step: scale.step } : scale) })
+  }
+  const numbers = {
+    correct: useDecimalInput(correct, changeCorrect, { allowNegative: true, increment, scope }),
+    min: useDecimalInput(min, value => update({ min: value }), { allowNegative: true, increment, scope }),
+    max: useDecimalInput(max, value => update({ max: value }), { allowNegative: true, increment, scope }),
+  }
   const show = (part: SubmitStep) => !step || part === step
   const sentence = type === "sentence-builder"
   const question = sentence ? show("content") : show("question")
   const choices = type === "multiple-select" || type === "choice"
   const lesson = type === "micro-lesson"
-  const error = (path: string) => {
-    const issue = issues.get(path)
-    return issue && (
+  const error = (path: string, message = issues.get(path)?.message) => {
+    return message && (
       <p id={`error-${path}`} role="alert" className="font-medium text-status-offline-text md:text-sm">
-        {t(issue.message)}
+        {t(message)}
       </p>
     )
   }
-  const props = (path: string) => ({
+  const props = (path: string, invalid = issues.has(path)) => ({
     "data-issue-path": path,
-    "aria-invalid": issues.has(path) || undefined,
-    "aria-describedby": issues.has(path) ? "error-" + path : undefined,
+    "aria-invalid": invalid || undefined,
+    "aria-describedby": invalid ? "error-" + path : undefined,
   })
 
-  const numberField = (key: "correct" | "unit" | "min" | "max") => (
-    <div className="min-w-0">
-      <label className="flex flex-col gap-1">
-        <span className="font-medium text-ink-muted md:text-sm">{t("quizz:slider." + key)}</span>
-        <Input {...props(key)} name={key} type={key === "unit" ? "text" : "number"} step="any"
-          placeholder={key === "unit" ? t("quizz:slider.unitPlaceholder") : undefined}
-          value={q[key] ?? ""} onChange={({ target }) => {
-            if (key === "unit") return update({ unit: target.value })
-            const value = target.value === "" ? undefined : Number(target.value)
-            if (key === "correct" && value !== undefined) {
-              const previous = correct === undefined ? undefined : suggestScale(correct)
-              const manual = previous && (min !== previous.min || max !== previous.max)
-              const scale = suggestScale(value)
-              update({ correct: value, ...(manual ? { step: scale.step } : scale) })
-            } else update({ [key]: value })
-          }} />
-      </label>
-      {error(key)}
-    </div>
-  )
+  const numberField = (key: "correct" | "unit" | "min" | "max") => {
+    const field = key === "unit" ? undefined : numbers[key]
+    const message = field?.invalid ? "errors:quizz.sliderMissing" : issues.get(key)?.message
+    return (
+      <div className="min-w-0">
+        <label className="flex flex-col gap-1">
+          <span className="font-medium text-ink-muted md:text-sm">{t("quizz:slider." + key)}</span>
+          <Input {...props(key, !!message)} name={key} {...(field?.input ?? {
+            placeholder: t("quizz:slider.unitPlaceholder"),
+            value: unit ?? "",
+            onChange: ({ target }: ChangeEvent<HTMLInputElement>) => update({ unit: target.value }),
+          })} />
+        </label>
+        {error(key, message)}
+      </div>
+    )
+  }
   const range = min != null && max != null && correct != null && sliderToleranceRange(min, max, correct, q.step)
   const accepted = q.acceptedAnswers ?? []
   const variants = Math.min(20, Math.max(2, accepted.length + (accepted.at(-1)?.trim() ? 1 : 0)))

@@ -1,6 +1,6 @@
 import { useCharactersOn } from "@razzoozle/web/features/characters/useCharacters"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
-import { useRowsThatFit } from "@razzoozle/web/features/game/components/display/FinalStandings"
+import { useRowsThatFit } from "@razzoozle/web/features/game/hooks/useRowsThatFit"
 import { useStageBoard } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import { useMedia } from "@razzoozle/web/features/game/hooks/useMedia"
 import { gameValueFormat } from "@razzoozle/web/features/game/utils/score"

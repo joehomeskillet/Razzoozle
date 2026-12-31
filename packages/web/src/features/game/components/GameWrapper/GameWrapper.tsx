@@ -33,6 +33,7 @@ import {
 import clsx from "clsx"
 import { LogOut, Maximize } from "lucide-react"
 import {
+  type KeyboardEvent,
   type MouseEvent,
   type PropsWithChildren,
   type ReactNode,
@@ -51,6 +52,10 @@ type PresenterLayout = "normal" | "experience-immersive"
 
 /** Quieter than the main action beside it, and not within a slip of the hand. */
 const EXIT_BUTTON = "ml-1 min-w-11 shrink-0 rounded-sm border-0 font-medium sm:ml-2"
+
+function preventRepeatedAdvance(event: KeyboardEvent<HTMLButtonElement>) {
+  if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault()
+}
 
 type Props = PropsWithChildren & {
   statusName: Status | undefined
@@ -445,6 +450,7 @@ const GameWrapper = ({
                           size="sm"
                           className="min-w-11 rounded-sm max-sm:px-2 aria-disabled:opacity-60"
                           aria-disabled={isDisabled}
+                          onKeyDown={preventRepeatedAdvance}
                           onClick={handleNext}
                         >
                           {t(next)}
@@ -518,6 +524,7 @@ const GameWrapper = ({
                           size="sm"
                           className="min-w-11 rounded-sm aria-disabled:opacity-60"
                           aria-disabled={isDisabled}
+                          onKeyDown={preventRepeatedAdvance}
                           onClick={handleNext}
                         >
                           {t(next)}
@@ -613,6 +620,7 @@ const GameWrapper = ({
                           size="sm"
                           className="min-w-11 rounded-sm max-sm:px-2 aria-disabled:opacity-60"
                           aria-disabled={isDisabled}
+                          onKeyDown={preventRepeatedAdvance}
                           onClick={handleNext}
                         >
                           {t(next)}

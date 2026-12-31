@@ -39,6 +39,7 @@
     "submitNetworkMessage": "Your submission didn’t arrive. Check your connection and try again.",
     "submitRetry": "Send again",
     "checkAnswerNetwork": "The answer could not be checked.",
+    "quizChanged": "This quiz has changed, so you can’t go on from here.",
     "submitDiscard": "Discard submission",
     "submitDiscardConfirmTitle": "Discard this submission?",
     "submitDiscardConfirmMessage": "The saved submission on this device will be lost.",
@@ -292,7 +293,16 @@
     "userKeysUnavailable": "Personal AI keys are not set up on this instance.",
     "userKeyOperationFailed": "Your AI keys could not be processed. Please try again.",
     "invalidUserKeyProvider": "Choose a valid AI provider.",
-    "invalidUserKey": "Enter an API key with 1 to 400 characters."
+    "invalidUserKey": "Enter an API key with 1 to 400 characters.",
+    "invalidRequest": "The request to the AI was invalid. Reload the page.",
+    "topicLength": "The topic must be 1 to 200 characters long.",
+    "questionLength": "The question must be 1 to 1000 characters long.",
+    "answerLength": "The correct answer must be 1 to 200 characters long.",
+    "providerLabel": "The provider name must be 1 to 60 characters long.",
+    "providerModel": "The model name must be 1 to 120 characters long.",
+    "providerUrl": "The base URL must start with http:// or https://.",
+    "providerTemperature": "The temperature must be between 0 and 2.",
+    "providerWorkflow": "The workflow can be at most 300 characters long."
   },
   "back": "Go back home",
   "connection": {
@@ -301,13 +311,13 @@
     "offline": "No connection. Try again after reconnecting."
   },
   "label": {
-    "nameExists": "A label with this name already exists.",
+    "nameExists": "A subject with this name already exists.",
     "entityNotOwned": "You don’t have permission to edit this entity.",
-    "invalid": "Invalid label request.",
-    "nameRequired": "Enter a name for the label.",
-    "idRequired": "The label ID is missing or invalid.",
-    "invalidEntityId": "The target ID for the label assignment is invalid.",
-    "assignFailed": "Could not assign the labels."
+    "invalid": "Invalid subject request.",
+    "nameRequired": "Enter a name for the subject.",
+    "idRequired": "The subject ID is missing or invalid.",
+    "invalidEntityId": "The target ID for the subject assignment is invalid.",
+    "assignFailed": "Could not assign the subjects."
   },
   "results": {
     "bulkEmpty": "No results selected.",
@@ -338,6 +348,7 @@
     "hasAssignments": "This quiz has assignments. Delete them first under Results › Assignments.",
     "assignment_open": "This quiz is currently assigned to a class.",
     "invalid": "That didn’t work. Check your name and PIN.",
+    "locked_one": "Too many attempts. Wait {{seconds}} second or ask your teacher.",
     "locked": "Too many attempts. Wait {{seconds}} seconds or ask your teacher.",
     "unavailable": "This assignment is unavailable right now. Ask your teacher.",
     "emptyRoster": "Nobody has been added to this class yet.",

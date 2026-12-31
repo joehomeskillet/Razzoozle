@@ -75,6 +75,9 @@ impl Default for PlayerItemInventory {
 }
 
 impl PlayerItemInventory {
+    /// Most items of one kind that a player can hold.
+    pub const MAX_COUNT: u8 = 3;
+
     pub fn count(self, item_id: ItemTypeId) -> u8 {
         match item_id {
             ItemTypeId::Skip => self.skip,

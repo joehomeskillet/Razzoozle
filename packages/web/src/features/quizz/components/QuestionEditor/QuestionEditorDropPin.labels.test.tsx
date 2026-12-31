@@ -85,8 +85,8 @@ describe("Bildzone auf Deutsch", () => {
 
     const readX = () => find((props) => props["data-testid"] === "droppin-x-0")
     expect(readX().value).toBe("20")
-    expect(readX().min).toBe(0)
-    expect(readX().max).toBe(60)
+    expect(readX()["aria-valuemin"]).toBe(0)
+    expect(readX()["aria-valuemax"]).toBe(60)
     perform(() => readX().onChange({ target: { value: "25" } }))
 
     const stored = editor.currentQuestion.hotspots?.[0]
@@ -117,8 +117,8 @@ describe("Abgelehnte Bildzone", () => {
   it("zeigt bei maximal 75 Prozent den wirksamen Zonenwert statt 90", () => {
     const readX = () => find((props) => props["data-testid"] === "droppin-x-0")
     expect(readX().value).toBe("20")
-    expect(readX().min).toBe(0)
-    expect(readX().max).toBe(75)
+    expect(readX()["aria-valuemin"]).toBe(0)
+    expect(readX()["aria-valuemax"]).toBe(75)
     perform(() => readX().onChange({ target: { value: "90" } }))
 
     expect(readX().value).toBe("90")

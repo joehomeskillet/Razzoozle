@@ -137,6 +137,16 @@ it("Öffnen setzt die Adresse, Zurück und Schliessen führen zur Liste mit glei
   expect(dialog()).toEqual([])
 })
 
+it("die Suche findet einzelne Wörter ohne Akzente", async () => {
+  await open()
+  const search = (value: string) => perform(() => find((props) => props.id === "results-search").onChange({ target: { value } }))
+  search(" bruche ")
+  expect(hasText("Brüche")).toBe(true)
+  expect(hasText("Kantone")).toBe(false)
+  search("   ")
+  expect(hasText("Kantone")).toBe(true)
+})
+
 it("die Adresse öffnet das Ergebnis in der gewählten Ansicht", async () => {
   await open("/manager/config/results?result=r2&view=personen")
   expect(emitted(EVENTS.RESULTS.GET)).toEqual(["r2"])

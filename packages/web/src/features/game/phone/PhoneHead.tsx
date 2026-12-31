@@ -14,7 +14,7 @@ export function PhoneTime({ clock }: { clock: TimeBarClock }) {
 }
 
 /** Stands above the board: which question it is, if there is one, and the sound. */
-export function PhoneHead({ current, total, label = "game:hud.questionOf", clock, timerSlot, sound = true }: {
+export function PhoneHead({ current, total, label = "game:hud.questionOf", clock, timerSlot, sound = true, announced }: {
   current?: number
   total?: number
   /** Another text for the place, such as «Üben, Frage 5 von 10». */
@@ -22,11 +22,13 @@ export function PhoneHead({ current, total, label = "game:hud.questionOf", clock
   clock?: TimeBarClock | null
   timerSlot?: (_slot: HTMLDivElement | null) => void
   sound?: boolean
+  /** Reads the next number out, where no other view comes between two questions. */
+  announced?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
   return (
     <header className="relative flex min-h-14 shrink-0 items-center gap-3 bg-scene-bg px-5 text-lg/tight font-medium text-scene-fg">
-      <span className="mr-auto">{current !== undefined && total !== undefined && t(label, { current, total })}</span>
+      <span className="mr-auto" aria-live={announced ? "polite" : undefined}>{current !== undefined && total !== undefined && t(label, { current, total })}</span>
       {clock && <TimeBar {...clock} placement="phone-head" />}
       {timerSlot && <div ref={timerSlot} className="empty:hidden" />}
       {sound && <SoundSheet />}

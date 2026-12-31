@@ -99,22 +99,11 @@ describe("skip-hint exact wording (E-12rev)", () => {
     )
   })
 
-  it("matches the spec wording exactly for N=1 (no special singular form)", () => {
-    const template: string =
-      managerDe.selectQuizz.experienceMode.skippedQuestions
-    const rendered = template.replace("{{count}}", "1")
-
-    expect(rendered).toBe(
-      "1 Fragen können in diesem Modus nicht verwendet werden und werden übersprungen",
-    )
-  })
-
-  it("has no i18next plural-suffix variants that could change the wording by count", () => {
-    expect(managerDe.selectQuizz.experienceMode).not.toHaveProperty(
-      "skippedQuestions_one",
-    )
-    expect(managerDe.selectQuizz.experienceMode).not.toHaveProperty(
-      "skippedQuestions_other",
+  it("names one question in the singular (n329)", () => {
+    expect(
+      managerDe.selectQuizz.experienceMode.skippedQuestions_one.replace("{{count}}", "1"),
+    ).toBe(
+      "1 Frage kann in diesem Modus nicht verwendet werden und wird übersprungen",
     )
   })
 })

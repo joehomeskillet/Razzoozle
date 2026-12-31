@@ -19,6 +19,7 @@ async function loadTrophies(
     resolve: {
       alias: {
         "@razzoozle/web/features/game/contexts/socket-context": entry,
+        "@tanstack/react-router": entry,
         "@razzoozle/web": fileURLToPath(new URL("../../", import.meta.url)),
         "@razzoozle/common": fileURLToPath(
           new URL("../../../../common/src", import.meta.url),
@@ -60,6 +61,8 @@ async function loadTrophies(
             },
           }
           export const getClientId = () => "server-errors-fixture"
+          export const useBlocker = () => ({ status: "idle" })
+          export const useRouterState = ({ select }) => select({ location: { pathname: "/manager/config/achievements" } })
           export const useSocket = () => ({ socket })
           export const useEvent = (event, callback) => {
             useEffect(() => {

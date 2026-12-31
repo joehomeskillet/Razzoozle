@@ -46,17 +46,26 @@ const slider: Question = {
   time: 20,
 }
 
-const type = (current: number | string, text: string) =>
-  perform(() =>
-    find((p) => p.type === "number" && p.value === current).onChange({
-      target: { value: text },
-    }),
-  )
+const field = (name: string) => find((p) => p.name === name)
+const type = (name: string, value: string) =>
+  perform(() => field(name).onChange({ target: { value } }))
 
 beforeEach(setupDom)
 afterEach(cleanup)
 
 describe("slider number fields", () => {
+  it.each([
+    ["iPhone", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X)", platform: "iPhone", maxTouchPoints: 5 }, "text"],
+    ["iPad", { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", platform: "MacIntel", maxTouchPoints: 5 }, "text"],
+    ["Android", { userAgent: "Mozilla/5.0 (Linux; Android 13)", platform: "Linux armv8l", maxTouchPoints: 5 }, "decimal"],
+  ])("offers the correct keyboard on %s", (_device, navigator, inputMode) => {
+    vi.stubGlobal("navigator", navigator)
+    mountEditor(<QuestionEditorSlider />, [slider])
+
+    for (const name of ["correct", "min", "max"]) expect(field(name).inputMode, name).toBe(inputMode)
+    expect(field("step").inputMode).toBe("decimal")
+  })
+
   it("exact_shows_one_number and roughly clears stored precision", () => {
     mountEditor(<QuestionEditorSlider />, [{ ...slider, min: 0, max: 100, correct: 26, step: 1 }])
     expect(editor.isDirty).toBe(false)
@@ -72,15 +81,15 @@ describe("slider number fields", () => {
 
   it("shows range problems at their fields before saving", () => {
     mountEditor(<QuestionEditorSlider />, [slider])
-    type(11, "100")
+    type("min", "100")
     expect(find((p) => p.name === "min")["aria-invalid"]).toBe(true)
     expect(hasText("errors:quizz.sliderRange")).toBe(true)
-    type(100, "60")
+    type("min", "60")
     expect(find((p) => p.name === "min")["aria-invalid"]).toBeUndefined()
     expect(find((p) => p.name === "correct")["aria-invalid"]).toBe(true)
     expect(hasText("errors:quizz.sliderCorrect")).toBe(true)
-    type(55, "70")
-    type(7, "50")
+    type("correct", "70")
+    type("step", "50")
     expect(find((p) => p.name === "step")["aria-invalid"]).toBe(true)
     expect(hasText("errors:quizz.sliderStepRange")).toBe(true)
   })
@@ -95,11 +104,11 @@ describe("slider number fields", () => {
     }
     expect(describedHint()).toContain("quizz:slider.acceptedRange 28 34")
 
-    type(1, "4")
+    type("step", "4")
     expect(describedHint()).toContain("quizz:slider.acceptedRange 27 35")
-    type(4, "")
+    type("step", "")
     expect(describedHint()).toContain("quizz:slider.acceptedRange 28 34")
-    type(31, "1")
+    type("correct", "1")
     expect(describedHint()).toContain("quizz:slider.acceptedRange 0 4")
   })
 
@@ -109,30 +118,44 @@ describe("slider number fields", () => {
     expect(hasText("quizz:slider.acceptedRange 0.2 0.4")).toBe(true)
   })
 
-  it("accepts a decimal typed digit by digit and an empty field", () => {
-    mountEditor(<QuestionEditorSlider />, [slider])
+  it("keeps unfinished decimals visible and prevents saving them", () => {
+    mountEditor(<QuestionEditorSlider />, [{ ...slider, min: -11.5 }])
+    expect(field("min").value).toBe("-11,5")
 
-    type(7, "0")
-    expect(editor.currentQuestion.step).toBe(0)
+    for (const raw of ["", "-", "-12,", "-1x"]) {
+      type("correct", raw)
+      expect(field("correct").value).toBe(raw)
+      expect(editor.currentQuestion.correct).toBeUndefined()
+      expect(questionValidator.safeParse(editor.currentQuestion).success).toBe(false)
+    }
+    expect(field("correct")["aria-invalid"]).toBe(true)
+    expect(hasText("errors:quizz.sliderMissing")).toBe(true)
+
+    type("min", "-12,6")
+    type("correct", "-12,5")
+    type("max", "99.5")
+    type("step", "0,")
+    expect(field("step").value).toBe("0,")
+    expect(questionValidator.safeParse(editor.currentQuestion).success).toBe(false)
     expect(hasText("errors:quizz.sliderStepPositive")).toBe(true)
 
-    type(0, "0.5")
-    expect(editor.currentQuestion.step).toBe(0.5)
-    expect(hasText("errors:quizz.sliderStepPositive")).toBe(false)
-
-    type(55, "")
-    expect(editor.currentQuestion.correct).toBeUndefined()
+    type("step", "0,1")
+    expect(questionValidator.parse(editor.currentQuestion)).toMatchObject({
+      min: -12.6, correct: -12.5, max: 99.5, step: 0.1,
+    })
+    type("step", "")
+    expect(questionValidator.parse(editor.currentQuestion).step).toBeUndefined()
   })
 
   it("points out a value the answer protocol cannot keep exact", () => {
     mountEditor(<QuestionEditorSlider />, [slider])
 
-    type(99, "2147483650")
+    type("max", "2147483650")
     expect(hasText("errors:quizz.sliderBounds")).toBe(false)
 
-    type(2147483650, "9007199254740993")
-    const max = find((props) => props.type === "number" && props["aria-invalid"] === true)
-    expect(max.value).toBe(Number.MAX_SAFE_INTEGER + 1)
+    type("max", "9007199254740993")
+    const max = field("max")
+    expect(max.value).toBe("9007199254740993")
     expect(find((props) => props.id === max["aria-describedby"]).children).toBe(
       "errors:quizz.sliderBounds",
     )
@@ -147,11 +170,11 @@ describe("slider number fields", () => {
     expect(correct()["aria-describedby"].split(" ")).toContain(hint.id)
     expect(correct()["aria-invalid"]).toBeUndefined()
 
-    type(5, "6")
+    type("correct", "6")
     expect(findAll((props) => props.role === "status")).toEqual([])
     expect(correct()["aria-describedby"].split(" ")).not.toContain(hint.id)
 
-    type(6, "")
+    type("correct", "")
     expect(findAll((props) => props.role === "status")).toEqual([])
   })
 
@@ -190,14 +213,14 @@ describe("slider number fields", () => {
   it("ties a zero step to the step field and leaves the other numbers valid", () => {
     mountEditor(<QuestionEditorSlider />, [slider])
 
-    type(7, "0")
+    type("step", "0")
 
-    const step = find((props) => props.type === "number" && props.value === 0)
+    const step = field("step")
     expect(step["aria-invalid"]).toBe(true)
     const described = find((props) => props.id === step["aria-describedby"])
     expect(String(described.children)).toContain("errors:quizz.sliderStepPositive")
 
-    for (const field of findAll((props) => props.type === "number" && props.value !== 0)) {
+    for (const field of findAll((props) => props.role === "spinbutton" && props.name !== "step")) {
       expect(field["aria-invalid"]).not.toBe(true)
     }
   })

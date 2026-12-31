@@ -32,6 +32,17 @@ const ctx = {
 const flower: Extra = { kind: "flower", step: 8, max: 10 }
 
 describe("resultModel", () => {
+  it("excludes trophy bonus from the verdict and hides round points for a wrong answer", () => {
+    const wrongAnswer = { correct: false, message: "game:wrong", bonusPoints: 50 }
+    expect(resultModel(shown({ ...wrongAnswer, points: 50 }), {
+      ...ctx, trophy: "first_answer",
+    })).toEqual({ verdict: "wrong", rank: { to: 5 }, extra: { kind: "trophy", id: "first_answer" } })
+    expect(resultModel(shown({ ...wrongAnswer, points: 70, partial: true }), ctx))
+      .toMatchObject({ verdict: "partial", points: 70 })
+    expect(resultModel(shown({ ...wrongAnswer, points: 70 }), ctx))
+      .toMatchObject({ verdict: "partial", points: 70 })
+  })
+
   it("one_extra_in_order", () => {
     const base = { ...ctx, trophy: "streak_3", world: flower }
     expect(resultModel(shown(), base).extra).toEqual({

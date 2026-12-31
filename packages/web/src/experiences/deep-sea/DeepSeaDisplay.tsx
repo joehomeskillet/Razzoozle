@@ -29,6 +29,7 @@ import {
   type ExperienceRenderQuality,
 } from "../_core/pixi-host"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
+import { useRowsThatFit } from "@razzoozle/web/features/game/hooks/useRowsThatFit"
 import { useSceneAmbient } from "@razzoozle/web/features/game/hooks/useSceneAmbient"
 import { usePresenterProgress } from "../_core/usePresenterProgress"
 import {
@@ -98,6 +99,58 @@ const attachTrench: ExperienceAttachFn<
   )
 }
 
+function DeepSeaFallback({ players }: { players: DeepSeaPlayerState[] }) {
+  const { t } = useTranslation(["experience_hud", "game"], { useSuspense: false })
+  const display = useGameAudience() === "display"
+  const { list, hint, count, hintHeight } = useRowsThatFit(display, players.length, players[0]?.playerId)
+  // Keep a row to measure when the first players arrive in an empty fallback.
+  const visible = players.slice(0, Math.max(1, count))
+  const missing = players.length - visible.length
+
+  return (
+    <div
+      data-testid="deep-sea-static-fallback"
+      className="relative h-full w-full overflow-hidden"
+      role="region"
+      aria-label={t("display.deepSeaTrenchScene")}
+    >
+      <div
+        className="absolute inset-x-8 z-20 text-stage-label leading-tight text-field-ink"
+        style={{
+          top: "var(--experience-safe-top, 4.75rem)",
+          bottom: "var(--experience-safe-bottom, 7.5rem)",
+        }}
+      >
+        <ol
+          ref={list}
+          className={`grid h-full auto-rows-min grid-cols-1 gap-1 ${display ? "content-end overflow-hidden" : "content-start overflow-y-auto"}`}
+          data-testid="deep-sea-standings"
+          tabIndex={!display && players.length > 0 ? 0 : undefined}
+          style={{ paddingBottom: missing > 0 ? hintHeight : undefined }}
+        >
+          {visible.map((p) => (
+            <li
+              key={p.playerId}
+              data-progress={p.progress}
+              data-rank={p.rank}
+              className="flex items-center gap-3 rounded-theme border-2 border-hairline bg-surface px-3.75"
+            >
+              <span className="shrink-0 py-1.75 tabular-nums">{`${p.rank}.`}</span>
+              <span title={p.name} className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
+              <span className="shrink-0 tabular-nums">{`${p.score} ${t("game:podium.points")}`}</span>
+            </li>
+          ))}
+        </ol>
+        {display && (
+          <p ref={hint} className={`absolute inset-x-0 bottom-0 bg-surface px-3 pt-2 ${missing === 0 ? "invisible" : ""}`}>
+            {missing > 0 ? t("game:leaderboard.andMore", { count: missing }) : "\u00a0"}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function DeepSeaDisplay({
   data,
   quality,
@@ -124,39 +177,6 @@ export function DeepSeaDisplay({
     [players, background, data.phase, phaseIndicator?.total],
   )
 
-  const fallback = (
-    <div
-      data-testid="deep-sea-static-fallback"
-      className="relative h-full w-full overflow-hidden"
-      role="region"
-      aria-label={t("display.deepSeaTrenchScene")}
-    >
-      <ol
-        className="absolute inset-x-8 z-20 space-y-1 overflow-y-auto text-field-ink"
-        data-testid="deep-sea-standings"
-        tabIndex={players.length > 0 ? 0 : undefined}
-        style={{
-          bottom: "var(--experience-safe-bottom, 7.5rem)",
-          maxHeight:
-            "calc(100% - var(--experience-safe-top, 4.75rem) - var(--experience-safe-bottom, 7.5rem))",
-        }}
-      >
-        {players.map((p) => (
-          <li
-            key={p.playerId}
-            data-progress={p.progress}
-            data-rank={p.rank}
-            className="flex items-center gap-3 rounded-theme border-2 border-hairline bg-surface px-3.75 py-1.75"
-          >
-            <span className="shrink-0 tabular-nums">{`${p.rank}.`}</span>
-            <span className="min-w-0 flex-1 wrap-anywhere font-semibold">{p.name}</span>
-            <span className="shrink-0 tabular-nums">{`${p.score} ${t("game:podium.points")}`}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  )
-
   return (
     <div
       className="relative h-full w-full overflow-hidden"
@@ -180,7 +200,7 @@ export function DeepSeaDisplay({
         phase={data.phase}
         onSceneReady={onSceneReady}
         onFinaleShown={onFinaleShown}
-        fallback={fallback}
+        fallback={<DeepSeaFallback players={players} />}
         backgroundToken={DEEP_SEA_CANVAS_BACKGROUND}
         attach={attachTrench}
         attachOptions={{ moreLabel: (count) => t("game:leaderboard.andMore", { count }) }}

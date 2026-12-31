@@ -5,8 +5,10 @@ import {
   type MergedAchievement,
 } from "@razzoozle/common/achievements"
 import { EVENTS } from "@razzoozle/common/constants"
+import { useBlocker } from "@tanstack/react-router"
 import { TIER_ORDER } from "@razzoozle/web/features/game/utils/achievements"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import BadgeRow from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/BadgeRow"
 import TierHeader from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/TierHeader"
@@ -39,7 +41,7 @@ const ACHIEVEMENTS_SAVE_TOAST_ID = "achievements-config-save"
  * names, descriptions, and numeric thresholds. Initial values come from
  * useConfig().achievements (server-merged). Emits SET_ACHIEVEMENTS_CONFIG
  * with the full current state on save. "Auf Standard zurücksetzen" asks for
- * confirmation, then resets activation and thresholds to registry defaults.
+ * confirmation, then resets activation, thresholds, and descriptions.
  */
 const ConfigAchievements = () => {
   const { socket } = useSocket()
@@ -87,9 +89,15 @@ const ConfigAchievements = () => {
 
   // Calculate isDirty: true if local state differs from server (buildInitial)
   const isDirty = useMemo(
-    () => JSON.stringify(local) !== JSON.stringify(buildInitial()),
-    [local, buildInitial]
+    () => !saved && JSON.stringify(local) !== JSON.stringify(buildInitial()),
+    [saved, local, buildInitial]
   )
+  const leaveBlocker = useBlocker({
+    shouldBlockFn: ({ current, next }) =>
+      isDirty && current.pathname !== next.pathname && useManagerStore.getState().token !== null,
+    enableBeforeUnload: isDirty,
+    withResolver: true,
+  })
 
   const handleChange = (id: AchievementId, patch: Partial<RowState>) => {
     setLocal((prev) => ({
@@ -113,11 +121,12 @@ const ConfigAchievements = () => {
     const served = buildInitial()
     for (const entry of ACHIEVEMENTS_REGISTRY) {
       const row = state[entry.id as AchievementId]
+      const original = served[entry.id as AchievementId]
       configPatch[entry.id] = {
         enabled: row.enabled,
-        // An emptied name returns to the standard name. A missing one changes nothing.
-        name: row.name || (served[entry.id as AchievementId].name ? "" : undefined),
-        description: row.description || undefined,
+        // Empty custom text restores the standard text. Omitted text is left alone.
+        name: row.name || (original.name ? "" : undefined),
+        description: row.description || (original.description ? "" : undefined),
         threshold: row.threshold !== null ? row.threshold : undefined,
         bonus: row.bonus,
       }
@@ -158,7 +167,7 @@ const ConfigAchievements = () => {
   const handleReset = () => {
     const defaults = Object.fromEntries(ACHIEVEMENTS_REGISTRY.map((entry) => {
       const threshold = "threshold" in entry ? entry.threshold.default : undefined
-      return [entry.id, { enabled: true, threshold }]
+      return [entry.id, { enabled: true, threshold, description: "" }]
     }))
     return sendConfig(defaults, () => {
       setSaved(false)
@@ -299,6 +308,14 @@ const ConfigAchievements = () => {
         ]}
       />
 
+      <AlertDialog
+        open={leaveBlocker.status === "blocked"}
+        onOpenChange={(open) => { if (!open) leaveBlocker.reset?.() }}
+        title={t("manager:editor.leaveTitle")}
+        description={t("manager:editor.leaveDescription")}
+        confirmLabel={t("manager:editor.discard")}
+        onConfirm={() => leaveBlocker.proceed?.()}
+      />
       <AlertDialog
         open={confirmingReset}
         onOpenChange={(open) => {

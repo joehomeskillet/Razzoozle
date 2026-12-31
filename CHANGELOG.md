@@ -10,6 +10,58 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [Release 10.5.3] — 2026-12-31
+
+### Fixed
+
+**Answers and points**
+
+- Questions and answers keep every character. «1. August» and «14. August» both read «August» in the game, «5*3*2» read «532».
+- A typographic apostrophe, a long hyphen and a no-break space count as the plain ones, so «l’eau» is right where «l'eau» is the solution. **Exactly as entered** stays strict but ignores spaces at the ends.
+- A right answer in the extra time keeps its points when the host shortens the clock afterwards.
+- A wrong answer with bonus points of a trophy no longer reads **Partly right**.
+- «12,5» in an estimate is stored as 12.5 in every browser, in the editor and in submissions.
+- Practice questions no longer count in the result of a solo run, and partly right ones say so.
+
+**Game worlds**
+
+- Pyramid: the phones name the same winner as the projector, teams with equal points share a place, and a team slumps only when nobody was right.
+- Flower battle: no attack is offered without a target, and none is lost when two teams choose the same one. **Only correct answers count** also holds for the growth. The weather and the season on the screen are the ones that count.
+- Fertilizer, sunbeam and the stakes of the pyramid say what they really do. Messages of several teams follow one another.
+- Without WebGL, the ranking of the deep sea is large enough to read and counts who is missing.
+- Simulated players answer calculations and word classes as well.
+
+**Projector and host**
+
+- Long lessons and word lists fit the stage. What does not fit is counted.
+- Holding Enter no longer skips the solution.
+- A missing map says so instead of showing an empty field.
+- The levels of certainty have the same names on every screen.
+
+**Phones and children's pages**
+
+- Children find their name without accents and with a space at the end.
+- Every quiz keeps its own solo run in a tab. Deleted questions, lost connections and slow servers offer a way on.
+- A lesson stays open until the child has read all of it. **End** ends a practice round.
+- After a reload, the own pin is back on the map, also at its edge.
+- The share sheet of an assignment prints once the QR code is drawn.
+
+**Manager**
+
+- Results count the same people in the list and in the analysis. It could show 200 % right answers.
+- Imports, trophies, AI settings and lists of names ask or stay before typed text is lost.
+- Dialogs keep the input when the server refuses it, and give the focus back. **Try again** repeats a refused change of an assignment.
+- **All to standard** for trophies also clears the descriptions.
+- All searches ignore accents and the order of words. Classes are found by the name of a person.
+- AI writes quizzes in the language of the interface, and **Test connection** tests what is saved.
+- The media library counts pictures used in templates.
+- One is one: «1 class» instead of «1 classes» in all languages.
+
+**After a restart**
+
+- A running pyramid keeps its power-ups, and running games keep their start time.
+- A short break of the host's connection no longer ends a quiet game.
+
 ## [Release 10.5.2] — 2026-12-31
 
 ### Fixed

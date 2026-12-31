@@ -196,6 +196,17 @@ describe("QuestionEditorAIAssist", () => {
     }
   }
 
+  it("uses the editor's boolean translations when applying a suggestion", () => {
+    const answers = ["quizz:boolean.true", "quizz:boolean.false"]
+    mountEditor(<QuestionEditorAIAssist />, [choice("Q", answers, { type: "boolean", solutions: [0] })])
+    generate()
+    fire(AI.QUESTION_GENERATED, { question: choice("KI", ["True", "False"], { type: "boolean", solutions: [1] }) })
+
+    expect(answers.every(hasText)).toBe(true)
+    click(button(APPLY))
+    expect(editor.currentQuestion).toMatchObject({ question: "KI", answers, solutions: [1] })
+  })
+
   it("replaces the sentence and what was typed for it", () => {
     const chunks = ["Der", "Hund", "bellt"]
     const apply = applyTo({ type: "sentence-builder", chunks: ["Ich", "bin", "da"] }, { chunks })

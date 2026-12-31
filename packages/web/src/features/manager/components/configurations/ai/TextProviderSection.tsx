@@ -4,6 +4,7 @@ import type {
   AISettingsPublic,
 } from "@razzoozle/common/types/ai"
 import clsx from "clsx"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Select from "@razzoozle/web/components/Select"
@@ -26,6 +27,7 @@ interface TextProviderSectionProps {
   keyInput: string
   /** The key of the selected provider waits for the server. */
   savingKey: boolean
+  testNeedsSave: boolean
   testing: boolean
   lastTest: "ok" | "failed" | null
   lastTestMessage: string | null
@@ -47,6 +49,7 @@ const TextProviderSection = ({
   textStatusBadge,
   keyInput,
   savingKey,
+  testNeedsSave,
   testing,
   lastTest,
   lastTestMessage,
@@ -90,7 +93,7 @@ const TextProviderSection = ({
 
       {selectedProvider &&
         (() => {
-          const privacy = providerPrivacy(selectedProvider.id)
+          const privacy = providerPrivacy(selectedProvider)
           const temperature = selectedProvider.temperature ?? AI.TEMP_DEFAULT
           return (
             <>
@@ -230,24 +233,38 @@ const TextProviderSection = ({
                   >
                     {t("manager:ai.saveKey")}
                   </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => clearKey(selectedProvider.id)}
-                    disabled={testing || savingKey}
-                  >
-                    {t("manager:ai.clearKey")}
-                  </Button>
+                  <AlertDialog
+                    trigger={
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={!selectedProvider.keyConfigured || testing || savingKey}
+                      >
+                        {t("manager:ai.clearKey")}
+                      </Button>
+                    }
+                    title={t("manager:profile.aiKeys.removeConfirmTitle", { label: selectedProvider.label })}
+                    description={t("manager:ai.clearKeyDescription", { label: selectedProvider.label })}
+                    confirmLabel={t("manager:ai.clearKey")}
+                    confirmDisabled={!selectedProvider.keyConfigured || testing || savingKey}
+                    onConfirm={() => clearKey(selectedProvider.id)}
+                  />
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
                     onClick={testProvider}
-                    disabled={testing || savingKey}
+                    disabled={testing || savingKey || testNeedsSave}
+                    aria-describedby={testNeedsSave ? "ai-test-needs-save" : undefined}
                   >
                     {testing ? t("manager:ai.testing") : t("manager:ai.test")}
                   </Button>
+                  {testNeedsSave && (
+                    <p id="ai-test-needs-save" className="basis-full text-sm text-ink-subtle">
+                      {t("manager:ai.testNeedsSave")}
+                    </p>
+                  )}
                 </div>
               </div>
             </>

@@ -111,7 +111,7 @@ export class ClimberReactionController {
     this.holdPose("cheer", CHEER_POSE_HOLD_MS)
   }
 
-  /** Edge trigger: a round landed with zero step progress (Design finding #3). */
+  /** Edge trigger: a round landed without progress or a correct answer (Design finding #3). */
   miss(): void {
     if (this.reducedMotion || this.heldPose === "climb") return
     this.wobbleT = 0

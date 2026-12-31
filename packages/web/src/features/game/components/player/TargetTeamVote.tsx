@@ -215,8 +215,8 @@ export function TargetTeamChips({
  * Opens only while the server holds a target vote for this selection (Props-
  * getrieben, same pattern as WP-941's FlowerPowerupVote). Shows the opposing
  * teams that vote lists; an umbrella-shielded team stays selectable (marked
- * only), while a team the anti-repeat rule blocks is disabled with a visible
- * reason. Closes itself shortly after the server accepted the vote or the time
+ * only), while a team the anti-repeat rule or an active attack blocks is disabled
+ * with a visible reason. Closes itself shortly after the server accepted the vote or the time
  * ran out, on Escape without a vote, and never opens without a selectable team.
  *
  * All state/timing/socket logic lives in {@link useTargetTeamVote} — this

@@ -47,6 +47,7 @@ test.beforeAll(async () => {
           import { boards } from "/src/__tests__/e2e/phone/pin.fixture.tsx"
           import { MicroLesson } from "/src/features/game/phone/answers/MicroLesson"
           import { PinMap } from "/src/features/game/phone/answers/PinMap"
+          import { PinSolution } from "/src/features/game/phone/states/solutions/PinSolution"
           import { useScene } from "/src/features/theme/scene"
 
           const params = new URL(location.href).searchParams
@@ -83,6 +84,14 @@ test.beforeAll(async () => {
               )
             }
             root.render(createElement(ProbeApp))
+          } else if (params.get("mode") === "solution") {
+            const i18n = createInstance()
+            void i18n.init({ lng: "de", initAsync: false, resources: { de: { game: de } } })
+            root.render(createElement(I18nextProvider, { i18n }, createElement(PinSolution, {
+              imageUrl: params.get("img"),
+              hotspots: [{ x: 0.4, y: 0.4, w: 0.1, h: 0.1 }],
+              playerPin: { x: Number(params.get("x")), y: Number(params.get("y")) },
+            })))
           } else if (params.get("mode") === "lesson") {
             const i18n = createInstance()
             void i18n.init({ lng: "de", initAsync: false, resources: { de: { game: de }, fr: { game: fr } } })
@@ -251,6 +260,36 @@ test("legacy frame letterbox tap keeps coordinates without zooming off-screen, a
   expect(pinBox.y + pinBox.height).toBeLessThanOrEqual(mapBox.y + mapBox.height + 1)
   await expect(page.getByTestId("hotspot-pin")).toHaveAttribute("data-pin-edge", "top-left")
 })
+
+for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], [440, 956, 3]]) {
+  test.describe(`map reveal ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor, isMobile: true, hasTouch: true })
+
+    test("keeps the pin visible at the edge with its tip at the submitted position", async ({ page }) => {
+      await serve(page)
+      for (const [x, y] of [[0.5, 0], [0, 0.5], [1, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const params = new URLSearchParams({ mode: "solution", img: svgDataUrl(640, 360), x: String(x), y: String(y) })
+        await page.goto(`${ORIGIN}/?${params}`)
+        const marker = page.getByTestId("drop-pin-reveal-pin")
+        const { frame, tip, head } = await marker.evaluate(svg => {
+          const path = svg.querySelector("path")!
+          const box = path.getBBox()
+          return {
+            frame: svg.parentElement!.getBoundingClientRect().toJSON(),
+            tip: new DOMPoint(box.x + box.width / 2, box.y + box.height).matrixTransform(path.getScreenCTM()!).toJSON(),
+            head: svg.querySelector("circle")!.getBoundingClientRect().toJSON(),
+          }
+        })
+        expect(head.top, `pin at ${x}, ${y}`).toBeGreaterThanOrEqual(frame.top)
+        expect(head.left).toBeGreaterThanOrEqual(frame.left)
+        expect(head.right).toBeLessThanOrEqual(frame.right)
+        expect(head.bottom).toBeLessThanOrEqual(frame.bottom)
+        expect(tip.x).toBeCloseTo(frame.left + x * frame.width, 0)
+        expect(tip.y).toBeCloseTo(frame.top + y * frame.height, 0)
+      }
+    })
+  })
+}
 
 test("micro-lesson under 480px scrolls back to start of new section and blocks double-tap finish", async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 })

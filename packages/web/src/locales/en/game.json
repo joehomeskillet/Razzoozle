@@ -291,6 +291,8 @@
     "noAnswers": "No responses",
     "andMore_one": "and {{count}} more answer",
     "andMore_other": "and {{count}} more answers",
+    "andMoreWords_one": "and {{count}} more word",
+    "andMoreWords_other": "and {{count}} more words",
     "partCorrect": "right",
     "partWrong": "wrong"
   },
@@ -344,7 +346,6 @@
     "denied": "You can’t see the answers here right now. You can still play on your own.",
     "checkAgain": "Check again",
     "badge": "Study",
-    "progress": "Question {{n}} of {{total}}",
     "correctAnswer": "Correct answer",
     "prev": "Previous",
     "next": "Next",
@@ -371,6 +372,7 @@
     "noIdea": "No idea submitted",
     "inputPlaceholder": "Your idea",
     "emptyState": "No ideas submitted yet. Be the first!",
+    "upvoteAria_one": "Support idea “{{text}}” ({{count}} vote)",
     "upvoteAria": "Support idea “{{text}}” ({{count}} votes)"
   },
   "flowerBattlePlayerStatus": {
@@ -394,11 +396,11 @@
       "options": {
         "fertilizer": {
           "name": "Fertilizer",
-          "effect": "Makes your flower grow faster"
+          "effect": "Grows 2 stages right away"
         },
         "sunbeam": {
           "name": "Sunbeam",
-          "effect": "Gives an instant growth boost"
+          "effect": "Next growth: 1 extra stage"
         },
         "umbrella_shield": {
           "name": "Umbrella shield",
@@ -442,7 +444,8 @@
       "tie": "Tie: {{teams}}"
     },
     "eventBubble": {
-      "teamAction": "Team {{teamName}}: {{powerupName}}"
+      "teamAction": "Team {{teamName}}: {{powerupName}}",
+      "teamAttack": "Team {{teamName}}: {{powerupName}} hits {{targetTeamName}}"
     }
   },
   "flowerPowerupEffects": {
@@ -509,9 +512,9 @@
     "thanks": "Thanks for sharing how sure you felt!",
     "noAnswer": "No confidence answer submitted",
     "prompt": "How sure are you?",
-    "high": "100% sure",
-    "medium": "Unsure",
-    "low": "Guessed"
+    "high": "Sure",
+    "medium": "So-so",
+    "low": "Unsure"
   },
   "microLesson": {
     "done": "Study note read",
@@ -553,6 +556,7 @@
     "confirmLogoutHint": "Confirmed answers are saved. You can continue later.",
     "keepPlaying": "Keep answering",
     "retrySending": "Send again",
+    "result_one": "{{count}} of {{total}} correct · {{percent}}%",
     "result": "{{count}} of {{total}} correct · {{percent}}%",
     "remainingAttempt": "{{count}} attempt left",
     "remainingAttempts": "{{count}} attempts left",
@@ -579,6 +583,7 @@
   },
   "phone": {
     "study": {
+      "head": "Study, question {{current}} of {{total}}",
       "done": "Done",
       "noVerdict": "There is no right or wrong answer here."
     },
@@ -738,8 +743,8 @@
       "powerup": {
         "title": "What do you need?",
         "picked": "Chosen: {{name}}",
-        "fertilizer": "Your flower grows faster",
-        "sunbeam": "Your flower grows right away",
+        "fertilizer": "Grows 2 stages right away",
+        "sunbeam": "Next growth: 1 extra stage",
         "umbrella_shield": "Protects you from the next attack",
         "acid_rain": "Slows another team down",
         "locust_swarm": "A team cannot grow for one round",
@@ -762,11 +767,11 @@
         "title": "How sure are you?",
         "high": {
           "name": "Sure",
-          "note": "Climb far if you’re right. Fall far if you’re wrong."
+          "note": "Climb far if you’re right. Fall half as far if you’re wrong."
         },
         "medium": {
           "name": "Somewhat sure",
-          "note": "Climb if you’re right. Fall just as far if you’re wrong."
+          "note": "Climb if you’re right. Fall half as far if you’re wrong."
         },
         "low": {
           "name": "Unsure",
@@ -915,6 +920,7 @@
       "end": "Stop",
       "sendAgain": "Send again",
       "replay": "Play again",
+      "restart": "Start over",
       "youGot": "You got",
       "thanks": "Thanks for",
       "right": "{{correct}} out of {{total}} correct",

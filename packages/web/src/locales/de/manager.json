@@ -29,6 +29,7 @@
   "editor": {
     "unsavedChanges": "Ungespeicherte Änderungen",
     "leaveTitle": "Ungespeicherte Änderungen",
+    "leaveDescription": "Deine ungespeicherten Änderungen gehen beim Verlassen verloren.",
     "discard": "Verwerfen"
   },
   "mediaPicker": {
@@ -102,6 +103,7 @@
       "sampleFile": "Beispieldatei",
       "fixed": "Zeile {{line}} stimmt jetzt",
       "otherFile": "Andere Datei wählen",
+      "discardDescription": "Deine Änderungen an diesem Import gehen verloren.",
       "fix_one": "{{count}} Zeile braucht eine Korrektur",
       "fix_other": "{{count}} Zeilen brauchen eine Korrektur",
       "importCount_one": "{{count}} Frage importieren",
@@ -158,6 +160,7 @@
       "no": "Nein",
       "label": "Lernendentabelle"
     },
+    "playerCount_one": "{{count}} Person",
     "playerCount": "{{count}} Lernende",
     "timeLimitSuffix": "s Zeitlimit",
     "aria": {
@@ -168,6 +171,7 @@
     "slider": {
       "correctAnswer": "Richtige Antwort:",
       "average": "Schnitt der Schätzungen:",
+      "guessSummary_one": "{{count}} Schätzung · {{noAnswer}} ohne Antwort",
       "guessSummary": "{{count}} Schätzungen · {{noAnswer}} ohne Antwort"
     },
     "share": {
@@ -330,7 +334,8 @@
       "count": "1 Verwendung",
       "count_other": "{{count}} Verwendungen",
       "restricted": "Weitere Verwendungen ohne Zugriff: {{count}}",
-      "revision": "Designverlauf"
+      "revision": "Designverlauf",
+      "template": "Vorlage"
     },
     "sheetTitle": "Mediendetails",
     "preview": "Vorschau",
@@ -416,11 +421,13 @@
     "keyCleared": "Schlüssel entfernt",
     "saveKey": "Schlüssel speichern",
     "clearKey": "Schlüssel löschen",
+    "clearKeyDescription": "Der gespeicherte API-Schlüssel für «{{label}}» wird für die ganze Instanz gelöscht und kann nicht wiederhergestellt werden.",
     "kind": {
       "openai-compatible": "OpenAI-kompatibel",
       "anthropic": "Anthropic (Claude)"
     },
     "test": "Verbindung testen",
+    "testNeedsSave": "Speichere deine Änderungen, bevor du die Verbindung testest.",
     "testing": "Teste …",
     "testOk": "Verbindung erfolgreich",
     "testFailed": "Verbindung fehlgeschlagen",
@@ -677,6 +684,7 @@
         }
       },
       "teamsRequiredHint": "Dieser Modus funktioniert am besten mit mindestens zwei Teams.",
+      "skippedQuestions_one": "{{count}} Frage kann in diesem Modus nicht verwendet werden und wird übersprungen",
       "skippedQuestions": "{{count}} Fragen können in diesem Modus nicht verwendet werden und werden übersprungen",
       "lockedHint": "Gesperrt. Ein Admin kann die Spielwelten unter «Spielvorgaben» freigeben."
     }
@@ -690,7 +698,7 @@
     "saved": "Gespeichert",
     "reset": "Auf Standard zurücksetzen",
     "resetDone": "Auf Standard zurückgesetzt",
-    "resetDescription": "Die Schwellenwerte werden auf die Standardwerte gesetzt und ausgeschaltete Trophäen wieder aktiviert. Gespeicherte eigene Namen, Beschreibungen und Bonuspunkte bleiben erhalten. Ungespeicherte Änderungen werden verworfen. Die Änderung wird gespeichert.",
+    "resetDescription": "Schwellenwerte und Beschreibungen werden zurückgesetzt. Ausgeschaltete Trophäen werden wieder aktiviert. Eigene Namen und Bonuspunkte bleiben erhalten. Ungespeicherte Änderungen werden verworfen.",
     "thresholdHint": {
       "lastPercent": "Letzte % des Zeitfensters",
       "maxMs": "Maximale Antwortzeit (s)",
@@ -816,6 +824,8 @@
     "countdownLabel": "Automatischer Countdown"
   },
   "classes": {
+    "selectRow": "Klasse auswählen: {{name}}",
+    "loadFailed": "Klassen konnten nicht geladen werden",
     "create": "Klasse erstellen",
     "createTitle": "Klasse erstellen",
     "createDescription": "Gib einen Namen für die neue Klasse ein.",
@@ -860,10 +870,15 @@
     "filterAll": "Alle",
     "filterActive": "Aktiv",
     "filterInactive": "Deaktiviert",
+    "bulkConfirmTitleActivate_one": "{{count}} Klasse aktivieren?",
     "bulkConfirmTitleActivate": "{{count}} Klassen aktivieren?",
+    "bulkConfirmTitleDeactivate_one": "{{count}} Klasse deaktivieren?",
     "bulkConfirmTitleDeactivate": "{{count}} Klassen deaktivieren?",
+    "bulkConfirmTitleDelete_one": "{{count}} Klasse löschen?",
     "bulkConfirmTitleDelete": "{{count}} Klassen löschen?",
+    "deleteImpactStudents_one": "{{count}} Zuordnung von Lernenden wird entfernt",
     "deleteImpactStudents": "{{count}} Zuordnungen von Lernenden werden entfernt",
+    "deleteImpactLabels_one": "{{count}} Fachzuordnung wird entfernt",
     "deleteImpactLabels": "{{count}} Fachzuordnungen werden entfernt",
     "deleteKeepNote": "Konten der Lernenden und Ergebnisse bleiben erhalten.",
     "activate": "Aktivieren",
@@ -923,8 +938,11 @@
     "cannot_deactivate_self": "Dein Konto kann nicht deaktiviert werden",
     "cannot_copy_self": "Du kannst dein eigenes Konto nicht kopieren",
     "copyUser": "Konto kopieren",
+    "bulkConfirmTitleActivate_one": "{{count}} Benutzer aktivieren?",
     "bulkConfirmTitleActivate": "{{count}} Benutzer aktivieren?",
+    "bulkConfirmTitleDeactivate_one": "{{count}} Benutzer deaktivieren?",
     "bulkConfirmTitleDeactivate": "{{count}} Benutzer deaktivieren?",
+    "bulkConfirmTitleDelete_one": "{{count}} Benutzer löschen?",
     "bulkConfirmTitleDelete": "{{count}} Benutzer löschen?",
     "bulkFailed": "Massenaktion fehlgeschlagen",
     "noMatchesHeadline": "Keine Treffer",
@@ -974,6 +992,7 @@
     }
   },
   "schueler": {
+    "selectRow": "Lernende auswählen: {{name}}",
     "title": "Lernendenverwaltung",
     "empty": "Noch keine Lernenden erfasst",
     "emptyHint": "Lege die erste Person mit «Person anlegen» an.",
@@ -1023,8 +1042,11 @@
     "filterAll": "Alle",
     "filterActive": "Aktiv",
     "filterInactive": "Deaktiviert",
+    "bulkConfirmTitleActivate_one": "{{count}} Person aktivieren?",
     "bulkConfirmTitleActivate": "{{count}} Lernende aktivieren?",
+    "bulkConfirmTitleDeactivate_one": "{{count}} Person deaktivieren?",
     "bulkConfirmTitleDeactivate": "{{count}} Lernende deaktivieren?",
+    "bulkConfirmTitleDelete_one": "{{count}} Person löschen?",
     "bulkConfirmTitleDelete": "{{count}} Lernende löschen?",
     "deleteImpactNote": "Alle Klassenzuordnungen, Auftragszugänge und Auftragsversuche werden gelöscht. Spielresultate bleiben unter dem bisherigen Namen erhalten.",
     "assignDialogTitle": "Klasse zuordnen",
@@ -1134,6 +1156,7 @@
     }
   },
   "bulk": {
+    "selected_one": "{{count}} ausgewählt",
     "selected": "{{count}} ausgewählt",
     "selectAll": "Alle auswählen",
     "selectVisible": "Alle sichtbaren",
@@ -1143,9 +1166,13 @@
     "activate": "Aktivieren",
     "deactivate": "Deaktivieren",
     "deleteSelected": "Löschen",
+    "andNMore_one": "und {{count}} weiterer Eintrag",
     "andNMore": "und {{count}} weitere",
+    "resultSucceeded_one": "{{count}} erfolgreich",
     "resultSucceeded": "{{count}} erfolgreich",
+    "resultSkipped_one": "{{count}} übersprungen",
     "resultSkipped": "{{count}} übersprungen",
+    "resultFailed_one": "{{count}} fehlgeschlagen",
     "resultFailed": "{{count}} fehlgeschlagen",
     "resultCompleted": "Abgeschlossen"
   },
@@ -1226,7 +1253,8 @@
   "assignments": {
     "createTitle": "Als Auftrag austeilen",
     "quiz": "Quiz",
-    "quizQuestionCount": "{{quiz}} · {{count}} Fragen",
+    "quizQuestionCount_one": "{{quiz}} · {{count}} Frage",
+    "quizQuestionCount_other": "{{quiz}} · {{count}} Fragen",
     "unscoredQuestions": "{{count}} Fragen ohne Bewertung zählen nicht zur Punktzahl.",
     "unscoredQuestion": "{{count}} Frage ohne Bewertung zählt nicht zur Punktzahl.",
     "noScoredQuestions": "Dieses Quiz hat keine bewerteten Fragen. Der Auftrag läuft ohne Punktzahl.",
@@ -1267,6 +1295,7 @@
     "unavailable": "Nicht verfügbar",
     "unavailableHint": "Die Klasse ist deaktiviert oder gelöscht.",
     "deadlineWas": "Frist war {{date}}",
+    "submittedCount_one": "{{count}} von {{total}} abgegeben",
     "submittedCount": "{{count}} von {{total}} abgegeben",
     "share": "Austeilen",
     "edit": "Auftrag ändern",
@@ -1289,7 +1318,9 @@
     "unlock": "Entsperren",
     "unlocked": "Anmeldung wieder möglich",
     "notInClass": "nicht mehr in der Klasse",
+    "correctCount_one": "{{count}} von {{total}} richtig",
     "correctCount": "{{count}} von {{total}} richtig",
+    "answeredCount_one": "{{count}} beantwortet",
     "answeredCount": "{{count}} beantwortet",
     "attemptNumber": "Versuch {{number}}",
     "endedByDeadline": "zur Frist beendet",
@@ -1316,6 +1347,7 @@
     "csvPercent": "Prozent",
     "csvSubmittedAt": "Abgegeben am",
     "csvQuestion": "F{{number}}",
+    "attemptDetails_one": "Versuch {{number}} · {{date}} · {{count}} von {{total}} richtig · {{percent}} %",
     "attemptDetails": "Versuch {{number}} · {{date}} · {{count}} von {{total}} richtig · {{percent}} %",
     "attemptDetailsUnscored": "Versuch {{number}} · {{date}} · Abgegeben",
     "actions": "Auftragsaktionen"
@@ -1454,7 +1486,7 @@
     "from": "Ab",
     "reset": "Alle auf Standard",
     "resetTitle": "Alle Trophäen zurücksetzen?",
-    "resetText": "Schwellen gehen auf den Anfang zurück, ausgeschaltete Trophäen sind wieder aktiv. Eigene Namen, Beschreibungen und Bonuspunkte bleiben."
+    "resetText": "Schwellenwerte und Beschreibungen werden zurückgesetzt. Ausgeschaltete Trophäen werden wieder aktiviert. Eigene Namen und Bonuspunkte bleiben erhalten."
   },
   "design": {
     "logo": "Logo",

@@ -39,6 +39,7 @@
     "submitNetworkMessage": "Deine Abgabe ist nicht angekommen. Prüfe deine Verbindung und versuche es noch einmal.",
     "submitRetry": "Erneut senden",
     "checkAnswerNetwork": "Die Antwort konnte nicht geprüft werden.",
+    "quizChanged": "Dieses Quiz wurde inzwischen geändert, deshalb geht es hier nicht weiter.",
     "submitDiscard": "Abgabe verwerfen",
     "submitDiscardConfirmTitle": "Abgabe verwerfen?",
     "submitDiscardConfirmMessage": "Die gespeicherte Abgabe auf diesem Gerät geht verloren.",
@@ -292,7 +293,16 @@
     "userKeysUnavailable": "Eigene KI-Schlüssel sind auf dieser Instanz nicht eingerichtet.",
     "userKeyOperationFailed": "Deine KI-Schlüssel konnten nicht verarbeitet werden. Bitte versuche es erneut.",
     "invalidUserKeyProvider": "Wähle einen gültigen KI-Anbieter.",
-    "invalidUserKey": "Gib einen API-Schlüssel mit 1 bis 400 Zeichen ein."
+    "invalidUserKey": "Gib einen API-Schlüssel mit 1 bis 400 Zeichen ein.",
+    "invalidRequest": "Die Anfrage an die KI war ungültig. Lade die Seite neu.",
+    "topicLength": "Das Thema muss 1 bis 200 Zeichen lang sein.",
+    "questionLength": "Die Frage muss 1 bis 1000 Zeichen lang sein.",
+    "answerLength": "Die richtige Antwort muss 1 bis 200 Zeichen lang sein.",
+    "providerLabel": "Der Name des Anbieters muss 1 bis 60 Zeichen lang sein.",
+    "providerModel": "Der Modellname muss 1 bis 120 Zeichen lang sein.",
+    "providerUrl": "Die Basis-URL muss mit http:// oder https:// beginnen.",
+    "providerTemperature": "Die Temperatur muss zwischen 0 und 2 liegen.",
+    "providerWorkflow": "Der Workflow darf höchstens 300 Zeichen lang sein."
   },
   "back": "Zurück zur Startseite",
   "connection": {
@@ -338,6 +348,7 @@
     "hasAssignments": "Dieses Quiz hat Aufträge. Lösche zuerst die Aufträge unter Ergebnisse › Aufträge.",
     "assignment_open": "Dieses Quiz ist gerade als Auftrag ausgeteilt.",
     "invalid": "Das hat nicht geklappt. Prüfe Namen und PIN.",
+    "locked_one": "Zu viele Versuche. Warte {{seconds}} Sekunde oder frag deine Lehrperson.",
     "locked": "Zu viele Versuche. Warte {{seconds}} Sekunden oder frag deine Lehrperson.",
     "unavailable": "Dieser Auftrag ist zurzeit nicht verfügbar. Frag deine Lehrperson.",
     "emptyRoster": "In dieser Klasse ist noch niemand eingetragen.",

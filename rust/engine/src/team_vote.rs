@@ -301,6 +301,7 @@ mod tests {
                 answer_text: None,
             },
             response_time_ms: 100,
+            time_adjustment_secs: 0,
             opaque_item_ids: false,
         }
     }

@@ -15,7 +15,10 @@ import type { AISettingsPublic } from "@razzoozle/common/types/ai"
 
 import ConfigAI from "./ConfigAI"
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useBlocker: () => ({ status: "idle" }),
+}))
 
 const state = vi.hoisted(() => ({
   emit: vi.fn(),
@@ -208,6 +211,31 @@ describe("ConfigAI — Save button in action footer", () => {
     expect(html).not.toContain("<h3")
     // The sunken SubGroup box; the footer tooltip uses the same surface.
     expect(html).not.toContain("bg-surface-2 p-3")
+  })
+
+  it.each([
+    ["http://localhost:11434/v1", true],
+    ["http://127.0.0.1:11434/v1", true],
+    ["http://host.docker.internal:11434/v1", true],
+    ["http://192.168.1.10/v1", false],
+    ["http://model.local/v1", false],
+    ["https://localhost@provider.invalid/v1", false],
+    ["https://provider.invalid/v1", false],
+  ])("uses the server's local host rule for the privacy notice: %s", (baseUrl, local) => {
+    state.initialSettings = {
+      ...baseSettings,
+      text: {
+        activeProvider: "local",
+        providers: [{ ...baseSettings.text.providers[0], id: "local", baseUrl }],
+      },
+    }
+    const html = renderToStaticMarkup(<ConfigAI />)
+    if (local) {
+      expect(html).toContain("Deine Eingaben verlassen den Server nicht.")
+    } else {
+      expect(html).toContain("an einen externen Dienst.")
+      expect(html).not.toContain("Deine Eingaben verlassen den Server nicht.")
+    }
   })
 
   it("avoids duplicate provider headings and duplicate quiz count numbers", () => {

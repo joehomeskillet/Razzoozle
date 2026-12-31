@@ -1,6 +1,6 @@
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
-import { cleanup, findAll, perform, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { cleanup, find, findAll, perform, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { createInstance } from "i18next"
 import { act, StrictMode } from "react"
 import { I18nextProvider } from "react-i18next"
@@ -187,7 +187,27 @@ it("describes the drop-pin solution as a marked area", () => {
   expect(pin.text).toContain("Die Lösung liegt im markierten Bereich")
   expect(pin.text).toContain("Der Pin ist deine Antwort.")
   perform(() => usePhoneGame.setState({ own: null }))
-  expect(show(result({ dropPin })).text).not.toContain("Der Pin ist deine Antwort.")
+  expect(show(result({ dropPin })).text).toContain("Der Pin ist deine Antwort.")
+  expect(show(result({ dropPin: { ...dropPin, hotspots: [] } })).text).toContain("Der Pin ist deine Antwort.")
+  expect(show({ ...missed, dropPin }).text).not.toContain("Der Pin ist deine Antwort.")
+  expect(show(result({ dropPin: { ...dropPin, playerPin: undefined } })).text)
+    .not.toContain("Der Pin ist deine Antwort.")
+})
+
+it("replaces the drop-pin solution hints when the map fails", async () => {
+  const playerPin = { x: 0.7, y: 0.7 }
+  const dropPin = { imageUrl: "/missing-map.png", hotspots: [{ x: 0.4, y: 0.4, w: 0.1, h: 0.1 }], playerPin }
+  own({ type: "drop-pin" }, playerPin)
+  const data = result({ dropPin })
+  expect(show(data).text).toContain(de.phone.result.pinArea)
+  perform(() => find(p => p.src === dropPin.imageUrl).onError?.())
+  const failed = show(data).text
+  expect(failed).toContain(de.dropPin.imageFailed)
+  expect(failed).not.toContain(de.phone.result.pinArea)
+  expect(failed).not.toContain(de.phone.result.spokenPin)
+  expect(failed).not.toContain(de.phone.result.yourPin)
+  expect(show(result({ dropPin: { ...dropPin, imageUrl: "/map.png" } })).text).toContain(de.phone.result.pinArea)
+  await act(async () => {})
 })
 
 it.each([

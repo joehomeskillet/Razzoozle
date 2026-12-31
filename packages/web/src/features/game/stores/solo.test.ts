@@ -7,8 +7,8 @@ import { playerNameScalarLength } from "@razzoozle/common/validators/storedName"
 import { soloScoreSubmitValidator } from "@razzoozle/common/validators/solo"
 import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { afterEach, describe, expect, it, vi } from "vitest"
-import { SOLO_CHECK_ANSWER_TIMEOUT_MS, SOLO_SCORE_TIMEOUT_MS, useSoloStore } from "./solo"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { SOLO_CHECK_ANSWER_TIMEOUT_MS, SOLO_LOAD_TIMEOUT_MS, SOLO_SCORE_TIMEOUT_MS, useSoloStore } from "./solo"
 
 function makeQuestion(text: string): SoloQuestion {
   return {
@@ -504,7 +504,7 @@ describe("useSoloStore pending score", () => {
     async (playerName) => {
       const fetchMock = vi.fn()
       const { storage, store: played } = await playToFinish(fetchMock)
-      const slot = "razzoozle_solo_progress"
+      const slot = "razzoozle_solo_progress:ranked:quiz-a"
       storage.set(slot, JSON.stringify({ ...JSON.parse(storage.get(slot)!), playerName }))
       played.getState().reset()
 
@@ -603,7 +603,7 @@ describe("useSoloStore pending score", () => {
     await practice.getState().submitAnswer("quiz-a", { answerId: 1 })
     if (phase === "finished") practice.getState().nextQuestion()
     expect(practice.getState().phase).toBe(phase)
-    expect(JSON.parse(storage.get("razzoozle_solo_progress:practice")!)).toMatchObject({ mode: "practice" })
+    expect(JSON.parse(storage.get("razzoozle_solo_progress:practice:quiz-a")!)).toMatchObject({ mode: "practice" })
 
     const ranked = await reload()
     expect(ranked.getState().resumePendingScore("quiz-a")).toBe(false)
@@ -618,9 +618,10 @@ describe("useSoloStore pending score", () => {
   it("does not auto-submit a legacy finished free-play snapshot with no mode", async () => {
     const fetchMock = vi.fn()
     const { storage } = await playToFinish(fetchMock)
-    const key = "razzoozle_solo_progress"
+    const key = "razzoozle_solo_progress:ranked:quiz-a"
     const { mode: _mode, ...legacy } = JSON.parse(storage.get(key)!)
-    storage.set(key, JSON.stringify(legacy))
+    storage.delete(key)
+    storage.set("razzoozle_solo_progress", JSON.stringify(legacy))
 
     expect((await reload()).getState().resumePendingScore("quiz-a")).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
@@ -629,8 +630,10 @@ describe("useSoloStore pending score", () => {
   it.each(["question", "finished"])("never turns an assignment run of 8.x (%s) into free play", async (phase) => {
     const fetchMock = vi.fn()
     const { storage } = await playToFinish(fetchMock)
+    const key = "razzoozle_solo_progress:ranked:quiz-a"
     const slot = "razzoozle_solo_progress"
-    storage.set(slot, JSON.stringify({ ...JSON.parse(storage.get(slot)!), phase, assignmentId: "assign-1" }))
+    storage.set(slot, JSON.stringify({ ...JSON.parse(storage.get(key)!), phase, assignmentId: "assign-1" }))
+    storage.delete(key)
 
     const store = await reload()
     expect(store.getState().resumePendingScore("quiz-a")).toBe(false)
@@ -638,7 +641,9 @@ describe("useSoloStore pending score", () => {
     await store.getState().loadQuiz("quiz-a")
     expect(store.getState()).toMatchObject({ phase: "name", playerName: "", answers: [] })
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/quizz/quiz-a/solo"])
-    expect(JSON.parse(storage.get(slot)!)).not.toHaveProperty("assignmentId")
+    store.getState().startGame()
+    expect([...storage.keys()]).toEqual([key])
+    expect(JSON.parse(storage.get(key)!)).not.toHaveProperty("assignmentId")
   })
 
   describe("after the score has landed", () => {
@@ -918,6 +923,43 @@ describe("useSoloStore.loadQuiz stale-response guards", () => {
     await loadPromise
 
     expect(useSoloStore.getState().error).toBeNull()
+  })
+
+  it.each([
+    ["ranked", "no reply"], ["practice", "no reply"], ["ranked", "half a reply"], ["practice", "half a reply"],
+  ] as const)("ends a %s load with %s and keeps the next try clean", async (mode, stage) => {
+    vi.useFakeTimers()
+    const late = createDeferred<unknown>()
+    const quiz = (subject: string) => ({ subject, questions: [makeQuestion("Q1")] })
+    const next = createDeferred<Response>()
+    vi.stubGlobal("fetch", vi.fn()
+      .mockImplementationOnce((_url: string, init?: RequestInit) => {
+        // Like a browser: the signal ends the request as well as the reading of its body.
+        const hung = new Promise((resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")))
+          void late.promise.then(resolve)
+        })
+        return stage === "no reply" ? hung.then((body) => Response.json(body)) : Promise.resolve({ ok: true, json: () => hung })
+      })
+      .mockReturnValueOnce(next.promise))
+    const store = useSoloStore.getState
+
+    const loading = store().loadQuiz("quiz-a", undefined, mode)
+    await vi.advanceTimersByTimeAsync(SOLO_LOAD_TIMEOUT_MS - 1)
+    expect(store()).toMatchObject({ phase: "loading", error: null })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(store()).toMatchObject({ phase: "idle", error: "errors:game.networkError" })
+    await loading
+
+    const again = store().loadQuiz("quiz-a", undefined, mode)
+    late.resolve(quiz("Late"))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store()).toMatchObject({ phase: "loading", error: null })
+    next.resolve(Response.json(quiz("Next")))
+    await again
+    // The time limit ends with the reply.
+    await vi.advanceTimersByTimeAsync(SOLO_LOAD_TIMEOUT_MS)
+    expect(store()).toMatchObject({ phase: "name", subject: "Next", error: null, mode })
   })
 })
 
@@ -1201,6 +1243,18 @@ describe("useSoloStore.submitAnswer check-answer transport failures", () => {
     })
   })
 
+  it("names the reason when the question is no longer in the quiz", async () => {
+    const { status, body } = examples.checkAnswer.errors.find(({ code }) => code === "invalid_question_index")!
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { status })))
+    armStreak()
+
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })).toBe("ignored")
+    expect(useSoloStore.getState()).toMatchObject({
+      phase: "answering", currentIndex: 0, streak: 4, totalPoints: 100, answers: [], lastResult: null,
+      error: "errors:game.quizChanged",
+    })
+  })
+
   it("aborts check-answer after 5s and does not score it", async () => {
     vi.useFakeTimers()
     let signal: AbortSignal | undefined
@@ -1402,6 +1456,7 @@ describe("useSoloStore.loadQuiz sessionStorage resume", () => {
   it.each([
     { correct: true, points: 750, achievements: ["sharpshooter"] },
     { correct: false, points: 0, correctAnswer: "A" },
+    { correct: false, points: 0, partial: true, correctAnswer: "A" },
   ])("restores lastResult and lastAchievements when resuming phase=result after a reload (correct=$correct)", async (result) => {
     const { sessionStorage } = stubSessionStorage()
     const fetchMock = vi
@@ -1424,12 +1479,13 @@ describe("useSoloStore.loadQuiz sessionStorage resume", () => {
     await useSoloStore.getState().submitAnswer("quiz-resume", { answerId: result.correct ? 0 : 1 })
 
     expect(useSoloStore.getState().phase).toBe("result")
-    const savedRaw = sessionStorage.getItem("razzoozle_solo_progress")
+    const key = "razzoozle_solo_progress:ranked:quiz-resume"
+    const savedRaw = sessionStorage.getItem(key)
     expect(savedRaw).not.toBeNull()
 
     // Simulate full page reload: clear in-memory store, restore sessionStorage snapshot, re-run loadQuiz.
     useSoloStore.getState().reset()
-    sessionStorage.setItem("razzoozle_solo_progress", savedRaw!)
+    sessionStorage.setItem(key, savedRaw!)
 
     await useSoloStore.getState().loadQuiz("quiz-resume")
 
@@ -1466,6 +1522,207 @@ describe("useSoloStore.loadQuiz sessionStorage resume", () => {
 
     expect(useSoloStore.getState().phase).toBe("question")
     expect(useSoloStore.getState().lastResult).toBeNull()
+  })
+})
+
+describe("useSoloStore with several quizzes in one tab", () => {
+  /** Lists its keys and refuses what does not fit, like a browser. */
+  function stubStorage() {
+    const storage = new Map<string, string>()
+    const limit = { room: Infinity }
+    const size = () => [...storage].reduce((sum, [key, value]) => sum + key.length + value.length, 0)
+    vi.stubGlobal("window", {
+      sessionStorage: {
+        get length() { return storage.size },
+        key: (index: number) => [...storage.keys()][index] ?? null,
+        getItem: (key: string) => storage.get(key) ?? null,
+        removeItem: (key: string) => storage.delete(key),
+        setItem: (key: string, value: string) => {
+          const old = storage.has(key) ? key.length + storage.get(key)!.length : 0
+          if (size() - old + key.length + value.length > limit.room) throw new DOMException("full", "QuotaExceededError")
+          storage.set(key, value)
+        },
+      },
+    })
+    return { storage, limit, size }
+  }
+
+  const store = useSoloStore.getState
+  const runs = (storage: Map<string, string>) =>
+    [...storage.keys()].filter((key) => key.startsWith("razzoozle_solo_progress"))
+
+  function stubServer(question = "Q") {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith("/check-answer")) return Response.json({ correct: true, points: 1000 })
+      if (!url.endsWith("/solo")) throw new Error("offline")
+      return Response.json({ subject: url.split("/")[3], questions: [makeQuestion(question), makeQuestion("Q2")] })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    return fetchMock
+  }
+
+  /** Answers the first question and leaves the page on the second one. */
+  async function play(quiz: string, mode: "ranked" | "practice" = "ranked") {
+    vi.advanceTimersByTime(1000)
+    await store().loadQuiz(quiz, undefined, mode)
+    store().setPlayerName(`Player of ${quiz}`)
+    store().startGame()
+    expect(await store().submitAnswer(quiz, { answerId: 0 })).toBe("scored")
+    store().nextQuestion()
+    expect(store()).toMatchObject({ phase: "question", currentIndex: 1 })
+    store().reset({ keepProgress: true })
+  }
+
+  async function expectRun(quiz: string, kept: boolean, mode: "ranked" | "practice" = "ranked") {
+    await store().loadQuiz(quiz, undefined, mode)
+    expect(store()).toMatchObject(kept
+      ? { quizzId: quiz, subject: quiz, mode, phase: "question", currentIndex: 1, totalPoints: 1000, playerName: `Player of ${quiz}` }
+      : { quizzId: quiz, phase: "name", currentIndex: 0, totalPoints: 0, answers: [] })
+    store().reset({ keepProgress: true })
+  }
+
+  beforeEach(() => { vi.useFakeTimers() })
+
+  it.each(["ranked", "practice"] as const)("keeps the %s run of a quiz while another one is played", async (mode) => {
+    const { storage } = stubStorage()
+    stubServer()
+    await play("quiz-a", mode)
+    await play("quiz-b", mode)
+    await expectRun("quiz-a", true, mode)
+    await expectRun("quiz-b", true, mode)
+
+    // A run that is over goes, and only that one.
+    await store().loadQuiz("quiz-b", undefined, mode)
+    store().reset()
+    expect(runs(storage)).toHaveLength(1)
+    await expectRun("quiz-b", false, mode)
+    await expectRun("quiz-a", true, mode)
+  })
+
+  it.each([
+    ["ranked", "razzoozle_solo_progress"],
+    ["practice", "razzoozle_solo_progress:practice"],
+    ["practice", "razzoozle_solo_progress"],
+  ] as const)("reads a %s run that an older release stored under %s", async (mode, slot) => {
+    const { storage } = stubStorage()
+    stubServer()
+    storage.set(slot, JSON.stringify({
+      quizzId: "quiz-a", mode, submissionId: "run-1", subject: "quiz-a", questions: [makeQuestion("Q"), makeQuestion("Q2")],
+      currentIndex: 1, phase: "question", playerName: "Player of quiz-a", totalPoints: 1000, streak: 1,
+      answers: [{ questionIndex: 0, correct: true, points: 1000, achievements: [], answerId: 0 }],
+    }))
+    await play("quiz-b", mode)
+    await expectRun("quiz-a", true, mode)
+
+    // There is one copy, so nothing comes back after the end.
+    await store().loadQuiz("quiz-a", undefined, mode)
+    store().beginAnswering()
+    store().reset()
+    await expectRun("quiz-a", false, mode)
+    await expectRun("quiz-b", true, mode)
+  })
+
+  it("keeps a limited number of runs and lets the oldest go", async () => {
+    const { storage } = stubStorage()
+    stubServer()
+    for (let quiz = 0; quiz < 30; quiz += 1) await play(`quiz-${quiz}`, quiz % 2 ? "practice" : "ranked")
+    expect(runs(storage)).toHaveLength(10)
+    await expectRun("quiz-29", true, "practice")
+    await expectRun("quiz-20", true)
+    await expectRun("quiz-18", false)
+  })
+
+  it("keeps a run when many quizzes are only opened", async () => {
+    stubStorage()
+    stubServer()
+    await play("quiz-a")
+    for (let quiz = 0; quiz < 30; quiz += 1) await expectRun(`quiz-${quiz}`, false)
+    await expectRun("quiz-a", true)
+  })
+
+  it("makes room for the current run when the storage is full", async () => {
+    const { limit, size } = stubStorage()
+    stubServer()
+    await play("quiz-a")
+    await play("quiz-b")
+    limit.room = size() + 100
+    await play("quiz-c")
+    await expectRun("quiz-c", true)
+    await expectRun("quiz-b", true)
+    await expectRun("quiz-a", false)
+  })
+
+  it("plays on without a copy when nothing makes enough room", async () => {
+    const { limit, size } = stubStorage()
+    stubServer()
+    await play("quiz-a")
+    await play("quiz-b")
+    limit.room = size() + 100
+    stubServer("Long ".repeat(1000))
+    await play("quiz-c")
+    await expectRun("quiz-c", false)
+    stubServer()
+    await expectRun("quiz-a", true)
+    await expectRun("quiz-b", true)
+  })
+
+  it("keeps all runs at the limit when the next one does not fit in any case", async () => {
+    const { storage, limit, size } = stubStorage()
+    stubServer()
+    for (let quiz = 0; quiz < 10; quiz += 1) await play(`quiz-${quiz}`)
+    limit.room = size() + 100
+    const before = new Map(storage)
+    stubServer("Long ".repeat(5000))
+    await play("quiz-long")
+    expect(new Map([...storage].sort())).toEqual(new Map([...before].sort()))
+    stubServer()
+    await expectRun("quiz-0", true)
+  })
+
+  it("never drops a score that is not sent yet", async () => {
+    const { storage, limit, size } = stubStorage()
+    stubServer()
+    await play("quiz-a")
+    await store().loadQuiz("quiz-a")
+    await store().submitAnswer("quiz-a", { answerId: 0 })
+    store().nextQuestion()
+    // No room for the list of unsent scores: the run itself is the only copy.
+    limit.room = size() + 50
+    await store().finishGame("quiz-a")
+    expect(store()).toMatchObject({ phase: "finished", submitError: { kind: "network" } })
+    expect([...storage.keys()].filter((key) => key.includes("pending"))).toEqual([])
+    store().reset()
+
+    limit.room = Infinity
+    for (let quiz = 0; quiz < 15; quiz += 1) await play(`quiz-${quiz}`)
+    expect(store().resumePendingScore("quiz-a")).toBe(true)
+    expect(store()).toMatchObject({ phase: "finished", totalPoints: 2000, playerName: "Player of quiz-a" })
+  })
+})
+
+describe("useSoloStore questions that do not count", () => {
+  it("leaves the streak alone, like the live game", async () => {
+    const replies = [
+      { correct: true, points: 1000 },
+      { correct: true, points: 1000 },
+      { correct: true, points: 0, practice: true },
+      { correct: false, points: 0, practice: true },
+      { correct: false, points: 0, poll: true },
+      { correct: true, points: 1000 },
+      { correct: true, points: 0, practice: true },
+    ]
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(replies[useSoloStore.getState().currentIndex])))
+    useSoloStore.setState({ quizzId: "quiz", questions: replies.map((_, index) => makeQuestion(String(index))) })
+    const seen: unknown[] = []
+    for (let index = 0; index < replies.length; index += 1) {
+      useSoloStore.setState({ currentIndex: index, phase: "answering" })
+      await useSoloStore.getState().submitAnswer("quiz", { answerId: 0 })
+      const { streak, lastAchievements } = useSoloStore.getState()
+      seen.push([streak, lastAchievements])
+    }
+    expect(seen).toEqual([[1, []], [2, []], [2, []], [2, []], [2, []], [3, ["streak_3"]], [3, []]])
+    expect(useSoloStore.getState().answers.map(({ practice }) => practice === true))
+      .toEqual(replies.map(({ practice }) => practice === true))
   })
 })
 

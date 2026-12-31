@@ -26,6 +26,8 @@ export type QuestionWithId = Question & {
   sequencingDraft?: string
   /** Typed sentence whose chunks are not updated yet, excluded from the saved quiz. */
   sentenceDraft?: string
+  /** Non-empty chunks before the first manual edit while a sentence draft is open. */
+  sentenceDraftChunks?: string[]
   /** Typed link awaiting a media type, excluded from the saved quiz. */
   mediaUrlDraft?: string
 }

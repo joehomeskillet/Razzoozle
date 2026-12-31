@@ -116,10 +116,13 @@ test.beforeAll(async () => {
     },
   })
   if (!("output" in bundle)) throw new Error("Expected one bundle")
-  for (const file of bundle.output) {
-    if (file.type === "chunk") fixture.js += file.code
-    else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
-  }
+  const scripts = bundle.output.filter(file => file.type === "chunk")
+  if (scripts.length !== 1) throw new Error("Expected one scene fixture script")
+  // Playwright can run beforeAll again in a reused worker.
+  fixture.js = scripts[0]!.code
+  fixture.css = bundle.output.flatMap(file =>
+    file.type === "asset" && file.fileName.endsWith(".css") ? [String(file.source)] : [],
+  ).join("")
 })
 
 const LONG = "Alexandrine Wüthrich-Montgomery"
@@ -608,6 +611,50 @@ for (const reason of ["image error", "no WebGL"] as const) {
   })
 }
 
+test("deep sea without WebGL shows whole readable rows and counts the rest", async ({ page }) => {
+  await page.setViewportSize(sizes[1])
+  await open(page)
+  await page.evaluate(() => Object.assign(window, { noWebGL: true }))
+  const fallback = page.getByTestId("deep-sea-static-fallback")
+  const list = fallback.getByTestId("deep-sea-standings")
+  const rows = list.locator("li")
+  await render(page, { data: field(0, () => 0), beamer: true, lang: "de" })
+  await expect(fallback).toBeVisible()
+  await expect(rows).toHaveCount(0)
+  for (const count of [20, 40]) {
+    await render(page, { data: field(count, i => 0.8 - i * 0.01), beamer: true, lang: "de" })
+    await expect(rows.first()).toContainText("1.")
+    await expect.poll(() => rows.first().locator("span").evaluateAll(parts =>
+      Math.min(...parts.map(part => parseFloat(getComputedStyle(part).fontSize))),
+    )).toBeGreaterThanOrEqual(26)
+    await expect.poll(() => rows.count()).toBeGreaterThan(1)
+    await expect.poll(() => rows.count()).toBeLessThan(count)
+    const shown = await rows.count()
+    const hint = fallback.getByText(`und ${count - shown} weitere`)
+    await expect(hint).toBeVisible()
+    const last = (await rows.last().boundingBox())!
+    const bounds = (await list.boundingBox())!
+    const note = (await hint.boundingBox())!
+    expect(last.y + last.height).toBeLessThanOrEqual(note.y)
+    expect(note.y + note.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(sizes[1].height)
+  }
+})
+
+test("pyramid and garden keep audience text readable without WebGL", async ({ page }) => {
+  await page.setViewportSize(sizes[1])
+  await open(page)
+  await page.evaluate(() => Object.assign(window, { noWebGL: true }))
+  await render(page, { data: pyramid([9, 7, 5, 3]), beamer: true, lang: "de" })
+  const pyramidName = page.getByTestId("pyramid-static-fallback").locator("li span").first()
+  await expect(pyramidName).toBeVisible()
+  expect(await pyramidName.evaluate(name => parseFloat(getComputedStyle(name).fontSize))).toBeGreaterThanOrEqual(26)
+  await render(page, { data: garden(), beamer: true, lang: "de" })
+  const gardenName = page.getByTestId("garden-static-fallback").getByTestId("plant-team-card").first().locator("span[title]")
+  await expect(gardenName).toBeVisible()
+  expect(await gardenName.evaluate(name => parseFloat(getComputedStyle(name).fontSize))).toBeGreaterThanOrEqual(26)
+})
+
 test("world finales use a plain heading with no decorative image", async ({ page }) => {
   for (const size of [sizes[1], sizes[2]]) {
     for (const mode of ["deepSeaEscape", "pyramidClimb", "flowerBattle"]) {
@@ -880,12 +927,11 @@ for (const size of [sizes[1], sizes[2], ratios[1]]) {
       await page.evaluate(() => (window as unknown as { receive: (event: string, payload: object) => void }).receive(
         "game:flowerBattle:powerupApplied", { gameId: "game-1", sourceTeamId: "green", optionId: "acid_rain", targetTeamId: "blue", applied: {} }))
       await page.waitForTimeout(400)
-      // AnimatePresence keeps the previous language's message mounted during its exit.
       await expect(page.getByTestId("flower-event-bubble-card")).toHaveCount(1)
       const panels = await expectGarden(page)
       await shoot(page, `${beamer ? "" : "host-"}garden-${lang}-${"activeWeather" in state.season ? "regen" : "klar"}`)
       const text = (label: string) => panels.find(panel => panel.label === label)?.text.replace(/\s/g, " ")
-      expect(text("flower-event-bubble-card")).toBe(lang === "de" ? "Team Wolf: Saurer Regen" : "Équipe Loup : Pluie acide")
+      expect(text("flower-event-bubble-card")).toBe(lang === "de" ? "Team Wolf: Saurer Regen trifft Adler" : "Équipe Loup : Pluie acide contre Aigle")
       expect(text("plant-team-card")).toContain(lang === "de" ? "Kein Wachstum diese Runde" : "Pas de croissance ce tour")
       if (lang === "de") expect(text("hud-phase-indicator")).toBe("Frage5 von 12")
       // The meadow stays green in winter, so only weather names the season.
@@ -957,8 +1003,37 @@ for (const [size, beamer] of [[sizes[1], true], [sizes[1], false], [sizes[2], tr
       "game:flowerBattle:powerupApplied", { gameId: "game-1", sourceTeamId: "green", optionId: "acid_rain", targetTeamId: "blue", applied: {} }))
     await page.waitForTimeout(400)
     const panels = await expectGardenPanels(page)
-    expect(panels.find(({ label }) => label === "flower-event-bubble-card")?.text).toBe("Team Wolf: Saurer Regen")
+    expect(panels.find(({ label }) => label === "flower-event-bubble-card")?.text).toBe("Team Wolf: Saurer Regen trifft Adler")
     await shoot(page, `${beamer ? "" : "host-"}garden-lost`)
+  })
+}
+
+for (const noWebGL of [false, true]) {
+  test(`simultaneous garden power-ups show in order (WebGL unavailable: ${noWebGL})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await open(page)
+    await page.evaluate(noWebGL => Object.assign(window, { noWebGL }), noWebGL)
+    await render(page, { data: garden(), beamer: true, lang: "de" })
+    const stage = page.getByTestId(noWebGL ? "garden-static-fallback" : "garden-battle-canvas-host")
+    await (noWebGL ? stage : page.locator('[data-ready="true"] canvas')).waitFor({ timeout: 60_000 })
+    await expect(stage).toBeVisible()
+    const time = new Date()
+    await page.clock.install({ time })
+    await page.clock.pauseAt(new Date(+time + 1_000))
+    await page.evaluate(() => {
+      const { receive } = window as unknown as { receive: (event: string, payload: object) => void }
+      receive("game:flowerBattle:powerupApplied", { sourceTeamId: "blue", optionId: "fertilizer" })
+      receive("game:flowerBattle:powerupApplied", { sourceTeamId: "green", optionId: "acid_rain", targetTeamId: "blue" })
+      receive("game:flowerBattle:powerupApplied", { sourceTeamId: "red", optionId: "locust_swarm", applied: { kind: "restored_idempotent" } })
+    })
+    const bubble = stage.getByTestId("flower-event-bubble")
+    await expect(bubble).toHaveText("Team Adler: Dünger")
+    await page.clock.runFor(1_000)
+    await expect(bubble).toHaveText("Team Wolf: Saurer Regen trifft Adler")
+    await page.clock.runFor(1_000)
+    await expect(bubble).toHaveText("Team Fuchs: Heuschrecken")
+    await page.clock.runFor(3_100)
+    await expect(bubble).toHaveCount(0)
   })
 }
 

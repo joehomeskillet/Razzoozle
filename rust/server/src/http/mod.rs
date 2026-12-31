@@ -18,7 +18,7 @@ mod static_files;
 mod submit;
 pub(crate) use submit::submitted_by_rejected;
 mod templates;
-pub(crate) use templates::deliver_bundled_templates;
+pub(crate) use templates::{deliver_bundled_templates, template_media_usage};
 #[cfg(test)]
 mod tests_login_sessions;
 #[cfg(test)]

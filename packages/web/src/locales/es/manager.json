@@ -29,6 +29,7 @@
   "editor": {
     "unsavedChanges": "Cambios sin guardar",
     "leaveTitle": "Cambios sin guardar",
+    "leaveDescription": "Si sales, se perderán los cambios sin guardar.",
     "discard": "Descartar"
   },
   "mediaPicker": {
@@ -102,6 +103,7 @@
       "sampleFile": "Archivo de ejemplo",
       "fixed": "La línea {{line}} ya está bien",
       "otherFile": "Elegir otro archivo",
+      "discardDescription": "Se perderán tus cambios en esta importación.",
       "fix_one": "{{count}} línea necesita una corrección",
       "fix_other": "{{count}} líneas necesitan una corrección",
       "fix_many": "{{count}} líneas necesitan una corrección",
@@ -147,6 +149,7 @@
     "slider": {
       "average": "Media de las estimaciones:",
       "correctAnswer": "Respuesta correcta:",
+      "guessSummary_one": "{{count}} estimación · {{noAnswer}} sin respuesta",
       "guessSummary": "{{count}} estimaciones · {{noAnswer}} sin respuesta"
     },
     "stats": {
@@ -171,7 +174,8 @@
       "no": "No",
       "label": "Tabla de alumnos"
     },
-    "playerCount": "{{count}} alumno(s)",
+    "playerCount_one": "{{count}} alumno",
+    "playerCount": "{{count}} alumnos",
     "timeLimitSuffix": "s de tiempo límite",
     "share": {
       "action": "Compartir enlace",
@@ -207,7 +211,7 @@
     "profile": "Mi perfil",
     "users": "Gestión de usuarios",
     "schueler": "Gestión de alumnos",
-    "labels": "Etiquetas",
+    "labels": "Asignaturas",
     "groups": {
       "operations": "Operaciones",
       "content": "Contenido",
@@ -427,7 +431,7 @@
     "reopened_other": "{{count}} propuestas reabiertas"
   },
   "media": {
-    "readOnlyHint": "No puedes eliminar este archivo ni cambiar sus etiquetas.",
+    "readOnlyHint": "No puedes eliminar este archivo ni cambiar sus asignaturas.",
     "readOnly": "Solo lectura",
     "title": "Biblioteca de medios",
     "empty": "Aún no hay medios.",
@@ -483,7 +487,8 @@
       "count": "Un uso",
       "count_other": "{{count}} usos",
       "restricted": "Otros usos sin acceso: {{count}}",
-      "revision": "Historial de diseños"
+      "revision": "Historial de diseños",
+      "template": "Plantilla"
     },
     "sheetTitle": "Detalles del archivo",
     "preview": "Vista previa",
@@ -569,11 +574,13 @@
     "keyCleared": "Clave eliminada",
     "saveKey": "Guardar clave",
     "clearKey": "Borrar clave",
+    "clearKeyDescription": "La clave de API guardada para «{{label}}» se borrará para toda la instancia y no podrá recuperarse.",
     "kind": {
       "openai-compatible": "Compatible con OpenAI",
       "anthropic": "Anthropic (Claude)"
     },
     "test": "Probar conexión",
+    "testNeedsSave": "Guarda los cambios antes de probar la conexión.",
     "testing": "Probando…",
     "testOk": "Conexión correcta",
     "testFailed": "Conexión fallida",
@@ -680,6 +687,7 @@
         }
       },
       "teamsRequiredHint": "Este modo funciona mejor con al menos dos equipos.",
+      "skippedQuestions_one": "{{count}} pregunta no se puede usar en este modo y se omitirá",
       "skippedQuestions": "{{count}} preguntas no se pueden usar en este modo y se omitirán",
       "lockedHint": "Bloqueado. Un administrador puede activar los mundos de juego en Ajustes de partida."
     }
@@ -770,7 +778,7 @@
     "saved": "Guardado",
     "reset": "Restablecer valores predeterminados",
     "resetDone": "Valores predeterminados restablecidos",
-    "resetDescription": "Los umbrales vuelven a sus valores predeterminados y se reactivan los trofeos desactivados. Se conservan los nombres, las descripciones y los puntos de bonificación personalizados que ya se hayan guardado. Se descartan los cambios sin guardar. El cambio se guarda.",
+    "resetDescription": "Se restablecen los umbrales y las descripciones. Se reactivan los trofeos desactivados. Se conservan los nombres personalizados y los puntos de bonificación. Se descartan los cambios sin guardar.",
     "thresholdHint": {
       "lastPercent": "Último % del tiempo",
       "maxMs": "Tiempo máx. de respuesta (s)",
@@ -819,6 +827,8 @@
     "countdownLabel": "Cuenta atrás automática"
   },
   "classes": {
+    "selectRow": "Seleccionar clase: {{name}}",
+    "loadFailed": "No se pudieron cargar las clases",
     "create": "Crear clase",
     "createTitle": "Crear clase",
     "createDescription": "Introduce un nombre para la nueva clase.",
@@ -862,11 +872,16 @@
     "filterAll": "Todas",
     "filterActive": "Activas",
     "filterInactive": "Desactivadas",
+    "bulkConfirmTitleActivate_one": "¿Activar {{count}} clase?",
     "bulkConfirmTitleActivate": "¿Activar {{count}} clases?",
+    "bulkConfirmTitleDeactivate_one": "¿Desactivar {{count}} clase?",
     "bulkConfirmTitleDeactivate": "¿Desactivar {{count}} clases?",
+    "bulkConfirmTitleDelete_one": "¿Eliminar {{count}} clase?",
     "bulkConfirmTitleDelete": "¿Eliminar {{count}} clases?",
+    "deleteImpactStudents_one": "Se eliminará {{count}} asignación de alumnos",
     "deleteImpactStudents": "Se eliminarán {{count}} asignaciones de alumnos",
-    "deleteImpactLabels": "Se eliminarán {{count}} asignaciones de materias",
+    "deleteImpactLabels_one": "Se eliminará {{count}} asignación de asignaturas",
+    "deleteImpactLabels": "Se eliminarán {{count}} asignaciones de asignaturas",
     "deleteKeepNote": "Las cuentas de alumnos y los resultados se conservan.",
     "activate": "Activar",
     "deactivate": "Desactivar",
@@ -925,8 +940,11 @@
     "cannot_delete_self": "Tu cuenta no se puede eliminar",
     "cannot_deactivate_self": "Tu cuenta no se puede desactivar",
     "copyUser": "Copiar cuenta",
+    "bulkConfirmTitleActivate_one": "¿Activar {{count}} usuario?",
     "bulkConfirmTitleActivate": "¿Activar {{count}} usuarios?",
+    "bulkConfirmTitleDeactivate_one": "¿Desactivar {{count}} usuario?",
     "bulkConfirmTitleDeactivate": "¿Desactivar {{count}} usuarios?",
+    "bulkConfirmTitleDelete_one": "¿Eliminar {{count}} usuario?",
     "bulkConfirmTitleDelete": "¿Eliminar {{count}} usuarios?",
     "noMatchesHeadline": "Sin coincidencias",
     "noMatches": "Ajusta la búsqueda o los filtros.",
@@ -977,6 +995,7 @@
     }
   },
   "schueler": {
+    "selectRow": "Seleccionar alumno: {{name}}",
     "title": "Gestión de alumnos",
     "empty": "Aún no hay alumnos",
     "emptyHint": "Añade el primero con «Crear alumno».",
@@ -1026,8 +1045,11 @@
     "filterAll": "Todos",
     "filterActive": "Activos",
     "filterInactive": "Desactivados",
+    "bulkConfirmTitleActivate_one": "¿Activar {{count}} alumno?",
     "bulkConfirmTitleActivate": "¿Activar {{count}} alumnos?",
+    "bulkConfirmTitleDeactivate_one": "¿Desactivar {{count}} alumno?",
     "bulkConfirmTitleDeactivate": "¿Desactivar {{count}} alumnos?",
+    "bulkConfirmTitleDelete_one": "¿Eliminar {{count}} alumno?",
     "bulkConfirmTitleDelete": "¿Eliminar {{count}} alumnos?",
     "deleteImpactNote": "Se eliminarán todas las vinculaciones a clases, los accesos a las tareas y los intentos realizados. Los resultados de las partidas se conservarán con el nombre anterior.",
     "assignDialogTitle": "Asignar clase",
@@ -1052,30 +1074,30 @@
     "printFormat": "Formato"
   },
   "labels": {
-    "description": "Define etiquetas globales (materias) para organizar quizzes, medios y entradas de catálogo.",
-    "emptyState": "Escribe un nombre arriba y elige ‹Crear etiqueta›.",
-    "create": "Crear etiqueta",
-    "namePlaceholder": "Nombre de la etiqueta",
+    "description": "Define asignaturas globales para organizar quizzes, medios y entradas del catálogo.",
+    "emptyState": "Escribe un nombre arriba y elige «Crear asignatura».",
+    "create": "Crear asignatura",
+    "namePlaceholder": "Nombre de la asignatura",
     "colorLabel": "Color",
-    "deleteTitle": "Eliminar etiqueta",
-    "deleteConfirm": "¿Realmente deseas eliminar «{{name}}»? La etiqueta se eliminará de todos los quizzes, medios y entradas de catálogo.",
+    "deleteTitle": "Eliminar asignatura",
+    "deleteConfirm": "¿Realmente deseas eliminar «{{name}}»? La asignatura se eliminará de todos los quizzes, de todos los medios y de todas las entradas del catálogo.",
     "filterAll": "Todos",
-    "assignTitle": "Asignar etiqueta",
-    "noLabels": "Sin etiquetas disponibles",
-    "editTitle": "Editar etiqueta",
+    "assignTitle": "Asignar una asignatura",
+    "noLabels": "No hay asignaturas disponibles",
+    "editTitle": "Editar asignatura",
     "update": "Guardar",
-    "assignLabel": "Asignar etiqueta",
+    "assignLabel": "Asignar una asignatura",
     "addLabel": "Asignatura",
     "errors": {
       "generic": "Acción fallida",
-      "name_exists": "Ya existe una etiqueta con este nombre",
-      "create_failed": "No se pudo crear la etiqueta",
-      "update_failed": "No se pudo actualizar la etiqueta",
-      "not_found": "Etiqueta no encontrada",
-      "delete_failed": "No se pudo eliminar la etiqueta",
+      "name_exists": "Ya existe una asignatura con este nombre",
+      "create_failed": "No se pudo crear la asignatura",
+      "update_failed": "No se pudo actualizar la asignatura",
+      "not_found": "Asignatura no encontrada",
+      "delete_failed": "No se pudo eliminar la asignatura",
       "invalid_entity_type": "Tipo de entidad no válido",
       "entity_id_required": "ID de entidad requerida",
-      "invalid_label_ids": "IDs de etiqueta no válidas",
+      "invalid_label_ids": "Identificadores de asignaturas no válidos",
       "klassen_enabled_required": "Modo de clases requerido"
     },
     "colors": {
@@ -1088,8 +1110,8 @@
       "indigo": "Índigo",
       "gray": "Gris"
     },
-    "editLabel": "Editar etiqueta",
-    "deleteLabel": "Eliminar etiqueta"
+    "editLabel": "Editar asignatura",
+    "deleteLabel": "Eliminar asignatura"
   },
   "skeleton": {
     "js": {
@@ -1137,6 +1159,7 @@
     }
   },
   "bulk": {
+    "selected_one": "{{count}} seleccionado",
     "selected": "{{count}} seleccionados",
     "selectAll": "Seleccionar todo",
     "selectVisible": "Todos los visibles",
@@ -1146,9 +1169,13 @@
     "activate": "Activar",
     "deactivate": "Desactivar",
     "deleteSelected": "Eliminar",
+    "andNMore_one": "y {{count}} más",
     "andNMore": "y {{count}} más",
+    "resultSucceeded_one": "{{count}} correcto",
     "resultSucceeded": "{{count}} correctos",
+    "resultSkipped_one": "{{count}} omitido",
     "resultSkipped": "{{count}} omitidos",
+    "resultFailed_one": "{{count}} fallido",
     "resultFailed": "{{count}} fallidos",
     "resultCompleted": "Completado"
   },
@@ -1230,7 +1257,8 @@
   "assignments": {
     "createTitle": "Asignar a una clase",
     "quiz": "Quiz",
-    "quizQuestionCount": "{{quiz}} · {{count}} preguntas",
+    "quizQuestionCount_one": "{{quiz}} · {{count}} pregunta",
+    "quizQuestionCount_other": "{{quiz}} · {{count}} preguntas",
     "unscoredQuestions": "{{count}} preguntas sin calificar no cuentan para la puntuación.",
     "unscoredQuestion": "{{count}} pregunta sin calificar no cuenta para la puntuación.",
     "noScoredQuestions": "Este quiz no tiene preguntas calificadas. La tarea no tiene puntuación.",
@@ -1271,6 +1299,7 @@
     "unavailable": "No disponible",
     "unavailableHint": "La clase está desactivada o se ha eliminado.",
     "deadlineWas": "El plazo terminó el {{date}}",
+    "submittedCount_one": "{{count}} de {{total}} ha entregado",
     "submittedCount": "{{count}} de {{total}} han entregado",
     "share": "Compartir",
     "edit": "Editar tarea",
@@ -1293,7 +1322,9 @@
     "unlock": "Desbloquear",
     "unlocked": "Ya se puede iniciar sesión",
     "notInClass": "ya no está en la clase",
+    "correctCount_one": "{{count}} de {{total}} correcta",
     "correctCount": "{{count}} de {{total}} correctas",
+    "answeredCount_one": "{{count}} respondida",
     "answeredCount": "{{count}} respondidas",
     "attemptNumber": "Intento {{number}}",
     "endedByDeadline": "finalizado al vencer el plazo",
@@ -1320,6 +1351,7 @@
     "csvPercent": "Porcentaje",
     "csvSubmittedAt": "Fecha de entrega",
     "csvQuestion": "P{{number}}",
+    "attemptDetails_one": "Intento {{number}} · {{date}} · {{count}} de {{total}} correcta · {{percent}} %",
     "attemptDetails": "Intento {{number}} · {{date}} · {{count}} de {{total}} correctas · {{percent}} %",
     "attemptDetailsUnscored": "Intento {{number}} · {{date}} · Entregado",
     "actions": "Acciones de la tarea"
@@ -1458,7 +1490,7 @@
     "from": "Desde",
     "reset": "Restablecer todo",
     "resetTitle": "¿Restablecer todos los trofeos?",
-    "resetText": "Los umbrales vuelven a su valor inicial y los trofeos desactivados vuelven a estar activos. Tus nombres, descripciones y puntos extra se conservan."
+    "resetText": "Se restablecen los umbrales y las descripciones. Se reactivan los trofeos desactivados. Se conservan los nombres personalizados y los puntos de bonificación."
   },
   "design": {
     "logo": "Logotipo",

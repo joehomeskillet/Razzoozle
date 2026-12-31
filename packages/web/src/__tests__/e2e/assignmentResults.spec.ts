@@ -218,6 +218,7 @@ test("shares the saved link and confirms close and delete with the attempt count
     writes.push(method)
     if (method === "PATCH") {
       expect(route.request().postDataJSON()).toEqual({ closeNow: true })
+      if (writes.length === 1) return route.fulfill({ status: 500, json: { error: "internal" } })
       return route.fulfill({ json: { ...summary, state: "closed", deadline: Date.UTC(2027, 0, 18, 16) } })
     }
     return route.fulfill({ status: 204 })
@@ -229,15 +230,79 @@ test("shares the saved link and confirms close and delete with the attempt count
   expect(writes).toEqual([])
   await menuAction(page, 0, "Jetzt schliessen")
   await confirm.getByRole("button", { name: "Schliessen" }).click()
+  await expect(page.getByRole("alert")).toBeFocused()
+  await button(page, "Nochmals versuchen").press("Enter")
   await expect(page.getByText("Geschlossen", { exact: true })).toHaveCount(2)
+  await expect(button(page, "Weitere Optionen").first()).toBeFocused()
   await menuAction(page, 0, "Löschen")
   await expect(confirm).toHaveAccessibleName("Auftrag löschen?")
   await expect(confirm).toContainText("3 Versuche")
   await expect(confirm).toContainText("Bruchrechnen 1 · Klasse 4b")
-  expect(writes).toEqual(["PATCH"])
+  expect(writes).toEqual(["PATCH", "PATCH"])
   await confirm.getByRole("button", { name: "Löschen" }).click()
   await expect(page.getByText("Bruchrechnen 1")).toHaveCount(0)
-  expect(writes).toEqual(["PATCH", "DELETE"])
+  expect(writes).toEqual(["PATCH", "PATCH", "DELETE"])
+})
+
+const holdDeletes = async (page: Page, status: number) => {
+  const held: (() => void)[] = []
+  await page.route("**/api/assignment/*", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback()
+    await new Promise<void>((resolve) => held.push(resolve))
+    return route.fulfill(status === 204 ? { status } : { status, json: { error: "internal" } })
+  })
+  return async () => {
+    await expect.poll(() => held.length).toBe(1)
+    held.pop()!()
+  }
+}
+const confirmDelete = async (page: Page, index: number) => {
+  await button(page, "Weitere Optionen").nth(index).press("Enter")
+  await page.getByRole("menuitem", { name: "Löschen", exact: true }).press("Enter")
+  await page.getByRole("alertdialog").getByRole("button", { name: "Löschen" }).press("Enter")
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await expect(button(page, "Weitere Optionen").nth(index)).toBeFocused()
+}
+
+test("moves the focus to the next, then the previous row, then the heading after a deletion", async ({ page }) => {
+  await openList(page)
+  const answer = await holdDeletes(page, 204)
+  const row = (title: string) => page.getByRole("button", { name: new RegExp(`^${title}`) })
+  await confirmDelete(page, 1)
+  await answer()
+  await expect(row(unavailable.quizSubject)).toBeFocused()
+  await confirmDelete(page, 1)
+  await answer()
+  await expect(row(summary.quizSubject)).toBeFocused()
+  await confirmDelete(page, 0)
+  await answer()
+  await expect(page.getByText("Noch keine Aufträge")).toBeVisible()
+  await expect(page.locator("#results-heading")).toBeFocused()
+})
+
+test("keeps the opener focused on a failed deletion and moves to the next row after retry", async ({ page }) => {
+  await openList(page)
+  const answer = await holdDeletes(page, 500)
+  await confirmDelete(page, 1)
+  await answer()
+  await expect(page.getByRole("alert")).toBeVisible()
+  await expect(button(page, "Weitere Optionen").nth(1)).toBeFocused()
+
+  const retry = await holdDeletes(page, 204)
+  await button(page, "Nochmals versuchen").press("Enter")
+  await retry()
+  await expect(page.getByText(closed.quizSubject)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: new RegExp(`^${unavailable.quizSubject}`) })).toBeFocused()
+})
+
+test("leaves a focus that was moved while the deletion was running", async ({ page }) => {
+  await openList(page)
+  const answer = await holdDeletes(page, 204)
+  await confirmDelete(page, 1)
+  await button(page, "Spiele").focus()
+  await answer()
+  await expect(page.getByText(closed.quizSubject)).toHaveCount(0)
+  await expect(button(page, "Spiele")).toBeFocused()
 })
 
 test("keeps a closed deadline while changing limits, preserves a failed draft and warns before removal", async ({ page }) => {
@@ -271,7 +336,13 @@ test("keeps the lock on failure and shows a wrong verdict, missing answers and u
       students: [details.students[2], { ...mia, attemptsUsed: 0, attempts: [attempt] }],
     },
   }))
-  await page.route("**/api/assignment/*/unlock", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }))
+  let unlocks = 0
+  await page.route(`**/api/assignment/${summary.id}/unlock`, (route) => {
+    expect(route.request().method()).toBe("POST")
+    expect(route.request().postDataJSON()).toEqual({ studentId: 9 })
+    if (++unlocks === 1) return route.fulfill({ status: 404, json: { error: "not_found" } })
+    return route.fulfill({ status: 204 })
+  })
   await openList(page)
   await page.getByRole("button", { name: /Bruchrechnen/ }).click()
   await button(page, "Entsperren").click()
@@ -282,12 +353,15 @@ test("keeps the lock on failure and shows a wrong verdict, missing answers and u
   await expect(page.getByText(/Versuch 1 · .*zur Frist beendet/)).toBeVisible()
   await expect(page.getByText("—", { exact: true })).toBeVisible()
   await expect(page.getByText("0 beantwortet")).toBeVisible()
+  await button(page, "Nochmals versuchen").click()
+  await expect(button(page, "Entsperren")).toHaveCount(0)
+  expect(unlocks).toBe(2)
   await page.route("**/api/assignment/*/results", (route) => route.fulfill({
     json: { ...report, questions: [report.questions[1]], students: [{ ...mia, attempts: [
       { ...first, score: 0, maxScore: 0, answers: [first.answers[1]] },
     ] }] },
   }))
-  await button(page, "Nochmals versuchen").click()
+  await button(page, "Aktualisieren").click()
   await expect(page.getByText(/Versuch 1 · .* · Abgegeben/)).toBeVisible()
   await expect(page.getByText(/%/)).toHaveCount(0)
 })

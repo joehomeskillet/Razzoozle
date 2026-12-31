@@ -6,7 +6,7 @@
 //! question/answer/solution data.
 
 use crate::state::Game;
-use razzoozle_engine::scoring::{is_final_stretch, MAX_POINTS};
+use razzoozle_engine::scoring::{competition_ranks, is_final_stretch, MAX_POINTS};
 use razzoozle_engine::team_vote::compute_team_standings;
 use razzoozle_protocol::experience::{
     ExperiencePayload, PyramidBackground, PyramidItemSpawn, PyramidPayload, PyramidPlayerStatus,
@@ -79,10 +79,11 @@ fn project_teams(
     scored_questions_total: i32,
     post_reveal: bool,
 ) -> Vec<PyramidTeamState> {
+    let ranks = competition_ranks(aggregates.iter().map(|team| team.score));
     aggregates
         .iter()
-        .enumerate()
-        .map(|(idx, agg)| {
+        .zip(ranks)
+        .map(|(agg, rank)| {
             let step = (calculate_step(
                 agg.score,
                 agg.confidence_points,
@@ -124,7 +125,7 @@ fn project_teams(
             PyramidTeamState {
                 team_id: agg.team_id.clone(),
                 name: agg.name.clone(),
-                rank: (idx as i32) + 1,
+                rank,
                 score: agg.score,
                 step,
                 proportional_step,
@@ -409,6 +410,26 @@ mod tests {
             push_down_steps: 0,
             confidence_result: None,
         }
+    }
+
+    #[test]
+    fn equal_scores_share_ranks_even_at_different_steps() {
+        let teams = [
+            agg("blue", 2000, 1, 0, 0, 0, 0),
+            agg("green", 2000, 2, 0, 0, 0, 0),
+            agg("red", 1000, 1, 0, 0, 0, 0),
+            agg("yellow", 1000, 2, 0, 0, 0, 0),
+        ];
+        let out = project_teams(&teams, 4, false);
+        assert_ne!(out[0].step, out[1].step);
+        let ranks: Vec<_> = out
+            .iter()
+            .map(|team| (team.team_id.as_str(), team.rank))
+            .collect();
+        assert_eq!(
+            ranks,
+            [("blue", 1), ("green", 1), ("red", 3), ("yellow", 3)]
+        );
     }
 
     #[test]

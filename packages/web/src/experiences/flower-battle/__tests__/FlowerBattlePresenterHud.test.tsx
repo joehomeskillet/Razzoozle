@@ -241,22 +241,34 @@ describe("FlowerBattlePresenterHud", () => {
           sunPoints={{ red: 2, blue: 1 }}
           season={{
             mode: "balanced",
-            current: "winter",
-            activeWeather: { kind: "snow", roundsRemaining: 2 },
+            current: "summer",
+            activeWeather: { kind: "thunderstorm", roundsRemaining: 2 },
           }}
         />,
       )
       expect(html).toContain('data-testid="flower-battle-season-row"')
       expect(html).toContain('data-season-mode="balanced"')
-      expect(html).toContain('data-season-kind="winter"')
-      expect(html).toContain('data-weather-kind="snow"')
-      expect(html).toContain("Winter")
-      expect(html).toContain("Schnee")
+      expect(html).toContain('data-season-kind="summer"')
+      expect(html).toContain('data-weather-kind="thunderstorm"')
+      expect(html).toContain("Sommer")
+      expect(html).toContain("Gewitter")
       expect(html).toContain("·</span>")
       expect(html).toContain(
-        "Season Winter, aktuelles Wetter: Schnee.",
+        "Season Sommer, aktuelles Wetter: Gewitter.",
       )
     })
+
+    it.each(["sunbeam", "acid_rain", "umbrella_shield", "fertilizer", "snow"] as const)(
+      "hides %s because it does not affect growth",
+      (kind) => {
+        const html = renderToStaticMarkup(
+          <FlowerBattlePresenterHud
+            season={{ mode: "balanced", current: "winter", activeWeather: { kind, roundsRemaining: 1 } }}
+          />,
+        )
+        expect(html).not.toContain('data-testid="flower-battle-season-row"')
+      },
+    )
 
     it("overlay: mode off → row absent regardless of weather payload", () => {
       const html = renderToStaticMarkup(

@@ -110,7 +110,10 @@ export function useSoloAnswer(quizzId: string, question: SoloQuestion) {
 
   // One end for the clock and for every input: a tap can come between the last second and its tick.
   const [endsAt] = useState(() => answerEndsAt ?? Date.now() + question.time * 1000)
-  const [seconds, setSeconds] = useState(() => secondsUntil(endsAt))
+  // The display time of a text to read is for the live game. Alone, only the child says when it is done.
+  const untimed = question.type === "micro-lesson"
+  const timeLeft = () => untimed ? Infinity : secondsUntil(endsAt)
+  const [seconds, setSeconds] = useState(timeLeft)
   const [expired, setExpired] = useState(false)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<{ state: "retry" | "refused"; message: string } | null>(null)
@@ -133,7 +136,7 @@ export function useSoloAnswer(quizzId: string, question: SoloQuestion) {
     setSending(true)
     setProblem(null)
     let outcome = await submitAnswer(quizzId, payload, target)
-    if (outcome === "refused" && !payload.missed && secondsUntil(endsAt) === 0) {
+    if (outcome === "refused" && !payload.missed && timeLeft() === 0) {
       // Nobody can correct it any more, so the question goes in without it.
       setExpired(true)
       sent.current = { missed: true }
@@ -147,10 +150,11 @@ export function useSoloAnswer(quizzId: string, question: SoloQuestion) {
       message: mode !== "assignment" ? "errors:game.checkAnswerNetwork"
         : outcome === "retryable" ? "errors:assignments.answerNotSent" : "errors:assignments.internal",
     })
-    if (outcome === "refused") {
+    // In a text to read there is nothing to correct: the same tap goes out again.
+    if (outcome === "refused" && !untimed) {
       // The server cannot read this entry. Without a correction the question goes in without it.
       refused.current = draft.current
-      sent.current = secondsUntil(endsAt) > 0 ? null : { missed: true }
+      sent.current = timeLeft() > 0 ? null : { missed: true }
     }
   }
 
@@ -164,14 +168,14 @@ export function useSoloAnswer(quizzId: string, question: SoloQuestion) {
 
   const closed = () => {
     if (locked || busy.current) return true
-    if (secondsUntil(endsAt) > 0) return false
+    if (timeLeft() > 0) return false
     expire()
     return true
   }
 
   // The time left comes from the end and not from counted ticks: a locked phone stops them.
   const tick = useEffectEvent(() => {
-    const left = secondsUntil(endsAt)
+    const left = timeLeft()
     setSeconds(left)
     if (left === 0) expire()
   })

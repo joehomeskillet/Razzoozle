@@ -73,6 +73,14 @@ async fn get_media_usage_batch(
             kind: (kind != "quiz").then_some(kind),
         });
     }
+    // Templates are files, read once per list. Every manager may see them, so none is
+    // "restricted".
+    for (url, entry) in crate::http::template_media_usage() {
+        usage_map.entry(url).or_default().push(Usage {
+            entry,
+            kind: Some("template".to_string()),
+        });
+    }
     Ok(usage_map)
 }
 
@@ -531,6 +539,49 @@ mod tests {
         assert!(usage
             .iter()
             .any(|entry| entry["quizTitle"] == "Private title"));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn n327_media_list_counts_template_files_and_survives_an_unreadable_one() {
+        let _config = crate::state::tests::ConfigPathGuard::acquire().unwrap();
+        let templates = std::path::PathBuf::from(crate::http::get_config_path()).join("templates");
+        std::fs::create_dir_all(&templates).unwrap();
+        std::fs::write(
+            templates.join("map.json"),
+            r#"{"id":"map","name":"Cities","cover":"/media/questions/map.png",
+                "questions":[{"question":"Where?","media":{"url":"/media/questions/map.png"}}]}"#,
+        )
+        .unwrap();
+        std::fs::write(templates.join("broken.json"), "{").unwrap();
+        let pool = crate::db::test_config_pg_pool().await;
+        sqlx::raw_sql(
+            r#"CREATE TEMP TABLE media_assets (LIKE public.media_assets INCLUDING DEFAULTS);
+            INSERT INTO media_assets (id,filename,url,size,type,category,source,uploaded_at,owner_id)
+                VALUES ('img','map.png','/media/questions/map.png',1,'image','questions','upload',now(),11);
+            CREATE TEMP TABLE quizzes (id text, subject text, questions jsonb, owner_id bigint, cover text);
+            CREATE TEMP TABLE assignments (id text, quiz_subject text, questions jsonb, owner_id bigint);
+            CREATE TEMP TABLE game_results (id text, subject text, questions jsonb, owner_id bigint);
+            CREATE TEMP TABLE catalog_entries (id text, question jsonb, owner_id bigint, is_global boolean);
+            CREATE TEMP TABLE submissions (id text, question jsonb, owner_id bigint);
+            CREATE TEMP TABLE themes (id text, name text, theme jsonb, owner_id bigint);
+            CREATE TEMP TABLE theme_revisions (id int, theme_snapshot jsonb);"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // A teacher sees the template's name: templates are readable by every manager.
+        let list = get_media_list(&Some(pool), Some(11), 11, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            list[0]["usage"],
+            serde_json::json!([
+                {"kind":"template","quizId":"map","quizTitle":"Cities","questionIndex":0,"questionLabel":""},
+                {"kind":"template","quizId":"map","quizTitle":"Cities","questionIndex":0,"questionLabel":"Where?"},
+            ])
+        );
     }
 
     #[tokio::test]

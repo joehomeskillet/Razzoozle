@@ -101,8 +101,14 @@ async function covered(page: Page, { content, figure: shape, edge }: Layout): Pr
   const figure = page.getByTestId("phone-figure")
   // A button elsewhere can still be fading back from the last tap.
   const reach = (await figure.boundingBox())!
-  const near = content.filter(({ left, top, right, bottom }) =>
-    left < reach.x + reach.width && right > reach.x && top < reach.y + reach.height && bottom > reach.y)
+  // Resizing can rasterize a map differently outside the figure's bounds.
+  const near = content.map(({ name, left, top, right, bottom }) => ({
+    name,
+    left: Math.max(left, Math.floor(reach.x)),
+    top: Math.max(top, Math.floor(reach.y)),
+    right: Math.min(right, Math.ceil(reach.x + reach.width)),
+    bottom: Math.min(bottom, Math.ceil(reach.y + reach.height)),
+  })).filter(({ left, top, right, bottom }) => right > left && bottom > top)
   const shoot = async () => (await page.screenshot({ animations: "disabled" })).toString("base64")
   const shown = await shoot()
   await figure.evaluate((element) => { (element as unknown as HTMLElement).style.visibility = "hidden" })

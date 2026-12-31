@@ -184,6 +184,12 @@ const SoloPlayPage = () => {
     if (!submitError || isSubmittingScore || switched) setConfirmDiscard(false)
   }, [confirmDiscard, discardTarget, id, submissionId, submitError, isSubmittingScore])
 
+  const replay = () => {
+    discardPendingScore()
+    reset()
+    load()
+  }
+
   // ---- Error state ----
   const assignmentOpen = error === "errors:assignments.assignment_open"
   const interrupted = assignmentOpen && (phase === "answering" || phase === "finished")
@@ -195,7 +201,9 @@ const SoloPlayPage = () => {
       <SoloMessageCard
         message={t(error)}
         actions={[
-          { children: t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry"), onClick: load },
+          error === "errors:game.quizChanged"
+            ? { children: t("game:phone.solo.restart"), onClick: replay }
+            : { children: t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry"), onClick: load },
           { children: t("common:home"), onClick: () => void navigate({ to: "/" }) },
         ]}
       />
@@ -244,11 +252,6 @@ const SoloPlayPage = () => {
     const submitErrorContent = assignmentOpen
       ? { titleKey: "errors:game.submitRejectedTitle", messageKey: error, canRetry: false }
       : submitError ? getSoloSubmitErrorContent(submitError) : null
-    const replay = () => {
-      discardPendingScore()
-      reset()
-      load()
-    }
 
     return (
       <>

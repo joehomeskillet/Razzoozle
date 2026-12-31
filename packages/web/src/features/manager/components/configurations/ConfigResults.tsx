@@ -28,6 +28,7 @@ import {
 } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { formatMoment } from "@razzoozle/web/utils/formatWhen"
+import { wordMatcher } from "@razzoozle/web/utils/searchWords"
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router"
 import { BarChart3, Share2, SquareCheck, Trash2, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -203,14 +204,14 @@ const ConfigResults = () => {
   }, [activeId, isConnected, socket])
 
   const filteredResults = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const matches = wordMatcher(search)
 
-    if (!q && !dateFilter) {
+    if (!matches && !dateFilter) {
       return results
     }
 
     return results.filter((r) => {
-      const matchesSearch = !q || r.subject.toLowerCase().includes(q)
+      const matchesSearch = !matches || matches(r.subject)
       const matchesDate = !dateFilter || localDateKey(r.date) === dateFilter
 
       return matchesSearch && matchesDate

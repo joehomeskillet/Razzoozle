@@ -3331,6 +3331,78 @@ async fn test_evict_running_abandoned_only_after_last_player_disconnects() {
 }
 
 #[tokio::test]
+async fn an_idle_game_waits_the_full_deadline_after_its_host_dropped_out() {
+    use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+    use std::time::Duration;
+
+    for phase in [GamePhase::ShowRoom, GamePhase::ShowLeaderboard] {
+        let registry = empty_registry().await;
+        let (_client, socket, ctx, server) =
+            connect_with_role(7, "user", "host", registry.clone()).await;
+        let _server = AbortOnDrop(server);
+        crate::socket::game::register(&socket, ctx.clone());
+
+        // The phones are locked and the class has been talking for six minutes.
+        let idle_since = get_now_ms() - GAME_EVICTION_TTL_MS - 60_000;
+        let (hosted, other) = {
+            let mut registry = registry.write().await;
+            seed_quiz(&mut registry, "test-quiz", test_quiz());
+            let mut idle_game = |host: String| {
+                let (game_id, _, _) = registry
+                    .create_game(
+                        host,
+                        Some("test-quiz".into()),
+                        "host".into(),
+                        Some(7),
+                        false,
+                        serde_json::json!({ "enabled": false }),
+                        None,
+                    )
+                    .unwrap();
+                let game = registry.get_game_by_id(&game_id).unwrap();
+                let mut game = game.lock().unwrap();
+                game.add_player("ada-socket".into(), "ada".into(), "Ada".into(), None)
+                    .unwrap();
+                game.players[0].connected = false;
+                game.engine.phase = phase;
+                game.last_activity_ms = idle_since;
+                game_id
+            };
+            (
+                idle_game(socket.id.to_string()),
+                idle_game("gone-host".into()),
+            )
+        };
+
+        let hosted_game = registry.read().await.get_game_by_id(&hosted).unwrap();
+        socket.disconnect().ok();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while hosted_game.lock().unwrap().last_activity_ms == idle_since {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .ok();
+
+        let mut registry = registry.write().await;
+        registry.evict_stale_games(&ctx.io);
+        assert!(
+            registry.get_game_by_id(&hosted).is_some(),
+            "{phase:?}: removed right after the host dropped out"
+        );
+        assert!(
+            registry.get_game_by_id(&other).is_none(),
+            "{phase:?}: another host's drop does not keep an abandoned game"
+        );
+
+        // Nobody came back: the same deadline as ever ends the game.
+        hosted_game.lock().unwrap().last_activity_ms = idle_since;
+        registry.evict_stale_games(&ctx.io);
+        assert!(registry.get_game_by_id(&hosted).is_none(), "{phase:?}");
+    }
+}
+
+#[tokio::test]
 async fn test_pyramid_kick_player_reveals_and_cleans_socket_to_game_index() {
     use crate::socket::manager::players::remove_kicked_player;
     use std::time::Duration;

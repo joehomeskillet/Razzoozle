@@ -2,18 +2,28 @@ import type { DropPinRevealData } from "@razzoozle/common/types/game/status"
 import { MapPin } from "lucide-react"
 import { useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { pinBoxToFrame, useObjectContainBox } from "../../../components/answers/imageContain"
+import { pinBoxToFrame, pinMarkerOrientation, useObjectContainBox, type usePinImageFailure } from "../../../components/answers/imageContain"
 
-export function PinSolution({ imageUrl, hotspots, hotspotSpace = "frame", playerPin }: DropPinRevealData) {
+// Lucide's MapPin tip sits at y=22 in its 24×24 viewBox.
+const MAP_PIN_TIP = `${22 / 24 * 100}%`
+
+export function PinSolution({
+  imageUrl, hotspots, hotspotSpace = "frame", playerPin, imageFailure,
+}: DropPinRevealData & { imageFailure?: ReturnType<typeof usePinImageFailure> }) {
   const { t } = useTranslation()
   const image = useRef<HTMLDivElement>(null)
   const { content, frame, ready, measure } = useObjectContainBox(image, imageUrl)
   const pin = ready && playerPin && pinBoxToFrame(hotspotSpace, content, frame, playerPin)
+  const rotation = pin ? pinMarkerOrientation(pin, { x: 0, y: 0, ...frame }).rotation : 0
+
+  if (imageFailure?.imageFailed) return (
+    <p data-testid="drop-pin-reveal" role="alert" className="phone-text">{t("game:dropPin.imageFailed")}</p>
+  )
 
   return (
     <div data-testid="drop-pin-reveal">
       <div ref={image} className="relative mx-auto aspect-video w-full max-w-lg overflow-hidden rounded-theme bg-surface [@media(max-height:479px)]:max-w-64">
-        <img src={imageUrl} alt="" className="h-full w-full object-contain" onLoad={measure} />
+        <img src={imageUrl} alt="" className="h-full w-full object-contain" onLoad={measure} onError={imageFailure?.onImageError} />
         {ready && hotspots.map((zone, index) => (
           <span
             key={index}
@@ -29,7 +39,12 @@ export function PinSolution({ imageUrl, hotspots, hotspotSpace = "frame", player
           <MapPin
             aria-hidden
             className="absolute size-8 fill-ink text-surface"
-            style={{ left: pin.left, top: pin.top, transform: "translate(-50%, -100%)" }}
+            style={{
+              left: pin.left,
+              top: pin.top,
+              transformOrigin: `50% ${MAP_PIN_TIP}`,
+              transform: `translate(-50%, -${MAP_PIN_TIP}) rotate(${rotation}deg)`,
+            }}
             data-testid="drop-pin-reveal-pin"
           />
         )}

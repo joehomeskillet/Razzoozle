@@ -53,7 +53,7 @@ it("names a card without the ID that the editor puts in front of an upload", () 
 })
 
 it("uses the audio format instead of an image and never exposes restricted titles", () => {
-  const usage = [{ kind: "restricted", quizId: "", quizTitle: "Private", questionIndex: 0, questionLabel: "" }]
+  const usage = [{ kind: "restricted" as const, quizId: "", quizTitle: "Private", questionIndex: 0, questionLabel: "" }]
   const item = { ...media("ansage", "ansage-a1b2c3d4.ogg"), usage, type: "audio" as const }
   const html = renderToStaticMarkup(<MediaCard {...props} item={item} />)
   expect(html).toContain('title="ansage-a1b2c3d4.ogg"')

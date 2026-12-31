@@ -43,6 +43,7 @@ const usageLabels = {
   submission: "manager:tabs.submissions",
   design: "manager:tabs.design",
   revision: "manager:media.usage.revision",
+  template: "manager:media.usage.template",
 } as const
 const noLabels: number[] = []
 
@@ -67,9 +68,7 @@ const MediaInfoDialog = ({
   danger,
 }: MediaInfoDialogProps) => {
   const { t, i18n } = useTranslation()
-  const usage: (NonNullable<MediaMeta["usage"]>[number] & {
-    kind?: keyof typeof usageLabels | "restricted"
-  })[] = item.usage ?? []
+  const usage = item.usage ?? []
   const restricted = usage.filter((entry) => entry.kind === "restricted").length
   const { isConnected } = useSocket()
   const config = useConfig()
@@ -162,7 +161,9 @@ const MediaInfoDialog = ({
                 <BookOpen aria-hidden className="mt-0.5 size-4 shrink-0" />
                 <span>
                   {[entry.kind && t(usageLabels[entry.kind]), entry.quizTitle].filter(Boolean).join(" · ")}
-                  {entry.kind !== "design" && entry.kind !== "revision" && entry.kind !== "cover" && (
+                  {entry.kind !== "design" && entry.kind !== "revision" && entry.kind !== "cover"
+                    // A template's title picture belongs to no question.
+                    && (entry.kind !== "template" || entry.questionLabel) && (
                     <> · {t("manager:media.usage.questionLabel", {
                       index: entry.questionIndex + 1, label: entry.questionLabel,
                     })}</>

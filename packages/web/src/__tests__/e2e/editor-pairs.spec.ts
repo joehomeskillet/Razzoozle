@@ -114,6 +114,40 @@ test("three_cantons_in_six_fields", async ({ page }) => {
   })
 })
 
+test("a matching prefix keeps its distractor through typing and undo until an exact match blurs", async ({ page }) => {
+  const options = ["4", "6", "1", "2"]
+  await renderQuestion(page, {
+    type: "matching",
+    leftItems: ["2+2", "3+3", "3·4"].map((label, i) => ({ label, options, correctIndex: i < 2 ? i : -1 })),
+  })
+  const match = page.getByTestId("matching-match-2")
+  const firstWrong = page.getByTestId("matching-item-0-opt-2")
+  await match.press("1")
+  await expect(firstWrong).toHaveValue("1")
+  await match.press("2")
+  await expect(match).toHaveValue("12")
+  await match.press("ControlOrMeta+z")
+  await expect(match).not.toHaveValue("12")
+  await expect(firstWrong).toHaveValue("1")
+  await match.press("ControlOrMeta+Shift+z")
+  await expect(match).toHaveValue("12")
+  await match.press("Tab")
+  await expect(firstWrong).toHaveValue("1")
+  await match.fill("1")
+  await expect(firstWrong).toHaveValue("1")
+  await match.press("Tab")
+  await expect(firstWrong).toHaveCount(0)
+
+  const secondWrong = page.getByTestId("matching-item-0-opt-3")
+  await match.fill("2")
+  await expect(secondWrong).toHaveValue("2")
+  await match.press("ControlOrMeta+s")
+  await expect(secondWrong).toHaveCount(0)
+  await expect.poll(() => savedQuestion(page)).toMatchObject({
+    leftItems: [0, 1, 2].map(correctIndex => ({ options: ["4", "6", "2"], correctIndex })),
+  })
+})
+
 const selectText = async (page: Page, start: number, end: number) => {
   const sentence = page.getByRole("textbox", { name: "Ganzer Satz" })
   await sentence.focus()
@@ -266,6 +300,18 @@ for (const language of ["de", "fr"]) {
     })
   }
 }
+
+test("a decimal comma counts in the drop-pin coordinates", async ({ page }) => {
+  await renderQuestion(page, forms["drop-pin"])
+  await page.locator("summary").filter({ hasText: "Mit Zahlen setzen" }).click()
+  const left = page.getByTestId("droppin-x-0")
+  await left.fill("")
+  await left.pressSequentially("4,5")
+  await saveButton(page).click()
+  await expect.poll(() => savedQuestion(page)).toMatchObject({
+    hotspots: [{ x: 0.045, y: 0.25, w: 0.375, h: 0.5 }],
+  })
+})
 
 test("a decimal comma counts in the maths fields", async ({ page }) => {
   await openFixture(page, { width: 1366, height: 768 }, "renderShell", {

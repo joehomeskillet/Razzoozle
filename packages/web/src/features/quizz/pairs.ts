@@ -39,14 +39,16 @@ export function removePair(items: Items, pair: number): MatchingItem[] {
   return remaining.map(item => withoutOption(item, index))
 }
 
-export function setMatch(input: Items, pair: number, text: string): MatchingItem[] {
+export function setMatch(input: Items, pair: number, text: string, commit = false): MatchingItem[] {
   const items = editablePairs(input)
   const shared = sharesOptions(items)
   const { options, correctIndex } = items[pair]
   const used = shared && items.some((item, i) => i !== pair && item.correctIndex === correctIndex)
   const replace = correctIndex >= 0 && !used
-  if (options[correctIndex] === text) return items.slice()
-  const existing = text.trim() ? options.indexOf(text) : -1
+  // A distractor can be the prefix of a new answer. Leave it available until blur.
+  const existing = text.trim() ? options.findIndex((option, index) => index !== correctIndex && option === text &&
+    (commit || shared && items.some((item, i) => i !== pair && item.correctIndex === index))) : -1
+  if (options[correctIndex] === text && (!commit || !replace || existing < 0)) return items.slice()
   // A second term can point at the same answer. Drop only the answer it no longer uses.
   if (existing >= 0) {
     return items.map((item, i) => {

@@ -6,7 +6,7 @@
 //!
 //! WP W1-B: Deterministic respawn and single-winner collect model (conservative Owner decision).
 
-use crate::state::Game;
+use crate::state::{Game, PlayerItemInventory};
 use rand::{Rng, SeedableRng};
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::ItemTypeId;
@@ -126,7 +126,9 @@ fn grant_item_to_player(game: &mut Game, client_id: &str, item_id: ItemTypeId) {
     };
 
     // Inventory cap: max 3 per item (Owner decision, conservative).
-    *count_ref = (*count_ref).saturating_add(1).min(3);
+    *count_ref = (*count_ref)
+        .saturating_add(1)
+        .min(PlayerItemInventory::MAX_COUNT);
 }
 
 /// Fetch current team step for grant evaluation.
@@ -135,20 +137,15 @@ fn current_team_step_for_grant(game: &Game, team_id: &str) -> Option<i32> {
     super::pyramid_display::current_team_step(game, team_id)
 }
 
-/// Fetch team total score (quiz points + confidence wager delta).
+/// Team score of the Pyramid ranking: the quiz points of its members, which only
+/// the engine keeps. Team size and wagers move the step, never the rank.
 fn team_total_score(game: &Game, team_id: &str) -> i32 {
-    let quiz_score: i32 = game
+    game.engine
         .players
         .iter()
         .filter(|p| p.team_id.as_deref().map(str::trim) == Some(team_id))
         .map(|p| p.points)
-        .sum();
-    let confidence_delta = game
-        .pyramid_confidence_points
-        .get(team_id)
-        .copied()
-        .unwrap_or(0);
-    quiz_score.saturating_add(confidence_delta)
+        .sum()
 }
 
 /// Deterministic respawn: compute next step for a slot using StdRng seeded from game state.
@@ -178,6 +175,60 @@ fn compute_next_spawn_step(flower_battle_seed: u64, slot_index: i32, spawn_seq: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Teams that reach a slot in the same round: the ranking decides, not the
+    /// name of the team, its average or its wagers.
+    #[test]
+    fn the_better_ranked_team_gets_a_contested_item() {
+        use super::super::pyramid_display::build_team_steps;
+        use razzoozle_engine::state::GamePhase;
+
+        // Points per child and wager balance, blue first. Red leads each time.
+        for (blue, blue_wager, red) in [
+            (&[400][..], 0, &[900][..]),
+            (&[1000], 0, &[900, 300]),
+            (&[400], 500, &[600]),
+        ] {
+            let quiz = serde_json::from_value(serde_json::json!({
+                "subject": "Pyramid",
+                "questions": [{
+                    "question": "?", "type": "choice", "answers": ["a", "b"],
+                    "solutions": [0], "time": 20, "cooldown": 5
+                }]
+            }))
+            .unwrap();
+            let mut game = Game::new(
+                "game".into(),
+                "123456".into(),
+                "mgr".into(),
+                "quiz".into(),
+                quiz,
+            );
+            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            for (team, points) in [("blue", blue), ("red", red)] {
+                for (index, points) in points.iter().enumerate() {
+                    let id = format!("{team}-{index}");
+                    game.add_player(id.clone(), id.clone(), id.clone(), None)
+                        .unwrap();
+                    game.set_player_team(&id, team.into()).unwrap();
+                    // As the reveal does: only the engine keeps the score.
+                    game.engine.players.last_mut().unwrap().points = *points;
+                }
+            }
+            game.pyramid_confidence_points
+                .insert("blue".into(), blue_wager);
+            game.engine.phase = GamePhase::ShowResult;
+            let first_step = game.pyramid_item_spawns[0].step;
+            let ranking = build_team_steps(&game);
+            assert_eq!(ranking[0].team_id, "red");
+            assert!(ranking.iter().all(|team| team.step >= first_step));
+
+            let grants = evaluate_pyramid_item_grants(&mut game);
+            assert_eq!(grants[0].item_id, ItemTypeId::Skip);
+            assert_eq!(grants[0].team_id, "red", "blue {blue:?}, red {red:?}");
+            assert_eq!(game.player_item_inventories["blue-0"].skip, 1);
+        }
+    }
 
     /// Determinism test: same seed + slot + spawn_seq always yields same next_step (R-5).
     #[test]

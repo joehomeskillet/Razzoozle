@@ -1,8 +1,10 @@
 import * as RadixDialog from "@radix-ui/react-dialog"
 import type { GameResult, PlayerAnswerRecord, QuestionResult } from "@razzoozle/common/types/game"
+import { sliderNearestTarget } from "@razzoozle/common/utils/slider"
 import Button from "@razzoozle/web/components/Button"
 import Markdown from "@razzoozle/web/components/Markdown"
 import { RichText } from "@razzoozle/web/components/RichText"
+import { gameValueFormat } from "@razzoozle/web/features/game/utils/score"
 import { RESULT_MODAL_TITLE_ID } from "@razzoozle/web/features/manager/components/ResultModal"
 import {
   buildResultMatrix,
@@ -32,25 +34,28 @@ interface Props {
   onBack: () => void
 }
 
-const solutionText = (question: QuestionResult, t: TFunction) => {
-  const structured = formatResultSolution(question)
+const solutionText = (question: QuestionResult, t: TFunction, format: (value: number) => string) => {
+  const structured = formatResultSolution(question, format)
   if (structured) return structured
   if (question.type === "type-answer") return question.acceptedAnswers?.join(" / ") ?? ""
   if (question.type === "slider") {
-    const value = question.correct ?? question.solutions?.[0]
+    const { min, max, correct, precision, step } = question
+    const value = precision === "exact" && min != null && max != null && correct != null
+      ? sliderNearestTarget(min, max, correct, step ?? undefined) ?? correct
+      : correct ?? question.solutions?.[0]
     if (value == null) return ""
-    return question.unit ? `${value} ${question.unit}` : String(value)
+    return question.unit ? `${format(value)} ${question.unit}` : format(value)
   }
   const options = resultAnswerOptions(question, t)
   return [...new Set(question.solutions)].map((id) => options?.[id] ?? "").filter(Boolean).join("; ")
 }
 
-const answerText = (question: QuestionResult, pa: PlayerAnswerRecord, t: TFunction, verdict: Cell) => {
+const answerText = (question: QuestionResult, pa: PlayerAnswerRecord, t: TFunction, verdict: Cell, format: (value: number) => string) => {
   // An unscored pin has no verdict: its picture says where it is, or else the position does.
   if (question.type === "drop-pin" && verdict === "unscored") {
     return question.media?.url ? "" : formatDropPinCoordinates(pa.answerText) || "—"
   }
-  return formatResultAnswer(question, pa, t, verdict === "correct") || "—"
+  return formatResultAnswer(question, pa, t, verdict === "correct", format) || "—"
 }
 
 // The picture of a drop-pin question with this person's pin and, if asked, the right zones.
@@ -121,6 +126,7 @@ const PersonSheet = ({ result, rowKey, onSelect, onBack }: Props) => {
 
   if (!row) return null
 
+  const format = gameValueFormat(i18n?.language)
   const score = scoredTotal > 0 ? t("manager:sheet.score", { correct: row.correct, total: scoredTotal }) : ""
 
   const lines = result.questions.map((question, index) => {
@@ -136,8 +142,8 @@ const PersonSheet = ({ result, rowKey, onSelect, onBack }: Props) => {
       verdict,
       pa,
       missed,
-      answer: pa ? answerText(question, pa, t, verdict) : null,
-      solution: missed ? solutionText(question, t) : "",
+      answer: pa ? answerText(question, pa, t, verdict, format) : null,
+      solution: missed ? solutionText(question, t, format) : "",
     }
   })
 

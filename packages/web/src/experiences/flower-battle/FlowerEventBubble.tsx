@@ -3,7 +3,7 @@
  * Flower Battle presenter garden (SDD §20.5).
  *
  * Rendered as an HTML overlay above the Pixi canvas host. Auto-dismisses after
- * ~3s, replaces prior event on new arrival (no stacking), and respects
+ * its visible lifetime, reuses one bubble across queued events, and respects
  * prefers-reduced-motion (opacity-only fade, no slide/scale). Stands in the
  * sky under the HUD row, so it covers neither the clock nor a plant.
  */
@@ -28,12 +28,14 @@ export const EVENT_BUBBLE_VISIBLE_MS = 3_000
 export interface FlowerEventBubbleEvent {
   teamId: string
   powerupType: PowerupType
+  targetTeamId?: string
   issuedAtServerMs: number
 }
 
 export interface FlowerEventBubbleProps {
   event: FlowerEventBubbleEvent | null
   onDismiss: () => void
+  visibleMs?: number
 }
 
 /** `optionId` on the wire is one of the 4 PowerupType ids. */
@@ -94,14 +96,17 @@ const resolvePowerupType = (raw: string): PowerupType => {
  * `event` is null. Owns its own dismiss timer; parent only needs to clear its
  * `event` state when calling onDismiss or when swapping to a new event.
  */
-export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) {
+export function FlowerEventBubble({
+  event,
+  onDismiss,
+  visibleMs = EVENT_BUBBLE_VISIBLE_MS,
+}: FlowerEventBubbleProps) {
   const reduced = Boolean(useReducedMotion())
   const { t } = useTranslation("game", { useSuspense: false })
   const labelId = useId()
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Reset the auto-dismiss timer whenever a new event arrives. The bubble
-  // REPLACES the previous one (no stacking per SDD §20.5).
+  // Reset the timer when the next event is shown or the queue needs to speed up.
   useEffect(() => {
     if (!event) return
     if (timerRef.current !== null) {
@@ -109,9 +114,9 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
     }
     const cancel = scheduleBubbleDismiss(onDismiss, (h) => {
       timerRef.current = h
-    })
+    }, visibleMs)
     return cancel
-  }, [event, onDismiss])
+  }, [event, onDismiss, visibleMs])
 
   if (!event) return <AnimatePresence />
 
@@ -122,16 +127,22 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
   const powerupName = t(POWERUP_I18N_NAME_KEYS[powerup], {
     defaultValue: POWERUP_DEFAULTS[powerup],
   })
-  const message = t("flowerBattle.eventBubble.teamAction", {
-    defaultValue: "Team {{teamName}}: {{powerupName}}",
-    teamName,
-    powerupName,
-  })
+  const message = event.targetTeamId
+    ? t("flowerBattle.eventBubble.teamAttack", {
+        defaultValue: "Team {{teamName}}: {{powerupName}} trifft {{targetTeamName}}",
+        teamName,
+        powerupName,
+        targetTeamName: t(`teams.${event.targetTeamId}`, { defaultValue: event.targetTeamId }),
+      })
+    : t("flowerBattle.eventBubble.teamAction", {
+        defaultValue: "Team {{teamName}}: {{powerupName}}",
+        teamName,
+        powerupName,
+      })
 
   return (
     <AnimatePresence>
     <motion.div
-      key={event.issuedAtServerMs}
       data-testid="flower-event-bubble"
       data-team-id={event.teamId}
       data-powerup-type={powerup}

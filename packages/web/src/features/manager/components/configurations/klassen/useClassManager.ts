@@ -4,6 +4,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { matchesWords } from "@razzoozle/web/utils/searchWords"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -42,10 +43,13 @@ export interface AllStudent {
 
 interface UseClassManagerOptions {
   onBulkSettled?: (success: boolean) => void
-  // A create or rename was answered with the saved form, or a class error
-  //  arrived that may belong to another action. 
-  onFormSettled?: (saved?: "create" | "edit", error?: string) => void
+  // A create or edit was answered with the saved form, or a class error
+  //  arrived that may belong to another action. `id`: the saved student.
+  onFormSettled?: (saved?: "create" | "edit" | "student", error?: string, id?: number) => void
 }
+
+// The server sends no error for a class list it cannot answer.
+const LOAD_TIMEOUT_MS = 10_000
 
 export const useClassManager = (options: UseClassManagerOptions = {}) => {
   const { socket, isConnected } = useSocket()
@@ -59,6 +63,14 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   const listedCounts = useRef(new Map<number, number>())
   const [allStudents, setAllStudents] = useState<AllStudent[]>([])
   const [search, setSearch] = useState("")
+  // Until the first list arrives, an empty one says nothing about the classes.
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
+
+  useEffect(() => {
+    if (loadState !== "loading" || !isConnected) return
+    const timeout = setTimeout(() => setLoadState("error"), LOAD_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  }, [loadState, isConnected])
 
   const [pendingDeleteClass, setPendingDeleteClass] = useState<{
     id: number
@@ -70,20 +82,19 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
     classId: number
   } | null>(null)
 
-  const filteredClasses = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    if (query.length === 0) {
-      return classes
-    }
-    return classes.filter((c) =>
-      c.name.toLowerCase().includes(query) ||
-      (c.students ?? []).some((s) =>
-        s.displayName.toLowerCase().includes(query)
-      )
-    )
-  }, [classes, search])
+  const filteredClasses = useMemo(
+    () =>
+      classes.filter((c) => {
+        if (matchesWords(search, c.name)) return true
+        // A class that was never opened has no roster: the list of everyone says who is in it.
+        const members = c.students ?? allStudents.filter((s) => s.classes.some((k) => k.id === c.id))
+        return members.some((s) => matchesWords(search, s.displayName, c.name))
+      }),
+    [classes, allStudents, search],
+  )
 
   useEvent(EVENTS.CLASS.DATA, (data: Class[]) => {
+    setLoadState("ready")
     for (const c of data) {
       if (c.studentCount !== undefined) listedCounts.current.set(c.id, c.studentCount)
     }
@@ -234,6 +245,14 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   useEvent(
     EVENTS.CLASS.STUDENT_MOVED,
     (data: { studentId: number; classId: number; joinedAt: string }) => {
+      const name = classes.find((c) => c.id === data.classId)?.name ?? ""
+      setAllStudents((prev) =>
+        prev.map((s) =>
+          s.id === data.studentId && !s.classes.some((c) => c.id === data.classId)
+            ? { ...s, classes: [...s.classes, { id: data.classId, name }] }
+            : s,
+        ),
+      )
       setClasses((prev) =>
         prev.map((c) => {
           if (c.id !== data.classId) {
@@ -290,6 +309,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
         prev.map((s) => s.id === data.id ? { ...s, ...changes } : s)
       )
       toast.success(t("manager:classes.studentUpdated"))
+      onFormSettled?.("student", undefined, data.id)
     }
   )
 
@@ -428,6 +448,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
     /** Without the search. */
     allClasses: classes,
     hasClasses: classes.length > 0,
+    loadState,
     allStudents,
     search,
     setSearch,

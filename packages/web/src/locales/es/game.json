@@ -291,6 +291,8 @@
     "noAnswers": "No hay respuestas",
     "andMore_one": "y {{count}} respuesta más",
     "andMore_other": "y {{count}} respuestas más",
+    "andMoreWords_one": "y {{count}} palabra más",
+    "andMoreWords_other": "y {{count}} palabras más",
     "partCorrect": "correcto",
     "partWrong": "incorrecto"
   },
@@ -344,7 +346,6 @@
     "denied": "Ahora no puedes ver las respuestas. Puedes jugar por tu cuenta.",
     "checkAgain": "Comprobar de nuevo",
     "badge": "Estudiar",
-    "progress": "Pregunta {{n}} de {{total}}",
     "correctAnswer": "Respuesta correcta",
     "prev": "Anterior",
     "next": "Siguiente",
@@ -371,6 +372,7 @@
     "noIdea": "No has enviado ninguna idea",
     "inputPlaceholder": "Tu idea",
     "emptyState": "Sin ideas aún. ¡Sé el primero!",
+    "upvoteAria_one": "Apoya la idea «{{text}}» ({{count}} voto)",
     "upvoteAria": "Apoya la idea «{{text}}» ({{count}} votos)"
   },
   "flowerBattlePlayerStatus": {
@@ -394,11 +396,11 @@
       "options": {
         "fertilizer": {
           "name": "Fertilizante",
-          "effect": "Hace que tu flor crezca más rápido"
+          "effect": "Crece 2 niveles al instante"
         },
         "sunbeam": {
           "name": "Rayo de sol",
-          "effect": "Da un impulso de crecimiento instantáneo"
+          "effect": "Al volver a crecer, +1 nivel"
         },
         "umbrella_shield": {
           "name": "Escudo paraguas",
@@ -442,7 +444,8 @@
       "tie": "Empate: {{teams}}"
     },
     "eventBubble": {
-      "teamAction": "Equipo {{teamName}}: {{powerupName}}"
+      "teamAction": "Equipo {{teamName}}: {{powerupName}}",
+      "teamAttack": "Equipo {{teamName}}: {{powerupName}} contra {{targetTeamName}}"
     }
   },
   "flowerPowerupEffects": {
@@ -509,9 +512,9 @@
     "thanks": "¡Gracias por decirnos qué tan seguro estabas!",
     "noAnswer": "No has indicado tu nivel de seguridad",
     "prompt": "¿Qué tan seguro estás?",
-    "high": "100% seguro",
-    "medium": "Inseguro",
-    "low": "Al azar"
+    "high": "Con seguridad",
+    "medium": "Más o menos",
+    "low": "Con dudas"
   },
   "microLesson": {
     "done": "Nota de estudio leída",
@@ -553,6 +556,7 @@
     "confirmLogoutHint": "Las respuestas confirmadas se han guardado. Puedes continuar más tarde.",
     "keepPlaying": "Seguir respondiendo",
     "retrySending": "Volver a enviar",
+    "result_one": "{{count}} de {{total}} correcta · {{percent}} %",
     "result": "{{count}} de {{total}} correctas · {{percent}} %",
     "remainingAttempt": "Queda {{count}} intento",
     "remainingAttempts": "Quedan {{count}} intentos",
@@ -579,6 +583,7 @@
   },
   "phone": {
     "study": {
+      "head": "Estudiar, pregunta {{current}} de {{total}}",
       "done": "Terminar",
       "noVerdict": "Aquí no hay respuestas correctas ni incorrectas."
     },
@@ -738,8 +743,8 @@
       "powerup": {
         "title": "¿Qué necesitáis?",
         "picked": "Elegido: {{name}}",
-        "fertilizer": "Vuestra flor crece más rápido",
-        "sunbeam": "Vuestra flor crece al instante",
+        "fertilizer": "Crece 2 niveles al instante",
+        "sunbeam": "Al volver a crecer, +1 nivel",
         "umbrella_shield": "Os protege del próximo ataque",
         "acid_rain": "Frena a otro equipo",
         "locust_swarm": "Un equipo no crece durante una ronda",
@@ -762,11 +767,11 @@
         "title": "¿Cuánta seguridad tenéis?",
         "high": {
           "name": "Mucha",
-          "note": "Si acertáis, subís mucho. Si falláis, bajáis mucho."
+          "note": "Si acertáis, subís mucho. Si falláis, bajáis la mitad."
         },
         "medium": {
           "name": "Algo",
-          "note": "Si acertáis, subís. Si falláis, bajáis lo mismo."
+          "note": "Si acertáis, subís. Si falláis, bajáis la mitad."
         },
         "low": {
           "name": "Poca",
@@ -922,6 +927,7 @@
       "end": "Terminar",
       "sendAgain": "Volver a enviar",
       "replay": "Jugar de nuevo",
+      "restart": "Empezar de nuevo",
       "youGot": "Tienes",
       "thanks": "Gracias por",
       "right": "Aciertos: {{correct}} de {{total}}",

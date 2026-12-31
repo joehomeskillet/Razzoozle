@@ -43,8 +43,9 @@ export function SubmitSteps({ step, success, editing, menu, children, send, noti
   const type = q.type ?? "choice"
   const steps = submitSteps(type)
   const preview = !success && (!step || step === "preview" && !menu)
-  const payload = useMemo(() => preview ? previewPayload(filledQuestion(q)) : null, [preview, q])
-  const answers = splitAnswers(q)
+  const filled = useMemo(() => filledQuestion(q), [q])
+  const payload = useMemo(() => preview ? previewPayload(filled) : null, [preview, filled])
+  const answers = splitAnswers(filled)
   const title = (part: SubmitStep) => {
     if (part === "question" && type === "boolean") return t("submit:form.statement")
     if (part === "question" && type === "micro-lesson") return t("submit:form.topic")
@@ -61,10 +62,7 @@ export function SubmitSteps({ step, success, editing, menu, children, send, noti
     if (next !== type) {
       if (next === "word-cloud" || next === "brainstorm") patch.answers = undefined
       if (next === "micro-lesson" && !patch.answers?.some(a => a.trim())) patch.answers = []
-      if (next === "sentence-builder") {
-        patch.chunks = []
-        if (!q.question.trim()) patch.question = t("submit:form.build")
-      }
+      if (next === "sentence-builder") patch.chunks = []
       if (!confirmed && getClearedNonEmptyFields(q, patch, options).length) {
         setPending(next)
         return
@@ -130,8 +128,8 @@ export function SubmitSteps({ step, success, editing, menu, children, send, noti
   const first = step === "type"
   const summary: Partial<Record<SubmitStep, string>> = {
     type: t(TYPE_META_BY_ID[type].labelKey), question: q.question,
-    right: q.acceptedAnswers?.join(", ") ?? (q.correct != null ? `${q.correct} ${q.unit ?? ""}` : answers.right.join(", ")),
-    wrong: answers.wrong.join(", "), content: q.chunks?.join(" ") ?? q.answers?.join(", "),
+    right: filled.acceptedAnswers?.join(", ") ?? (q.correct != null ? `${q.correct} ${q.unit ?? ""}` : answers.right.join(", ")),
+    wrong: answers.wrong.join(", "), content: filled.chunks?.join(" ") ?? filled.answers?.join(", "),
     scale: `${q.min} – ${q.max}`,
   }
   const header = (

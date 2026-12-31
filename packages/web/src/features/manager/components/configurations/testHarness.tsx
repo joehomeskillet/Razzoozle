@@ -27,6 +27,12 @@ const listen = (event: string, callback: Handler) => {
 export const io = {
   emit: vi.fn(),
   on: listen,
+  once: (event: string, callback: Handler) => {
+    const stop = listen(event, (...args) => {
+      stop()
+      callback(...args)
+    })
+  },
   connected: true,
   sendBuffer: [],
   timeout: (): unknown => io,

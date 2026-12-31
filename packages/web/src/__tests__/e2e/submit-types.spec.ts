@@ -123,6 +123,30 @@ const send = async (page: Page) => {
   return bodies[0]
 }
 
+test("language_options_stay_readable_with_white_answer_text", async ({ page }) => {
+  await open(page, 390, "#token=teacher-test")
+  // A school design with dark answer tiles sets this on the root, as the theme does.
+  await page.evaluate(() => document.documentElement.style.setProperty("--answer-text", "#FFFFFF"))
+  await page.getByRole("combobox", { name: "Sprache" }).click()
+  const options = page.getByRole("option")
+  await expect(options).toHaveCount(6)
+  const ratios = await options.evaluateAll((items) => items.map((item) => {
+    const luminance = (color: string) => {
+      const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map((value) => {
+        const channel = Number(value) / 255
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    let surface: Element = item
+    while (getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement!
+    const [dark, light] = [getComputedStyle(item).color, getComputedStyle(surface).backgroundColor]
+      .map(luminance).sort((a, b) => a - b)
+    return (light + 0.05) / (dark + 0.05)
+  }))
+  for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5)
+})
+
 test("phone_back_key_goes_one_step", async ({ page }) => {
   await open(page, 390, "#token=teacher-test")
   await choose(page, "choice")
@@ -248,6 +272,85 @@ test("empty_types_do_not_create_drafts_but_answers_and_zero_do", async ({ page }
   expect(await stored(page)).toBeNull()
   await field(page, "sentenceDraft").fill("Der Fuchs schläft.")
   expect(await stored(page)).toContain("Der Fuchs schläft.")
+})
+
+for (const switchLanguage of [false, true]) {
+  test(`leaving sentence builder clears the default prompt (language switch: ${switchLanguage})`, async ({ page }) => {
+    await open(page, 1366)
+    await choose(page, "sentence-builder")
+    await expect(field(page, "question")).toHaveValue("Bau den Satz")
+    if (switchLanguage) {
+      await page.getByRole("combobox", { name: "Sprache" }).click()
+      await page.getByRole("option", { name: "English" }).click()
+      await expect(page.locator("html")).toHaveAttribute("lang", "en")
+    }
+    await choose(page, "poll")
+    await expect(field(page, "question")).toHaveValue("")
+    expect(await stored(page)).toBeNull()
+
+    await choose(page, "sentence-builder")
+    await field(page, "question").fill("Welches Tier schläft?")
+    await choose(page, "poll")
+    await expect(field(page, "question")).toHaveValue("Welches Tier schläft?")
+    expect(await stored(page)).toContain("Welches Tier schläft?")
+  })
+}
+
+test("leaving sentence builder clears the default prompt after restoring a draft", async ({ page }) => {
+  await open(page, 1366)
+  await choose(page, "sentence-builder")
+  await field(page, "sentenceDraft").fill("Der Fuchs schläft.")
+  await resume(page)
+  await page.getByRole("combobox", { name: "Sprache" }).click()
+  await page.getByRole("option", { name: "English" }).click()
+  await expect(page.locator("html")).toHaveAttribute("lang", "en")
+  await choose(page, "poll")
+  await page.getByRole("button", { name: "Change type" }).click()
+  await expect(field(page, "question")).toHaveValue("")
+  expect(await stored(page)).toBeNull()
+})
+
+test("the edit summary omits empty poll answers", async ({ page }) => {
+  await open(page, 390)
+  await choose(page, "poll")
+  await field(page, "question").fill("Was mögt ihr?")
+  await next(page)
+  await field(page, "answers.0").fill("Sport")
+  await field(page, "answers.1").fill("Musik")
+  await next(page)
+  await page.getByTestId("submit-edit").click()
+  await expect(page.getByTestId("edit-content")).toHaveText("Antworten Sport, Musik")
+})
+
+test("the edit summary omits empty free-text variants", async ({ page }) => {
+  await open(page, 390)
+  await choose(page, "type-answer")
+  await field(page, "question").fill("Wie heisst die Bundesstadt?")
+  await next(page)
+  await field(page, "acceptedAnswers.0").fill("Bern")
+  await next(page)
+  await page.getByTestId("submit-edit").click()
+  await expect(page.getByTestId("edit-right")).toHaveText("Richtige Antwort Bern")
+})
+
+test("correcting the estimate after clearing it keeps the manual scale", async ({ page }) => {
+  await open(page, 390)
+  await choose(page, "slider")
+  await field(page, "question").fill("In welchem Jahr war die Mondlandung?")
+  await next(page)
+  await field(page, "correct").fill("1969")
+  await next(page)
+  await field(page, "min").fill("1900")
+  await field(page, "max").fill("2000")
+  await next(page)
+  await page.getByTestId("submit-edit").click()
+  await page.getByTestId("edit-right").click()
+  await field(page, "correct").fill("")
+  await field(page, "correct").fill("1968")
+  await next(page)
+  await expect(page.frameLocator("iframe").locator("[data-phone-board]").first()).toBeVisible()
+  await next(page)
+  expect(await send(page)).toMatchObject({ question: { correct: 1968, min: 1900, max: 2000 } })
 })
 
 test("resume_or_discard_a_local_draft_without_the_name_or_token", async ({ page }) => {

@@ -97,19 +97,22 @@ export function createPlayerResolver(result: GameResult, showNames: boolean, t: 
   }
 }
 
+export function rosterQuestionCells(question: QuestionResult, totalPlayers: number, players: PlayerResolver) {
+  const cells = Array<Cell>(totalPlayers).fill("none")
+  for (const pa of question.playerAnswers) {
+    const row = players.row(pa.playerName, pa.playerId)
+    if (!row) continue
+    if (isAnswerCorrect(question, pa)) cells[row.index - 1] = "correct"
+    else if (hasAnswer(pa)) cells[row.index - 1] = "wrong"
+  }
+  return cells
+}
+
 export function buildResultMatrix(result: GameResult, players: PlayerResolver): ResultMatrixData {
   const roster = rankedPlayers(result)
   const columns = result.questions.map((question) => {
     const scored = isScoredQuestion(question)
-    const cells = roster.map((): Cell => (scored ? "none" : "unscored"))
-    if (scored) {
-      for (const pa of question.playerAnswers) {
-        const row = players.row(pa.playerName, pa.playerId)
-        if (!row) continue
-        if (isAnswerCorrect(question, pa)) cells[row.index - 1] = "correct"
-        else if (hasAnswer(pa)) cells[row.index - 1] = "wrong"
-      }
-    }
+    const cells = scored ? rosterQuestionCells(question, roster.length, players) : roster.map((): Cell => "unscored")
     return { scored, cells, correct: cells.filter((cell) => cell === "correct").length }
   })
 

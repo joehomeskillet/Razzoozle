@@ -10,6 +10,7 @@
     "timeout": "El resultado tarda demasiado en cargarse.",
     "shareLink": "Compartir",
     "rank": "Puesto {{rank}}",
+    "points_one": "{{count}} punto",
     "points": "{{count}} puntos",
     "playSelf": "Jugar yo mismo",
     "hostYourOwn": "Crea tu propio quiz",

@@ -24,6 +24,7 @@ import type { PinPoint } from "../../components/answers/HotspotImage"
 import {
   objectContainRect,
   pinBoxToFrame,
+  pinMarkerOrientation,
   useObjectContainBox,
   type ContentRect,
   type FrameRect,
@@ -265,10 +266,8 @@ export function pinScreenPosition(
   }
 }
 
-type PinEdge = "none" | "top" | "left" | "right" | "top-left" | "top-right" | "bottom-left" | "bottom-right"
-
 interface PinMarkerLayout {
-  edge: PinEdge
+  edge: ReturnType<typeof pinMarkerOrientation>["edge"]
   transform: string
   width: number
   height: number
@@ -276,92 +275,83 @@ interface PinMarkerLayout {
   svgTransform?: string
 }
 
-const PIN_TOP_CLEARANCE = 34
-const PIN_SIDE_CLEARANCE = 14
-
 function pinMarkerLayout(
   pinPos: { left: number; top: number },
-  bounds: { x: number; y: number; width: number; height: number },
+  bounds: ContentRect,
 ): PinMarkerLayout {
-  if (!(bounds.width > 0 && bounds.height > 0)) {
-    return { edge: "none", transform: "translate(-50%,-100%)", width: 24, height: 32, viewBox: "0 0 26 36" }
-  }
-  const nearTop = pinPos.top - bounds.y < PIN_TOP_CLEARANCE
-  const nearBottom = !nearTop && bounds.y + bounds.height - pinPos.top < PIN_SIDE_CLEARANCE
-  const nearLeft = pinPos.left - bounds.x < PIN_SIDE_CLEARANCE
-  const nearRight = !nearLeft && bounds.x + bounds.width - pinPos.left < PIN_SIDE_CLEARANCE
+  const { edge, rotation } = pinMarkerOrientation(pinPos, bounds)
 
-  if (nearTop && nearLeft) {
+  if (edge === "top-left") {
     return {
-      edge: "top-left",
+      edge,
       transform: "translate(0,0)",
       width: 30,
       height: 30,
       viewBox: "0 0 33 33",
-      svgTransform: "translate(1.5 1.5) rotate(135) translate(-13 -35)",
+      svgTransform: `translate(1.5 1.5) rotate(${rotation}) translate(-13 -35)`,
     }
   }
-  if (nearTop && nearRight) {
+  if (edge === "top-right") {
     return {
-      edge: "top-right",
+      edge,
       transform: "translate(-100%,0)",
       width: 30,
       height: 30,
       viewBox: "0 0 33 33",
-      svgTransform: "translate(31.5 1.5) rotate(-135) translate(-13 -35)",
+      svgTransform: `translate(31.5 1.5) rotate(${rotation}) translate(-13 -35)`,
     }
   }
-  if (nearBottom && nearLeft) {
+  if (edge === "bottom-left") {
     return {
-      edge: "bottom-left",
+      edge,
       transform: "translate(0,-100%)",
       width: 30,
       height: 30,
       viewBox: "0 0 33 33",
-      svgTransform: "translate(1.5 31.5) rotate(45) translate(-13 -35)",
+      svgTransform: `translate(1.5 31.5) rotate(${rotation}) translate(-13 -35)`,
     }
   }
-  if (nearBottom && nearRight) {
+  if (edge === "bottom-right") {
     return {
-      edge: "bottom-right",
+      edge,
       transform: "translate(-100%,-100%)",
       width: 30,
       height: 30,
       viewBox: "0 0 33 33",
-      svgTransform: "translate(31.5 31.5) rotate(-45) translate(-13 -35)",
+      svgTransform: `translate(31.5 31.5) rotate(${rotation}) translate(-13 -35)`,
     }
   }
-  if (nearTop) {
+  if (edge === "top") {
     return {
-      edge: "top",
+      edge,
       transform: "translate(-50%,0)",
       width: 24,
       height: 32,
       viewBox: "0 0 26 36",
-      svgTransform: "rotate(180 13 18)",
+      svgTransform: `rotate(${rotation} 13 18)`,
     }
   }
-  if (nearLeft) {
+  if (edge === "left") {
     return {
-      edge: "left",
+      edge,
       transform: "translate(0,-50%)",
       width: 32,
       height: 24,
       viewBox: "0 0 36 26",
-      svgTransform: "translate(36 0) rotate(90)",
+      svgTransform: `translate(36 0) rotate(${rotation})`,
     }
   }
-  if (nearRight) {
+  if (edge === "right") {
     return {
-      edge: "right",
+      edge,
       transform: "translate(-100%,-50%)",
       width: 32,
       height: 24,
       viewBox: "0 0 36 26",
-      svgTransform: "translate(0 26) rotate(-90)",
+      svgTransform: `translate(0 26) rotate(${rotation})`,
     }
   }
-  return { edge: "none", transform: "translate(-50%,-100%)", width: 24, height: 32, viewBox: "0 0 26 36" }
+  return { edge, transform: "translate(-50%,-100%)", width: 24, height: 32, viewBox: "0 0 26 36" }
 }
 
 function visibleStageRect(

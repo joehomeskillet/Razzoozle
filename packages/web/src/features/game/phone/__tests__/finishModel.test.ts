@@ -1,18 +1,6 @@
-import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
 import { describe, expect, it } from "vitest"
 
 import { finishKind, teamRows } from "../finishModel"
-
-const step = (teamId: string, n: number): PyramidTeamState => ({
-  teamId,
-  name: teamId,
-  rank: 1,
-  score: n,
-  step: n,
-  delta: 0,
-  answeredCount: 1,
-  memberCount: 2,
-})
 
 describe("finishKind", () => {
   it("finish_kind_cases", () => {
@@ -173,22 +161,6 @@ describe("teamRows", () => {
       "red",
     )
     expect(quiet.every((row) => !row.wins)).toBe(true)
-
-    const pyramid = teamRows(
-      {
-        displayResults: [],
-        teamStandings: [
-          { teamId: "red", points: 10, playerCount: 2 },
-          { teamId: "blue", points: 99, playerCount: 2 },
-        ],
-      },
-      "red",
-      [step("blue", 4), step("red", 7)],
-    )
-    expect(pyramid).toEqual([
-      { team: "red", own: true, wins: true, value: { kind: "step", n: 7 } },
-      { team: "blue", own: false, wins: false, value: { kind: "step", n: 4 } },
-    ])
 
     expect(teamRows({ displayResults: [] }, "red")).toEqual([])
   })

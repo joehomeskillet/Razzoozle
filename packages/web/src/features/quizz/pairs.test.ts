@@ -28,7 +28,7 @@ it("legacy_lists_keep_their_order_and_capacity", () => {
   expect(sharesOptions(old)).toBe(false)
   const next = addPair(old)
   expect(next[2]).toEqual({ label: "", options: old[1].options, correctIndex: -1 })
-  expect(setMatch(next, 2, "18")[2]).toEqual({ ...next[2], correctIndex: 6 })
+  expect(setMatch(next, 2, "18", true)[2]).toEqual({ ...next[2], correctIndex: 6 })
   expect(setMatch(next, 2, "13th")).toEqual(next)
   const edited = setDistractor(next, { pair: 1, index: 0 }, "x")
   expect(edited[1].options[0]).toBe("x")
@@ -51,11 +51,23 @@ it("shared distractors respect both limits and keep the solution indices", () =>
   expect(next).toHaveLength(12)
 })
 
-it("typing a copied local choice reuses it and leaves the other lists intact", () => {
+it("typing a copied local choice reuses it only on blur and leaves the other lists intact", () => {
   const old = [
     { label: "Tessin", options: ["Locarno", "Bellinzona"], correctIndex: 1 },
     { label: "Bern", options: ["Bern", "Thun"], correctIndex: 0 },
   ]
   const partial = setMatch(addPair(old), 2, "Thu")
-  expect(setMatch(partial, 2, "Thun")).toEqual([...old, { label: "", options: old[1].options, correctIndex: 1 }])
+  const typed = setMatch(partial, 2, "Thun")
+  expect(typed).toEqual([...old, { label: "", options: ["Bern", "Thun", "Thun"], correctIndex: 2 }])
+  expect(setMatch(typed, 2, "Thun", true)).toEqual([...old, { label: "", options: old[1].options, correctIndex: 1 }])
+})
+
+it("typing beyond a shared distractor leaves it in every option list", () => {
+  const options = ["4", "6", "1", "2"]
+  const items = addPair([0, 1].map(correctIndex => ({ label: "Term", options, correctIndex })))
+  const partial = setMatch(items, 2, "1")
+  expect(partial.map(item => item.options)).toEqual(items.map(() => [...options, "1"]))
+  const typed = setMatch(partial, 2, "12")
+  expect(typed.map(item => item.options)).toEqual(items.map(() => [...options, "12"]))
+  expect(typed.map(item => item.correctIndex)).toEqual([0, 1, 4])
 })

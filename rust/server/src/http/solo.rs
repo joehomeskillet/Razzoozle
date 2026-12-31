@@ -293,6 +293,12 @@ pub struct CheckAnswerResponse {
     pub achievements: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll: Option<bool>,
+    /// Only `Some(true)`: the answer has a verdict but no points, and the browser does not count it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub practice: Option<bool>,
+    /// Only `Some(true)`: a part of the answer was right. Practice has no points that tell it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub partial: Option<bool>,
     #[serde(rename = "correctAnswer", skip_serializing_if = "Option::is_none")]
     pub correct_answer: Option<String>,
     #[serde(rename = "dropPin", skip_serializing_if = "Option::is_none")]
@@ -593,7 +599,7 @@ pub async fn handle_check_answer(
     if payload.question_index >= quiz.questions.len() {
         return Err((
             StatusCode::BAD_REQUEST,
-            "Invalid question index".to_string(),
+            "invalid_question_index".to_string(),
         ));
     }
 
@@ -647,6 +653,8 @@ pub(super) async fn check_answer_response(
         accuracy: None,
         achievements: None,
         poll: if is_unscored { Some(true) } else { None },
+        practice: question.practice.filter(|practice| *practice),
+        partial: (!eval_result.correct && eval_result.base > 0.0).then_some(true),
         correct_answer: None,
         drop_pin: None,
     };
@@ -1876,6 +1884,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn check_answer_names_a_question_that_is_gone() {
+        let state = solo_test_state("shorter", test_quiz()).await;
+        let gone = test_quiz().questions.len();
+        let refused = handle_check_answer(
+            HeaderMap::new(),
+            ConnectInfo(SocketAddr::from(([10, 77, 3, 5], 1))),
+            Path("shorter".to_string()),
+            axum::extract::State(state),
+            Json(
+                serde_json::from_value(serde_json::json!({"questionIndex": gone, "answerId": 0}))
+                    .unwrap(),
+            ),
+        )
+        .await
+        .unwrap_err();
+        // Browsers of older releases go by the status.
+        assert_eq!(refused.0, StatusCode::BAD_REQUEST);
+        assert_eq!(refused.1, "invalid_question_index");
+    }
+
+    #[tokio::test]
     async fn check_answer_names_the_solution_only_after_a_scored_miss() {
         let mut choice = test_question(QuestionType::Choice);
         choice.answers = Some(vec!["Basel".to_string(), "Bern".to_string()]);
@@ -2077,6 +2106,8 @@ mod tests {
             accuracy: None,
             achievements: None,
             poll: Some(true),
+            practice: None,
+            partial: None,
             correct_answer: None,
             drop_pin: None,
         };
@@ -2093,6 +2124,8 @@ mod tests {
             accuracy: None,
             achievements: None,
             poll: None,
+            practice: None,
+            partial: None,
             correct_answer: None,
             drop_pin: None,
         };
@@ -2464,9 +2497,48 @@ mod tests {
             let response = check_answer_response(question, input, std::future::ready(Ok(()))).await;
             assert_eq!(response.correct, correct);
             assert_eq!(response.points, Some(0));
+            let wire = serde_json::to_value(&response).unwrap();
+            assert_eq!(wire["practice"], true);
+            assert!(wire.get("poll").is_none());
+        }
+        let mut scored = question.clone();
+        for practice in [None, Some(false)] {
+            scored.practice = practice;
+            let input = solo_answer_input("rf8", 0, &scored, Some(1.0), None, None);
+            let response = check_answer_response(&scored, input, std::future::ready(Ok(()))).await;
+            let wire = serde_json::to_value(&response).unwrap();
+            assert!(wire.get("practice").is_none());
         }
         assert_eq!(compute_solo_score("rf8", &quiz, Some(&answers)), 0);
         assert_eq!(count_scored_questions(&quiz), 0);
+    }
+
+    /// The same flag as in the live game. Practice has no points that could tell it.
+    #[tokio::test]
+    async fn check_answer_flags_a_partly_right_answer_with_and_without_points() {
+        for practice in [false, true] {
+            let question: Question = serde_json::from_value(serde_json::json!({
+                "question": "Match", "type": "matching", "practice": practice, "time": 30, "cooldown": 5,
+                "leftItems": [
+                    {"label": "Genf", "options": ["CH", "IT"], "correctIndex": 0},
+                    {"label": "Rom", "options": ["CH", "IT"], "correctIndex": 1}
+                ]
+            }))
+            .unwrap();
+            for (answer, points, partial) in [
+                ("[0,0]", 500, true),
+                ("[1,0]", 0, false),
+                ("[0,1]", 1000, false),
+            ] {
+                let input =
+                    solo_answer_input("half", 0, &question, None, None, Some(answer.into()));
+                let response =
+                    check_answer_response(&question, input, std::future::ready(Ok(()))).await;
+                let wire = serde_json::to_value(&response).unwrap();
+                assert_eq!(wire["points"], if practice { 0 } else { points });
+                assert_eq!(wire.get("partial"), partial.then_some(&true.into()));
+            }
+        }
     }
 
     #[tokio::test]

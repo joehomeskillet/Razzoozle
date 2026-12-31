@@ -1,6 +1,6 @@
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
-import NumberInput from "@razzoozle/web/components/NumberInput"
+import Input from "@razzoozle/web/components/Input"
 import { EditorFeedbackContext } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
@@ -42,6 +42,7 @@ import {
   type ResizeHandle,
 } from "./dropPinGeometry"
 import { AddButton, Disclosure, EditorCard, insertAt, RemoveButton, UndoNotice, useRemoved } from "./editorParts"
+import { decimalArrowDirection, parseDecimal } from "./useDecimalInput"
 
 const HANDLES: ResizeHandle[] = ["nw", "ne", "sw", "se", "n", "s", "e", "w"]
 
@@ -96,8 +97,8 @@ const percentText = (fraction: number) => String(percentNumber(fraction))
  */
 const fractionTextFromPercent = (raw: string): string => {
   const trimmed = raw.trim()
-  if (trimmed === "" || !Number.isFinite(Number(trimmed))) return trimmed
-  return String(Number(trimmed) / 100)
+  const value = parseDecimal(trimmed)
+  return /[.,]$/.test(trimmed) || !Number.isFinite(value) ? "" : String(value / 100)
 }
 
 /**
@@ -553,6 +554,19 @@ const QuestionEditorDropPin = ({ media: mediaLine }: QuestionEditorDropPinProps 
                     const percentSource =
                       coordinate === null || coordinate.rejected ? zone[key] : coordinate.value
                     const label = t(`dropPin.${FIELD_LABEL[key]}`)
+                    const changeCoordinate = (typed: string) => {
+                      const fractionText = fractionTextFromPercent(typed)
+                      const { text, value, rejected: outOfRange } = nextCoordinateText(fractionText, min, max)
+                      const display = text === fractionText || value === null ? typed : percentText(value)
+                      setRawFields((prev) => ({ ...prev, [fieldId]: display }))
+                      if (value === null) {
+                        setRejected(outOfRange ? { id: fieldId, min, max } : null)
+                        return
+                      }
+                      apply((list) => zonesAfterEdit(list, index, (current) =>
+                        clampZone({ ...current, [key]: value }),
+                      ), true)
+                    }
                     return (
                       <div key={key} className="flex min-w-0 flex-col gap-1">
                         <label className="flex flex-col gap-1 text-xs font-medium text-ink-medium">
@@ -567,35 +581,23 @@ const QuestionEditorDropPin = ({ media: mediaLine }: QuestionEditorDropPinProps 
                               </span>
                             )}
                           </span>
-                          <NumberInput
-                            min={shownMin}
-                            max={shownMax}
-                            step={1}
+                          <Input
+                            className="w-full"
+                            inputMode="decimal"
+                            role="spinbutton"
+                            aria-valuemin={shownMin}
+                            aria-valuemax={shownMax}
+                            aria-valuenow={percentSource === null || invalid ? undefined : percentNumber(percentSource)}
                             aria-invalid={invalid || undefined}
                             aria-describedby={invalid ? rangeErrorId : undefined}
                             value={raw ?? percentText(zone[key])}
-                            onChange={(event) => {
-                              const typed = event.target.value
-                              const fractionText = fractionTextFromPercent(typed)
-                              const { text, value, rejected: outOfRange } = nextCoordinateText(
-                                fractionText,
-                                min,
-                                max,
-                              )
-                              const display =
-                                text === fractionText || value === null ? typed : percentText(value)
-                              setRawFields((prev) => ({ ...prev, [fieldId]: display }))
-                              if (value === null) {
-                                setRejected(outOfRange ? { id: fieldId, min, max } : null)
-                                return
-                              }
-                              apply(
-                                (list) =>
-                                  zonesAfterEdit(list, index, (current) =>
-                                    clampZone({ ...current, [key]: value }),
-                                  ),
-                                true,
-                              )
+                            onChange={(event) => changeCoordinate(event.target.value)}
+                            onKeyDown={(event) => {
+                              const direction = decimalArrowDirection(event)
+                              if (!direction || invalid || percentSource === null) return
+                              event.preventDefault()
+                              const next = Math.min(shownMax, Math.max(shownMin, percentNumber(percentSource) + direction))
+                              changeCoordinate(String(next))
                             }}
                             // Leaving the field shows the stored value again.
                             onBlur={() =>

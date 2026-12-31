@@ -41,6 +41,7 @@ const ConfigSchueler = () => {
     allStudents,
     filteredStudents,
     hasStudents,
+    loadState,
     search,
     setSearch,
     statusFilter,
@@ -281,6 +282,7 @@ const ConfigSchueler = () => {
               emptyFocusId="schueler-heading"
               label={t("manager:schueler.title")}
               selectedCount={selection.selected.size}
+              hiddenCount={selection.hiddenCount}
               totalCount={filteredStudents.length}
               allSelected={selection.allSelected}
               someSelected={selection.someSelected}
@@ -354,6 +356,10 @@ const ConfigSchueler = () => {
             />
           </div>
         </>
+      ) : loadState !== "ready" ? (
+        <p role={loadState === "error" ? "alert" : "status"} className="py-4">
+          {t(loadState === "error" ? "errors:class.listAllStudentsFailed" : "common:loading")}
+        </p>
       ) : (
         <div className="flex flex-1 flex-col justify-center">
           <EmptyState
@@ -505,7 +511,11 @@ const ConfigSchueler = () => {
         title={t("manager:schueler.bulkConfirmTitleDelete", {
           count: selection.selected.size,
         })}
-        description={`${namePreview}\n${deleteImpact}`}
+        description={[
+          namePreview,
+          selection.hiddenCount > 0 && t("manager:bulk.hiddenSelected", { count: selection.hiddenCount }),
+          deleteImpact,
+        ].filter(Boolean).join("\n")}
         confirmLabel={t("common:delete")}
         confirmDisabled={bulkActionsDisabled}
         onConfirm={handleBulkDelete}

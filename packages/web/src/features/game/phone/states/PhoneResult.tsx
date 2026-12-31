@@ -8,6 +8,7 @@ import { Check, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import AchievementBadge from "../../achievements/AchievementBadge"
+import { usePinImageFailure } from "../../components/answers/imageContain"
 import { dropPinAnswer } from "../../components/stage/DropPinReveal"
 import { posLabel } from "../../components/stage/AnswerRevealPanel"
 import { usePlayerStore } from "../../stores/player"
@@ -84,7 +85,10 @@ function pairSolution(data: Data, own: Own, t: Translate, translate: TFunction):
   }
 }
 
-function scoredSolution(data: Data, own: Own, verdict: Verdict, t: Translate, translate: TFunction, lang: string): Solution {
+function scoredSolution(
+  data: Data, own: Own, verdict: Verdict, t: Translate, translate: TFunction, lang: string,
+  pinImage: ReturnType<typeof usePinImageFailure>,
+): Solution {
   const pairs = pairSolution(data, own, t, translate)
   if (pairs) return pairs
   const order = data.correctOrder?.map(id => data.items?.find(item => item.id === id)?.label)
@@ -97,14 +101,16 @@ function scoredSolution(data: Data, own: Own, verdict: Verdict, t: Translate, tr
       content: <OrderList items={items} />,
     }
   }
-  if (data.dropPin?.hotspots.length) {
-    const pin = { ...data.dropPin, playerPin: own?.data.type === "drop-pin" && verdict !== "missed" ? data.dropPin.playerPin : undefined }
-    const lead = t(pin.hotspots.length === 1 ? "pinArea" : "pinZones")
-    return {
-      lead,
-      spoken: lead,
-      above: <PinSolution {...pin} />,
-      content: pin.playerPin && <p className="phone-text">{t("yourPin")}</p>,
+  if (data.dropPin) {
+    const pin = { ...data.dropPin, playerPin: verdict === "missed" ? undefined : data.dropPin.playerPin }
+    if (pin.hotspots.length || pin.playerPin) {
+      const lead = pin.hotspots.length && !pinImage.imageFailed ? t(pin.hotspots.length === 1 ? "pinArea" : "pinZones") : undefined
+      return {
+        lead,
+        spoken: lead,
+        above: <PinSolution {...pin} imageFailure={pinImage} />,
+        content: !pinImage.imageFailed && pin.playerPin && <p className="phone-text">{t("yourPin")}</p>,
+      }
     }
   }
   const raw = data.correctAnswer
@@ -261,6 +267,7 @@ export function PhoneResult({ data, questionNumber, band, world }: PhoneResultPr
   const ranOut = usePhoneGame(s => s.ranOut === questionNumber)
   const hideRank = usePlayerStore(s => s.flowerBattlePlayerStatus?.victoryResolved === false)
   const model = useResultEffects(data, questionNumber, { late, ranOut, hideRank, world })
+  const pinImage = usePinImageFailure(data.dropPin?.imageUrl)
   const trophy = model.extra?.kind === "trophy" ? model.extra.id : undefined
   const [catalog, setCatalog] = useState<MergedAchievement[]>([])
   useEffect(() => {
@@ -320,7 +327,7 @@ export function PhoneResult({ data, questionNumber, band, world }: PhoneResultPr
   }
 
   const { verdict, points, lead } = model
-  const solution = scoredSolution(data, verdict === "missed" && own ? { ...own, value: null } : own, verdict, t, translate, lang)
+  const solution = scoredSolution(data, verdict === "missed" && own ? { ...own, value: null } : own, verdict, t, translate, lang, pinImage)
   const standing = resultStanding(model, t, trophyLabel, verdict !== "right" && Boolean(solution.spoken), collected)
   const headline = t(verdict)
   const leads = [lead && t(lead), solution.lead].filter(Boolean).join(" ")

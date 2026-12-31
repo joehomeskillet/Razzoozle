@@ -15,6 +15,7 @@ const QuestionEditorSentence = () => {
 
   const sentenceId = useId()
   const chunks = currentQuestion.chunks ?? []
+  const filledChunks = chunks.filter((chunk) => chunk.trim())
   const [removed, setRemoved] = useRemoved<{ index: number; text: string }>(chunks.length)
   const [localSentence, setLocalSentence] = useState(currentQuestion.sentenceDraft ?? chunks.join(" "))
 
@@ -22,22 +23,31 @@ const QuestionEditorSentence = () => {
     setLocalSentence(sentence)
     // Until its chunks are generated, the sentence is an open entry of this question.
     const open = sentence.trim() !== "" && sentence !== chunks.join(" ")
-    updateQuestion(currentIndex, { sentenceDraft: open ? sentence : undefined })
+    updateQuestion(currentIndex, open
+      ? { sentenceDraft: sentence }
+      : { sentenceDraft: undefined, sentenceDraftChunks: undefined })
+  }
+
+  const updateChunks = (next: string[]) => {
+    updateQuestion(currentIndex, {
+      chunks: next,
+      sentenceDraftChunks: currentQuestion.sentenceDraft ? currentQuestion.sentenceDraftChunks ?? filledChunks : undefined,
+    })
   }
 
   const updateChunk = (index: number, value: string) => {
     const next = chunks.map((c, i) => (i === index ? value : c))
-    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
+    updateChunks(next)
   }
 
   const addChunk = () => {
-    updateQuestion(currentIndex, { chunks: [...chunks, ""] })
+    updateChunks([...chunks, ""])
   }
 
   const removeChunk = (index: number) => {
     setRemoved(chunks[index].trim() ? { index, text: chunks[index] } : null)
     const next = chunks.filter((_, i) => i !== index)
-    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
+    updateChunks(next)
   }
 
   const moveChunkUp = (index: number) => {
@@ -48,7 +58,7 @@ const QuestionEditorSentence = () => {
     const temp = next[index]!
     next[index] = next[index - 1]!
     next[index - 1] = temp
-    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
+    updateChunks(next)
   }
 
   const moveChunkDown = (index: number) => {
@@ -59,18 +69,16 @@ const QuestionEditorSentence = () => {
     const temp = next[index]!
     next[index] = next[index + 1]!
     next[index + 1] = temp
-    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
+    updateChunks(next)
   }
 
   const handleAutoGenerate = () => {
     if (localSentence.trim()) {
       const generated = autoGenerateChunks(localSentence)
       setRemoved(null)
-      updateQuestion(currentIndex, { chunks: generated, sentenceDraft: undefined })
+      updateQuestion(currentIndex, { chunks: generated, sentenceDraft: undefined, sentenceDraftChunks: undefined })
     }
   }
-
-  const filledChunks = chunks.filter((chunk) => chunk.trim())
 
   return (
     <EditorCard title={t("quizz:type.sentenceBuilder")} hint={t("quizz:sentenceBuilder.minChunksRequired")}>
@@ -134,7 +142,7 @@ const QuestionEditorSentence = () => {
         {removed && (
           <UndoNotice
             onUndo={() => {
-              updateQuestion(currentIndex, { chunks: insertAt(chunks, removed.index, removed.text) })
+              updateChunks(insertAt(chunks, removed.index, removed.text))
               setRemoved(null)
             }}
           />

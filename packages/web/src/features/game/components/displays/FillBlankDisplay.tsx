@@ -2,6 +2,7 @@ import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
+import { formatFillBlankSentence } from "@razzoozle/web/features/game/utils/fill-blank-spacing"
 
 interface Props {
   correctOptions?: string[]
@@ -22,7 +23,7 @@ export const FillBlankDisplay = ({
   }
 
   const sentence = segments?.length === correctOptions.length + 1
-    ? segments.map((segment, index) => segment + (correctOptions[index] ?? "")).join("")
+    ? formatFillBlankSentence(segments, correctOptions)
     : undefined
 
   return (

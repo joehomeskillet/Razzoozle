@@ -32,7 +32,8 @@ impl GameRegistry {
     /// prevents crashed manager sessions from leaving zombies (the manager dies
     /// mid-game, never sends LEAVE, so empty_grace never triggers).
     /// While real players are connected the game is kept. The TTL runs from the
-    /// last disconnect, which mark_player_disconnected records.
+    /// last disconnect of a player (mark_player_disconnected) or of the host
+    /// (register_disconnect in socket/game.rs).
     /// RESET is emitted to the room before removal so the room is notified.
     /// Games explicitly left running from the console have their own deadline.
     pub fn evict_stale_games(&mut self, io: &SocketIo) {

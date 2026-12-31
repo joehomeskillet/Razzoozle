@@ -151,7 +151,7 @@ it("fills the dialog and files a template without a choice under its own categor
   expect(byId("category").className.split(" ").filter((name: string) => name.startsWith("sm:w-"))).toEqual(["sm:w-72"])
 
   const options = descendants(container).filter((node) => node.tagName === "OPTION").map(propsOf)
-  expect(options.find(({ value }) => value === byId("category").value).children).toBe("templates.categoryCustom")
+  expect(options.find(({ value }) => value === byId("category").value).children).toBe("manager:templates.categoryCustom")
   act(() => byId("name").onChange({ target: { value: "Draft" } }))
   const form = descendants(container).find((node) => node.getAttribute("data-testid") === "template-meta-form")!
   await flushAct(() => propsOf(form).onSubmit({ preventDefault: vi.fn() }))
@@ -184,7 +184,7 @@ const localeFiles = import.meta.glob<ResourceKey>("../../../../locales/*/{common
 
 it.each(["de", "en", "es", "fr", "it", "zh"])("resolves the template dialogs' translations in %s", async (lng) => {
   const i18n = createInstance()
-  const namespaces = ["common", "manager", "errors"]
+  const namespaces = ["common", "manager", "errors", "submit"]
   const resources = Object.fromEntries(namespaces.map((ns) => [
     ns, localeFiles[`../../../../locales/${lng}/${ns}.json`],
   ]))
@@ -249,6 +249,43 @@ it.each(["de", "en", "es", "fr", "it", "zh"])("names the category of every bundl
     const texts = descendants(row).map((node) => propsOf(node)?.children)
     expect(texts).toContain(`${i18n.t(key)} · ${i18n.t("manager:templates.questionCount", { count: 2 })}`)
   }
+})
+
+it.each(["de", "en", "es", "fr", "it", "zh"])("keeps and names the category of every bundled template while renaming in %s", async (lng) => {
+  const i18n = createInstance()
+  const namespaces = ["common", "manager", "errors", "submit"]
+  await i18n.init({
+    lng, ns: namespaces, fallbackLng: false,
+    resources: { [lng]: Object.fromEntries(namespaces.map((ns) => [ns, localeFiles[`../../../../locales/${lng}/${ns}.json`]])) },
+  })
+  translate = (key, ns, options) => (i18n.t as TFunction)(key, { ns, ...options })
+  const rename = (category: string) => flushAct(() => root.render(
+    <TemplateMetaDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} template={{ ...template, id: category, category }} />,
+  ))
+  // A category from elsewhere has no translation.
+  for (const category of [...new Set(bundledTemplates.map((entry) => entry.category)), "robotik"]) {
+    await rename(category)
+    const field = propsOf(descendants(container).find((node) => node.getAttribute("id") === "template-category")!)
+    const options = descendants(container).filter((node) => node.tagName === "OPTION").map(propsOf)
+    expect(field.value).toBe(category)
+    expect(options.filter(({ value }) => value === category).map(({ children }) => children))
+      .toEqual([categoryKeys[category] ? i18n.t(categoryKeys[category]) : category])
+  }
+})
+
+it("finds a template by words from its name and its tags", async () => {
+  api.listTemplates.mockResolvedValue([
+    { ...template, id: "rome", name: "Römer in Helvetien", tags: ["Geschichte"] },
+    { ...template, id: "igel", name: "Igel" },
+  ])
+  await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
+  const rows = () => descendants(container).flatMap((node) => node.getAttribute("data-testid")?.match(/^template-row-(.+)/)?.[1] ?? [])
+  const search = (value: string) => act(() => propsOf(descendants(container).find((node) =>
+    node.tagName === "INPUT" && propsOf(node).placeholder)!).onChange({ target: { value } }))
+  search("geschichte romer")
+  expect(rows()).toEqual(["rome"])
+  search(" ")
+  expect(rows()).toEqual(["rome", "igel"])
 })
 
 it("offers Edit for drafts and Use only for templates the server can turn into quizzes", async () => {

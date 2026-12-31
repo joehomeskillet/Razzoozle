@@ -399,7 +399,7 @@ export interface PowerupTargetCandidate {
   teamId: string
   /** Umbrella shield active — still a legal target. */
   shielded: boolean
-  /** False when the anti-repeat rule blocks this team. */
+  /** False when the anti-repeat rule or an active negative effect blocks this team. */
   selectable: boolean
 }
 
@@ -1049,7 +1049,7 @@ export interface ClientToServerEvents {
 
   // AI actions — client → server (all auth-gated server-side)
   [EVENTS.AI.GET_SETTINGS]: () => void
-  [EVENTS.AI.SET_SETTINGS]: (_payload: unknown) => void
+  [EVENTS.AI.SET_SETTINGS]: (_payload: unknown, _ack: (saved: AISettingsPublic | null) => void) => void
   /** The acknowledgement says whether the key is stored. */
   [EVENTS.AI.SET_KEY]: (_payload: unknown, _ack: (saved: boolean) => void) => void
   [EVENTS.AI.TEST_PROVIDER]: (_payload: unknown) => void

@@ -5,6 +5,7 @@ import ResultModalAnswers from "@razzoozle/web/features/manager/components/Resul
 import ResultModalHeader from "@razzoozle/web/features/manager/components/ResultModal/ResultModalHeader"
 import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
 import ResultModalTable from "@razzoozle/web/features/manager/components/ResultModal/ResultModalTable"
+import { buildResultMatrix, createPlayerResolver } from "@razzoozle/web/features/manager/components/results/resultMatrix"
 import { ResultModalProvider, useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import { buildQuestionsCsv, buildResultCsv } from "@razzoozle/web/features/manager/utils/resultExport"
 import { button, byLabel, cleanup, click, render as renderDom, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
@@ -576,6 +577,25 @@ describe("ResultModalStats", () => {
     expect(html).toContain("manager:result.stats.correctAnswers")
     expect(html).toContain("50\u00a0%")
     expect(html).toContain("1/2")
+  })
+
+  it.each([true, false])("counts the roster when someone left (person IDs: %s)", (withIds) => {
+    const result = makeResult(1, 2)
+    const [present, departed] = result.questions[0].playerAnswers
+    if (withIds) {
+      result.players[0].playerId = "present"
+      present.playerId = "present"
+      departed.playerId = "departed"
+      // A namesake must not get the departed player's correct answer.
+      departed.playerName = present.playerName
+      present.answerId = 1
+    }
+    const matrix = buildResultMatrix(result, createPlayerResolver(result, true, ((key: string) => key) as TFunction))
+    const stats = render(result, <ResultModalStats />)
+    expect(matrix.questions[0].correctPct).toBe(withIds ? 0 : 100)
+    expect(stats).toContain(`>${matrix.questions[0].correctPct}\u00a0%</span>`)
+    expect(stats).toContain("1/1")
+    expect(barOffsets(render(result, <ResultModalAnswers />))).toEqual(["0%", withIds ? "0%" : "-100%", "-100%"])
   })
 
   it.each([

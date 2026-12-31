@@ -1,6 +1,7 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { PlayerAnswerRecord, QuestionResult } from "@razzoozle/common/types/game"
 import { fillBlankSpace } from "@razzoozle/web/features/game/utils/fill-blank-spacing"
+import { formatGameSolution } from "@razzoozle/web/features/game/utils/score"
 import { matchAnswer, normalizeText } from "@razzoozle/web/features/game/utils/text-match"
 import type { TFunction } from "i18next"
 
@@ -157,7 +158,13 @@ export const resultAnswerOptions = (question: QuestionResult, t: TFunction) =>
     ? [t("game:confidence.high"), t("game:confidence.medium"), t("game:confidence.low")]
     : question.answers
 
-const withUnit = (value: string | number, unit?: string) => unit ? `${value} ${unit}` : String(value)
+// Screens pass their number format. The CSV export passes none: its cells stay machine readable.
+type NumberFormat = (value: number) => string
+
+const withUnit = (value: string | number, unit?: string, format?: NumberFormat) => {
+  const text = format ? formatGameSolution(value, format) : String(value)
+  return unit ? `${text} ${unit}` : text
+}
 
 const slotOption = (options: string[], selected: unknown) =>
   (typeof selected === "number" && Number.isInteger(selected) ? options[selected] : undefined) ?? "—"
@@ -197,13 +204,13 @@ const formatSequence = (question: QuestionResult, order: unknown[]) => {
   return order.map((id) => typeof id === "string" ? labels.get(id) ?? "—" : "—").join(" → ")
 }
 
-export const formatResultAnswer = (question: QuestionResult, pa: PlayerAnswerRecord, t: TFunction, correct: boolean): string => {
+export const formatResultAnswer = (question: QuestionResult, pa: PlayerAnswerRecord, t: TFunction, correct: boolean, format?: NumberFormat): string => {
   if (question.type === "micro-lesson") return pa.answerId != null ? t("game:microLesson.done") : ""
 
   if (pa.answerText != null || (question.type === "sequencing" && pa.answerOrder?.length)) {
     switch (question.type) {
       case "mathematik":
-        return withUnit(pa.answerText ?? "", question.unit)
+        return withUnit(pa.answerText ?? "", question.unit, format)
       case "fill-blank":
       case "matching":
       case "wortarten":
@@ -225,15 +232,15 @@ export const formatResultAnswer = (question: QuestionResult, pa: PlayerAnswerRec
   const options = resultAnswerOptions(question, t)
   if (pa.answerIds?.length) return pa.answerIds.map((id) => options?.[id] ?? id).join("; ")
   if (pa.answerId === null || (pa.answerId === -1 && question.type !== "slider")) return ""
-  if (question.type === "slider") return withUnit(pa.answerId, question.unit)
+  if (question.type === "slider") return withUnit(pa.answerId, question.unit, format)
 
   return String(options?.[pa.answerId] ?? pa.answerId)
 }
 
-export const formatResultSolution = (question: QuestionResult): string => {
+export const formatResultSolution = (question: QuestionResult, format?: NumberFormat): string => {
   switch (question.type) {
     case "mathematik":
-      return question.correct == null ? "" : withUnit(question.correct, question.unit)
+      return question.correct == null ? "" : withUnit(question.correct, question.unit, format)
     case "sentence-builder":
       return question.chunks?.join(" ") ?? ""
     case "fill-blank":

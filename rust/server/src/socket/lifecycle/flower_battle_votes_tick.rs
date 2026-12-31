@@ -2,8 +2,9 @@
 
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::flower_battle::{
-    apply_effects, offer_seed, parse_offer_options, powerup_requires_target, record_attack,
-    validate_target_choice, OfferedEffect, VoteKind, VoteState, VotingResult, OPTION_ACID_RAIN,
+    apply_effects, determine_winner, offer_seed, parse_offer_options,
+    positive_defaults_from_options, powerup_requires_target, record_attack, validate_target_choice,
+    EffectError, OfferedEffect, VoteError, VoteKind, VoteState, VotingResult, OPTION_ACID_RAIN,
     OPTION_FERTILIZER, OPTION_LOCUST_SWARM, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD,
     TARGET_VOTE_TIMEOUT_MS,
 };
@@ -12,6 +13,7 @@ use razzoozle_protocol::experience::{PowerupSelected, PowerupTargetCandidate, Po
 use razzoozle_protocol::player::Player;
 use razzoozle_protocol::status::{GameStatus, WaitData};
 use socketioxide::SocketIo;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tracing::{info, warn};
@@ -133,17 +135,34 @@ fn evaluate_all_votes(
     game_id: &str,
     allow_open_target: bool,
 ) -> bool {
-    let team_ids: Vec<String> = game.flower_battle_votes.keys().cloned().collect();
+    let mut team_ids: Vec<String> = game.flower_battle_votes.keys().cloned().collect();
+    // Of two attacks on one team only the first lands. The order is fixed per
+    // question, but no team is first in every one.
+    let question = game.engine.current_question_index as i32;
+    team_ids.sort_by_key(|team_id| offer_seed(game_id, team_id, question));
     let mut opened_target = false;
     let mut effects_applied = false;
     // Opened after the loop: the candidates must show every effect applied in
-    // this pass, and the map yields the teams in random order.
+    // this pass.
     let mut targeted = vec![];
 
     for team_id in team_ids {
+        let Some(vote) = game.flower_battle_votes.get(&team_id) else {
+            continue;
+        };
+        // An attack applied earlier in this pass may have taken a target since the
+        // vote opened. Votes for a team that is no candidate any more drop out.
+        let legal_targets: Option<Vec<String>> = (vote.kind == VoteKind::Target).then(|| {
+            let legal = |target: &&String| validate_target(game, &team_id, target).is_ok();
+            vote.candidates.iter().filter(legal).cloned().collect()
+        });
         let Some(vote) = game.flower_battle_votes.get_mut(&team_id) else {
             continue;
         };
+        if let Some(legal_targets) = legal_targets {
+            vote.candidates = legal_targets;
+        }
+        let has_votes = !vote.votes.is_empty();
         let force_ms = vote.deadline_ms;
         let result = vote.evaluate_at(force_ms);
         // Terminal outcomes must not linger in `flower_battle_votes`: a
@@ -208,8 +227,7 @@ fn evaluate_all_votes(
                     game_id, attacker, target
                 );
                 if let Some(offered) = option_to_offered(&option_id, Some(target.as_str())) {
-                    // A target that already has a negative effect rejects the
-                    // attack. Only a successful apply may replace the attacker.
+                    // Only a successful apply may replace the attacker.
                     if apply_and_emit(io, game, game_id, &attacker, offered, &option_id) {
                         effects_applied = true;
                         record_attack(
@@ -237,6 +255,11 @@ fn evaluate_all_votes(
                     "FLB acid_rain skipped (no target): gameId={} team={}",
                     game_id, team_id
                 );
+                // Without a vote nothing happens. A chosen target that is gone by
+                // now must not cost the team its action.
+                if has_votes && apply_positive_default(io, game, game_id, &team_id) {
+                    effects_applied = true;
+                }
                 vote_closed = true;
             }
         }
@@ -246,6 +269,9 @@ fn evaluate_all_votes(
         }
     }
 
+    // Teams without a legal target first: the dialogs of the others must show what
+    // those teams get instead.
+    targeted.sort_by_cached_key(|(team_id, ..)| has_legal_target(game, team_id));
     for (team_id, option_index, option_id, force_ms) in targeted {
         if open_target_vote(
             io,
@@ -266,6 +292,9 @@ fn evaluate_all_votes(
                 option_id, game_id, team_id
             );
             game.flower_battle_votes.remove(&team_id);
+            if apply_positive_default(io, game, game_id, &team_id) {
+                effects_applied = true;
+            }
         }
     }
 
@@ -333,8 +362,30 @@ fn open_target_vote(
     true
 }
 
-/// The given opposing teams with the state the vote dialog needs. `selectable`
-/// uses the same rule the vote handler enforces.
+/// Whether `attacker` may hit `target` now: the one rule for the offer, the dialog, the
+/// vote handler and the evaluation. The part about active effects is the engine's own.
+pub fn validate_target(game: &Game, attacker: &str, target: &str) -> Result<(), VoteError> {
+    let previous = game
+        .flower_battle_previous_attacker
+        .get(target)
+        .and_then(|p| p.as_deref());
+    validate_target_choice(attacker, target, previous)?;
+    game.flower_battle_effects
+        .validate_attack_target(target)
+        .map_err(|e| match e {
+            EffectError::NegativeAlreadyActive => VoteError::TargetUnderAttack,
+            _ => VoteError::InvalidChoice,
+        })
+}
+
+/// Whether `attacker` may hit any team now.
+pub(super) fn has_legal_target(game: &Game, attacker: &str) -> bool {
+    other_team_ids(game, attacker)
+        .iter()
+        .any(|target| validate_target(game, attacker, target).is_ok())
+}
+
+/// The given opposing teams with the state the vote dialog needs.
 fn target_candidates(
     game: &Game,
     attacker: &str,
@@ -342,20 +393,14 @@ fn target_candidates(
 ) -> Vec<PowerupTargetCandidate> {
     team_ids
         .into_iter()
-        .map(|team_id| {
-            let previous = game
-                .flower_battle_previous_attacker
-                .get(&team_id)
-                .and_then(|p| p.as_deref());
-            PowerupTargetCandidate {
-                shielded: game
-                    .flower_battle_effects
-                    .effects_for(&team_id)
-                    .iter()
-                    .any(|e| e.is_umbrella_shield()),
-                selectable: validate_target_choice(attacker, &team_id, previous).is_ok(),
-                team_id,
-            }
+        .map(|team_id| PowerupTargetCandidate {
+            shielded: game
+                .flower_battle_effects
+                .effects_for(&team_id)
+                .iter()
+                .any(|e| e.is_umbrella_shield()),
+            selectable: validate_target(game, attacker, &team_id).is_ok(),
+            team_id,
         })
         .collect()
 }
@@ -413,6 +458,28 @@ fn active_offer_id(game_id: &str, game: &Game, team_id: &str) -> String {
         })
 }
 
+/// An attack that finds no legal target is not lost: the team gets a positive
+/// option of the same offer, picked like the default of a vote without votes.
+fn apply_positive_default(io: &SocketIo, game: &mut Game, game_id: &str, team_id: &str) -> bool {
+    let offer_id = active_offer_id(game_id, game, team_id);
+    let options: Vec<String> = game
+        .flower_battle_offers
+        .values()
+        .find(|offer| offer.id == offer_id)
+        .map(|offer| parse_offer_options(&offer.offer_type))
+        .unwrap_or_default()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let positives = positive_defaults_from_options(&options);
+    let seed = offer_seed(game_id, team_id, game.engine.current_question_index as i32);
+    determine_winner(&positives, &HashMap::new(), seed, &positives)
+        .and_then(|option_id| Some((option_to_offered(&option_id, None)?, option_id)))
+        .is_some_and(|(offered, option_id)| {
+            apply_and_emit(io, game, game_id, team_id, offered, &option_id)
+        })
+}
+
 fn apply_and_emit(
     io: &SocketIo,
     game: &mut Game,
@@ -460,7 +527,7 @@ mod tests {
     use crate::socket::status_emit::tests::PollingSocketClient;
     use razzoozle_engine::flower_battle::VoteChoice;
     use razzoozle_protocol::constants::flower_battle::{POWERUP_APPLIED, POWERUP_SELECTED};
-    use razzoozle_protocol::experience::FlowerBattleEffect;
+    use razzoozle_protocol::experience::{FlowerBattleEffect, PowerupOffer};
     use razzoozle_protocol::game::ExperienceMode;
     use razzoozle_protocol::player::Player;
     use razzoozle_protocol::quizz::Quizz;
@@ -511,22 +578,84 @@ mod tests {
         game
     }
 
+    fn add_team(game: &mut Game, team: &str) {
+        let mut player = game.players[0].clone();
+        player.id = format!("s-{team}");
+        player.client_id = format!("c-{team}");
+        player.team_id = Some(team.into());
+        game.players.push(player);
+    }
+
+    fn offer(game: &mut Game, team: &str, options: &str) {
+        let offer = PowerupOffer {
+            id: format!("offer-{team}"),
+            offer_type: options.into(),
+            expires_at: 1_000,
+        };
+        game.flower_battle_offers
+            .insert((GAME.into(), team.into(), 0), offer);
+    }
+
+    /// The team's target vote is over; each choice comes from another player.
+    fn target_vote(
+        game: &mut Game,
+        team: &str,
+        option: &str,
+        candidates: &[&str],
+        choices: &[&str],
+    ) {
+        let mut vote = VoteState::new_target(
+            1_000,
+            1,
+            candidates.iter().map(|c| c.to_string()).collect(),
+            team,
+            game.flower_battle_previous_attacker.clone(),
+            option,
+        );
+        for (i, choice) in choices.iter().enumerate() {
+            vote.vote(
+                format!("c-{team}-{i}"),
+                VoteChoice::TargetTeam(choice.to_string()),
+                500,
+            )
+            .unwrap();
+        }
+        game.flower_battle_votes.insert(team.into(), vote);
+    }
+
     /// Runs the first evaluation pass and returns its flag plus the wire events.
     async fn evaluate_on_wire(game: &mut Game) -> (bool, Vec<(String, Value)>) {
+        evaluate_until(game, true, 3).await
+    }
+
+    async fn evaluate_until(
+        game: &mut Game,
+        allow_open_target: bool,
+        powerup_events: usize,
+    ) -> (bool, Vec<(String, Value)>) {
         let (client, io, socket, server) = PollingSocketClient::connect().await;
         socket.join(GAME).unwrap();
-        let opened = evaluate_all_votes(&io, game, GAME, true);
+        let opened = evaluate_all_votes(&io, game, GAME, allow_open_target);
         let mut events = vec![];
         while events
             .iter()
             .filter(|(name, _)| name == POWERUP_SELECTED || name == POWERUP_APPLIED)
             .count()
-            < 3
+            < powerup_events
         {
             events.extend(client.poll_events().await);
         }
         server.abort();
         (opened, events)
+    }
+
+    /// What the beamer names: acting team, power-up and target of every one applied.
+    fn applied(events: &[(String, Value)]) -> Value {
+        events
+            .iter()
+            .filter(|(name, _)| name == POWERUP_APPLIED)
+            .map(|(_, p)| json!([p["sourceTeamId"], p["optionId"], p["targetTeamId"]]))
+            .collect()
     }
 
     fn selected_by_red(events: &[(String, Value)]) -> &Value {
@@ -567,13 +696,9 @@ mod tests {
 
     #[tokio::test]
     async fn target_vote_shows_a_shield_applied_later_in_the_same_pass() {
-        // The map order is random: take a game that visits red before blue.
-        let mut game = loop {
-            let game = two_team_game_with(OPTION_UMBRELLA_SHIELD);
-            if game.flower_battle_votes.keys().next().unwrap() == "red" {
-                break game;
-            }
-        };
+        // Red comes before blue in the order of this game.
+        assert!(offer_seed(GAME, "red", 0) < offer_seed(GAME, "blue", 0));
+        let mut game = two_team_game_with(OPTION_UMBRELLA_SHIELD);
 
         let (opened, events) = evaluate_on_wire(&mut game).await;
 
@@ -584,16 +709,164 @@ mod tests {
         );
     }
 
+    /// A team holds one negative effect at most, so the engine rejects the next
+    /// attack. The dialog has to say so, also on a phone back after a restart.
+    #[tokio::test]
+    async fn a_team_under_attack_is_listed_but_not_selectable() {
+        let mut game = two_team_game();
+        add_team(&mut game, "green");
+        offer(&mut game, "red", OPTION_ACID_RAIN);
+        game.flower_battle_effects
+            .push_effect("blue", FlowerBattleEffect::locust_swarm("yellow", 0));
+
+        let (opened, events) = evaluate_on_wire(&mut game).await;
+
+        assert!(opened);
+        let candidates = json!([
+            { "teamId": "blue", "shielded": false, "selectable": false },
+            { "teamId": "green", "shielded": false, "selectable": true }
+        ]);
+        assert_eq!(
+            selected_by_red(&events)["targetVote"]["candidates"],
+            candidates
+        );
+        let snapshot = crate::state::snapshot::game_to_snapshot(&game);
+        let restored = crate::state::snapshot::game_from_snapshot(&snapshot).unwrap();
+        let selected = open_target_vote_for_reconnect(GAME, &restored, &restored.players[0])
+            .expect("red can still vote");
+        assert_eq!(json!(selected.target_vote.unwrap().candidates), candidates);
+    }
+
+    /// Red's only opponent is under attack. Red gets the positive option of its
+    /// offer, and blue's dialog already shows it, whichever team comes first.
+    #[tokio::test]
+    async fn without_a_legal_target_the_team_gets_a_positive_option_of_its_offer() {
+        let mut game = two_team_game_with(OPTION_ACID_RAIN);
+        // A question in which blue comes before red.
+        let question = (0..)
+            .find(|q| offer_seed(GAME, "blue", *q) < offer_seed(GAME, "red", *q))
+            .unwrap();
+        game.engine.current_question_index = question as usize;
+        offer(&mut game, "red", "acid_rain,umbrella_shield");
+        game.flower_battle_effects
+            .push_effect("blue", FlowerBattleEffect::acid_rain("green", 0));
+
+        let (_, events) = evaluate_on_wire(&mut game).await;
+
+        assert!(!game.flower_battle_votes.contains_key("red"));
+        assert_eq!(
+            applied(&events),
+            json!([["red", OPTION_UMBRELLA_SHIELD, "red"]])
+        );
+        let (_, blue) = events
+            .iter()
+            .find(|(name, p)| name == POWERUP_SELECTED && p["teamId"] == "blue")
+            .unwrap();
+        assert_eq!(
+            blue["targetVote"]["candidates"],
+            json!([{ "teamId": "red", "shielded": true, "selectable": true }])
+        );
+    }
+
+    /// Two teams confirm the same target. Only one attack fits on it, the other team
+    /// gets a positive option of its offer. Both show up on the beamer as they are.
+    #[tokio::test]
+    async fn two_attacks_on_one_team_leave_no_team_empty_handed() {
+        // Every game has its own map order. It must not decide who comes first.
+        for _ in 0..20 {
+            let mut game = two_team_game();
+            game.flower_battle_votes.clear();
+            for (team, other) in [("red", "green"), ("green", "red")] {
+                offer(&mut game, team, "acid_rain,umbrella_shield");
+                target_vote(
+                    &mut game,
+                    team,
+                    OPTION_ACID_RAIN,
+                    &["blue", other],
+                    &["blue"],
+                );
+            }
+
+            let (_, events) = evaluate_until(&mut game, false, 3).await;
+
+            assert_eq!(
+                applied(&events),
+                json!([
+                    ["green", OPTION_ACID_RAIN, "blue"],
+                    ["red", OPTION_UMBRELLA_SHIELD, "red"]
+                ])
+            );
+            assert!(game.flower_battle_votes.is_empty());
+            assert_eq!(game.flower_battle_effects.effects_for("blue").len(), 1);
+            assert_eq!(
+                game.flower_battle_previous_attacker["blue"].as_deref(),
+                Some("green")
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn an_attack_goes_to_the_other_voted_target_once_the_first_is_taken() {
+        let mut game = two_team_game();
+        game.flower_battle_votes.clear();
+        target_vote(
+            &mut game,
+            "red",
+            OPTION_LOCUST_SWARM,
+            &["blue", "green", "yellow"],
+            &["blue", "blue", "yellow"],
+        );
+        game.flower_battle_effects
+            .push_effect("blue", FlowerBattleEffect::acid_rain("green", 0));
+
+        let (_, events) = evaluate_until(&mut game, false, 1).await;
+
+        assert_eq!(
+            applied(&events),
+            json!([["red", OPTION_LOCUST_SWARM, "yellow"]])
+        );
+        assert!(game.flower_battle_effects.has_negative("yellow"));
+        assert_eq!(
+            game.flower_battle_previous_attacker["yellow"].as_deref(),
+            Some("red")
+        );
+    }
+
+    /// Nobody tapped a target although one was free: that stays without effect.
+    #[tokio::test]
+    async fn a_target_vote_without_votes_stays_without_effect() {
+        let mut game = two_team_game();
+        game.flower_battle_votes.clear();
+        target_vote(&mut game, "red", OPTION_ACID_RAIN, &["blue"], &[]);
+
+        let (_, events) = evaluate_until(&mut game, false, 1).await;
+
+        assert_eq!(applied(&events), json!([]));
+        assert!(game
+            .flower_battle_effects
+            .active_effects_for_snapshot()
+            .is_empty());
+    }
+
     #[tokio::test]
     async fn no_target_vote_opens_when_the_only_opponent_is_blocked() {
         let mut game = two_team_game();
         record_attack(&mut game.flower_battle_previous_attacker, "blue", "red");
 
-        let (opened, events) = evaluate_on_wire(&mut game).await;
+        let (opened, events) = evaluate_until(&mut game, true, 4).await;
 
         assert!(!opened, "nobody could vote, so the class must not wait");
         assert!(!game.flower_battle_votes.contains_key("red"));
         assert!(selected_by_red(&events).get("targetVote").is_none());
+        // Fertilizer acts on the own flower and names no target.
+        assert_eq!(
+            applied(&events),
+            json!([
+                ["blue", OPTION_FERTILIZER, null],
+                ["red", OPTION_FERTILIZER, null]
+            ])
+        );
+        assert_eq!(game.flower_battle_effects.stage_of("red"), 2);
     }
 
     /// Acid rain on a team that already has a negative effect is rejected.

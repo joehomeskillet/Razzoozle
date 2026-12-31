@@ -66,7 +66,7 @@ const ResultModalAnswers = () => {
   // Practice questions keep their solution here, only opinions have none.
   const hasSolution = !isUnscoredQuestionType(questionResult.type)
   const showZones = Boolean(zones?.length && questionResult.media?.url)
-  const solution = formatResultSolution(questionResult)
+  const solution = formatResultSolution(questionResult, formatGuess)
 
   // Bucket the submitted free-text by its normalized form so
   // case/diacritic variants with the same verdict collapse into one row.

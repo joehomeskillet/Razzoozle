@@ -204,6 +204,34 @@ it("keine Antwort steht als Satz, nicht als Kreuz allein", () => {
   expect(findAll((p) => p["data-solution"] !== undefined).map((p) => textIn(p.children))).toEqual(["Eins", "drei / 3", ""])
 })
 
+it("schreibt Zahlen wie überall im Spiel: Komma und Tausenderzeichen", () => {
+  shown = { ...result, questions: [
+    {
+      question: "Wie schwer?", type: "slider", cooldown: 3, time: 20, min: 0, max: 5, step: 0.5, correct: 2.5, unit: "kg", solutions: [],
+      playerAnswers: [{ playerName: "Arda", playerId: "a", answerId: 1.5 }],
+    },
+    {
+      question: "Wie viele?", type: "mathematik", cooldown: 3, time: 20, correct: 420000, tolerance: 0,
+      playerAnswers: [{ playerName: "Arda", playerId: "a", answerId: null, answerText: "120000" }],
+    },
+  ] }
+  load("?result=r1&person=a")
+
+  expect(findAll((p) => p["data-solution"] !== undefined).map((p) => textIn(p.children))).toEqual(["2,5 kg", "420’000"])
+  expect(answers().map((p) => textIn(p.children))).toEqual(["1,5 kg", "120’000"])
+})
+
+it("zeigt bei einer genauen Schätzfrage den wählbaren Zielwert", () => {
+  shown = { ...result, questions: [{
+    question: "Wie viel?", type: "slider", cooldown: 3, time: 20,
+    min: 0, max: 100, step: 5, correct: 33, precision: "exact", unit: "%",
+    playerAnswers: [{ playerName: "Arda", playerId: "a", answerId: 20 }],
+  }] }
+  load("?result=r1&person=a")
+
+  expect(textIn(find((p) => p["data-solution"] !== undefined).children)).toBe("35 %")
+})
+
 it("zeigt bei einer falschen Texteingabe die anerkannten Antworten", () => {
   load("?result=r1&person=a")
 
@@ -302,12 +330,19 @@ it("ein unbekannter Schlüssel führt zur Tabelle", () => {
 })
 
 it("druckt das Blatt und merkt das nur, solange es offen ist", () => {
+  const [first, ...rest] = result.questions
+  shown = {
+    ...result,
+    questions: [{ ...first, question: "1. Aufgabe: 5*3*2 = ?", answers: ["2*3*4", "30"] }, ...rest],
+  }
   load("?result=r1&person=n")
   const print = vi.fn()
   Object.assign(window, { print })
   press("Blatt drucken")
 
   expect(print).toHaveBeenCalledOnce()
+  expect(hasText("1. Aufgabe: 5*3*2 = ?")).toBe(true)
+  expect(textIn(answers()[0].children)).toContain("2*3*4")
   expect(document.body.getAttribute("data-print-person")).not.toBeNull()
   expect(find((p) => p["data-person-dialog"] !== undefined)).toBeTruthy()
   press("Zurück zur Übersicht")

@@ -13,6 +13,7 @@ const SHOTS = process.env.R9W2_SHOTS_DIR
 const ORIGIN = "https://quiz.example.test"
 const examples = JSON.parse(await readFile(new URL("../../../../common/src/contracts/assignment-examples.json", import.meta.url), "utf8")) as typeof import("../../../../common/src/contracts/assignment-examples.json")
 const summary = examples.create.success[0].body
+const LONG_CLASS = "Sekundarschule Musterhausen, Klasse 1b, Mathematik Niveau A"
 const entry = "assignment-dialogs-fixture"
 const files = new Map<string, { contentType: string; body: string | Buffer }>()
 
@@ -37,7 +38,7 @@ test.beforeAll(async () => {
         name: entry,
         enforce: "pre",
         resolveId(id) {
-          if (id === entry || id === "@tanstack/react-router") return `\0${id}`
+          if (id === entry) return `\0${id}`
           if (id.endsWith("/contexts/socket-context")) return "\0assignment-test-socket"
           if (id.endsWith("/contexts/config-context")) return "\0assignment-test-config"
         },
@@ -45,7 +46,7 @@ test.beforeAll(async () => {
           if (id === "\0assignment-test-socket") return `
             import { useEffect } from "react"
             import { EVENTS } from "@razzoozle/common/constants"
-            const classroom = { id: ${summary.classId}, name: ${JSON.stringify(summary.className)}, active: true }
+            const classroom = { id: ${summary.classId}, name: location.search.includes("long") ? ${JSON.stringify(LONG_CLASS)} : ${JSON.stringify(summary.className)}, active: true }
             const empty = { id: 12, name: "Klasse ohne aktive Kinder", active: true }
             const students = [
               { id: 1, displayName: "Mia Keller", active: true, classes: [classroom] },
@@ -80,13 +81,13 @@ test.beforeAll(async () => {
             }
             export const useConfig = () => config
           `
-          if (id === "\0@tanstack/react-router") return "export const useRouter = () => ({ subscribe: () => () => {} }); export const useNavigate = () => () => {}; export const useSearch = () => ({})"
           if (id !== `\0${entry}`) return
           return `
             import "/src/index.css"
             import "@fontsource-variable/rubik/wght.css"
             import { createElement } from "react"
             import { createRoot } from "react-dom/client"
+            import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import { createInstance } from "i18next"
             import { I18nextProvider } from "react-i18next"
             import common from "/src/locales/de/common.json"
@@ -96,10 +97,17 @@ test.beforeAll(async () => {
             import { ActionFooterHostProvider, ActionFooterHostSlot } from "/src/features/manager/contexts/action-footer-host-context"
             const i18n = createInstance()
             await i18n.init({ lng: "de", resources: { de: { common, manager, errors } }, ns: ["common", "manager", "errors"] })
+            const rootRoute = createRootRoute()
+            const router = createRouter({
+              routeTree: rootRoute.addChildren([
+                createRoute({ getParentRoute: () => rootRoute, path: "/manager/config/$tab", component: ConfigSelectQuizz }),
+              ]),
+              history: createMemoryHistory({ initialEntries: ["/manager/config/play"] }),
+            })
             createRoot(document.getElementById("root")).render(createElement(
               I18nextProvider, { i18n }, createElement(
                 ActionFooterHostProvider, { activeKey: "play", footerPolicy: "optional", variant: "compact" },
-                createElement("main", { className: "flex flex-1 flex-col p-4" }, createElement(ConfigSelectQuizz)),
+                createElement("main", { className: "flex flex-1 flex-col p-4" }, createElement(RouterProvider, { router })),
                 createElement(ActionFooterHostSlot),
               ),
             ))
@@ -282,3 +290,54 @@ for (const [width, height] of [[390, 844], [1366, 768]]) {
     await expect(await trigger.count() ? trigger : page.getByTestId("play-sheet-btn")).toBeFocused()
   })
 }
+
+for (const width of [390, 700, 1366]) {
+  test(`selects fill the window and a long class name cuts nothing off at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 })
+    await loadPlay(page, "?long")
+    const dialog = await openCreate(page)
+    const classroom = dialog.getByLabel("Klasse", { exact: true })
+    await classroom.selectOption({ label: LONG_CLASS })
+    await expect(dialog).toHaveCSS("opacity", "1")
+    for (const field of [classroom, dialog.getByLabel("Versuche je Person")]) {
+      const [own, column] = await field.evaluate((node) => [node, node.parentElement!].map((el) => el.getBoundingClientRect().width))
+      expect.soft(own).toBe(column)
+    }
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+  })
+}
+
+test("waits for the QR code and prints the address once without it", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.print = () => { document.body.dataset.printCalled = "true" }
+  })
+  await loadPlay(page)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route("**/*qr-code-styling*", async (route) => {
+    await held
+    await route.abort()
+  })
+  await selectQuiz(page)
+  const dialog = await openCreate(page)
+  await dialog.getByLabel("Klasse", { exact: true }).selectOption(String(summary.classId))
+  await page.route("**/api/assignment", (route) => {
+    const body = assignmentCreateRequestValidator.parse(route.request().postDataJSON())
+    return route.fulfill({ json: { ...summary, id: body.id, deadline: body.deadline, maxAttempts: body.maxAttempts } })
+  })
+  await dialog.getByRole("button", { name: "Auftrag erstellen" }).click()
+
+  const share = page.getByRole("dialog", { name: "Auftrag austeilen" })
+  const print = share.getByRole("button", { name: "Drucken" })
+  await expect(print).toHaveAttribute("aria-disabled", "true")
+  await print.click({ force: true })
+  await expect(page.locator("body")).not.toHaveAttribute("data-print-called", "true")
+
+  release()
+  await expect(print).toHaveAttribute("aria-disabled", "false")
+  await print.click()
+  await expect(page.locator("body")).toHaveAttribute("data-print-called", "true")
+  await page.emulateMedia({ media: "print" })
+  const address = page.getByTestId("assignment-print").getByText(new RegExp(`^${ORIGIN}/quizz/`))
+  await expect(address.filter({ visible: true })).toHaveCount(1)
+})

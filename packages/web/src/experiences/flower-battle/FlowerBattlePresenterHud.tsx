@@ -1,16 +1,11 @@
 import {
-  CloudDrizzle,
   CloudLightning,
   CloudRain,
-  CloudSnow,
   Flower2,
   Leaf,
   Snowflake,
   Sparkles,
-  Sprout,
   Sun,
-  SunMedium,
-  Umbrella,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
@@ -28,8 +23,6 @@ import { StatusBanner } from "../shared/hud/StatusBanner"
 import type {
   FlowerBattleSeasonHudState,
   FlowerBattleSeasonKind,
-  FlowerBattleWeatherKind,
-  FlowerBattleWeatherStatus,
   FlowerBattleTeamState,
   PowerUpData,
 } from "./flower-battle-scene.types"
@@ -49,14 +42,9 @@ const SEASON_ICON: Record<FlowerBattleSeasonKind, typeof Flower2> = {
   finale: Sparkles,
 }
 
-const WEATHER_ICON: Record<FlowerBattleWeatherKind, typeof SunMedium> = {
-  sunbeam: SunMedium,
-  acid_rain: CloudDrizzle,
-  umbrella_shield: Umbrella,
-  fertilizer: Sprout,
+const WEATHER_ICON = {
   rain: CloudRain,
   thunderstorm: CloudLightning,
-  snow: CloudSnow,
 }
 
 const SEASON_NAME_KEY: Record<
@@ -86,25 +74,9 @@ const SEASON_NAME_KEY: Record<
 }
 
 const WEATHER_NAME_KEY: Record<
-  FlowerBattleWeatherKind,
+  keyof typeof WEATHER_ICON,
   { i18nKey: string; defaultValue: string }
 > = {
-  sunbeam: {
-    i18nKey: "flowerBattlePresenter.season.weather.sunbeam",
-    defaultValue: "Sonnenstrahl",
-  },
-  acid_rain: {
-    i18nKey: "flowerBattlePresenter.season.weather.acidRain",
-    defaultValue: "Saurer Regen",
-  },
-  umbrella_shield: {
-    i18nKey: "flowerBattlePresenter.season.weather.umbrellaShield",
-    defaultValue: "Regenschirm",
-  },
-  fertilizer: {
-    i18nKey: "flowerBattlePresenter.season.weather.fertilizer",
-    defaultValue: "Dünger",
-  },
   rain: {
     i18nKey: "flowerBattlePresenter.season.weather.rain",
     defaultValue: "Regen",
@@ -113,15 +85,14 @@ const WEATHER_NAME_KEY: Record<
     i18nKey: "flowerBattlePresenter.season.weather.thunderstorm",
     defaultValue: "Gewitter",
   },
-  snow: {
-    i18nKey: "flowerBattlePresenter.season.weather.snow",
-    defaultValue: "Schnee",
-  },
 }
 
-/** Season and weather are named only while weather has an effect: the picture does not follow the season yet. */
-const weatherOf = (season: FlowerBattleSeasonHudState | undefined) =>
-  season && season.mode !== "off" ? season.activeWeather : undefined
+/** The garden also renders snow, but only rain and thunderstorms affect growth. */
+const weatherOf = (season: FlowerBattleSeasonHudState | undefined) => {
+  if (season?.mode !== "balanced" && season?.mode !== "chaotic") return
+  const kind = season.activeWeather?.kind
+  return kind === "rain" || kind === "thunderstorm" ? kind : undefined
+}
 
 type FlowerBattleCountdownProps = CountdownDisplayProps
 
@@ -161,7 +132,7 @@ const FlowerBattleSeasonRow = ({
   weather,
 }: {
   season: FlowerBattleSeasonHudState
-  weather: FlowerBattleWeatherStatus
+  weather: keyof typeof WEATHER_ICON
 }) => {
   const { t } = useTranslation("experience_hud")
   const seasonMeta = SEASON_NAME_KEY[season.current]
@@ -169,16 +140,16 @@ const FlowerBattleSeasonRow = ({
   const seasonName = t(seasonMeta.i18nKey, {
     defaultValue: seasonMeta.defaultValue,
   })
-  const WeatherIcon = WEATHER_ICON[weather.kind]
-  const weatherName = t(WEATHER_NAME_KEY[weather.kind].i18nKey, {
-    defaultValue: WEATHER_NAME_KEY[weather.kind].defaultValue,
+  const WeatherIcon = WEATHER_ICON[weather]
+  const weatherName = t(WEATHER_NAME_KEY[weather].i18nKey, {
+    defaultValue: WEATHER_NAME_KEY[weather].defaultValue,
   })
   return (
     <span
       data-testid="flower-battle-season-row"
       data-season-mode={season.mode}
       data-season-kind={season.current}
-      data-weather-kind={weather.kind}
+      data-weather-kind={weather}
       role="status"
       className="inline-flex shrink-0 items-center gap-[0.3em] rounded-sm bg-surface px-[0.6em] py-[0.15em] text-stage-label leading-tight font-semibold text-field-ink"
     >

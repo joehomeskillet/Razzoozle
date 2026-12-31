@@ -1,7 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import {
-  acknowledge, FakeFileReader, mount, reply, resetHarness, sent, setConnected, toast,
+  acknowledge, FakeFileReader, io, mount, reconnect, reply, resetHarness, sent, setConnected, toast,
 } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { act, type ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
@@ -297,4 +297,72 @@ it("keeps the media upload alive when an earlier submission is confirmed", async
   await act(async () => submit().onClick())
   expect(sentBodies()[1]).toMatchObject({ question: { media: { type: "image", url } } })
   expect(sentBodies()[1].id).not.toBe(first.id)
+})
+
+async function startUpload() {
+  const form = await openForm()
+  vi.stubGlobal("FileReader", FakeFileReader)
+  const choose = () => form.chooseFile(new File(["AA=="], "quiz.png", { type: "image/png" }))
+  await choose()
+  return { ...form, choose }
+}
+
+const uploads = () => sent(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE)
+const wait = (ms: number) => act(async () => { vi.advanceTimersByTime(ms) })
+
+it("gives up on an unanswered image upload and drops the connection that could still answer it", async () => {
+  const { submit, sentBodies, choose } = await startUpload()
+  await wait(59_999)
+  expect(submit().disabled).toBe(true)
+  expect(reconnect).not.toHaveBeenCalled()
+  await wait(1)
+  expect(submit().disabled).toBe(false)
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
+  // The reply carries no request id, so only a new socket keeps it away from the next upload.
+  expect(reconnect).toHaveBeenCalledOnce()
+
+  await setConnected(true)
+  await reply(EVENTS.MANAGER.UPLOAD_IMAGE_SUCCESS, { url: "/media/questions/late.webp" })
+  await choose()
+  expect(uploads()).toHaveLength(2)
+  await reply(EVENTS.MANAGER.UPLOAD_IMAGE_SUCCESS, { url: "/media/questions/new.webp" })
+  await act(async () => submit().onClick())
+  expect(sentBodies()).toMatchObject([{ question: { media: { url: "/media/questions/new.webp" } } }])
+})
+
+it("can send the question without the image after an unanswered upload", async () => {
+  const { submit, sentBodies } = await startUpload()
+  await wait(60_000)
+  await setConnected(true)
+  await act(async () => submit().onClick())
+  expect(sentBodies()).toHaveLength(1)
+  expect(sentBodies()[0]).not.toHaveProperty("question.media")
+})
+
+it("reports a connection lost during an image upload and frees the form", async () => {
+  const { submit } = await startUpload()
+  await setConnected(false)
+  expect(submit().disabled).toBe(false)
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
+  await wait(60_000)
+  expect(toast.error).toHaveBeenCalledOnce()
+  expect(reconnect).not.toHaveBeenCalled()
+})
+
+it("holds an image chosen while offline until the connection is back", async () => {
+  io.connected = false
+  await startUpload()
+  // socket.io would keep a buffered packet beyond the time limit and send it later.
+  expect(uploads()).toHaveLength(0)
+  await setConnected(true)
+  expect(uploads()).toHaveLength(1)
+})
+
+it("never sends an image that waited for the connection past the time limit", async () => {
+  io.connected = false
+  const { submit } = await startUpload()
+  await wait(60_000)
+  expect(submit().disabled).toBe(false)
+  await setConnected(true)
+  expect(uploads()).toHaveLength(0)
 })

@@ -42,8 +42,8 @@ const LockAlert = ({ seconds }: { seconds: number }) => {
   if (left <= 0) return null
   return (
     <LoginAlert>
-      <span className="sr-only">{t("errors:assignments.locked", { seconds })}</span>
-      <span aria-hidden="true" className="tabular-nums">{t("errors:assignments.locked", { seconds: left })}</span>
+      <span className="sr-only">{t("errors:assignments.locked", { seconds, count: seconds })}</span>
+      <span aria-hidden="true" className="tabular-nums">{t("errors:assignments.locked", { seconds: left, count: left })}</span>
     </LoginAlert>
   )
 }

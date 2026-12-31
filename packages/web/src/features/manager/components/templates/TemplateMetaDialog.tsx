@@ -13,6 +13,7 @@ import {
   updateTemplate,
   type TemplateMeta,
 } from "../../../../lib/templatesApi"
+import { TEMPLATE_CATEGORIES, templateCategoryLabel } from "./templateCategory"
 
 export interface TemplateMetaDialogProps {
   open: boolean
@@ -72,6 +73,7 @@ const TemplateMetaDialog = ({
   }, [open, template])
 
   const isEditMode = !!template
+  const categories = new Set([...TEMPLATE_CATEGORIES, template?.category || "custom"])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -212,11 +214,9 @@ const TemplateMetaDialog = ({
               onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
               disabled={loading}
             >
-              <option value="custom">{t("templates.categoryCustom")}</option>
-              <option value="language">{t("templates.categories.language")}</option>
-              <option value="science">{t("templates.categories.science")}</option>
-              <option value="history">{t("templates.categories.history")}</option>
-              <option value="math">{t("templates.categories.math")}</option>
+              {[...categories].map((category) => (
+                <option key={category} value={category}>{templateCategoryLabel(category, t)}</option>
+              ))}
             </Select>
           </div>
         </div>

@@ -9,6 +9,34 @@ export type FrameRect = {
   height: number
 }
 
+const PIN_MARKER_ROTATION = {
+  none: 0,
+  top: 180,
+  left: 90,
+  right: -90,
+  "top-left": 135,
+  "top-right": -135,
+  "bottom-left": 45,
+  "bottom-right": -45,
+} as const
+const PIN_TOP_CLEARANCE = 34
+const PIN_SIDE_CLEARANCE = 14
+
+export function pinMarkerOrientation(pin: Pick<FrameRect, "left" | "top">, bounds: ContentRect) {
+  let edge: keyof typeof PIN_MARKER_ROTATION = "none"
+  if (bounds.width > 0 && bounds.height > 0) {
+    const nearTop = pin.top - bounds.y < PIN_TOP_CLEARANCE
+    const nearBottom = !nearTop && bounds.y + bounds.height - pin.top < PIN_SIDE_CLEARANCE
+    const nearLeft = pin.left - bounds.x < PIN_SIDE_CLEARANCE
+    const nearRight = !nearLeft && bounds.x + bounds.width - pin.left < PIN_SIDE_CLEARANCE
+
+    if (nearLeft) edge = nearTop ? "top-left" : nearBottom ? "bottom-left" : "left"
+    else if (nearRight) edge = nearTop ? "top-right" : nearBottom ? "bottom-right" : "right"
+    else if (nearTop) edge = "top"
+  }
+  return { edge, rotation: PIN_MARKER_ROTATION[edge] }
+}
+
 /**
  * Rectangle of an image drawn with object-contain inside a frame, in frame pixels.
  * A portrait in a wide frame leaves empty bars on the left and right.
@@ -137,6 +165,16 @@ export function imageNormBoxToFrame(
     top: content.y + box.y * content.height,
     width: (box.w ?? 0) * content.width,
     height: (box.h ?? 0) * content.height,
+  }
+}
+
+export function usePinImageFailure(imageUrl: string | undefined) {
+  const [failedUrl, setFailedUrl] = useState<string>()
+  if (failedUrl !== undefined && failedUrl !== imageUrl) setFailedUrl(undefined)
+
+  return {
+    imageFailed: imageUrl !== undefined && (imageUrl === "" || failedUrl === imageUrl),
+    onImageError: () => setFailedUrl(imageUrl),
   }
 }
 

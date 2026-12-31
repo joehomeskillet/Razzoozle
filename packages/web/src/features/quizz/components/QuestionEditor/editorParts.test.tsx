@@ -125,10 +125,10 @@ it("brings a sequencing item back to its place in the order", () => {
   expect(editor.currentQuestion.items?.map(({ id }) => id).sort()).toEqual(["a", "b", "c"])
 })
 
-it("keeps a sentence typed after a chunk was removed", () => {
+it("keeps a sentence when a chunk is removed and restored", () => {
   mountEditor(<QuestionEditorSentence />, [stored("sentence-builder", { chunks: ["a", "b", "c"] })])
-  click(byLabel("quizz:sentenceBuilder.removeChunk 1"))
   change((p) => p["data-testid"] === "sentence-builder-sentence", "Der Hund bellt")
+  click(byLabel("quizz:sentenceBuilder.removeChunk 1"))
   click(button(UNDO))
   expect(editor.currentQuestion).toMatchObject({ chunks: ["a", "b", "c"], sentenceDraft: "Der Hund bellt" })
 })
@@ -163,6 +163,15 @@ it("shows a tiny stored tolerance as the decimal number the field accepts", () =
   mountEditor(<QuestionEditorMathe />, [stored("mathematik", { correct: -0.75, tolerance: 1e-7 })])
   expect(find((p) => p["data-testid"] === "mathe-correct")).toMatchObject({ value: "-0.75", "aria-invalid": false })
   expect(find((p) => p["data-testid"] === "mathe-tolerance")).toMatchObject({ value: "0.0000001", "aria-invalid": false })
+})
+
+it("offers the text keyboard for the maths solution on iPhone", () => {
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X)" })
+  mountEditor(<QuestionEditorMathe />, [stored("mathematik", { correct: -0.75, tolerance: 0.1 })])
+
+  expect(find((p) => p["data-testid"] === "mathe-correct").inputMode).toBe("text")
+  expect(find((p) => p["data-testid"] === "mathe-tolerance").inputMode).toBe("decimal")
+  expect(find((p) => p["data-testid"] === "mathe-decimals").inputMode).toBe("numeric")
 })
 
 it.each([

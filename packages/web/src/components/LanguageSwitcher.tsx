@@ -62,7 +62,7 @@ const LanguageSwitcher = ({ consoleTheme = false, entry = false }: { consoleThem
                     ? "flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm"
                     : consoleTheme
                       ? popoverItemClass
-                      : "flex min-h-11 cursor-pointer items-center rounded-sm px-3 py-1.5 text-sm text-answer-text hover:bg-surface-2 focus:bg-surface-2",
+                      : "flex min-h-11 cursor-pointer items-center rounded-sm px-3 py-1.5 text-sm text-field-ink hover:bg-surface-2 focus:bg-surface-2",
                 )}
               >
                 <Select.ItemText>{l.name}</Select.ItemText>

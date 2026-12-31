@@ -27,16 +27,24 @@ test("guest_estimate_reaches_the_server", async ({ page }) => {
   await expect(correct).toHaveValue("")
   await next(page)
   await expect(correct).toBeFocused()
-  await correct.fill("26")
+  await correct.pressSequentially("26,5")
   await field(page, "unit").fill("Kantone")
   await next(page)
   const max = field(page, "max")
   await expect(max).toHaveValue("50")
+  const min = field(page, "min")
+  await min.fill("")
+  await min.pressSequentially("-2.5")
   await max.fill("20")
   await next(page)
   await expect(max).toBeFocused()
   await expect(max).toHaveAttribute("aria-invalid", "true")
-  await max.fill("40")
+  await max.fill("")
+  await max.pressSequentially("40,")
+  await next(page)
+  await expect(max).toBeFocused()
+  await expect(max).toHaveValue("40,")
+  await max.pressSequentially("5")
   await next(page)
   await next(page)
   await field(page, "submittedBy").fill("Ada")
@@ -44,7 +52,7 @@ test("guest_estimate_reaches_the_server", async ({ page }) => {
   const requests = await page.evaluate(() => (window as unknown as { requests: [string, unknown][] }).requests)
   expect(requests).toContainEqual([
     EVENTS.MANAGER.SUBMIT_QUESTION,
-    expect.objectContaining({ question: expect.objectContaining({ correct: 26, unit: "Kantone", min: 0, max: 40, step: 1 }) }),
+    expect.objectContaining({ question: expect.objectContaining({ correct: 26.5, unit: "Kantone", min: -2.5, max: 40.5, step: 0.1 }) }),
   ])
 })
 

@@ -39,6 +39,7 @@
     "submitNetworkMessage": "你的提交没有送达。请检查网络连接后再试一次。",
     "submitRetry": "重新发送",
     "checkAnswerNetwork": "无法核对答案。",
+    "quizChanged": "此测验已被修改，无法从这里继续。",
     "submitDiscard": "丢弃提交",
     "submitDiscardConfirmTitle": "丢弃这次提交？",
     "submitDiscardConfirmMessage": "保存在此设备上的提交会丢失。",
@@ -292,7 +293,16 @@
     "userKeysUnavailable": "此实例尚未配置个人 AI 密钥。",
     "userKeyOperationFailed": "无法处理你的 AI 密钥。请重试。",
     "invalidUserKeyProvider": "请选择有效的 AI 提供商。",
-    "invalidUserKey": "请输入长度为 1 到 400 个字符的 API 密钥。"
+    "invalidUserKey": "请输入长度为 1 到 400 个字符的 API 密钥。",
+    "invalidRequest": "发给 AI 的请求无效。请刷新页面。",
+    "topicLength": "主题长度须为 1 到 200 个字符。",
+    "questionLength": "问题长度须为 1 到 1000 个字符。",
+    "answerLength": "正确答案长度须为 1 到 200 个字符。",
+    "providerLabel": "服务商名称长度须为 1 到 60 个字符。",
+    "providerModel": "模型名称长度须为 1 到 120 个字符。",
+    "providerUrl": "基础 URL 必须以 http:// 或 https:// 开头。",
+    "providerTemperature": "温度必须在 0 到 2 之间。",
+    "providerWorkflow": "工作流最多 300 个字符。"
   },
   "back": "返回首页",
   "connection": {
@@ -301,13 +311,13 @@
     "offline": "没有连接。请在重新连接后再试。"
   },
   "label": {
-    "nameExists": "已存在同名标签。",
+    "nameExists": "已存在同名科目。",
     "entityNotOwned": "你无权编辑此实体。",
-    "invalid": "无效的标签请求。",
-    "nameRequired": "请输入标签名称。",
-    "idRequired": "标签 ID 缺失或无效。",
-    "invalidEntityId": "标签分配的目标 ID 无效。",
-    "assignFailed": "无法分配标签。"
+    "invalid": "科目请求无效。",
+    "nameRequired": "请输入科目名称。",
+    "idRequired": "科目 ID 缺失或无效。",
+    "invalidEntityId": "分配科目时使用的目标 ID 无效。",
+    "assignFailed": "无法分配科目。"
   },
   "results": {
     "bulkEmpty": "未选择结果。",
@@ -338,6 +348,7 @@
     "hasAssignments": "此测验下有作业。请先在“结果 › 作业”中删除作业。",
     "assignment_open": "此测验目前已布置为作业。",
     "invalid": "登录失败，请检查姓名和 PIN。",
+    "locked_one": "尝试次数过多。请等待 {{seconds}} 秒，或询问老师。",
     "locked": "尝试次数过多。请等待 {{seconds}} 秒，或询问老师。",
     "unavailable": "此作业暂不可用，请询问老师。",
     "emptyRoster": "此班级尚未添加学生。",

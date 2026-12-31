@@ -490,6 +490,29 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
   test.describe(`${width}×${height}, DPR ${deviceScaleFactor}`, () => {
     test.use({ viewport: { width, height }, deviceScaleFactor })
 
+    test("power-up effects fit on one line", async ({ page }) => {
+      const time = new Date()
+      await page.clock.install({ time })
+      await page.clock.pauseAt(new Date(+time + 1_000))
+      await page.evaluate(() => {
+        window.__mountFixture("vote-board-powerup")
+        window.__worldPhase("SHOW_RESULT")
+        window.__worldDeadline = Date.now() + 11_000
+      })
+      await page.getByTestId("open-vote-btn").evaluate(button => (button as HTMLButtonElement).click())
+      await page.clock.runFor(3_000)
+      await page.evaluate(() => document.fonts.ready)
+      for (const text of ["Sofort 2 Stufen mehr", "Nächstes Wachstum: +1 Stufe"]) {
+        const effect = page.getByTestId("flb-powerup-vote").getByText(text, { exact: true })
+        await expect(effect).toBeInViewport({ ratio: 1 })
+        expect(await effect.evaluate((element) => {
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          return range.getClientRects().length
+        })).toBe(1)
+      }
+    })
+
     test("long word and idea fit the live player reveal", async ({ page }) => {
       await openPlayerGame(page, "player-leave")
 
@@ -766,6 +789,8 @@ test("Vote dialogs (FlowerPowerupVote, TargetTeamVote) and PyramidItemTargetPick
   await page.getByTestId("open-vote-btn").click()
   const powerupDialog = page.getByTestId("flb-powerup-vote")
   await expect(powerupDialog).toBeVisible()
+  await expect(powerupDialog.getByTestId("flb-powerup-option-fertilizer")).toContainText("Sofort 2 Stufen mehr")
+  await expect(powerupDialog.getByTestId("flb-powerup-option-sunbeam")).toContainText("Nächstes Wachstum: +1 Stufe")
   await expect(powerupDialog).toBeFocused()
   const radios = powerupDialog.getByRole("radio")
   await page.keyboard.press("Tab")
@@ -842,6 +867,8 @@ for (const offerAt of [0, 4_000]) {
     }
     await expect(page.getByRole("timer")).toHaveText(offerAt ? "7 s" : "8 s")
     const option = board.getByTestId("flb-powerup-option-fertilizer")
+    await expect(option).toContainText("Sofort 2 Stufen mehr")
+    await expect(board.getByTestId("flb-powerup-option-sunbeam")).toContainText("Nächstes Wachstum: +1 Stufe")
     await expect(board.getByRole("heading")).toBeFocused()
     await page.keyboard.press("Tab")
     await expect(option).toBeFocused()
@@ -889,7 +916,9 @@ test("target_reasons_in_words and one tap sends a target or confidence", async (
   const confidence = page.getByTestId("pyramid-confidence-selector")
   await expect(confidence.getByRole("heading", { name: "Wie sicher seid ihr?" })).toBeVisible()
   await expect(confidence.getByTestId("pyramid-confidence-high")).toContainText("Stimmt es, steigt ihr viel.")
-  await expect(confidence.getByTestId("pyramid-confidence-medium")).toContainText("Sonst fallt ihr gleich viel.")
+  for (const level of ["medium", "high"]) {
+    await expect(confidence.getByTestId(`pyramid-confidence-${level}`)).toContainText("Sonst fallt ihr halb so weit.")
+  }
   await expect(confidence.getByTestId("pyramid-confidence-low")).toContainText("Ihr setzt nur wenig ein.")
   await page.waitForTimeout(PICKS_START_MS)
   await confidence.getByTestId("pyramid-confidence-high").click()
@@ -988,11 +1017,11 @@ test("pyramid_joker_row_keeps_the_place_of_a_used_item", async ({ page }) => {
   await page.evaluate(() => window.__mountFixture("pyramid-board"))
   const joker = page.getByTestId("pyramid-item-btn-skip")
   await expect(joker).toHaveText("Überspringen")
-  await expect(page.getByText("Du hast 1 Joker")).toBeVisible()
+  await expect(page.getByText("Du hast 2 Joker")).toBeVisible()
   const row = await page.getByTestId("pyramid-item-buttons").boundingBox()
   await joker.click()
   await expect(joker).toBeDisabled()
-  await expect(page.getByText("Du hast 1 Joker")).toHaveCount(0)
+  await expect(page.getByText("Du hast 1 Joker")).toBeVisible()
   expect(await page.getByTestId("pyramid-item-buttons").boundingBox()).toEqual(row)
   expect(await page.evaluate(() => window.__socketEmits.at(-1)?.[1])).toMatchObject({ itemId: "skip" })
 })

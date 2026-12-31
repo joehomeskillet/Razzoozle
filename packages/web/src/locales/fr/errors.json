@@ -34,6 +34,7 @@
     "submitNetworkMessage": "Ton envoi n’est pas arrivé. Vérifie ta connexion et réessaie.",
     "submitRetry": "Renvoyer",
     "checkAnswerNetwork": "La réponse n’a pas pu être vérifiée.",
+    "quizChanged": "Ce quiz a été modifié, tu ne peux donc pas continuer ici.",
     "submitDiscard": "Abandonner l’envoi",
     "submitDiscardConfirmTitle": "Abandonner cet envoi ?",
     "submitDiscardConfirmMessage": "L’envoi enregistré sur cet appareil sera perdu.",
@@ -292,7 +293,16 @@
     "userKeysUnavailable": "Les clés IA personnelles ne sont pas configurées sur cette instance.",
     "userKeyOperationFailed": "Le traitement de tes clés IA a échoué. Réessaie.",
     "invalidUserKeyProvider": "Choisis un fournisseur d’IA valide.",
-    "invalidUserKey": "Saisis une clé API de 1 à 400 caractères."
+    "invalidUserKey": "Saisis une clé API de 1 à 400 caractères.",
+    "invalidRequest": "La demande envoyée à l’IA n’était pas valide. Recharge la page.",
+    "topicLength": "Le thème doit contenir de 1 à 200 caractères.",
+    "questionLength": "La question doit contenir de 1 à 1000 caractères.",
+    "answerLength": "La bonne réponse doit contenir de 1 à 200 caractères.",
+    "providerLabel": "Le nom du fournisseur doit contenir de 1 à 60 caractères.",
+    "providerModel": "Le nom du modèle doit contenir de 1 à 120 caractères.",
+    "providerUrl": "L’URL de base doit être une adresse http ou https.",
+    "providerTemperature": "La température doit être comprise entre 0 et 2.",
+    "providerWorkflow": "Le workflow peut contenir 300 caractères au maximum."
   },
   "back": "Retour à l’accueil",
   "connection": {
@@ -301,13 +311,13 @@
     "offline": "Pas de connexion. Réessaie après la reconnexion."
   },
   "label": {
-    "nameExists": "Une étiquette avec ce nom existe déjà.",
+    "nameExists": "Une matière portant ce nom existe déjà.",
     "entityNotOwned": "Tu n’as pas l’autorisation de modifier cette entité.",
-    "invalid": "Demande d’étiquette invalide.",
-    "nameRequired": "Saisis un nom pour l’étiquette.",
-    "idRequired": "L’identifiant de l’étiquette est manquant ou invalide.",
-    "invalidEntityId": "L’identifiant cible de l’attribution de l’étiquette est invalide.",
-    "assignFailed": "Impossible d’attribuer les étiquettes."
+    "invalid": "Demande invalide pour cette matière.",
+    "nameRequired": "Saisis un nom pour la matière.",
+    "idRequired": "L’identifiant de la matière est manquant ou invalide.",
+    "invalidEntityId": "L’identifiant de la cible est invalide pour cette attribution de matière.",
+    "assignFailed": "Impossible d’attribuer les matières."
   },
   "results": {
     "bulkEmpty": "Aucun résultat sélectionné.",
@@ -338,6 +348,7 @@
     "hasAssignments": "Ce quiz a des devoirs. Supprime-les d’abord dans Résultats › Devoirs.",
     "assignment_open": "Ce quiz est actuellement distribué comme devoir.",
     "invalid": "Ça n’a pas marché. Vérifie ton nom et ton code PIN.",
+    "locked_one": "Trop de tentatives. Attends {{seconds}} seconde ou demande à ton enseignant.",
     "locked": "Trop de tentatives. Attends {{seconds}} secondes ou demande à ton enseignant.",
     "unavailable": "Ce devoir est indisponible pour le moment. Demande à ton enseignant.",
     "emptyRoster": "Personne n’est encore inscrit dans cette classe.",

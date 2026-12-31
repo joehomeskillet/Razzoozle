@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
+import { matchesWords } from "@razzoozle/web/utils/searchWords"
 
 export interface StudentClassRef {
   id: number
@@ -88,6 +89,7 @@ interface UseSchuelerManagerOptions {
 
 const BULK_TIMEOUT_MS = 8_000
 const CREATE_TIMEOUT_MS = 10_000
+const LOAD_TIMEOUT_MS = 10_000
 
 // Create replies carry no request id. These errors settle the one pending create.
 const CREATE_STUDENT_FAILURES = new Set([
@@ -136,6 +138,14 @@ export const useSchuelerManager = (
   const { t } = useTranslation()
 
   const [students, setStudents] = useState<SchuelerStudent[]>([])
+  // Until the first list arrives, an empty one says nothing about the students.
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
+
+  useEffect(() => {
+    if (loadState !== "loading" || !isConnected) return
+    const timeout = setTimeout(() => setLoadState("error"), LOAD_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  }, [loadState, isConnected])
   const [classes, setClasses] = useState<StudentClassRef[]>([])
   const [search, setSearch] = useState("")
   // SDD §3.2 status filter pills: null = all, otherwise active/inactive.
@@ -267,15 +277,7 @@ export const useSchuelerManager = (
       list = list.filter((s) => s.active === false)
     }
 
-    const query = search.trim().toLowerCase()
-    if (query.length === 0) {
-      return list
-    }
-    return list.filter(
-      (s) =>
-        s.displayName.toLowerCase().includes(query) ||
-        s.classes.some((c) => c.name.toLowerCase().includes(query)),
-    )
+    return list.filter((s) => matchesWords(search, s.displayName, ...s.classes.map((c) => c.name)))
   }, [students, search, statusFilter])
 
   const sortedClasses = useMemo(
@@ -289,6 +291,7 @@ export const useSchuelerManager = (
     EVENTS.CLASS.ALL_STUDENTS_DATA,
     (data: { students: SchuelerStudent[] }) => {
       setStudents(data.students)
+      setLoadState("ready")
     },
   )
 
@@ -542,6 +545,9 @@ export const useSchuelerManager = (
   )
 
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
+    if (message === "errors:class.listAllStudentsFailed") {
+      setLoadState((state) => (state === "loading" ? "error" : state))
+    }
     const failed = CREATE_STUDENT_FAILURES.has(message)
       ? resetCreate()
       : null
@@ -779,6 +785,7 @@ export const useSchuelerManager = (
     students: filteredStudents,
     filteredStudents,
     hasStudents: students.length > 0,
+    loadState,
     search,
     setSearch,
     statusFilter,

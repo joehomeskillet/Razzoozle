@@ -29,6 +29,7 @@
   "editor": {
     "unsavedChanges": "Unsaved changes",
     "leaveTitle": "Unsaved changes",
+    "leaveDescription": "Your unsaved changes will be lost if you leave.",
     "discard": "Discard"
   },
   "mediaPicker": {
@@ -102,6 +103,7 @@
       "sampleFile": "Sample file",
       "fixed": "Line {{line}} is now correct",
       "otherFile": "Choose another file",
+      "discardDescription": "Your changes to this import will be lost.",
       "fix_one": "{{count}} row needs a correction",
       "fix_other": "{{count}} rows need a correction",
       "importCount_one": "Import {{count}} question",
@@ -158,7 +160,8 @@
       "no": "No",
       "label": "Student table"
     },
-    "playerCount": "{{count}} student(s)",
+    "playerCount_one": "{{count}} student",
+    "playerCount": "{{count}} students",
     "timeLimitSuffix": "s time limit",
     "aria": {
       "prevQuestion": "Previous question",
@@ -168,6 +171,7 @@
     "slider": {
       "correctAnswer": "Correct answer:",
       "average": "Average of guesses:",
+      "guessSummary_one": "{{count}} guess · {{noAnswer}} without an answer",
       "guessSummary": "{{count}} guesses · {{noAnswer}} without an answer"
     },
     "share": {
@@ -204,7 +208,7 @@
     "klassen": "Classes",
     "users": "User Management",
     "schueler": "Student management",
-    "labels": "Labels",
+    "labels": "Subjects",
     "groups": {
       "operations": "Operations",
       "content": "Content",
@@ -274,7 +278,7 @@
     }
   },
   "media": {
-    "readOnlyHint": "You cannot delete this file or change its labels.",
+    "readOnlyHint": "You cannot delete this file or change its subjects.",
     "readOnly": "Read-only",
     "title": "Media library",
     "empty": "No media yet.",
@@ -330,7 +334,8 @@
       "count": "Used once",
       "count_other": "Used {{count}} times",
       "restricted": "Other uses you cannot view: {{count}}",
-      "revision": "Design history"
+      "revision": "Design history",
+      "template": "Template"
     },
     "sheetTitle": "Media details",
     "preview": "Preview",
@@ -416,11 +421,13 @@
     "keyCleared": "Key cleared",
     "saveKey": "Save key",
     "clearKey": "Clear key",
+    "clearKeyDescription": "The stored API key for “{{label}}” will be deleted for the entire instance. It cannot be restored.",
     "kind": {
       "openai-compatible": "OpenAI-compatible",
       "anthropic": "Anthropic (Claude)"
     },
     "test": "Test connection",
+    "testNeedsSave": "Save your changes before testing the connection.",
     "testing": "Testing…",
     "testOk": "Connection successful",
     "testFailed": "Connection failed",
@@ -677,6 +684,7 @@
         }
       },
       "teamsRequiredHint": "This mode works best with at least two teams.",
+      "skippedQuestions_one": "{{count}} question can’t be used in this mode and will be skipped",
       "skippedQuestions": "{{count}} questions can’t be used in this mode and will be skipped",
       "lockedHint": "Locked. An admin can enable game worlds under Game defaults."
     }
@@ -767,7 +775,7 @@
     "saved": "Saved",
     "reset": "Reset to defaults",
     "resetDone": "Reset to defaults",
-    "resetDescription": "Thresholds return to their defaults and disabled trophies are turned back on. Saved custom names, descriptions and bonus points are preserved. Unsaved edits will be discarded. The change is saved.",
+    "resetDescription": "Thresholds and descriptions return to their defaults. Disabled trophies are turned back on. Custom names and bonus points are preserved. Unsaved edits will be discarded.",
     "thresholdHint": {
       "lastPercent": "Last % of the time window",
       "maxMs": "Max answer time (s)",
@@ -850,6 +858,8 @@
     }
   },
   "classes": {
+    "selectRow": "Select class: {{name}}",
+    "loadFailed": "Classes could not be loaded",
     "create": "Create class",
     "createTitle": "Create class",
     "createDescription": "Enter a name for the new class.",
@@ -894,10 +904,15 @@
     "filterAll": "All",
     "filterActive": "Active",
     "filterInactive": "Deactivated",
+    "bulkConfirmTitleActivate_one": "Activate {{count}} class?",
     "bulkConfirmTitleActivate": "Activate {{count}} classes?",
+    "bulkConfirmTitleDeactivate_one": "Deactivate {{count}} class?",
     "bulkConfirmTitleDeactivate": "Deactivate {{count}} classes?",
+    "bulkConfirmTitleDelete_one": "Delete {{count}} class?",
     "bulkConfirmTitleDelete": "Delete {{count}} classes?",
+    "deleteImpactStudents_one": "{{count}} student assignment will be removed",
     "deleteImpactStudents": "{{count}} student assignments will be removed",
+    "deleteImpactLabels_one": "{{count}} subject assignment will be removed",
     "deleteImpactLabels": "{{count}} subject assignments will be removed",
     "deleteKeepNote": "Student accounts and results are kept.",
     "activate": "Activate",
@@ -956,8 +971,11 @@
     "cannot_delete_self": "Your account cannot be deleted",
     "cannot_deactivate_self": "Your account cannot be deactivated",
     "copyUser": "Copy account",
+    "bulkConfirmTitleActivate_one": "Activate {{count}} user?",
     "bulkConfirmTitleActivate": "Activate {{count}} users?",
+    "bulkConfirmTitleDeactivate_one": "Deactivate {{count}} user?",
     "bulkConfirmTitleDeactivate": "Deactivate {{count}} users?",
+    "bulkConfirmTitleDelete_one": "Delete {{count}} user?",
     "bulkConfirmTitleDelete": "Delete {{count}} users?",
     "noMatchesHeadline": "No matches",
     "noMatches": "Adjust your search or filters.",
@@ -974,6 +992,7 @@
     "passwordTooShort": "Password must be at least 6 characters"
   },
   "schueler": {
+    "selectRow": "Select student: {{name}}",
     "title": "Student management",
     "empty": "No students yet",
     "emptyHint": "Add the first student with “Create student”.",
@@ -1023,8 +1042,11 @@
     "filterAll": "All",
     "filterActive": "Active",
     "filterInactive": "Deactivated",
+    "bulkConfirmTitleActivate_one": "Activate {{count}} student?",
     "bulkConfirmTitleActivate": "Activate {{count}} students?",
+    "bulkConfirmTitleDeactivate_one": "Deactivate {{count}} student?",
     "bulkConfirmTitleDeactivate": "Deactivate {{count}} students?",
+    "bulkConfirmTitleDelete_one": "Delete {{count}} student?",
     "bulkConfirmTitleDelete": "Delete {{count}} students?",
     "deleteImpactNote": "All class memberships, assignment access and assignment attempts will be deleted. Game results will remain under the original name.",
     "assignDialogTitle": "Assign class",
@@ -1049,30 +1071,30 @@
     "printFormat": "Format"
   },
   "labels": {
-    "description": "Define global labels (subjects) for organizing quizzes, media, and catalog entries.",
-    "emptyState": "Enter a name above and choose “Create label”.",
-    "create": "Create label",
-    "namePlaceholder": "Label name",
+    "description": "Define global subjects to organize quizzes, media, and catalog entries.",
+    "emptyState": "Enter a name above and choose “Create subject”.",
+    "create": "Create subject",
+    "namePlaceholder": "Subject name",
     "colorLabel": "Color",
-    "deleteTitle": "Delete label",
-    "deleteConfirm": "Do you really want to delete “{{name}}”? The label will be removed from all quizzes, media, and catalog entries.",
+    "deleteTitle": "Delete subject",
+    "deleteConfirm": "Do you really want to delete “{{name}}”? The subject will be removed from all quizzes, media, and catalog entries.",
     "filterAll": "All",
-    "assignTitle": "Assign label",
-    "noLabels": "No labels available",
-    "editTitle": "Edit label",
+    "assignTitle": "Assign subject",
+    "noLabels": "No subjects available",
+    "editTitle": "Edit subject",
     "update": "Save",
-    "assignLabel": "Assign label",
+    "assignLabel": "Assign subject",
     "addLabel": "Subject",
     "errors": {
       "generic": "Action failed",
-      "name_exists": "A label with this name already exists",
-      "create_failed": "Label could not be created",
-      "update_failed": "Label could not be updated",
-      "not_found": "Label not found",
-      "delete_failed": "Label could not be deleted",
+      "name_exists": "A subject with this name already exists",
+      "create_failed": "The subject could not be created",
+      "update_failed": "The subject could not be updated",
+      "not_found": "Subject not found",
+      "delete_failed": "The subject could not be deleted",
       "invalid_entity_type": "Invalid entity type",
       "entity_id_required": "Entity ID required",
-      "invalid_label_ids": "Invalid label IDs",
+      "invalid_label_ids": "Invalid subject IDs",
       "klassen_enabled_required": "Classes mode required"
     },
     "colors": {
@@ -1085,8 +1107,8 @@
       "indigo": "Indigo",
       "gray": "Gray"
     },
-    "editLabel": "Edit label",
-    "deleteLabel": "Delete label"
+    "editLabel": "Edit subject",
+    "deleteLabel": "Delete subject"
   },
   "skeleton": {
     "js": {
@@ -1134,6 +1156,7 @@
     }
   },
   "bulk": {
+    "selected_one": "{{count}} selected",
     "selected": "{{count}} selected",
     "selectAll": "Select all",
     "selectVisible": "All visible",
@@ -1143,9 +1166,13 @@
     "activate": "Activate",
     "deactivate": "Deactivate",
     "deleteSelected": "Delete",
+    "andNMore_one": "and {{count}} more",
     "andNMore": "and {{count}} more",
+    "resultSucceeded_one": "{{count}} succeeded",
     "resultSucceeded": "{{count}} succeeded",
+    "resultSkipped_one": "{{count}} skipped",
     "resultSkipped": "{{count}} skipped",
+    "resultFailed_one": "{{count}} failed",
     "resultFailed": "{{count}} failed",
     "resultCompleted": "Completed"
   },
@@ -1226,7 +1253,8 @@
   "assignments": {
     "createTitle": "Assign to a class",
     "quiz": "Quiz",
-    "quizQuestionCount": "{{quiz}} · {{count}} questions",
+    "quizQuestionCount_one": "{{quiz}} · {{count}} question",
+    "quizQuestionCount_other": "{{quiz}} · {{count}} questions",
     "unscoredQuestions": "{{count}} ungraded questions do not count towards the score.",
     "unscoredQuestion": "{{count}} ungraded question does not count towards the score.",
     "noScoredQuestions": "This quiz has no graded questions. The assignment has no score.",
@@ -1267,6 +1295,7 @@
     "unavailable": "Unavailable",
     "unavailableHint": "The class has been deactivated or deleted.",
     "deadlineWas": "Deadline was {{date}}",
+    "submittedCount_one": "{{count}} of {{total}} submitted",
     "submittedCount": "{{count}} of {{total}} submitted",
     "share": "Share",
     "edit": "Edit assignment",
@@ -1289,7 +1318,9 @@
     "unlock": "Unlock",
     "unlocked": "Sign-in available again",
     "notInClass": "no longer in the class",
+    "correctCount_one": "{{count}} of {{total}} correct",
     "correctCount": "{{count}} of {{total}} correct",
+    "answeredCount_one": "{{count}} answered",
     "answeredCount": "{{count}} answered",
     "attemptNumber": "Attempt {{number}}",
     "endedByDeadline": "ended at the deadline",
@@ -1316,6 +1347,7 @@
     "csvPercent": "Percent",
     "csvSubmittedAt": "Submitted at",
     "csvQuestion": "Q{{number}}",
+    "attemptDetails_one": "Attempt {{number}} · {{date}} · {{count}} of {{total}} correct · {{percent}}%",
     "attemptDetails": "Attempt {{number}} · {{date}} · {{count}} of {{total}} correct · {{percent}}%",
     "attemptDetailsUnscored": "Attempt {{number}} · {{date}} · Submitted",
     "actions": "Assignment actions"
@@ -1454,7 +1486,7 @@
     "from": "From",
     "reset": "Reset all to default",
     "resetTitle": "Reset all trophies?",
-    "resetText": "Thresholds return to their initial values and disabled trophies are active again. Your own names, descriptions and bonus points remain."
+    "resetText": "Thresholds and descriptions return to their defaults. Disabled trophies are turned back on. Custom names and bonus points are preserved."
   },
   "design": {
     "logo": "Logo",

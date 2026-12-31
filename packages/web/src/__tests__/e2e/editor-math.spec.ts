@@ -63,6 +63,9 @@ test.beforeAll(async () => {
     },
   })
   if (!("output" in bundle)) throw new Error("Expected a single bundle")
+  // A parallel worker can run this hook again for a new test group.
+  fixture.js = ""
+  fixture.css = ""
   for (const file of bundle.output) {
     if (file.type === "chunk") fixture.js += file.code
     else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)

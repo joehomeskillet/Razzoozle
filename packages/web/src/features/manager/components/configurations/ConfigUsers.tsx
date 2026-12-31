@@ -6,6 +6,7 @@ import {
   type FocusTriggerEvent,
   useDeleteFocus,
 } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
+import { wordMatcher } from "@razzoozle/web/utils/searchWords"
 import { SelectionBar, useEntitySelection, WorkspacePage } from "../console/workspace"
 import { Plus, Power, PowerOff, SquareCheck, Trash2, X } from "lucide-react"
 import { type SyntheticEvent, useCallback, useEffect, useMemo, useState } from "react"
@@ -71,10 +72,9 @@ const ConfigUsers = () => {
 
   // Filtered list & selection hook
   const filteredUsers = useMemo(() => {
+    const matches = wordMatcher(searchTerm)
     return users.filter((user) => {
-      const matchesSearch =
-        searchTerm === "" ||
-        user.username.toLowerCase().includes(searchTerm.toLowerCase())
+      const matchesSearch = !matches || matches(user.username)
       const matchesRole =
         roleFilter === "all" || user.role === roleFilter
       const matchesStatus =

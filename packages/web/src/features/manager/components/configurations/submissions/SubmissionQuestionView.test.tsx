@@ -41,6 +41,15 @@ it("lists the building blocks of a sentence in order", () => {
   expect(html.indexOf(">quick<")).toBeGreaterThan(html.indexOf(">the<"))
 })
 
+it("shows the completed sentence from a submission with unspaced segments", () => {
+  const html = render({
+    type: "fill-blank",
+    segments: ["Die Bundesstadt heisst", "und liegt am Fluss (", ")."],
+    slots: [{ options: ["Bern"], correctIndex: 0 }, { options: ["Aare"], correctIndex: 0 }],
+  })
+  expect(html).toContain("Die Bundesstadt heisst Bern und liegt am Fluss (Aare).")
+})
+
 it("uses the guest phone for public types and keeps the zone view for older questions", () => {
   const html = render({ type: "choice", media: { type: "image", url: "/media/fox.webp" } })
   expect(html).toContain('src="/party/editor"')

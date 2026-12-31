@@ -43,7 +43,20 @@ const QuestionEditorFillBlank = () => {
     setDraft({ state: next, choices: options })
     updateQuestion(currentIndex, fromGaps(next, options))
   }
-  const setSlot = (id: string, slot: Slot) => persist(state, new Map([...choices, ...visibleChoices]).set(id, slot))
+  const setSlot = (id: string, slot: Slot) => {
+    const draftChoices = new Map([...choices, ...visibleChoices]).set(id, slot)
+    for (const [gapId, visible] of visibleChoices) {
+      if (visible.options[visible.correctIndex]?.trim()) continue
+      const previous = choices.get(gapId)
+      if (!previous) continue
+      // A temporarily empty gap still needs its former wording for a later rename.
+      const next = draftChoices.get(gapId)!
+      const options = next.options.slice()
+      options[next.correctIndex] = previous.options[previous.correctIndex]
+      draftChoices.set(gapId, { ...next, options })
+    }
+    persist(state, draftChoices)
+  }
 
   const markSelection = () => {
     const field = sentence.current!

@@ -61,7 +61,7 @@ export function PhoneNotice({ id, onAction, onSecond }: PhoneNoticeProps) {
                   <Button
                     type="button"
                     variant="ghost"
-                    className="text-primary-contrast-text underline underline-offset-4 active:bg-transparent"
+                    className="text-primary-contrast-text underline underline-offset-4 hover:bg-transparent active:bg-transparent"
                     onClick={second}
                   >
                     {t("game:phone.notices.actions.otherPin")}

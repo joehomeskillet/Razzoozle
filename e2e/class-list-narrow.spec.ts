@@ -27,6 +27,7 @@ await i18n.use(initReactI18next).init({
       manager: {
         quizz: { moreActions: "manager:quizz.moreActions" },
         classes: {
+          selectRow: "Select class: {{name}}",
           activate: "manager:classes.activate",
           deactivate: "manager:classes.deactivate",
           editClass: "manager:classes.editClass",
@@ -281,7 +282,7 @@ test.describe("narrow class list", () => {
     await expect(deactivate).toBeFocused()
     await page.keyboard.press("Tab")
     await expect(menu).toHaveCount(0)
-    await expect(page.getByRole("checkbox", { name: "Klasse auswählen: Testklasse 3b" })).toBeFocused()
+    await expect(page.getByRole("checkbox", { name: "Select class: Testklasse 3b" })).toBeFocused()
 
     await trigger.focus()
     await page.keyboard.press("Enter")
@@ -332,7 +333,7 @@ test.describe("narrow class list", () => {
     await page.goto(url, { waitUntil: "load", timeout: 120_000 })
     const trigger = page.getByRole("button", { name: "manager:quizz.moreActions" }).first()
     const menu = page.getByRole("menu")
-    const checkbox = page.getByRole("checkbox", { name: "Klasse auswählen: Testklasse 3a" })
+    const checkbox = page.getByRole("checkbox", { name: "Select class: Testklasse 3a" })
     await expect(trigger).toBeVisible({ timeout: 60_000 })
     await page.locator("#clip").evaluate((el) => { el.style.height = "320px" })
 
@@ -353,7 +354,7 @@ test.describe("narrow class list", () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(url, { waitUntil: "load", timeout: 120_000 })
     const trigger = page.getByRole("button", { name: "manager:quizz.moreActions" }).nth(2)
-    const next = page.getByRole("checkbox", { name: "Klasse auswählen: Klasse 4" })
+    const next = page.getByRole("checkbox", { name: "Select class: Klasse 4" })
     const clip = page.locator("#clip")
     await expect(trigger).toBeVisible({ timeout: 60_000 })
     await trigger.evaluate((el) => {

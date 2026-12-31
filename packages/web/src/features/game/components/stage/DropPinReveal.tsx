@@ -6,7 +6,7 @@ import { useRef, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "../../audience"
 import { RIGHT_MARK, STAGE_RIGHT_MARK } from "../../utils/answers"
-import { pinBoxToFrame, useObjectContainBox } from "../answers/imageContain"
+import { pinBoxToFrame, useObjectContainBox, usePinImageFailure } from "../answers/imageContain"
 
 type DropPinZone = DropPinRevealData["hotspots"][number]
 type DropPinPoint = NonNullable<DropPinRevealData["playerPin"]>
@@ -47,15 +47,22 @@ export function DropPinReveal({
   const player = useGameAudience() === "player"
   const frameRef = useRef<HTMLDivElement>(null)
   const { content, frame, ready, measure } = useObjectContainBox(frameRef, imageUrl)
+  const { imageFailed, onImageError } = usePinImageFailure(imageUrl)
   const pin = ready && playerPin ? pinBoxToFrame(hotspotSpace, content, frame, playerPin) : null
   const pinCorrect = playerPin && hotspots.some((zone) => isInside(playerPin, zone))
+  const containerClass = clsx("mx-auto flex w-full flex-col gap-3",
+    stage ? "min-h-0 flex-1" : "max-w-2xl", !stage && !player && "lg:max-w-[min(49vw,87vh)]", className)
+
+  if (imageFailed) return (
+    <div className={containerClass} data-testid="drop-pin-reveal">
+      <p role="alert" className={clsx("font-semibold text-field-ink", stage ? "text-stage-label" : "text-center text-sm md:text-xl")}>
+        {t("game:dropPin.imageFailed")}
+      </p>
+    </div>
+  )
 
   return (
-    <div
-      className={clsx("mx-auto flex w-full flex-col gap-3",
-        stage ? "min-h-0 flex-1" : "max-w-2xl", !stage && !player && "lg:max-w-[min(49vw,87vh)]", className)}
-      data-testid="drop-pin-reveal"
-    >
+    <div className={containerClass} data-testid="drop-pin-reveal">
       <p className={clsx(
         "flex items-center gap-2 font-semibold text-field-ink",
         stage ? "shrink-0 text-stage-label" : [
@@ -72,7 +79,7 @@ export function DropPinReveal({
         stage ? "flex min-h-0 flex-1 justify-center" : "rounded-theme border-2 border-hairline")}>
         <div ref={frameRef} className={clsx("relative", !stage ? "aspect-video w-full"
           : hotspotSpace === "frame" ? "my-auto aspect-video h-full max-h-[calc((100vw_-_2_*_var(--stage-pad))_*_9_/_16)]" : "size-full")}>
-          <img src={imageUrl} alt="" className="h-full w-full object-contain" draggable={false} onLoad={measure} />
+          <img src={imageUrl} alt="" className="h-full w-full object-contain" draggable={false} onLoad={measure} onError={onImageError} />
           {ready && hotspots.map((zone, index) => (
             <div
               key={index}

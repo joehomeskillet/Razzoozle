@@ -189,7 +189,7 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
       aria-label={t("experience_hud:display.pyramidStandings")}
     >
       <ol
-        className="absolute inset-x-8 bottom-[var(--experience-safe-bottom)] z-20"
+        className="absolute inset-x-8 bottom-[var(--experience-safe-bottom)] z-20 text-stage-label"
         data-testid="pyramid-standings"
       >
         {teamSteps.map((team) => (

@@ -51,7 +51,7 @@ function SuggestLink() {
 export function PhoneFinish({ data }: { data: Partial<Finished> }) {
   const { t, i18n } = useTranslation()
   const { height } = useKeyboard()
-  const { player, gameId, experienceTransition, pyramidTeamSteps } = usePlayerStore()
+  const { player, gameId, experienceTransition } = usePlayerStore()
   const format = gameNumberFormat(i18n.language)
   const name = player?.username ?? ""
   const recap = data.recap && "myRecap" in data.recap ? data.recap.myRecap : undefined
@@ -82,8 +82,9 @@ export function PhoneFinish({ data }: { data: Partial<Finished> }) {
   const podium = kind === "podium"
   const showRank = podium || kind === "upper"
   const own = TEAMS.find(team => team === player?.teamId)
-  const steps = experienceTransition?.mode === "pyramidClimb" ? pyramidTeamSteps : null
-  const teams = projection?.teamStandings?.length && own ? teamRows(projection, own, steps ?? undefined) : []
+  const teams = projection?.teamStandings?.length && own
+    ? teamRows(projection, own, experienceTransition?.mode === "pyramidClimb")
+    : []
   const teamGame = total > 0 && teams.length > 1
   const ranking = showRank && rows.length > 0
   const study = data.quizId && data.studyAllowed === true ? `/quizz/${encodeURIComponent(data.quizId)}/study` : null

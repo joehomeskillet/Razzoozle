@@ -3,6 +3,7 @@
  */
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
+import { sliderNearestTarget } from "@razzoozle/common/utils/slider"
 import Button from "@razzoozle/web/components/Button"
 import LoadingScreen from "@razzoozle/web/components/LoadingScreen"
 import Markdown from "@razzoozle/web/components/Markdown"
@@ -36,6 +37,8 @@ const StudyPage = () => {
   const [index, setIndex] = useState(0)
   const [error, setError] = useState<StudyError | null>(null)
   const [loading, setLoading] = useState(true)
+  // A step the child asked for and did not get. The background check leaves it alone.
+  const [failedStep, setFailedStep] = useState<{ error: StudyError; to: number } | null>(null)
 
   const requestRef = useRef<AbortController | null>(null)
   const nextIndexRef = useRef<number | null>(null)
@@ -50,6 +53,7 @@ const StudyPage = () => {
     if (!quiet) {
       setLoading(true)
       setError(null)
+      setFailedStep(null)
     }
     let nextError: StudyError | null = null
     try {
@@ -68,6 +72,7 @@ const StudyPage = () => {
         setQuestions(loaded)
         const next = nextIndexRef.current
         setIndex((i) => Math.min(next ?? i, Math.max(0, loaded.length - 1)))
+        if (next !== null) setFailedStep(null)
       } else {
         const reason = res.status === 403 ? await res.text() : ""
         nextError = reason === "assignment_open" ? "errors:assignments.assignment_open"
@@ -88,6 +93,9 @@ const StudyPage = () => {
       void checkStudy(true, true)
       return
     }
+    const destination = nextIndexRef.current
+    if (lock) setFailedStep(null)
+    else if (forNavigation && nextError && destination !== null) setFailedStep({ error: nextError, to: destination })
     // Keep the child's destination while the quiz is locked, without revealing it.
     if (!lock) nextIndexRef.current = null
     if (!quiet || !nextError || lock) setError(nextError)
@@ -135,12 +143,14 @@ const StudyPage = () => {
   if (loading) return <LoadingScreen text={t("common:connecting")} />
   const q = questions[index]
   const playSolo = () => void navigate({ to: "/quizz/$id/solo", params: { id } })
+  const message = (error: StudyError) =>
+    error === "statusError" || error === "networkError" ? t(`errors:game.${error}`) : t(error)
   if (error || !q) {
     const blocked = error && error !== "statusError" && error !== "networkError"
     const offerSolo = blocked && error !== "errors:assignments.assignment_open"
     return (
       <SoloMessageCard
-        message={blocked ? t(error) : error ? t(`errors:game.${error}`) : t("game:study.empty")}
+        message={error ? message(error) : t("game:study.empty")}
         role={error ? "alert" : "status"}
         testId={error ? "study-error" : "study-empty"}
         actions={[
@@ -207,7 +217,11 @@ const StudyPage = () => {
     }
     if (q.acceptedAnswers?.length) return <SolutionBand text={q.acceptedAnswers.join(" / ")} />
     if (q.correct != null) {
-      const value = gameValueFormat(language)(q.correct)
+      // "exact" asks for the value the slider offers, as in the live reveal.
+      const shown = q.precision === "exact" && q.min !== undefined && q.max !== undefined
+        ? sliderNearestTarget(q.min, q.max, q.correct, q.step) ?? q.correct
+        : q.correct
+      const value = gameValueFormat(language)(shown)
       return <SolutionBand text={`${value} ${q.unit ?? ""}`.trimEnd()} />
     }
     if (q.chunks?.length) return <SolutionBand text={q.chunks.join(" ")} />
@@ -234,10 +248,7 @@ const StudyPage = () => {
           <div className="mb-auto space-y-3 [@media(max-height:479px)]:space-y-1">
             <header className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-base font-semibold" aria-live="polite">
-                {t("game:study.badge")}{", "}
-                <span data-testid="study-progress">
-                  {t("game:study.progress", { n: format(index + 1), total: format(questions.length) })}
-                </span>
+                {t("game:phone.study.head", { current: format(index + 1), total: format(questions.length) })}
               </p>
               <Button variant="stage" onClick={playSolo}>{t("game:solo.play")}</Button>
             </header>
@@ -267,23 +278,31 @@ const StudyPage = () => {
           )}
         </>}
         bar={
-          <div className="flex w-full gap-2">
-            <Button
-              variant="stage"
-              aria-disabled={index === 0}
-              className="phone-button min-w-0 flex-1 aria-disabled:bg-surface-3 aria-disabled:text-ink-muted"
-              onClick={() => goTo(index - 1)}
-              data-testid="study-prev"
-            >
-              {t("game:study.prev")}
-            </Button>
-            <Button
-              className="phone-button min-w-0 flex-1"
-              onClick={last ? playSolo : () => goTo(index + 1)}
-              data-testid="study-next"
-            >
-              {t(last ? "game:phone.study.done" : "game:study.next")}
-            </Button>
+          <div className="w-full space-y-2">
+          {failedStep && (
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="alert" className="min-w-0 flex-1 basis-40">{message(failedStep.error)}</p>
+              <Button className="phone-button" variant="stage" onClick={() => goTo(failedStep.to)}>{t("common:offlinePage.retry")}</Button>
+            </div>
+          )}
+            <div className="flex w-full gap-2">
+              <Button
+                variant="stage"
+                aria-disabled={index === 0}
+                className="phone-button min-w-0 flex-1 aria-disabled:bg-surface-3 aria-disabled:text-ink-muted"
+                onClick={() => goTo(index - 1)}
+                data-testid="study-prev"
+              >
+                {t("game:study.prev")}
+              </Button>
+              <Button
+                className="phone-button min-w-0 flex-1"
+                onClick={last ? playSolo : () => goTo(index + 1)}
+                data-testid="study-next"
+              >
+                {t(last ? "game:phone.study.done" : "game:study.next")}
+              </Button>
+            </div>
           </div>
         }
       />

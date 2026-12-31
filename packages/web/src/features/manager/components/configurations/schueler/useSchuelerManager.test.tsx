@@ -246,6 +246,20 @@ describe("useSchuelerManager PIN dialog & listener hygiene", () => {
     expect(manager().pinView?.studentName).toBe("Lin Example")
   })
 
+  it("finds students and classes without accents and in any word order", async () => {
+    const manager = await mountHook(() => useSchuelerManager())
+    await reply(EVENTS.CLASS.ALL_STUDENTS_DATA, {
+      students: [
+        { id: 1, displayName: "Zoé Rochat", classes: [{ id: 1, name: "Forêt 4b" }] },
+        { id: 2, displayName: "Levin Frei", classes: [] },
+      ],
+    })
+    for (const [search, ids] of [["zoe ", [1]], ["Rochat Zoé", [1]], ["foret", [1]], ["frei", [2]], ["Zoe Frei", []], [" ", [1, 2]]] as const) {
+      await act(async () => manager().setSearch(search))
+      expect(manager().filteredStudents.map(({ id }) => id), search).toEqual(ids)
+    }
+  })
+
   it("ignores delayed STUDENT_PIN_DATA after closing the dialog or creating a student", async () => {
     const manager = await mountHook(() => useSchuelerManager())
     await act(async () => manager().handleShowPin(1))
@@ -870,8 +884,10 @@ describe("creating several students", () => {
 
   it("drops the rest of a list only after a confirmation", async () => {
     const { container, field, type, submit } = await openList()
-    await type("names", "Ada Alt\nBea Neu")
     expect(findTestId(container, "schueler-create-many-discard")).toBeUndefined()
+    await type("names", "Ada Alt\nBea Neu")
+    // A typed list survives closing, so it needs its way out before it is sent.
+    expect(findTestId(container, "schueler-create-many-discard")).toBeDefined()
     await type("class", "4")
     await submit()
     await confirm(11, "Ada", "Alt")

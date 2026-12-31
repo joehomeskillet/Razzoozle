@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import ConfigAchievements from "./ConfigAchievements"
 
+vi.mock("@tanstack/react-router", () => ({ useBlocker: () => ({ status: "idle" }) }))
+
 vi.mock("motion/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("motion/react")>()
   return {
@@ -241,17 +243,24 @@ describe("ConfigAchievements one line per trophy", () => {
     )
   })
 
-  it("ein geleerter eigener Name geht ausdrücklich leer an den Server", async () => {
-    mocks.config = { achievements: [{ id: "streak_3", name: "Pokal" }, { id: "streak_5", name: "Krone" }] }
+  it("geleerte eigene Namen und Beschreibungen gehen ausdrücklich leer an den Server", async () => {
+    mocks.config = { achievements: [
+      { id: "streak_3", name: "Pokal", description: "Drei Siege" },
+      { id: "streak_5", name: "Krone", description: "Fünf Siege" },
+    ] }
     mocks.emitWithAck.mockResolvedValue(false)
     await mount()
     await type("ach-name-streak_3", "")
+    await type("ach-desc-streak_3", "")
     await save()
     const { config } = sent()[1]
     expect(config.streak_3.name).toBe("")
+    expect(config.streak_3.description).toBe("")
     expect(config.streak_5.name).toBe("Krone")
+    expect(config.streak_5.description).toBe("Fünf Siege")
     // Never named here: another admin may have done so meanwhile.
     expect(config.streak_10.name).toBeUndefined()
+    expect(config.streak_10.description).toBeUndefined()
   })
 
   it("«0,4» bei speedy_gonzales sendet 400, «0,05» wird auf 100 begrenzt", async () => {

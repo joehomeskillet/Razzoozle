@@ -37,6 +37,20 @@ const renderWithI18n = async (component: React.ReactNode) => {
 }
 
 describe("FillBlankDisplay — Value Display Component", () => {
+  it("restores word boundaries in the stage sentence from a snapshot", async () => {
+    const markup = await renderWithI18n(
+      <FillBlankDisplay stage correctOptions={["Bern", "Schweiz"]} segments={["Es ist", "(", ")."]} />,
+    )
+    expect(markup).toContain("Es ist Bern (Schweiz).")
+  })
+
+  it("separates consecutive blanks in the stage sentence", async () => {
+    const markup = await renderWithI18n(
+      <FillBlankDisplay stage correctOptions={["Guten", "Morgen"]} segments={["", "", "!"]} />,
+    )
+    expect(markup).toContain(">Guten Morgen!<")
+  })
+
   it("renders the whole stage sentence with single spaces and the authored punctuation", async () => {
     const markup = await renderWithI18n(
       <FillBlankDisplay stage correctOptions={["Bern ", " Schweiz"]} segments={["", " liegt in der ", "."]} />,

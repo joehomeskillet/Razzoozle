@@ -658,12 +658,13 @@ pub async fn update_achievements_config(
         // UPSERT: if the row exists, update only the non-None fields; if it doesn't, insert
         if let Err(e) = sqlx::query(
             "INSERT INTO achievements_config (id, enabled, name, description, threshold, bonus) \
-             VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6) \
+             VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), $5, $6) \
              ON CONFLICT (id) DO UPDATE SET \
                 enabled = COALESCE(EXCLUDED.enabled, achievements_config.enabled), \
                 name = CASE WHEN $3 = '' THEN NULL \
                        ELSE COALESCE(EXCLUDED.name, achievements_config.name) END, \
-                description = COALESCE(EXCLUDED.description, achievements_config.description), \
+                description = CASE WHEN $4 = '' THEN NULL \
+                              ELSE COALESCE(EXCLUDED.description, achievements_config.description) END, \
                 threshold = COALESCE(EXCLUDED.threshold, achievements_config.threshold), \
                 bonus = COALESCE(EXCLUDED.bonus, achievements_config.bonus)",
         )
@@ -862,7 +863,7 @@ mod tests {
         assert_eq!(rows[0]["bonus"], 999);
     }
 
-    /// Only an explicitly empty name returns to the translated standard name.
+    /// Only explicitly empty text returns to the translated standard text.
     #[tokio::test]
     #[ignore = "requires a PostgreSQL test database in TEST_DATABASE_URL"]
     async fn an_empty_achievement_name_returns_to_the_standard_name() {
@@ -877,13 +878,29 @@ mod tests {
         .await
         .unwrap();
         let pool = Some(pool);
-        for (patch, name) in [
-            // Without a row yet, an empty name must not be stored as one.
-            (serde_json::json!({"name": "", "bonus": 5}), None),
-            (serde_json::json!({"name": "Pokal"}), Some("Pokal")),
-            (serde_json::json!({"enabled": false}), Some("Pokal")),
-            (serde_json::json!({"name": null}), Some("Pokal")),
-            (serde_json::json!({"name": ""}), None),
+        for (patch, name, description) in [
+            (
+                serde_json::json!({"name": "", "description": "", "bonus": 5}),
+                None,
+                None,
+            ),
+            (
+                serde_json::json!({"name": "Pokal", "description": "Drei Siege"}),
+                Some("Pokal"),
+                Some("Drei Siege"),
+            ),
+            (
+                serde_json::json!({"enabled": false}),
+                Some("Pokal"),
+                Some("Drei Siege"),
+            ),
+            (
+                serde_json::json!({"name": null, "description": null}),
+                Some("Pokal"),
+                Some("Drei Siege"),
+            ),
+            (serde_json::json!({"description": ""}), Some("Pokal"), None),
+            (serde_json::json!({"name": ""}), None, None),
         ] {
             update_achievements_config(&pool, &serde_json::json!({ "streak_3": patch }))
                 .await
@@ -892,6 +909,11 @@ mod tests {
             assert_eq!(
                 rows[0].get("name").and_then(|v| v.as_str()),
                 name,
+                "{patch}"
+            );
+            assert_eq!(
+                rows[0].get("description").and_then(|v| v.as_str()),
+                description,
                 "{patch}"
             );
             assert_eq!(rows[0]["bonus"], 5, "{patch}");

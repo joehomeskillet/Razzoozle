@@ -87,7 +87,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // ---- SET_SETTINGS ----
     socket.on(constants::ai::SET_SETTINGS, {
         let ctx = ctx.clone();
-        move |socket: SocketRef, TryData(payload): TryData<Value>| {
+        move |socket: SocketRef, ack: AckSender, TryData(payload): TryData<Value>| {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 let action = GlobalAiAction {
@@ -102,10 +102,12 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         .and_then(|p| p["image"]["activeProvider"].as_str()),
                 };
                 let Some(user) = action.require_admin(&ctx, &socket).await else {
+                    ack.send(&Value::Null).ok();
                     return;
                 };
                 let Ok(payload) = payload.as_ref() else {
                     action.log(Some(&user), "invalid_payload");
+                    ack.send(&Value::Null).ok();
                     return;
                 };
 
@@ -113,23 +115,23 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                 if let Err(err) = super::ai_validate::validate_set_settings(payload) {
                     action.log(Some(&user), "invalid_payload");
                     socket.emit(constants::ai::ERROR, &err).ok();
+                    ack.send(&Value::Null).ok();
                     return;
                 }
 
                 match super::ai_config::persist_ai_settings(payload).await {
                     Ok(_) => {
                         action.log(Some(&user), "success");
+                        let settings = super::ai_config::get_public_ai_settings();
+                        // Keep the event replies for clients without an acknowledgement callback.
                         socket.emit(constants::ai::SET_SETTINGS_SUCCESS, &"").ok();
-                        socket
-                            .emit(
-                                constants::ai::SETTINGS,
-                                &super::ai_config::get_public_ai_settings(),
-                            )
-                            .ok();
+                        socket.emit(constants::ai::SETTINGS, &settings).ok();
+                        ack.send(&settings).ok();
                     }
                     Err(e) => {
                         action.log(Some(&user), "error");
                         socket.emit(constants::ai::ERROR, &e).ok();
+                        ack.send(&Value::Null).ok();
                     }
                 }
             });
@@ -522,12 +524,12 @@ mod tests {
             (
                 "r93g-legacy-ai",
                 json!({}),
-                json!([ai::ERROR, "topic is required"]),
+                json!([ai::ERROR, "errors:ai.invalidRequest"]),
             ),
             (
                 "r93g-named-ai",
                 json!({"requestId": "r93g-generation"}),
-                json!([ai::ERROR, "topic is required", "r93g-generation"]),
+                json!([ai::ERROR, "errors:ai.invalidRequest", "r93g-generation"]),
             ),
         ] {
             let (client, socket, ctx, server) =
@@ -562,6 +564,67 @@ mod tests {
                 "providers": [{ "id": "comfyui", "label": "Comfy" }]
             }
         })
+    }
+
+    #[tokio::test]
+    async fn set_settings_acknowledges_each_write_and_keeps_legacy_events() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants::ai;
+        use serde_json::{json, Value};
+
+        const PROBE: &str = "RAZZOOZLE_SET_SETTINGS_PROBE";
+        if std::env::var_os(PROBE).is_none() {
+            let temp = tempfile::tempdir().unwrap();
+            std::fs::create_dir(temp.path().join("config")).unwrap();
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "socket::ai::tests::set_settings_acknowledges_each_write_and_keeps_legacy_events",
+                ])
+                .env(PROBE, "1")
+                .current_dir(temp.path())
+                .output()
+                .unwrap();
+            let report = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && report.contains("1 passed"),
+                "{report}"
+            );
+            return;
+        }
+
+        let (client, socket, ctx, server) =
+            connect_with_role(1, "admin", "settings-ack", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        super::register(&socket, ctx);
+
+        // Empty provider lists allow saving without looking up any key.
+        let settings = json!({
+            "text": { "activeProvider": "off", "providers": [] },
+            "image": { "activeProvider": "off", "providers": [] },
+        });
+        client.emit(ai::SET_SETTINGS, settings.clone()).await;
+        let mut events = client.poll_events().await;
+        if !events.iter().any(|(event, _)| event == ai::SETTINGS) {
+            events.extend(client.poll_events().await);
+        }
+        assert!(events.contains(&(ai::SET_SETTINGS_SUCCESS.into(), json!(""))));
+        assert!(events.contains(&(ai::SETTINGS.into(), settings.clone())));
+
+        for (payload, expected) in [(settings.clone(), settings), (json!({}), Value::Null)] {
+            client.emit_with_ack(ai::SET_SETTINGS, Some(payload)).await;
+            let replies = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                loop {
+                    let packets = client.poll_packets().await;
+                    if let Some(ack) = packets.split('\u{1e}').find_map(|p| p.strip_prefix("431")) {
+                        break serde_json::from_str::<Value>(ack).unwrap();
+                    }
+                }
+            })
+            .await
+            .expect("missing settings acknowledgement");
+            assert_eq!(replies, json!([expected]));
+        }
     }
 
     struct SettingsFile {
@@ -803,7 +866,7 @@ mod tests {
             let expected = if limited {
                 "errors:ai.rateLimited"
             } else {
-                "providerId must be 1-40 chars"
+                "errors:ai.invalidRequest"
             };
             assert_eq!(result.1["message"], expected);
         }

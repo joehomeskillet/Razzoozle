@@ -731,10 +731,10 @@ test.describe("team animals", () => {
   }))
 
   for (const { width, height } of viewports) {
-    test(`vote_pictures_stand_beside_the_words ${width}×${height}`, async ({ page }, testInfo) => {
-      test.setTimeout(120_000)
-      await page.setViewportSize({ width, height })
-      for (const lang of languages) {
+    for (const lang of languages) {
+      test(`vote_pictures_stand_beside_the_words ${width}×${height} ${lang}`, async ({ page }, testInfo) => {
+        test.setTimeout(120_000)
+        await page.setViewportSize({ width, height })
         for (const [board, count] of [
           ["77-power-vote", 3], ["77-power-vote-rest", 3], ["78-target-vote", 3], ["78-pyramid-target", 1],
         ] as const) {
@@ -758,8 +758,8 @@ test.describe("team animals", () => {
           }
           await page.screenshot({ path: testInfo.outputPath(`${board}-${lang}.png`), scale: "css" })
         }
-      }
-    })
+      })
+    }
   }
 
   test("vote_pictures_go_in_a_low_window", async ({ page }) => {
@@ -1038,7 +1038,7 @@ viewports.forEach(({ width, height, dpr }) => {
     test("four long answers stay above the count and two equal buttons", async ({ page }) => {
       await open(page, "worlds", "80-joker-long")
       const items = page.getByTestId("pyramid-item-buttons")
-      const label = await items.getByText("Du hast 2 Joker").boundingBox()
+      const label = await items.getByText("Du hast 3 Joker").boundingBox()
       const [skip, push] = await items.locator("button").evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().toJSON()))
       expect(label!.y + label!.height).toBeLessThanOrEqual(skip.top)
       close(skip.top, push.top, "buttons share a row")

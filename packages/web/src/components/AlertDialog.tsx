@@ -2,7 +2,7 @@ import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
 import type { DialogSize } from "@razzoozle/web/components/manager/DialogPanel"
 import clsx from "clsx"
-import { useRef, useState, type ReactNode } from "react"
+import { useRef, useState, type KeyboardEventHandler, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
@@ -32,6 +32,7 @@ interface Props {
    * has no trigger for Radix to restore.
    */
   onCloseAutoFocus?: (event: Event) => void
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>
 }
 
 const AlertDialog = ({
@@ -49,6 +50,7 @@ const AlertDialog = ({
   confirmDisabled,
   gameTheme = false,
   onCloseAutoFocus,
+  onKeyDown,
 }: Props) => {
   const { t } = useTranslation()
   const [ownOpen, setOwnOpen] = useState(false)
@@ -75,6 +77,7 @@ const AlertDialog = ({
 
         <RadixAlertDialog.Content
           onCloseAutoFocus={onCloseAutoFocus}
+          onKeyDown={onKeyDown}
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
             !gameTheme && "console-shell",

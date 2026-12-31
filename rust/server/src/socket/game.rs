@@ -419,7 +419,14 @@ fn register_disconnect(socket: &SocketRef, ctx: HandlerCtx) {
                 // #83: transport disconnect is never a lobby hard-remove — a
                 // flaky connection must keep the roster slot for reconnect
                 // even in ShowRoom, same grace mid-game already had.
-                registry.mark_player_disconnected(&socket_id, false)
+                let player = registry.mark_player_disconnected(&socket_id, false);
+                if player.is_none() {
+                    // The host: a quiet game waits its full idle deadline from here.
+                    if let Some(game) = registry.get_game_by_socket_id(&socket_id) {
+                        game.lock().unwrap().touch();
+                    }
+                }
+                player
             };
 
             if let Some((

@@ -3,6 +3,7 @@ import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import Input from "@razzoozle/web/components/Input"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { matchesWords } from "@razzoozle/web/utils/searchWords"
 import type { AllStudent } from "./useClassManager"
 
 interface StudentPickerProps {
@@ -45,15 +46,10 @@ const StudentPicker = ({
   const { t, i18n } = useTranslation()
   const [search, setSearch] = useState("")
 
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    if (query.length === 0) {
-      return allStudents
-    }
-    return allStudents.filter((s) =>
-      s.displayName.toLowerCase().includes(query),
-    )
-  }, [allStudents, search])
+  const filtered = useMemo(
+    () => allStudents.filter((s) => matchesWords(search, s.displayName)),
+    [allStudents, search],
+  )
 
   if (classId === null) {
     return null

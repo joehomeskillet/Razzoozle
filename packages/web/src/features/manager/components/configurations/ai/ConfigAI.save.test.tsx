@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import frQuizz from "@razzoozle/web/locales/fr/quizz.json"
 import { act, type ComponentProps } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
@@ -9,12 +10,27 @@ import type QuizGenSection from "./QuizGenSection"
 import type TextProviderSection from "./TextProviderSection"
 
 const navigate = vi.hoisted(() => vi.fn())
+const removeToast = vi.hoisted(() => vi.fn())
+const language = vi.hoisted(() => ({ language: "fr-CH", resolvedLanguage: "fr" as string | undefined }))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
-vi.mock("react-i18next", async () => (await import("../testHarness")).i18n)
-vi.mock("react-hot-toast", async () => ({ default: (await import("../testHarness")).toast }))
+vi.mock("react-i18next", async () => {
+  const { t } = (await import("../testHarness")).i18n.useTranslation()
+  return {
+    useTranslation: () => ({
+      i18n: language,
+      t: (key: string, options?: Parameters<typeof t>[1]) => {
+        if (key === "quizz:boolean.true") return frQuizz.boolean.true
+        if (key === "quizz:boolean.false") return frQuizz.boolean.false
+        return t(key, options)
+      },
+    }),
+  }
+})
+vi.mock("react-hot-toast", async () => ({ default: { ...(await import("../testHarness")).toast, remove: removeToast } }))
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...await importOriginal<typeof import("@tanstack/react-router")>(),
   useNavigate: () => navigate,
+  useBlocker: () => ({ status: "idle" }),
 }))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({ quizz: [] }),
@@ -32,9 +48,11 @@ vi.mock("./TextProviderSection", () => ({
 }))
 vi.mock("./ImageSection", () => ({ default: () => null }))
 let saveForm = () => {}
+let saveDisabled = false
 vi.mock("@razzoozle/web/components/ui", () => ({
-  ActionFooterCompact: ({ actions }: { actions: { onClick: () => void }[] }) => {
+  ActionFooterCompact: ({ actions }: { actions: { onClick: () => void; disabled: boolean }[] }) => {
     saveForm = actions[0].onClick
+    saveDisabled = actions[0].disabled
     return null
   },
 }))
@@ -45,7 +63,10 @@ vi.mock("./QuizGenSection", () => ({
   },
 }))
 
-afterEach(resetHarness)
+afterEach(async () => {
+  language.resolvedLanguage = "fr"
+  await resetHarness()
+})
 
 const question = { type: "choice", question: "Which one?", answers: ["A", "B"], solutions: [0], time: 20, cooldown: 5 }
 const generated = { quizz: { subject: "KI", questions: [question] } }
@@ -61,6 +82,24 @@ const generate = async () => {
 }
 const receiveQuiz = async (payload = generated) =>
   reply(EVENTS.AI.QUIZ_GENERATED, { ...payload, requestId: await generate() })
+
+it.each([["fr", "fr"], [undefined, "fr-CH"]])("generates a quiz in the interface language (%s)", async (resolved, expected) => {
+  language.resolvedLanguage = resolved
+  await mount(quizDialog)
+  await generate()
+  expect(sent(EVENTS.AI.GENERATE_QUIZ)).toEqual([expect.objectContaining({ language: expected })])
+})
+
+it("saves localized boolean labels and preserves the generated solution", async () => {
+  await mount(quizDialog)
+  const boolean = { ...question, type: "boolean", answers: ["True", "False"], solutions: [1] }
+  await receiveQuiz({ quizz: { subject: "KI", questions: [question, boolean] } })
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([{
+    subject: "KI",
+    questions: [question, { ...boolean, answers: [frQuizz.boolean.true, frQuizz.boolean.false] }],
+  }])
+})
 
 /** What the server has stored: A is active, only the providers in `withKey` have a key. */
 const served = (withKey: string[] = [], model = "") => ({
@@ -151,22 +190,109 @@ it("does not clear a newer key of the same provider with the confirmation of the
 
 it("takes over what the server made of saved settings", async () => {
   await typeKey("")
+  await act(async () => keys.updateTextProvider("a", { model: "trimmed " }))
   await act(async () => saveForm())
-  await reply(EVENTS.AI.SET_SETTINGS_SUCCESS, "")
-  await reply(EVENTS.AI.SETTINGS, served([], "trimmed"))
+  await acknowledge(EVENTS.AI.SET_SETTINGS, served([], "trimmed"))
   expect(keys.selectedProvider?.model).toBe("trimmed")
+  expect(saveDisabled).toBe(true)
 })
 
 it("keeps provider and key when the answer to an earlier saved form arrives late", async () => {
   await typeKey("")
+  await act(async () => keys.updateTextProvider("a", { model: "confirmed-model" }))
   await act(async () => saveForm())
   await act(async () => keys.setActiveProvider("b"))
   await act(async () => keys.setKeyInput("sk-of-b"))
   await act(async () => keys.saveKey("b"))
-  await reply(EVENTS.AI.SET_SETTINGS_SUCCESS, "")
-  await reply(EVENTS.AI.SETTINGS, served())
+  await reply(EVENTS.AI.SETTINGS, served(["b"]))
+  expect(saveDisabled).toBe(true)
+  await acknowledge(EVENTS.AI.SET_SETTINGS, served(["b"], "confirmed-model"))
   expect(keys.selectedProvider?.id).toBe("b")
   expect(keys.keyInput).toBe("sk-of-b")
+})
+
+it("sends only one settings write and keeps a model edit made while it is pending", async () => {
+  await typeKey("")
+  await act(async () => keys.updateTextProvider("a", { model: "confirmed-model" }))
+  await act(async () => saveForm())
+  await act(async () => keys.updateTextProvider("a", { model: "" }))
+  expect(saveDisabled).toBe(true)
+  await act(async () => saveForm())
+  await acknowledge(EVENTS.AI.SET_SETTINGS, served([], "confirmed-model"))
+  expect(keys.selectedProvider?.model).toBe("")
+  expect(sent(EVENTS.AI.SET_SETTINGS)).toHaveLength(1)
+  expect(saveDisabled).toBe(false)
+})
+
+it.each([false, true])("releases an unanswered settings write (disconnected: %s)", async (disconnect) => {
+  await typeKey("")
+  await act(async () => keys.updateTextProvider("a", { model: "first-model" }))
+  await act(async () => saveForm())
+  const first = io.emit.mock.calls.find(([event]) => event === EVENTS.AI.SET_SETTINGS)?.[2]
+  if (disconnect) await setConnected(false)
+  await act(async () => first(new Error("no answer")))
+  expect(saveDisabled).toBe(false)
+  expect(toast.error).toHaveBeenLastCalledWith(disconnect ? "errors:connection.interrupted" : "errors:connection.timeout")
+  if (disconnect) await setConnected(true)
+
+  await act(async () => keys.updateTextProvider("a", { model: "" }))
+  expect(keys.testNeedsSave).toBe(true)
+  await act(async () => saveForm())
+  await reply(EVENTS.AI.SET_SETTINGS_SUCCESS, "")
+  await reply(EVENTS.AI.SETTINGS, served([], "first-model"))
+  expect(keys.selectedProvider?.model).toBe("")
+  expect(saveDisabled).toBe(true)
+  expect(sent(EVENTS.AI.SET_SETTINGS)).toHaveLength(2)
+  await acknowledge(EVENTS.AI.SET_SETTINGS, served())
+  expect(keys.testNeedsSave).toBe(false)
+})
+
+it("releases a refused settings write and leaves edits available to correct", async () => {
+  await typeKey("")
+  await act(async () => keys.updateTextProvider("a", { model: "test-model" }))
+  await act(async () => saveForm())
+  await reply(EVENTS.AI.ERROR, "errors:ai.saveFailed")
+  await acknowledge(EVENTS.AI.SET_SETTINGS, null)
+  expect(keys.selectedProvider?.model).toBe("test-model")
+  expect(saveDisabled).toBe(false)
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:ai.saveFailed")
+})
+
+it("does not test the stored provider after selecting another one", async () => {
+  await typeKey("")
+  await act(async () => keys.setActiveProvider("b"))
+  expect(keys.testNeedsSave).toBe(true)
+  await act(async () => keys.testProvider())
+  expect(sent(EVENTS.AI.TEST_PROVIDER)).toEqual([])
+  await act(async () => saveForm())
+  await acknowledge(EVENTS.AI.SET_SETTINGS, { ...served(), text: { ...served().text, activeProvider: "b" } })
+  expect(keys.testNeedsSave).toBe(false)
+  await act(async () => keys.testProvider())
+  expect(sent(EVENTS.AI.TEST_PROVIDER)).toEqual([{}])
+})
+
+it("clears a successful connection test after editing the model", async () => {
+  await typeKey("")
+  await act(async () => keys.testProvider())
+  toast.success.mockReturnValueOnce("connection-test-toast")
+  await reply(EVENTS.AI.TEST_RESULT, { ok: true, message: "manager:ai.testOk" })
+  expect(keys.lastTest).toBe("ok")
+  await act(async () => keys.updateTextProvider("a", { model: "next-model" }))
+  expect(keys.lastTest).toBeNull()
+  expect(keys.lastTestMessage).toBeNull()
+  expect(removeToast).toHaveBeenCalledWith("connection-test-toast")
+})
+
+it("ignores a test result after editing even if the edit is undone before it arrives", async () => {
+  await typeKey("")
+  await act(async () => keys.testProvider())
+  await act(async () => keys.updateTextProvider("a", { model: "other-model" }))
+  await act(async () => keys.updateTextProvider("a", { model: "" }))
+  await reply(EVENTS.AI.TEST_RESULT, { ok: true, message: "manager:ai.testOk" })
+  expect(keys.testing).toBe(false)
+  expect(keys.lastTest).toBeNull()
+  expect(toast.success).not.toHaveBeenCalled()
 })
 
 it("keeps a refused key although another provider was opened meanwhile", async () => {
@@ -256,6 +382,7 @@ it("saves a generated quiz after the running quiz action and waits for its own r
   await act(async () => manager?.handleBulkDelete(["a"]))
   await receiveQuiz()
   expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  expect(controls.generatedQuizId).toBeNull()
 
   // The refusal belongs to the delete.
   await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound")
@@ -263,6 +390,7 @@ it("saves a generated quiz after the running quiz action and waits for its own r
   expect(toast.success).not.toHaveBeenCalled()
 
   await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "ki" })
+  expect(controls.generatedQuizId).toBe("ki")
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:ai.generate.quizCreated")
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.notFound")
 })

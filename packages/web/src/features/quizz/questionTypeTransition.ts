@@ -464,6 +464,7 @@ export function projectQuestionForSave<T extends object>(question: T): T {
   delete next.mediaUrlDraft
   delete next.sequencingDraft
   delete next.sentenceDraft
+  delete next.sentenceDraftChunks
   for (const key of TYPE_FIELDS) {
     if (!allowed.has(key)) delete next[key]
   }

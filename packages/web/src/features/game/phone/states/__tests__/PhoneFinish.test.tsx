@@ -185,7 +185,7 @@ it("uses the final score once after reconnect, including the private own-only ro
   excludes("Platz")
 })
 
-it("pyramid uses team steps only with final team standings", () => {
+it("pyramid uses final team points even with cached steps and shares tied wins", () => {
   const steps = teams.slice(0, 2).map(({ teamId }, i) => ({
     teamId, step: 6 + i, name: teamId, rank: 2 - i, score: 0, delta: 0, answeredCount: 0, memberCount: 1,
   }))
@@ -194,7 +194,21 @@ it("pyramid uses team steps only with final team standings", () => {
     experienceTransition: { mode: "pyramidClimb", phase: "gameComplete", resultsProjection: { displayResults: [], teamStandings: teams.slice(0, 2) } },
   })
   show()
-  contains("Wolf gewinnt", "Stufe 7", "Dein Team Adler", "Stufe 6")
+  contains("Adler gewinnt", "48’210", "45’980", "Dein Team Adler")
+  excludes("Stufe", "Wolf gewinnt")
+  expect(text()).toMatch(/Adler[^]*48’210[^]*Wolf[^]*45’980/)
+  perform(() => usePlayerStore.setState({ experienceTransition: {
+    mode: "pyramidClimb", phase: "gameComplete", resultsProjection: {
+      displayResults: [], teamStandings: teams.slice(0, 2).reverse().map(team => ({ ...team, points: 48210 })),
+    },
+  } }))
+  contains("Adler und Wolf gewinnen")
+  perform(() => usePlayerStore.setState({ experienceTransition: {
+    mode: "pyramidClimb", phase: "gameComplete", resultsProjection: {
+      displayResults: [], teamStandings: teams.slice(0, 2).map(team => ({ ...team, points: 0 })),
+    },
+  } }))
+  contains("Adler und Wolf gewinnen")
   perform(() => usePlayerStore.setState({ experienceTransition: {
     mode: "pyramidClimb", phase: "gameComplete", resultsProjection: { displayResults: [] },
   } }))

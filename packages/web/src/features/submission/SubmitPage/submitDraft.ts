@@ -10,6 +10,7 @@ const key = "razzoozle.submit.draft"
 const schema = z.object({
   id: submissionFormValidator.shape.id,
   mixed: z.boolean().optional(),
+  autoSentencePrompt: z.boolean().optional(),
   category: z.union([z.literal(""), z.enum(SUBMISSION_CATEGORIES)]),
   question: z.object({
     type: z.string().refine(isSubmitType).optional(),
@@ -31,7 +32,7 @@ const schema = z.object({
   }),
 })
 
-type Draft = { question: Question; category: string; id?: string; mixed?: boolean }
+type Draft = { question: Question; category: string; id?: string; mixed?: boolean; autoSentencePrompt?: boolean }
 
 export function readSubmitDraft(): Draft | null {
   try {

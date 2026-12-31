@@ -1,5 +1,6 @@
 import { AI } from "@razzoozle/common/constants"
-import Button from "@razzoozle/web/components/Button"
+import { Link } from "@tanstack/react-router"
+import Button, { buttonClass } from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import { SectionCard } from "@razzoozle/web/features/manager/components/console"
@@ -14,7 +15,7 @@ interface QuizGenSectionProps {
   topic: string
   count: number
   generating: boolean
-  generated: boolean
+  generatedQuizId: string | null
   textConfigured: boolean
   setTopic: Dispatch<SetStateAction<string>>
   setCount: Dispatch<SetStateAction<number>>
@@ -28,7 +29,7 @@ const QuizGenSection = ({
   topic,
   count,
   generating,
-  generated,
+  generatedQuizId,
   textConfigured,
   setTopic,
   setCount,
@@ -97,14 +98,20 @@ const QuizGenSection = ({
             {t("manager:ai.generate.notConfigured")}
           </p>
         )}
-        {!generating && generated && (
-          <Badge className="flex-wrap gap-1.5 py-1 bg-status-online-bg text-status-online-text">
-            <CheckCircle2 className="size-3.5" aria-hidden />
-            {t("manager:ai.generate.generated")}
-            <span className="font-medium text-status-online-text">
+        {!generating && generatedQuizId && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="success" className="gap-1.5">
+              <CheckCircle2 className="size-3.5" aria-hidden />
+              {t("manager:ai.generate.generated")}
+            </Badge>
+            <Link
+              to="/manager/quizz/$quizzId"
+              params={{ quizzId: generatedQuizId }}
+              className={buttonClass("ghost", "sm")}
+            >
               {t("manager:ai.generate.openInEditor")}
-            </span>
-          </Badge>
+            </Link>
+          </div>
         )}
       </div>
     </>

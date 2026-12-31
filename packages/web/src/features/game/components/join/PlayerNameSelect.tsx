@@ -3,6 +3,7 @@ import StatusBadge from "@razzoozle/web/components/StatusBadge"
 import type { RosterEntry } from "@razzoozle/common/types/game/socket"
 import clsx from "clsx"
 import { isComposingKey } from "@razzoozle/web/features/game/utils/isComposingKey"
+import { matchesWords } from "@razzoozle/web/utils/searchWords"
 import {
   type ChangeEvent,
   type FocusEvent,
@@ -66,9 +67,7 @@ const PlayerNameSelect = ({
   const optionRefs = useRef<Array<HTMLDivElement | null>>([])
   const selectedName = roster.find((entry) => entry.studentId === value)?.displayName
 
-  const filteredRoster = roster.filter((entry) =>
-    entry.displayName.toLowerCase().includes(search.toLowerCase()),
-  )
+  const filteredRoster = roster.filter((entry) => matchesWords(search, entry.displayName))
   const activeIndex = filteredRoster.findIndex((entry) => entry.studentId === activeStudentId)
   const activeEntry = activeIndex >= 0 ? filteredRoster[activeIndex] : undefined
 
@@ -103,9 +102,7 @@ const PlayerNameSelect = ({
     const nextSearch = e.target.value
     setCollapsed(false)
     setSearch(nextSearch)
-    const next = roster.filter((entry) =>
-      entry.displayName.toLowerCase().includes(nextSearch.toLowerCase()),
-    )
+    const next = roster.filter((entry) => matchesWords(nextSearch, entry.displayName))
     commitActive(cursorIdFor(next, activeStudentIdRef.current), false)
   }
 

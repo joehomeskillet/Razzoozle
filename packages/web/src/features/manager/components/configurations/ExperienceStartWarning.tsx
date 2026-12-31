@@ -61,7 +61,7 @@ const ExperienceStartWarning = ({ gameId, onCloseAutoFocus }: ExperienceStartWar
   useEvent(EVENTS.MANAGER.START_WARNING, (payload) => {
     if (payload.reason === "unscoredFiltered") {
       // E-12rev: exact wording — "{{count}} Fragen können in diesem Modus
-      // nicht verwendet werden und werden übersprungen".
+      // nicht verwendet werden und werden übersprungen", singular for one.
       toast(
         t("manager:selectQuizz.experienceMode.skippedQuestions", {
           count: payload.skipped ?? 0,

@@ -275,6 +275,21 @@ describe("GameWrapper button resilience", () => {
     vi.restoreAllMocks()
   })
 
+  it.each(["Enter", " "])("cancels repeated %j on the main action", (key) => {
+    setupDom()
+    try {
+      render(<GameWrapper statusName={STATUS.SHOW_RESPONSES} />)
+      const next = find(props => props["data-testid"] === "next-btn")
+      const preventDefault = vi.fn()
+      next.onKeyDown?.({ key, repeat: false, preventDefault })
+      expect(preventDefault).not.toHaveBeenCalled()
+      next.onKeyDown?.({ key, repeat: true, preventDefault })
+      expect(preventDefault).toHaveBeenCalledOnce()
+    } finally {
+      cleanup()
+    }
+  })
+
   it("re-enables the Next button after 5s timeout if no new status arrives", () => {
     // Simulate the button disabled state and timeout logic
     let isDisabled = false

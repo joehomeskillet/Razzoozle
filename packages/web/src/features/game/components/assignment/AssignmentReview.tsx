@@ -1,11 +1,13 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { QuestionMedia as Media } from "@razzoozle/common/types/game"
+import { sliderNearestTarget } from "@razzoozle/common/utils/slider"
 import type { AssignmentReview as Review } from "@razzoozle/common/validators/assignment"
 import Button from "@razzoozle/web/components/Button"
 import Markdown from "@razzoozle/web/components/Markdown"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { posLabel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { DropPinReveal } from "@razzoozle/web/features/game/components/stage/DropPinReveal"
+import { gameValueFormat } from "@razzoozle/web/features/game/utils/score"
 import type { TFunction } from "i18next"
 import { Fragment, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
@@ -30,6 +32,8 @@ const options = ({ answers }: ReviewQuestion, indexes: number[]) =>
     return answer ? [<Markdown key={index}>{answer}</Markdown>] : []
   })
 
+type Format = (value: number) => string
+
 const withUnit = (value: string, unit?: string) => (unit ? `${value} ${unit}` : value)
 
 const slotTexts = ({ slots, leftItems }: ReviewQuestion, picked: (index: number) => number | null | undefined) =>
@@ -48,10 +52,10 @@ const wordClasses = (question: ReviewQuestion, posOf: (index: number) => string 
   })
 
 /** The own answer in readable parts. Empty if the question was left out. */
-function givenAnswer(question: ReviewQuestion, { answerId, answerIds, answerText }: ReviewAnswer["answer"], t: TFunction): ReactNode[] {
+function givenAnswer(question: ReviewQuestion, { answerId, answerIds, answerText }: ReviewAnswer["answer"], t: TFunction, format: Format): ReactNode[] {
   switch (question.type) {
     case "slider":
-      return answerId === undefined ? [] : [withUnit(String(answerId), question.unit)]
+      return answerId === undefined ? [] : [withUnit(format(answerId), question.unit)]
     case "confidence": {
       const level = (["high", "medium", "low"] as const)[answerId ?? -1]
       return level ? [t(`game:confidence.${level}`)] : []
@@ -80,7 +84,7 @@ function givenAnswer(question: ReviewQuestion, { answerId, answerIds, answerText
 }
 
 /** The solution in the same form, or nothing for a question without one. */
-function correctAnswer(question: ReviewQuestion, t: TFunction): ReactNode[] {
+function correctAnswer(question: ReviewQuestion, t: TFunction, format: Format): ReactNode[] {
   if (isUnscoredQuestionType(question.type)) return []
   switch (question.type) {
     case "fill-blank":
@@ -92,7 +96,14 @@ function correctAnswer(question: ReviewQuestion, t: TFunction): ReactNode[] {
       return wordClasses(question, (index) => question.posSet?.[question.solutions?.[index] ?? -1], t)
   }
   if (question.acceptedAnswers?.length) return [question.acceptedAnswers.join(" / ")]
-  if (question.correct !== undefined) return [withUnit(String(question.correct), question.unit)]
+  const { min, max, correct, step, precision } = question
+  if (correct !== undefined) {
+    // "exact" asks for the value the slider offers, as in the live reveal.
+    const shown = precision === "exact" && min !== undefined && max !== undefined
+      ? sliderNearestTarget(min, max, correct, step) ?? correct
+      : correct
+    return [withUnit(format(shown), question.unit)]
+  }
   if (question.chunks?.length) return [question.chunks.join(" ")]
   return options(question, question.solutions ?? [])
 }
@@ -117,10 +128,11 @@ const Labelled = ({ label, parts }: { label: "yourAnswer" | "correctAnswer"; par
 }
 
 const ReviewCard = ({ question, answer }: { question: ReviewQuestion; answer?: ReviewAnswer }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const verdict = answer && verdictOf(answer)
-  const given = answer ? givenAnswer(question, answer.answer, t) : []
-  const solution = correctAnswer(question, t)
+  const format = gameValueFormat(i18n.language)
+  const given = answer ? givenAnswer(question, answer.answer, t, format) : []
+  const solution = correctAnswer(question, t, format)
   // The picture then shows the own pin and the right zones.
   const reveal = question.type === "drop-pin" && question.media && question.hotspots ? {
     imageUrl: question.media.url,

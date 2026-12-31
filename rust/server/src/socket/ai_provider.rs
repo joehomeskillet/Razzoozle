@@ -259,6 +259,7 @@ fn map_llm_to_question(
             built["solutions"] = json!([index]);
         }
         "boolean" => {
+            // Cached editors still expect answer labels in the server reply.
             built["answers"] = if language.starts_with("de") {
                 json!(["Richtig", "Falsch"])
             } else {
@@ -536,6 +537,28 @@ pub async fn generate_distractors(
     Ok(distractors)
 }
 
+fn quiz_prompt(topic: &str, count: usize, language: &str) -> String {
+    let language = match language
+        .split(['-', '_'])
+        .next()
+        .unwrap_or(language)
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "de" => "German",
+        "en" => "English",
+        "es" => "Spanish",
+        "fr" => "French",
+        "it" => "Italian",
+        "zh" => "Chinese",
+        _ => language,
+    };
+    format!(
+        r#"Write a quiz about "{}" with exactly {} multiple-choice questions in {}. JSON shape: {{"subject": string, "questions": [{{"question": string, "answers": [4 strings], "correctIndex": 0-3}}]}}"#,
+        topic, count, language
+    )
+}
+
 /// Generate a full quiz. Input: topic, count (1-15), language.
 pub async fn generate_quiz(
     topic: &str,
@@ -545,14 +568,9 @@ pub async fn generate_quiz(
     db_pool: Option<PgPool>,
 ) -> Result<Value, String> {
     let system = "You are a quiz author. Produce a full quiz of choice questions. Output strict JSON only, no prose.";
-    let prompt = format!(
-        r#"Write a quiz about "{}" with exactly {} multiple-choice questions in {}. JSON shape: {{"subject": string, "questions": [{{"question": string, "answers": [4 strings], "correctIndex": 0-3}}]}}"#,
-        topic, count, language
-    );
-
     let raw = generate_text(GenerateTextOptions {
         system: Some(system.to_string()),
-        prompt,
+        prompt: quiz_prompt(topic, count, language),
         json: true,
         max_tokens: Some((count as u32) * 160 + 400),
         user_id,
@@ -634,6 +652,33 @@ mod tests {
         settings["image"]["activeProvider"] = json!("missing");
         assert!(!image_provider_configured(&settings));
         assert!(!image_provider_configured(&json!({})));
+    }
+
+    #[test]
+    fn generated_quiz_prompt_names_the_requested_language() {
+        use crate::socket::ai_validate::validate_generate_quiz;
+
+        for (tag, name) in [
+            (None, "German"),
+            (Some("de"), "German"),
+            (Some("en"), "English"),
+            (Some("es"), "Spanish"),
+            (Some("fr"), "French"),
+            (Some("it"), "Italian"),
+            (Some("zh"), "Chinese"),
+            (Some("fr-CH"), "French"),
+            (Some("pt"), "pt"),
+        ] {
+            let mut payload = json!({"topic": "Tiere", "count": 5});
+            if let Some(tag) = tag {
+                payload["language"] = json!(tag);
+            }
+            let (topic, count, language) = validate_generate_quiz(&payload).unwrap();
+            assert_eq!(language, tag.unwrap_or("de"));
+            assert!(
+                quiz_prompt(&topic, count, &language).contains(&format!("questions in {name}."))
+            );
+        }
     }
 
     #[test]

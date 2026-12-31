@@ -9,6 +9,8 @@ interface Props {
   value: string
   size: number
   className?: string
+  /** true: the code is drawn. false: it did not load, the address stands for it. */
+  onDraw?: (drawn: boolean) => void
 }
 
 const RETRY_MS = 5_000
@@ -66,7 +68,7 @@ const loadRenderer = async (attempt: number, signal: AbortSignal) => {
  *
  * Until the code has been drawn, the value is shown as text.
  */
-const QRCode = ({ value, size, className }: Props) => {
+const QRCode = ({ value, size, className, onDraw }: Props) => {
   const ref = useRef<HTMLDivElement>(null)
 
   const options = useMemo<Options>(
@@ -114,6 +116,7 @@ const QRCode = ({ value, size, className }: Props) => {
         instance.append(container)
         qr.current = instance
         setDrawn(true)
+        onDraw?.(true)
         return
       } catch {
         // Keep the address visible while the renderer is unavailable.
@@ -122,6 +125,7 @@ const QRCode = ({ value, size, className }: Props) => {
         request = undefined
       }
       if (!mounted) return
+      onDraw?.(false)
       if (current.signal.aborted) void load()
       else retry = setTimeout(load, RETRY_MS)
     }

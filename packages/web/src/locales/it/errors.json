@@ -34,6 +34,7 @@
     "submitNetworkMessage": "Il tuo invio non è arrivato. Controlla la connessione e riprova.",
     "submitRetry": "Invia di nuovo",
     "checkAnswerNetwork": "Non è stato possibile controllare la risposta.",
+    "quizChanged": "Il quiz è stato modificato, quindi non puoi continuare da qui.",
     "submitDiscard": "Scarta l’invio",
     "submitDiscardConfirmTitle": "Scartare questo invio?",
     "submitDiscardConfirmMessage": "L’invio salvato su questo dispositivo andrà perso.",
@@ -292,7 +293,16 @@
     "userKeysUnavailable": "Le chiavi IA personali non sono configurate su questa istanza.",
     "userKeyOperationFailed": "Non è stato possibile elaborare le tue chiavi IA. Riprova.",
     "invalidUserKeyProvider": "Scegli un fornitore di IA valido.",
-    "invalidUserKey": "Inserisci una chiave API da 1 a 400 caratteri."
+    "invalidUserKey": "Inserisci una chiave API da 1 a 400 caratteri.",
+    "invalidRequest": "La richiesta all’IA non era valida. Ricarica la pagina.",
+    "topicLength": "L’argomento deve avere da 1 a 200 caratteri.",
+    "questionLength": "La domanda deve avere da 1 a 1000 caratteri.",
+    "answerLength": "La risposta corretta deve avere da 1 a 200 caratteri.",
+    "providerLabel": "Il nome del fornitore deve avere da 1 a 60 caratteri.",
+    "providerModel": "Il nome del modello deve avere da 1 a 120 caratteri.",
+    "providerUrl": "L’URL di base deve iniziare con http:// o https://.",
+    "providerTemperature": "La temperatura deve essere compresa tra 0 e 2.",
+    "providerWorkflow": "Il workflow può avere al massimo 300 caratteri."
   },
   "back": "Torna alla home",
   "connection": {
@@ -301,13 +311,13 @@
     "offline": "Nessuna connessione. Riprova dopo la riconnessione."
   },
   "label": {
-    "nameExists": "Un’etichetta con questo nome esiste già.",
+    "nameExists": "Esiste già una materia con questo nome.",
     "entityNotOwned": "Non hai il permesso di modificare questa entità.",
-    "invalid": "Richiesta etichetta non valida.",
-    "nameRequired": "Inserisci un nome per l’etichetta.",
-    "idRequired": "L’ID dell’etichetta è mancante o non valido.",
-    "invalidEntityId": "L’ID di destinazione per l’assegnazione dell’etichetta non è valido.",
-    "assignFailed": "Impossibile assegnare le etichette."
+    "invalid": "Richiesta non valida per questa materia.",
+    "nameRequired": "Inserisci un nome per la materia.",
+    "idRequired": "L’ID della materia è mancante o non valido.",
+    "invalidEntityId": "L’ID di destinazione per l’assegnazione della materia non è valido.",
+    "assignFailed": "Impossibile assegnare le materie."
   },
   "results": {
     "bulkEmpty": "Nessun risultato selezionato.",
@@ -338,6 +348,7 @@
     "hasAssignments": "Questo quiz ha dei compiti. Eliminali prima in Risultati › Compiti.",
     "assignment_open": "Questo quiz è attualmente assegnato come compito.",
     "invalid": "Non ha funzionato. Controlla il nome e il PIN.",
+    "locked_one": "Troppi tentativi. Aspetta {{seconds}} secondo o chiedi a chi ti insegna.",
     "locked": "Troppi tentativi. Aspetta {{seconds}} secondi o chiedi a chi ti insegna.",
     "unavailable": "Questo compito non è al momento disponibile. Chiedi a chi ti insegna.",
     "emptyRoster": "Non c’è ancora nessuno in questa classe.",

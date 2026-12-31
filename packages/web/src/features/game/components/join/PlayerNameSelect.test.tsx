@@ -5,6 +5,7 @@ import {
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, it, vi } from "vitest"
+import { cleanup, find, findAll, perform, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import PlayerNameSelect from "./PlayerNameSelect"
 
 vi.mock("react-i18next", () => ({
@@ -96,5 +97,36 @@ it("navigates joined names, leaves with Escape and selects the keyboard row afte
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()
+  }
+})
+
+it("finds a name without its accent, in any order and with the space of a phone keyboard", () => {
+  setupDom()
+  try {
+    render(
+      <PlayerNameSelect
+        roster={["Zoé Rochat", "Loïc Favre", "Änna Berger", "Levin"].map((displayName, index) => ({
+          studentId: index + 1, displayName, alreadyJoined: false,
+        }))}
+        value={null}
+        onChange={vi.fn()}
+      />,
+    )
+    const found = (value: string) => {
+      perform(() => find((p) => p.id === "student-search").onChange({ target: { value } }))
+      return findAll((p) => p.role === "option").map((p) => p["data-student-id"])
+    }
+    // The keyboard cursor stays on a row that is still there.
+    perform(() => find((p) => p.role === "listbox").onFocus())
+    expect(found("zoe")).toEqual([1])
+    expect(find((p) => p.role === "listbox")["aria-activedescendant"]).toBe(find((p) => p.role === "option").id)
+    expect(found("Loic")).toEqual([2])
+    expect(found("anna")).toEqual([3])
+    expect(found("Levin ")).toEqual([4])
+    expect(found("Rochat Zoé")).toEqual([1])
+    expect(found("Zoe Favre")).toEqual([])
+    expect(found(" ")).toEqual([1, 2, 3, 4])
+  } finally {
+    cleanup()
   }
 })

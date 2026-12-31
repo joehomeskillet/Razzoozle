@@ -29,6 +29,7 @@
   "editor": {
     "unsavedChanges": "Modifications non enregistrées",
     "leaveTitle": "Modifications non enregistrées",
+    "leaveDescription": "Tes modifications non enregistrées seront perdues si tu quittes cette page.",
     "discard": "Ignorer"
   },
   "mediaPicker": {
@@ -102,6 +103,7 @@
       "sampleFile": "Fichier d’exemple",
       "fixed": "La ligne {{line}} est maintenant correcte",
       "otherFile": "Choisir un autre fichier",
+      "discardDescription": "Tes modifications de cette importation seront perdues.",
       "fix_one": "{{count}} ligne demande une correction",
       "fix_other": "{{count}} lignes demandent une correction",
       "fix_many": "{{count}} lignes demandent une correction",
@@ -166,11 +168,13 @@
       "no": "Non",
       "label": "Tableau des élèves"
     },
-    "playerCount": "{{count}} élève(s)",
+    "playerCount_one": "{{count}} élève",
+    "playerCount": "{{count}} élèves",
     "timeLimitSuffix": "s limite",
     "slider": {
       "correctAnswer": "Bonne réponse :",
       "average": "Moyenne des estimations :",
+      "guessSummary_one": "{{count}} estimation · {{noAnswer}} sans réponse",
       "guessSummary": "{{count}} estimations · {{noAnswer}} sans réponse"
     },
     "share": {
@@ -207,7 +211,7 @@
     "profile": "Mon profil",
     "users": "Gestion des utilisateurs",
     "schueler": "Gestion des élèves",
-    "labels": "Libellés",
+    "labels": "Matières",
     "groups": {
       "operations": "Opérations",
       "content": "Contenu",
@@ -427,7 +431,7 @@
     "reopened_other": "{{count}} propositions rouvertes"
   },
   "media": {
-    "readOnlyHint": "Tu ne peux ni supprimer ce fichier ni modifier ses étiquettes.",
+    "readOnlyHint": "Tu ne peux ni supprimer ce fichier ni modifier les matières qui lui sont attribuées.",
     "readOnly": "Lecture seule",
     "title": "Bibliothèque de médias",
     "empty": "Aucun média pour l’instant.",
@@ -483,7 +487,8 @@
       "count": "Une utilisation",
       "count_other": "{{count}} utilisations",
       "restricted": "Autres utilisations sans accès : {{count}}",
-      "revision": "Historique du thème"
+      "revision": "Historique du thème",
+      "template": "Modèle"
     },
     "sheetTitle": "Détails du média",
     "preview": "Aperçu",
@@ -569,11 +574,13 @@
     "keyCleared": "Clé supprimée",
     "saveKey": "Enregistrer la clé",
     "clearKey": "Supprimer la clé",
+    "clearKeyDescription": "La clé API enregistrée pour « {{label}} » sera supprimée pour toute l’instance. Elle ne pourra pas être restaurée.",
     "kind": {
       "openai-compatible": "Compatible OpenAI",
       "anthropic": "Anthropic (Claude)"
     },
     "test": "Tester la connexion",
+    "testNeedsSave": "Enregistre tes modifications avant de tester la connexion.",
     "testing": "Test…",
     "testOk": "Connexion réussie",
     "testFailed": "Échec de la connexion",
@@ -680,6 +687,7 @@
         }
       },
       "teamsRequiredHint": "Ce mode fonctionne mieux avec au moins deux équipes.",
+      "skippedQuestions_one": "{{count}} question ne peut pas être utilisée dans ce mode et sera ignorée",
       "skippedQuestions": "{{count}} questions ne peuvent pas être utilisées dans ce mode et seront ignorées",
       "lockedHint": "Verrouillé. Un admin peut activer les univers de jeu dans Réglages des parties."
     }
@@ -770,7 +778,7 @@
     "saved": "Enregistré",
     "reset": "Réinitialiser les valeurs par défaut",
     "resetDone": "Valeurs par défaut restaurées",
-    "resetDescription": "Les seuils reviennent à leurs valeurs par défaut et les trophées désactivés sont réactivés. Les noms, les descriptions et les points bonus personnalisés déjà enregistrés sont conservés. Les modifications non enregistrées sont perdues. La modification est enregistrée.",
+    "resetDescription": "Les seuils et les descriptions sont réinitialisés. Les trophées désactivés sont réactivés. Les noms personnalisés et les points bonus sont conservés. Les modifications non enregistrées sont perdues.",
     "thresholdHint": {
       "lastPercent": "Derniers % du temps",
       "maxMs": "Temps de réponse max (s)",
@@ -819,6 +827,8 @@
     "countdownLabel": "Compte à rebours automatique"
   },
   "classes": {
+    "selectRow": "Sélectionner la classe : {{name}}",
+    "loadFailed": "Impossible de charger les classes",
     "create": "Créer une classe",
     "createTitle": "Créer une classe",
     "createDescription": "Saisis un nom pour la nouvelle classe.",
@@ -862,10 +872,15 @@
     "filterAll": "Toutes",
     "filterActive": "Actives",
     "filterInactive": "Désactivées",
+    "bulkConfirmTitleActivate_one": "Activer {{count}} classe ?",
     "bulkConfirmTitleActivate": "Activer {{count}} classes ?",
+    "bulkConfirmTitleDeactivate_one": "Désactiver {{count}} classe ?",
     "bulkConfirmTitleDeactivate": "Désactiver {{count}} classes ?",
+    "bulkConfirmTitleDelete_one": "Supprimer {{count}} classe ?",
     "bulkConfirmTitleDelete": "Supprimer {{count}} classes ?",
+    "deleteImpactStudents_one": "{{count}} association d’élèves sera supprimée",
     "deleteImpactStudents": "{{count}} associations d’élèves seront supprimées",
+    "deleteImpactLabels_one": "{{count}} association de matières sera supprimée",
     "deleteImpactLabels": "{{count}} associations de matières seront supprimées",
     "deleteKeepNote": "Les comptes élèves et les résultats sont conservés.",
     "activate": "Activer",
@@ -925,8 +940,11 @@
     "cannot_delete_self": "Ton compte ne peut pas être supprimé",
     "cannot_deactivate_self": "Ton compte ne peut pas être désactivé",
     "copyUser": "Copier le compte",
+    "bulkConfirmTitleActivate_one": "Activer {{count}} utilisateur ?",
     "bulkConfirmTitleActivate": "Activer {{count}} utilisateurs ?",
+    "bulkConfirmTitleDeactivate_one": "Désactiver {{count}} utilisateur ?",
     "bulkConfirmTitleDeactivate": "Désactiver {{count}} utilisateurs ?",
+    "bulkConfirmTitleDelete_one": "Supprimer {{count}} utilisateur ?",
     "bulkConfirmTitleDelete": "Supprimer {{count}} utilisateurs ?",
     "noMatchesHeadline": "Aucun résultat",
     "noMatches": "Ajuste ta recherche ou tes filtres.",
@@ -977,6 +995,7 @@
     }
   },
   "schueler": {
+    "selectRow": "Sélectionner l’élève : {{name}}",
     "title": "Gestion des élèves",
     "empty": "Aucun élève pour l’instant",
     "emptyHint": "Ajoute le premier avec « Créer un élève ».",
@@ -1026,8 +1045,11 @@
     "filterAll": "Tous",
     "filterActive": "Actifs",
     "filterInactive": "Désactivés",
+    "bulkConfirmTitleActivate_one": "Activer {{count}} élève ?",
     "bulkConfirmTitleActivate": "Activer {{count}} élèves ?",
+    "bulkConfirmTitleDeactivate_one": "Désactiver {{count}} élève ?",
     "bulkConfirmTitleDeactivate": "Désactiver {{count}} élèves ?",
+    "bulkConfirmTitleDelete_one": "Supprimer {{count}} élève ?",
     "bulkConfirmTitleDelete": "Supprimer {{count}} élèves ?",
     "deleteImpactNote": "Les inscriptions aux classes, les accès aux devoirs et toutes les tentatives seront supprimés. Les résultats des parties resteront enregistrés sous le nom d’origine.",
     "assignDialogTitle": "Attribuer une classe",
@@ -1052,30 +1074,30 @@
     "printFormat": "Format"
   },
   "labels": {
-    "description": "Définis des étiquettes globales (matières) pour organiser les quiz, les médias et les entrées de catalogue.",
-    "emptyState": "Saisis un nom ci-dessus et choisis ‹ Créer une étiquette ›.",
-    "create": "Créer une étiquette",
-    "namePlaceholder": "Nom de l’étiquette",
+    "description": "Définis des matières communes pour organiser les quiz, les médias et les entrées du catalogue.",
+    "emptyState": "Saisis un nom ci-dessus et choisis « Créer une matière ».",
+    "create": "Créer une matière",
+    "namePlaceholder": "Nom de la matière",
     "colorLabel": "Couleur",
-    "deleteTitle": "Supprimer l’étiquette",
-    "deleteConfirm": "Veux-tu vraiment supprimer « {{name}} » ? L’étiquette sera supprimée de tous les quiz, médias et entrées de catalogue.",
+    "deleteTitle": "Supprimer la matière",
+    "deleteConfirm": "Veux-tu vraiment supprimer « {{name}} » ? La matière sera retirée de tous les quiz, de tous les médias et de toutes les entrées du catalogue.",
     "filterAll": "Tous",
-    "assignTitle": "Attribuer une étiquette",
-    "noLabels": "Aucune étiquette disponible",
-    "editTitle": "Modifier l’étiquette",
+    "assignTitle": "Attribuer une matière",
+    "noLabels": "Aucune matière disponible",
+    "editTitle": "Modifier la matière",
     "update": "Enregistrer",
-    "assignLabel": "Attribuer une étiquette",
+    "assignLabel": "Attribuer une matière",
     "addLabel": "Matière",
     "errors": {
       "generic": "Action échouée",
-      "name_exists": "Une étiquette portant ce nom existe déjà",
-      "create_failed": "Impossible de créer l’étiquette",
-      "update_failed": "Impossible de mettre à jour l’étiquette",
-      "not_found": "Étiquette non trouvée",
-      "delete_failed": "Impossible de supprimer l’étiquette",
+      "name_exists": "Une matière portant ce nom existe déjà",
+      "create_failed": "Impossible de créer la matière",
+      "update_failed": "Impossible de mettre à jour la matière",
+      "not_found": "Matière introuvable",
+      "delete_failed": "Impossible de supprimer la matière",
       "invalid_entity_type": "Type d’entité invalide",
       "entity_id_required": "ID d’entité requise",
-      "invalid_label_ids": "IDs d’étiquette invalides",
+      "invalid_label_ids": "Identifiants de matières invalides",
       "klassen_enabled_required": "Mode classes requis"
     },
     "colors": {
@@ -1088,8 +1110,8 @@
       "indigo": "Indigo",
       "gray": "Gris"
     },
-    "editLabel": "Modifier le label",
-    "deleteLabel": "Supprimer le label"
+    "editLabel": "Modifier la matière",
+    "deleteLabel": "Supprimer la matière"
   },
   "skeleton": {
     "js": {
@@ -1137,6 +1159,7 @@
     }
   },
   "bulk": {
+    "selected_one": "{{count}} sélectionné",
     "selected": "{{count}} sélectionnés",
     "selectAll": "Tout sélectionner",
     "selectVisible": "Tous les éléments visibles",
@@ -1146,9 +1169,13 @@
     "activate": "Activer",
     "deactivate": "Désactiver",
     "deleteSelected": "Supprimer",
+    "andNMore_one": "et {{count}} de plus",
     "andNMore": "et {{count}} de plus",
+    "resultSucceeded_one": "{{count}} réussi",
     "resultSucceeded": "{{count}} réussis",
+    "resultSkipped_one": "{{count}} ignoré",
     "resultSkipped": "{{count}} ignorés",
+    "resultFailed_one": "{{count}} échoué",
     "resultFailed": "{{count}} échoués",
     "resultCompleted": "Terminé"
   },
@@ -1230,7 +1257,8 @@
   "assignments": {
     "createTitle": "Distribuer comme devoir",
     "quiz": "Quiz",
-    "quizQuestionCount": "{{quiz}} · {{count}} questions",
+    "quizQuestionCount_one": "{{quiz}} · {{count}} question",
+    "quizQuestionCount_other": "{{quiz}} · {{count}} questions",
     "unscoredQuestions": "{{count}} questions non notées ne comptent pas dans le score.",
     "unscoredQuestion": "{{count}} question non notée ne compte pas dans le score.",
     "noScoredQuestions": "Ce quiz ne contient aucune question notée. Le devoir est sans score.",
@@ -1271,6 +1299,7 @@
     "unavailable": "Indisponible",
     "unavailableHint": "La classe est désactivée ou supprimée.",
     "deadlineWas": "La date limite était le {{date}}",
+    "submittedCount_one": "{{count}} sur {{total}} a rendu son devoir",
     "submittedCount": "{{count}} sur {{total}} ont rendu leur devoir",
     "share": "Distribuer",
     "edit": "Modifier le devoir",
@@ -1293,7 +1322,9 @@
     "unlock": "Débloquer",
     "unlocked": "Connexion de nouveau possible",
     "notInClass": "ne fait plus partie de la classe",
+    "correctCount_one": "{{count}} sur {{total}} correcte",
     "correctCount": "{{count}} sur {{total}} correctes",
+    "answeredCount_one": "{{count}} réponse",
     "answeredCount": "{{count}} réponses",
     "attemptNumber": "Tentative {{number}}",
     "endedByDeadline": "terminée à la date limite",
@@ -1320,6 +1351,7 @@
     "csvPercent": "Pourcentage",
     "csvSubmittedAt": "Rendu le",
     "csvQuestion": "Q{{number}}",
+    "attemptDetails_one": "Tentative {{number}} · {{date}} · {{count}} sur {{total}} correcte · {{percent}} %",
     "attemptDetails": "Tentative {{number}} · {{date}} · {{count}} sur {{total}} correctes · {{percent}} %",
     "attemptDetailsUnscored": "Tentative {{number}} · {{date}} · Rendu",
     "actions": "Actions du devoir"
@@ -1458,7 +1490,7 @@
     "from": "Dès",
     "reset": "Tout réinitialiser",
     "resetTitle": "Réinitialiser tous les trophées ?",
-    "resetText": "Les seuils reviennent à leur valeur initiale et les trophées désactivés sont de nouveau actifs. Tes noms, descriptions et points bonus sont conservés."
+    "resetText": "Les seuils et les descriptions sont réinitialisés. Les trophées désactivés sont réactivés. Les noms personnalisés et les points bonus sont conservés."
   },
   "design": {
     "logo": "Logo",

@@ -105,7 +105,7 @@ describe("PyramidScene — game-end celebration (WP pyrfin-1)", () => {
     vi.clearAllMocks()
   })
 
-  it("holds the winning climber's 'final' pose on the game_complete edge, leaves others idle", () => {
+  it.each([false, true])("marks and celebrates all leaders at game_complete (tie: %s)", (tied) => {
     const app = new FakePixiApp()
     const scene = createPyramidScene(app, {
       palette: MOCK_PALETTE,
@@ -113,8 +113,9 @@ describe("PyramidScene — game-end celebration (WP pyrfin-1)", () => {
       reducedMotion: true,
     })
 
+    const [leader, other] = teams()
     const snapshot: PyramidSceneSnapshot = {
-      teamSteps: teams(),
+      teamSteps: [leader, tied ? { ...other, rank: 1, score: leader.score } : other],
       stepCount: 6,
       background: mockBackground,
       phase: "game_complete",
@@ -122,7 +123,10 @@ describe("PyramidScene — game-end celebration (WP pyrfin-1)", () => {
     scene.updateSnapshot(snapshot)
 
     expect(climberPose(scene, "team-1")).toBe("final")
-    expect(climberPose(scene, "team-2")).toBe("idle")
+    expect(climberPose(scene, "team-2")).toBe(tied ? "final" : "idle")
+    const climbers = findLayer(scene.root, "layer-team-climbers")!
+    expect(findLayer(findLayer(climbers, "climber-team-1")!, "climber-marker")?.visible).toBe(true)
+    expect(findLayer(findLayer(climbers, "climber-team-2")!, "climber-marker")?.visible).toBe(tied)
 
     scene.destroy()
   })

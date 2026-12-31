@@ -54,6 +54,14 @@ it("offers_catalog_and_active_quizzes_and_remembers_recent_selections", () => {
   expect(onChange).toHaveBeenLastCalledWith("rocks")
 })
 
+it("finds a quiz by its words in any order", () => {
+  render(<Picker />)
+  click(button(target))
+  perform(() => find((p) => p.placeholder === search).onChange({ target: { value: "cycle  röck" } }))
+  expect(button("Rock Cycle")).toBeTruthy()
+  expect(() => button("Fossils")).toThrow("No rendered element matches")
+})
+
 it("new_quiz_title_is_committed_only_on_confirmation", () => {
   render(<Picker />)
   click(button(target))

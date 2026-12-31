@@ -2564,10 +2564,21 @@ it("saves chunks cut by hand when their sentence is typed as well", async () => 
   expect(sent(EVENTS.QUIZZ.UPDATE)[0].questions[0].chunks).toEqual(["Der Hund", "bellt"])
 })
 
-it("keeps single-word chunks corrected after typing the sentence", async () => {
+it("keeps an open sentence across selection and warns before losing changed chunks", async () => {
   await openStored({ type: "sentence-builder", chunks: ["Der", "Hund", "bellt"] })
-  typeInto(SENTENCE, "Der Hund bellt laut")
+  act(() => editor.insertQuestions(1, [question]))
+  act(() => editor.setCurrentIndex(0))
+  const draft = "Morgen wird es wieder schneien."
+  typeInto(SENTENCE, draft)
   typeInto("quizz:sentenceBuilder.chunkPlaceholder", "Katze")
+  act(() => editor.setCurrentIndex(1))
+  act(() => editor.setCurrentIndex(0))
+  expect(inputs("placeholder", SENTENCE)[0].value).toBe(draft)
+  act(pressSave)
+  await expectHint("sentence-builder-sentence", "errors:quizz.sentenceDraftPending")
+  expect(editor.currentQuestion.chunks).toEqual(["Katze", "Hund", "bellt"])
+
+  typeInto(SENTENCE, "")
   act(pressSave)
   expect(sent(EVENTS.QUIZZ.UPDATE)[0].questions[0].chunks).toEqual(["Katze", "Hund", "bellt"])
 })

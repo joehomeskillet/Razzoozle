@@ -187,7 +187,6 @@ const AnswerRows = () => {
       >
         {answers.map((answer, i) => {
           const isSelected = solutions.includes(i)
-          const isLocked = isBoolean && i >= 2
           const label = ANSWERS_LABELS[i % ANSWERS_LABELS.length]
 
           return (
@@ -214,14 +213,13 @@ const AnswerRows = () => {
                       // Beside the field, the words take two lines until there is room for one.
                       !isBoolean && "sm:max-xl:w-30 xl:w-44.25 max-sm:in-[.console-shell]:w-30 max-sm:in-[.console-shell]:px-2",
                       isSelected ? "font-semibold text-ink sm:border-ink sm:bg-surface-2" : "text-ink-muted sm:border-hairline",
-                      isLocked ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-surface-2",
+                      "cursor-pointer hover:bg-surface-2",
                     )}
                   >
                     <Mark
                       name={`${baseId}-correct`}
                       checked={isSelected}
                       onChange={() => toggleSolution(i)}
-                      disabled={isLocked}
                       aria-label={t("quizz:markAnswerCorrectLabel", { label })}
                       aria-describedby={rule ? ruleId : undefined}
                       data-field-message={rule && i === firstToMark ? ruleId : undefined}

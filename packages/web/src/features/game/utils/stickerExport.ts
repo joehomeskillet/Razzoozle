@@ -1,3 +1,4 @@
+import { isIos } from "@razzoozle/web/utils/isIos"
 import type { ExportStickerOptions, ShareOutcome } from "./useStickerExport"
 
 // modern-screenshot's domToBlob options (subset we use). Typed locally so this
@@ -32,16 +33,7 @@ function loadDomToBlob(): Promise<DomToBlob> {
 // iOS Safari (incl. iPadOS pretending to be desktop) — ignores `download` on
 //  blob:/object URLs and opens them in a new tab instead of saving.
 function isIosSafari(): boolean {
-  if (typeof navigator === "undefined") return false
-  const ua = navigator.userAgent
-  const isIos =
-    /iP(ad|hone|od)/.test(ua) ||
-    // iPadOS 13+ reports as Mac but has touch points.
-    (navigator.platform === "MacIntel" &&
-      typeof navigator.maxTouchPoints === "number" &&
-      navigator.maxTouchPoints > 1)
-  const isSafari = /^((?!chrome|android|crios|fxios|edgios).)*safari/i.test(ua)
-  return isIos && isSafari
+  return isIos() && /^((?!chrome|android|crios|fxios|edgios).)*safari/i.test(navigator.userAgent)
 }
 
 /** Reads a Blob to a `data:` URL (used for the iOS Safari download path). */

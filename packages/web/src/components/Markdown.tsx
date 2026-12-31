@@ -21,13 +21,47 @@ import { RichText } from "./RichText"
 const ALLOWED_ELEMENTS = ["strong", "em", "del", "a", "code", "br", "p", "span"]
 const MARKDOWN_SYNTAX = /[\r\n\t\0*_~`[\]<>\\&]|^(?:[-+#=]|\d{1,9}[.)](?: |$))/u
 
+type MarkdownCode = number | null
+type TokenState = (code: MarkdownCode) => TokenState
+type Parser = { data(key: string): unknown }
+
+// Tokenize operators as text without rewriting source in code, links or formulas.
+function literalOperator(
+  this: { previous: MarkdownCode },
+  effects: { enter(type: "data"): void; consume(code: MarkdownCode): void; exit(type: "data"): void },
+  ok: TokenState,
+  nok: TokenState,
+): TokenState {
+  const previous = this.previous
+  return code => {
+    const operand = (value: MarkdownCode) => value !== null && (code === 42
+      ? value >= 48 && value <= 57
+      : value >= 0 && /[\p{L}\p{N}]/u.test(String.fromCharCode(value)))
+    if (!operand(previous)) return nok(code)
+    effects.enter("data")
+    effects.consume(code)
+    return next => {
+      if (!operand(next)) return nok(next)
+      effects.exit("data")
+      return ok(next)
+    }
+  }
+}
+
 // A leading sign or answer number is part of the answer, even beside inline formatting.
-function inlineOnly(this: { data(key: string): unknown }) {
+function inlineOnly(this: Parser) {
   const extensions = this.data("micromarkExtensions")
-  if (Array.isArray(extensions)) extensions.push({ disable: { null: [
-    "blockQuote", "list", "headingAtx", "setextUnderline", "thematicBreak",
-    "codeFenced", "codeIndented", "htmlFlow", "htmlText", "definition", "table",
-  ] } })
+  if (Array.isArray(extensions)) extensions.push({
+    disable: { null: [
+      "blockQuote", "list", "headingAtx", "setextUnderline", "thematicBreak", "codeFenced", "codeIndented", "table",
+    ] },
+    text: { 42: { tokenize: literalOperator }, 126: { tokenize: literalOperator } }, // * and ~
+  })
+}
+
+function editorLiteral(this: Parser) {
+  const extensions = this.data("micromarkExtensions")
+  if (Array.isArray(extensions)) extensions.push({ disable: { null: ["htmlFlow", "htmlText", "definition"] } })
 }
 
 type MarkdownParent = NonNullable<Parameters<AllowElement>[2]>
@@ -113,7 +147,7 @@ export function splitMarkdownMath(source: string): MarkdownMathPart[] {
   const math = protectMath(source, false, (index) => { rendered.add(index) }, parts)
   if (!math) return parts
   // ReactMarkdown's synchronous entry point runs the same parser and plugins as the preview.
-  ReactMarkdown({ children: math.markdown, remarkPlugins: [remarkGfm, math.links], rehypePlugins: [math.plugin] })
+  ReactMarkdown({ children: math.markdown, remarkPlugins: [remarkGfm, inlineOnly, math.links], rehypePlugins: [math.plugin] })
   let index = 0
   return parts.map(part => part.kind !== "math" || rendered.has(index++)
     ? part : { kind: "literalMath", raw: part.raw })
@@ -150,7 +184,7 @@ const Markdown = ({ children, className, editor, largeFractions }: Props) => {
 
   const math = children.includes("\\(") ? protectMath(children, editor) : undefined
   const source = math?.markdown ?? children
-  const plugins = editor ? [remarkGfm, inlineOnly] : [remarkGfm]
+  const plugins = editor ? [remarkGfm, inlineOnly, editorLiteral] : [remarkGfm, inlineOnly]
   return (
     <span className={twMerge(className)}>
       <ReactMarkdown

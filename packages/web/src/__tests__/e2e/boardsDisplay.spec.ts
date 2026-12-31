@@ -35,7 +35,7 @@ const boards = [
   { id: "31", type: "drop-pin", control: "hotspot-image", texts: [] },
   { id: "32", type: "brainstorm", control: "brainstorm-input", data: { answers: ["Bewegung", "Keine Abgase"] },
     texts: ["Tippe deine Idee ins Handy.", "Beispiele · Bewegung"] },
-  { id: "33", type: "confidence", control: "confidence-option-medium", size: 36, texts: ["Unsicher", "Geraten"] },
+  { id: "33", type: "confidence", control: "confidence-option-medium", size: 36, texts: ["Geht so", "Unsicher"] },
   { id: "34", type: "micro-lesson", control: "microlesson-next", size: 39, texts: ["Der Aletschgletscher ist der grösste Gletscher der Alpen."] },
   { id: "35", type: "word-cloud", control: "word-cloud-input", data: { answers: ["Sonne", "Meer"] }, texts: ["Tippe ein Wort ins Handy.", "Beispiele · Sonne"] },
 ]

@@ -237,7 +237,7 @@ export const ANSICHTEN: Ansicht[] = [
   { id: "30", name: "Zuordnen", audience: presenter, ...stage("matching", { question: "Ordne jedem Land seine Hauptstadt zu.", matchItems: ["Frankreich", "Deutschland", "Italien"].map((label) => ({ label, options: ["Paris", "Berlin", "Rom"] })) }, "Italien", "Paris", "Berlin", "Rom") },
   { id: "31", name: "Ort markieren", audience: presenter, ...stage("drop-pin", { question: "Markiere Italien auf der Karte.", media: image, hotspotSpace: "image" }), shows: 'img[src$="karte.svg"]' },
   { id: "32", name: "Ideen sammeln", audience: presenter, ...stage("brainstorm", { question: "Nenne einen Vorteil von Velofahren.", answers: ["Bewegung", "Keine Abgase"] }, "Bewegung") },
-  { id: "33", name: "Sicherheit", audience: presenter, ...stage("confidence", { question: "Wie sicher bist du beim Bruchrechnen?", answers: ["Sehr sicher", "Unsicher", "Geraten"] }, "Unsicher", "Geraten") },
+  { id: "33", name: "Sicherheit", audience: presenter, ...stage("confidence", { question: "Wie sicher bist du beim Bruchrechnen?", answers: ["Sicher", "Geht so", "Unsicher"] }, "Geht so", "Unsicher") },
   { id: "34", name: "Merktext", audience: presenter, ...stage("micro-lesson", { question: "Wusstest du das?", answers: ["Der Aletschgletscher ist der grösste Gletscher der Alpen."] }, "Der Aletschgletscher ist der grösste Gletscher der Alpen.") },
   { id: "35", name: "Wortwolke", audience: presenter, ...stage("word-cloud", { question: "Nenne ein Wort, das dir zum Sommer einfällt.", answers: ["Sonne", "Meer"] }, "Sonne") },
   // Reveal

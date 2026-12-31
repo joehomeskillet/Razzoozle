@@ -34,6 +34,7 @@ vi.mock("react-i18next", async (importOriginal) => {
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => vi.fn(),
+  useBlocker: () => ({ status: "idle" }),
   useSearch: () => ({}),
 }))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({

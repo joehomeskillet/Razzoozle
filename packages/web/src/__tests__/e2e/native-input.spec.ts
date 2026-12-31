@@ -90,7 +90,7 @@ test("shows the translated field error when Enter submits a short solo name", as
   await page.keyboard.press("Enter")
   await expect(name).toBeFocused()
   await expect(name).toHaveAccessibleDescription(
-    "Der Benutzername muss mindestens 2 Zeichen haben",
+    "Der Name muss mindestens 2 Zeichen haben",
   )
   await expect(page).toHaveTitle("")
 

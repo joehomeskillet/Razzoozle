@@ -1502,7 +1502,7 @@
       {
         "status": 400,
         "code": "invalid_question_index",
-        "body": "Invalid question index"
+        "body": "invalid_question_index"
       },
       {
         "status": 400,

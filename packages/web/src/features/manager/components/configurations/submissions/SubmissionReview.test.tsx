@@ -3,7 +3,7 @@ import type { Submission } from "@razzoozle/common/types/submission"
 import { act, type ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
-import { acknowledge, mount, reply, resetHarness, sent, toast } from "../testHarness"
+import { acknowledge, mount, reply, resetHarness, sent, setConnected, toast } from "../testHarness"
 import ConfigSubmissions from "./ConfigSubmissions"
 
 const manager = EVENTS.MANAGER
@@ -84,7 +84,7 @@ const click = (id: string) => act(async () => {
   props.onClick?.({ currentTarget: node })
 })
 
-const open = async (count: number) => {
+const open = async (count: number, loaded = true) => {
   ui.entries = Array.from({ length: count }, (_, index) => entry(index))
   root = await mount(<ConfigSubmissions />)
   const create = document.createElement.bind(document)
@@ -92,7 +92,7 @@ const open = async (count: number) => {
   for (const node of walk(root)) Object.assign(node, { focus: vi.fn() })
   Object.assign(document, { getElementById: () => null, querySelector: () => null })
   vi.stubGlobal("HTMLElement", root.constructor)
-  await reply(manager.SUBMISSIONS_DATA, ui.entries)
+  if (loaded) await reply(manager.SUBMISSIONS_DATA, ui.entries)
 }
 afterEach(async () => {
   ui.editor = undefined
@@ -141,6 +141,20 @@ it("names a new quiz by its title until the config lists it", async () => {
   expect(label()).toBe("manager:submissions.editor.approve Geography")
 })
 
+it("finds a proposal by words from its question and its author", async () => {
+  await open(2)
+  const search = (value: string) => act(async () => {
+    const node = walk(root).find((element) => element.getAttribute?.("id") === "submissions-search")!
+    const key = Object.keys(node).find((name) => name.startsWith("__reactProps$"))!
+    ;(Reflect.get(node, key) as { onChange: (_event: object) => void }).onChange({ target: { value } })
+  })
+  await search("mía 1 question")
+  expect(control("submission-row-s1")).toBeDefined()
+  expect(() => control("submission-row-s0")).toThrow("Missing control")
+  await search(" ")
+  expect(control("submission-row-s0")).toBeDefined()
+})
+
 it("passes the full record and its version to the editor", async () => {
   await open(2)
   await click("submission-edit")
@@ -178,11 +192,35 @@ it("offers to reopen only the proposal when the destination changed", async () =
   await acknowledge(manager.REOPEN_SUBMISSION, { ok: true, version: 7 })
 })
 
-it("reports list failures and reports an acknowledged refusal only once", async () => {
+it.each([0, 1])("shows and retries a failed list with %s cached proposals", async (count) => {
+  await open(count, false)
+  const error = "errors:generic.description"
+  const previewLoading = "manager:submissions.previewLabels.loading"
+  const visible = (role: string, text: string) => walk(root).some((node) =>
+    node.getAttribute?.("role") === role && Reflect.get(node, "textContent") === text)
+
+  expect(visible("status", previewLoading)).toBe(count > 0)
+  await reply(manager.SUBMISSION_ERROR, error)
+  expect(visible("alert", error)).toBe(true)
+  expect(visible("status", previewLoading)).toBe(false)
+  expect(toast.error).not.toHaveBeenCalled()
+
+  expect(walk(control("submission-list-retry").node)
+    .some((node) => Reflect.get(node, "textContent") === "manager:assignments.retry")).toBe(true)
+  await click("submission-list-retry")
+  expect(sent(manager.LIST_SUBMISSIONS)).toEqual([undefined, undefined])
+  expect(visible("alert", error)).toBe(true)
+  await reply(manager.SUBMISSIONS_DATA, ui.entries)
+  expect(visible("alert", error)).toBe(false)
+  expect(() => control("submission-list-retry")).toThrow("Missing control")
+
+  await setConnected(false)
+  await setConnected(true)
+  expect(sent(manager.LIST_SUBMISSIONS)).toEqual([undefined, undefined, undefined])
+})
+
+it("reports an acknowledged refusal only once", async () => {
   await open(1)
-  await reply(manager.SUBMISSION_ERROR, "errors:generic.description")
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:generic.description")
-  toast.error.mockClear()
   await click("pick-quiz")
   await click("submission-approve")
   await acknowledge(manager.APPROVE_SUBMISSION, { error: "errors:submission.changed" })

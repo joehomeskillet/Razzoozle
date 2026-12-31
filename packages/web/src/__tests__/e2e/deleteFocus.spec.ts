@@ -5,11 +5,13 @@
 // playwright test --config packages/web/src/__tests__/e2e/playwright.config.ts deleteFocus
 import { fileURLToPath } from "node:url"
 
-import { expect, test, type Page } from "@playwright/test"
+import { EVENTS } from "../../../../common/src/constants"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 
 import deCommon from "../../locales/de/common.json" with { type: "json" }
+import deErrors from "../../locales/de/errors.json" with { type: "json" }
 import de from "../../locales/de/manager.json" with { type: "json" }
 
 const WEB_ROOT = fileURLToPath(new URL("../../../", import.meta.url))
@@ -47,7 +49,9 @@ test.beforeAll(async () => {
             import { createElement as h, useEffect } from "react"
             import { createRoot } from "react-dom/client"
             import { EVENTS } from "@razzoozle/common/constants"
+            import { ActionFooterHostProvider, ActionFooterHostSlot } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
             import ConfigCatalog from "@razzoozle/web/features/manager/components/configurations/ConfigCatalog"
+            import ConfigLabels from "@razzoozle/web/features/manager/components/configurations/labels/ConfigLabels"
             import ConfigKlassen from "@razzoozle/web/features/manager/components/configurations/klassen"
             import ConfigMedia from "@razzoozle/web/features/manager/components/configurations/ConfigMedia"
             import ConfigSchueler from "@razzoozle/web/features/manager/components/configurations/schueler"
@@ -55,7 +59,7 @@ test.beforeAll(async () => {
             import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
-            const { CATALOG, CLASS, MEDIA } = EVENTS
+            const { CATALOG, CLASS, LABEL, MEDIA } = EVENTS
             const createdAt = "2026-12-24T10:15:00Z"
             const names = ["Anna", "Ben", "Cleo"]
             let catalog = names.map((question, index) => ({
@@ -71,6 +75,7 @@ test.beforeAll(async () => {
             let classes = names.map((name, index) => ({ id: index + 1, name, createdAt, studentCount: 3, active: true }))
             let students = names.map((displayName, index) => ({ id: index + 1, displayName, classes: [], active: true }))
             const without = (list, ids) => list.filter(({ id }) => !ids.includes(id))
+            let labels = ["Deutsch", "Mathe"].map((name, index) => ({ id: index + 1, name, color: "gray" }))
 
             const handlers = new Map()
             const on = (event, handler) => {
@@ -80,6 +85,22 @@ test.beforeAll(async () => {
             const off = (event, handler) => handlers.get(event)?.delete(handler)
             const send = (event, ...args) => { for (const handler of [...(handlers.get(event) ?? [])]) handler(...args) }
             const server = {
+              [LABEL.LIST]: () => send(LABEL.DATA, { labels }),
+              [LABEL.UPDATE]: ({ id, name, color }) => {
+                if (labels.some((label) => label.id !== id && label.name === name)) {
+                  send(LABEL.ERROR, { message: "name_exists" })
+                  return
+                }
+                labels = labels.map((label) => label.id === id ? { id, name, color } : label)
+                send(LABEL.DATA, { labels })
+              },
+              [LABEL.DELETE]: ({ id }) => { labels = without(labels, [id]); send(LABEL.DATA, { labels }) },
+              [CLASS.STUDENT_PIN]: ({ studentId }) =>
+                send(CLASS.STUDENT_PIN_DATA, { studentId, pin: "🐶🐱🐭🐹", labels: ["a", "b", "c", "d"] }),
+              [CLASS.CREATE_STUDENT]: ({ firstName }) => send(CLASS.STUDENT_CREATED, {
+                id: 9, displayName: firstName, firstName, classes: [], pin: "🐶🐱🐭🐹", labels: ["a", "b", "c", "d"],
+              }),
+              [CLASS.ERROR]: (message) => send(CLASS.ERROR, message),
               [CATALOG.LIST]: () => send(CATALOG.DATA, catalog),
               [CATALOG.DELETE]: ({ id }) => { catalog = without(catalog, [id]); send(CATALOG.DATA, catalog, id) },
               [MEDIA.LIST]: (_scope, answer) => answer(null, media),
@@ -97,7 +118,12 @@ test.beforeAll(async () => {
               },
             }
             const answerAfter = () => new Promise((resolve) => setTimeout(resolve, globalThis.serverDelay))
-            const emit = (event, ...args) => { void answerAfter().then(() => server[event]?.(...args)) }
+            const emit = (event, ...args) => {
+              if (globalThis.silent?.includes(event)) return
+              void answerAfter().then(() => server[event]?.(...args))
+            }
+            // A test lets the server answer by itself, for example with an error.
+            globalThis.fromServer = send
             const socket = { connected: true, emit, on, off, timeout: () => socket }
             globalThis.fetch = async (url, { method = "GET", body } = {}) => {
               await answerAfter()
@@ -119,12 +145,13 @@ test.beforeAll(async () => {
             await i18n.changeLanguage("de")
             await loadRouteTranslations("/manager/config/results")
             const pages = {
-              catalog: ConfigCatalog, media: ConfigMedia, users: ConfigUsers, classes: ConfigKlassen, students: ConfigSchueler,
+              catalog: ConfigCatalog, labels: ConfigLabels, media: ConfigMedia, users: ConfigUsers, classes: ConfigKlassen, students: ConfigSchueler,
             }
             createRoot(document.getElementById("root")).render(
               h("main", { className: "console-shell flex h-svh flex-col overflow-y-auto p-4" },
                 h(ConfigProvider, { data: { quizz: [], results: [], submissions: [], klassenEnabled: true } },
-                  h(pages[globalThis.pageName]))))
+                  h(ActionFooterHostProvider, { variant: "compact" },
+                    h(pages[globalThis.pageName]), h(ActionFooterHostSlot)))))
           `
         },
       },
@@ -146,7 +173,9 @@ test.beforeAll(async () => {
   }
 })
 
-const open = async (page: Page, pageName: string, width: number, serverDelay: number) => {
+const open = async (
+  page: Page, pageName: string, width: number, serverDelay: number, silent: string[] = [],
+) => {
   await page.setViewportSize({ width, height: 768 })
   await page.route("**/*", (route) => route.request().url() === FIXTURE
     ? route.fulfill({
@@ -155,7 +184,7 @@ const open = async (page: Page, pageName: string, width: number, serverDelay: nu
       })
     : route.abort())
   await page.goto(FIXTURE)
-  await page.evaluate((globals) => Object.assign(globalThis, globals), { pageName, serverDelay })
+  await page.evaluate((globals) => Object.assign(globalThis, globals), { pageName, serverDelay, silent })
   await page.addStyleTag({ content: css })
   await page.addScriptTag({ type: "module", content: js })
 }
@@ -256,4 +285,154 @@ test("classes: focus after removing a learner from an open class", async ({ page
   await dialog.getByRole("button").last().click()
   await expect(openers).toHaveCount(2)
   await expect(page.locator("#classes-select-all")).toBeFocused()
+})
+
+const expandFirstClass = (page: Page) => page.getByRole("button", { name: deCommon.expand, exact: true }).first().click()
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).first()
+
+// Windows without a trigger and without a rule of their own for the focus.
+const windows: Record<string, { pageName: string; opener: (page: Page) => Promise<Locator> }> = {
+  "rename class": { pageName: "classes", opener: async (page) => button(page, de.classes.editClass) },
+  "edit learner": {
+    pageName: "classes",
+    opener: async (page) => { await expandFirstClass(page); return button(page, de.classes.editStudent) },
+  },
+  "add learner": {
+    pageName: "classes",
+    opener: async (page) => { await expandFirstClass(page); return button(page, de.classes.addStudent) },
+  },
+  "create learner": { pageName: "students", opener: async (page) => page.getByTestId("schueler-create-btn") },
+  "show code": { pageName: "students", opener: async (page) => button(page, de.schueler.showPin) },
+  "edit subject": { pageName: "labels", opener: async (page) => button(page, de.labels.editLabel) },
+  "delete subject": { pageName: "labels", opener: async (page) => button(page, de.labels.deleteLabel) },
+  "reset password": {
+    pageName: "users",
+    opener: async (page) => { await page.getByTestId("user-select-1").click(); return button(page, de.users.resetPassword) },
+  },
+}
+
+for (const [name, { pageName, opener }] of Object.entries(windows)) {
+  test(`${name}: Escape gives the focus back to the button`, async ({ page }) => {
+    await open(page, pageName, 1366, 0)
+    const target = await opener(page)
+    await target.focus()
+    await page.keyboard.press("Enter")
+    const dialog = page.locator("[role=dialog], [role=alertdialog]")
+    await expect(dialog.last()).toBeVisible()
+    const windowsOpen = await dialog.count()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(windowsOpen - 1)
+    await expect(target).toBeFocused()
+  })
+}
+
+test("a confirmation above a window leaves the focus in the window, then on the button", async ({ page }) => {
+  await open(page, "students", 1366, 0)
+  const opener = button(page, de.schueler.showPin)
+  await opener.focus()
+  await page.keyboard.press("Enter")
+  const code = page.getByRole("dialog")
+  await code.getByRole("button", { name: de.schueler.regenPin, exact: true }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: deCommon.cancel }).click()
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(code).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+test("create learner: the code window keeps the focus after the form has closed", async ({ page }) => {
+  await open(page, "students", 1366, 100)
+  await page.getByTestId("schueler-create-btn").click()
+  await page.locator("#schueler-create-first-name").fill("Dora")
+  await page.keyboard.press("Enter")
+  const code = page.getByRole("dialog").filter({ hasText: de.schueler.pinTitle })
+  await expect(code).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(1)
+  await expect(code.locator(":focus")).toHaveCount(1)
+})
+
+test("delete subject: after the deletion the heading takes the focus", async ({ page }) => {
+  await open(page, "labels", 1366, 300)
+  await button(page, de.labels.deleteLabel).click()
+  await page.getByRole("alertdialog").getByRole("button").last().click()
+  await expect(page.getByRole("button", { name: de.labels.deleteLabel, exact: true })).toHaveCount(1)
+  await expect(page.locator("#labels-heading")).toBeFocused()
+})
+
+test("edit subject: the window closes on the confirmation and keeps the input on an error", async ({ page }) => {
+  await open(page, "labels", 1366, 300)
+  const opener = button(page, de.labels.editLabel)
+  await opener.click()
+  const dialog = page.getByRole("dialog")
+  const name = dialog.locator("#label-name-edit")
+  const save = dialog.getByRole("button", { name: de.labels.update, exact: true })
+  await name.fill("Mathe")
+  await save.click()
+  await expect(save).toBeDisabled()
+  await expect(save).toBeEnabled()
+  await expect(name).toHaveValue("Mathe")
+
+  await name.fill("Französisch")
+  await save.click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText("Französisch")).toBeVisible()
+  await expect(opener).toBeFocused()
+})
+
+for (const [pageName, search, second] of [
+  ["classes", "#classes-search", "Ben"],
+  ["students", "#schueler-search", "Ben"],
+]) {
+  test(`${pageName}: the bar and the delete window name the hidden selection`, async ({ page }) => {
+    await open(page, pageName, 1366, 0)
+    const ticks = page.getByRole("checkbox")
+    await expect(ticks).toHaveCount(4)
+    await ticks.nth(1).click()
+    await page.locator(search).fill(second)
+    await expect(ticks).toHaveCount(2)
+    await ticks.nth(1).click()
+    const hidden = de.bulk.hiddenSelected.replace("{{count}}", "1")
+    const bar = page.getByRole("toolbar")
+    await expect(bar).toContainText(hidden)
+    await bar.getByRole("button", { name: de.bulk.deleteSelected, exact: true }).click()
+    await expect(page.getByRole("alertdialog")).toContainText(hidden)
+  })
+}
+
+for (const [pageName, list, empty] of [
+  ["classes", EVENTS.CLASS.LIST, de.classes.none],
+  ["students", EVENTS.CLASS.LIST_ALL_STUDENTS, de.schueler.empty],
+]) {
+  test(`${pageName}: loading, then a failure, is not an empty list`, async ({ page }) => {
+    await page.clock.install()
+    await open(page, pageName, 1366, 0, [list])
+    await expect(page.getByRole("status").filter({ hasText: deCommon.loading })).toBeVisible()
+    await expect(page.getByText(empty)).toHaveCount(0)
+    if (pageName === "students") {
+      await page.evaluate(([event]) => (globalThis as unknown as { fromServer: (...args: string[]) => void })
+        .fromServer(event, "errors:class.listAllStudentsFailed"), [EVENTS.CLASS.ERROR])
+    } else {
+      await page.clock.fastForward(11_000)
+    }
+    await expect(page.getByRole("alert").filter({
+      hasText: pageName === "students" ? deErrors.class.listAllStudentsFailed : de.classes.loadFailed,
+    })).toBeVisible()
+    await expect(page.getByText(empty)).toHaveCount(0)
+  })
+}
+
+test("create many: a typed list survives closing until it is discarded", async ({ page }) => {
+  await open(page, "students", 1366, 0)
+  const opener = page.getByTestId("schueler-create-many-btn")
+  const names = page.getByTestId("schueler-create-many-names")
+  await opener.click()
+  await names.fill("Mia Muster\nTim Test")
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await opener.click()
+  await expect(names).toHaveValue("Mia Muster\nTim Test")
+  await page.getByTestId("schueler-create-many-discard").click()
+  await page.getByRole("alertdialog").getByRole("button").last().click()
+  await expect(names).toHaveValue("")
 })

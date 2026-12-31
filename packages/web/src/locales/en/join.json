@@ -448,8 +448,8 @@
   },
   "auth": {
     "invalidInviteCode": "Invalid invite code",
-    "usernameTooLong": "Username cannot exceed 20 characters",
-    "usernameTooShort": "Username cannot be less than 2 characters"
+    "usernameTooLong": "The name cannot exceed 20 characters",
+    "usernameTooShort": "The name cannot be less than 2 characters"
   },
   "avatar": {
     "tooLarge": "Your avatar is too large."

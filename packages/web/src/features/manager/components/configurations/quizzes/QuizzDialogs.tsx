@@ -127,6 +127,13 @@ const QuizzDialogs = ({
     rows: initialFixRows,
   })
   const fixRows = edits.key === sourceKey ? edits.rows : initialFixRows
+  // Typing a title keeps the list of rejected rows, the next file brings its own.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- the title that came with the file
+  const fileTitle = useMemo(() => importPreview?.subject, [sourceKey])
+  const importEdited = importPreview !== null &&
+    (fixRows !== initialFixRows || importPreview.subject !== fileTitle)
+  const [discard, setDiscard] = useState<{ key: typeof sourceKey; next: "close" | "otherFile" } | null>(null)
+  const discardOpener = useRef<Element | null>(null)
   const previewGridRef = useRef<HTMLDivElement>(null)
 
   const errors = importPreview?.errors ?? []
@@ -193,6 +200,20 @@ const QuizzDialogs = ({
       : container.querySelector<HTMLElement>("#quiz-import-title")
     target?.focus()
   }, [importOpen, showPreview, sourceKey])
+
+  const leaveImport = (next: "close" | "otherFile") => {
+    if (next === "otherFile") chooseFile()
+    else dismissImportPreview()
+  }
+  const askToLeaveImport = (next: "close" | "otherFile", button?: Element) => {
+    if (!importEdited) return leaveImport(next)
+    // Safari does not focus a button on click, and a press beside the panel takes the focus away.
+    const focused = document.activeElement
+    discardOpener.current = button ?? (focused === document.body
+      ? previewGridRef.current?.querySelector("#quiz-import-title") ?? null
+      : focused)
+    setDiscard({ key: sourceKey, next })
+  }
 
   const updateFixRow = (
     index: number,
@@ -333,7 +354,7 @@ const QuizzDialogs = ({
         onCloseAutoFocus={onCloseAutoFocus}
         onOpenChange={(open) => {
           if (!open && !importSaving) {
-            dismissImportPreview()
+            askToLeaveImport("close")
           }
         }}
         onOpenAutoFocus={
@@ -358,10 +379,10 @@ const QuizzDialogs = ({
                   </p>
                 </div>
               )}
-              <Button variant="secondary" onClick={chooseFile} disabled={importSaving || importReading} data-testid="quizz-csv-other-file">
+              <Button variant="secondary" onClick={(event) => askToLeaveImport("otherFile", event.currentTarget)} disabled={importSaving || importReading} data-testid="quizz-csv-other-file">
                 {t("manager:quizz.csv.otherFile")}
               </Button>
-              <Button variant="secondary" onClick={dismissImportPreview} disabled={importSaving}>
+              <Button variant="secondary" onClick={(event) => askToLeaveImport("close", event.currentTarget)} disabled={importSaving}>
                 {t("common:cancel")}
               </Button>
               <Button
@@ -500,6 +521,25 @@ const QuizzDialogs = ({
             </div>
           )}
         </div>
+
+        {/* Inside the panel: a press in the question is no press beside the panel. */}
+        <AlertDialog
+          open={discard !== null && discard.key === sourceKey}
+          onOpenChange={(open) => {
+            if (!open) setDiscard(null)
+          }}
+          title={t("manager:editor.leaveTitle")}
+          description={t("manager:quizz.csv.discardDescription")}
+          confirmLabel={t("manager:editor.discard")}
+          onConfirm={() => {
+            setDiscard(null)
+            if (discard) leaveImport(discard.next)
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (discardOpener.current instanceof HTMLElement) discardOpener.current.focus()
+          }}
+        />
       </DialogPanel>
     </>
   )

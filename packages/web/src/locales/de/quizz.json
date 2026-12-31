@@ -139,6 +139,7 @@
     "addLineCountLabel": "Zeile hinzufügen",
     "removeLineCountLabel": "Zeile entfernen"
   },
+  "bulkSelected_one": "{{count}} ausgewählt",
   "bulkSelected": "{{count}} ausgewählt",
   "bulkDelete": "Löschen",
   "bulkDeleteConfirm": "Die ausgewählten Fragen wirklich löschen?",

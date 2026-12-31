@@ -53,6 +53,11 @@ const PracticePage = () => {
     }
   }, [phase, id, finishPractice])
 
+  const replay = () => {
+    finishedRef.current = false
+    reset()
+    load()
+  }
   const goHome = () => void navigate({ to: "/" })
   const assignmentOpen = error === "errors:assignments.assignment_open"
   const interrupted = assignmentOpen && (phase === "answering" || phase === "finished")
@@ -63,7 +68,9 @@ const PracticePage = () => {
       <SoloMessageCard
         message={t(error)}
         actions={[
-          { children: t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry"), onClick: load },
+          error === "errors:game.quizChanged"
+            ? { children: t("game:phone.solo.restart"), onClick: replay }
+            : { children: t(assignmentOpen ? "game:study.checkAgain" : "common:offlinePage.retry"), onClick: load },
           { children: t("common:home"), onClick: goHome },
         ]}
       />
@@ -97,15 +104,7 @@ const PracticePage = () => {
               <p className="phone-text">{t("game:practice.notRanked")}</p>
               {assignmentOpen && <p role="alert" className="phone-text mt-3 font-bold">{t(error)}</p>}
               <div className="mt-auto flex flex-col gap-1 pt-4">
-                <Button
-                  variant="stage"
-                  className="phone-button"
-                  onClick={() => {
-                    finishedRef.current = false
-                    reset()
-                    load()
-                  }}
-                >
+                <Button variant="stage" className="phone-button" onClick={replay}>
                   {t("game:phone.solo.replay")}
                 </Button>
                 <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={goHome}>
@@ -142,7 +141,11 @@ const PracticePage = () => {
             nextQuestion={nextQuestion}
             currentIndex={currentIndex}
             questions={questions}
-            onEnd={goHome}
+            onEnd={() => {
+              // Unlike leaving the page, this is the end of the run.
+              reset()
+              goHome()
+            }}
           />
         )}
       />

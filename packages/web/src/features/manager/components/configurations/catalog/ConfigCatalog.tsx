@@ -69,6 +69,7 @@ const ConfigCatalog = () => {
     selection,
     handleBulkDelete,
     handleLabelAssign,
+    labelsBusy,
     startSave,
     saving,
     deleting,
@@ -165,6 +166,7 @@ const ConfigCatalog = () => {
             <LabelChip
               key={label.id}
               label={label}
+              busy={labelsBusy}
               onRemove={canEdit
                 ? () => handleLabelAssign(active.id, entryLabelIds.filter(id => id !== label.id))
                 : undefined}
@@ -174,6 +176,7 @@ const ConfigCatalog = () => {
           {canEdit && availableLabels.length > 0 && (
             <Select.Root
               value=""
+              disabled={labelsBusy}
               onValueChange={(val: string) => handleLabelAssign(active.id, [...entryLabelIds, Number(val)])}
             >
               <Select.Trigger

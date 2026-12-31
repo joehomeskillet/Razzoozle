@@ -242,7 +242,7 @@ export function PyramidItemButtons({
 
   if (board) {
     const picking = showPicker && teamCandidates.length > 0
-    const count = row.length > 0 ? counts[row[0].id] : 0
+    const count = skipCount + pushDownCount
     const items = row.length === 0 ? null : (
       <div
         role="group"

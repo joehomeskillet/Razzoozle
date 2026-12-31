@@ -7,6 +7,7 @@ import { AssignmentApiError } from "@razzoozle/web/features/game/api/assignment"
 import { managerAssignmentsApi as api } from "@razzoozle/web/features/manager/api/assignments"
 import { EmptyState, ListRow, SectionCard, listMotion, rowDividersClass } from "@razzoozle/web/features/manager/components/console"
 import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
+import { useDeleteFocus } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
 import { formatDeadline } from "@razzoozle/web/features/manager/utils/deadline"
 import { ChevronLeft, CircleStop, ClipboardList, Download, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -19,7 +20,9 @@ import { downloadAssignmentCsv } from "./assignmentExport"
 
 type Action = "share" | "edit" | "close" | "delete"
 type Load = { id?: string }
+type Mutation = { run: () => Promise<void>; opener: HTMLElement | null; keepFocus?: boolean }
 const tone = { open: "online", closed: "pending", unavailable: "offline" } as const
+const rowId = (id: string) => `assignment-row-${id}`
 
 function errorMessage(error: unknown, fallback: string) {
   if (error instanceof AssignmentApiError) {
@@ -37,15 +40,24 @@ export default function AssignmentList() {
   const [dialog, setDialog] = useState<{ action: Action; assignment: AssignmentSummary } | null>(null)
   const [request, load] = useState<Load | null>({})
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<{ message: string; retry: Load } | null>(null)
+  const [error, setError] = useState<{ message: string; retry: Load | Mutation; keepFocus?: boolean } | null>(null)
+  const mutationInFlight = useRef(false)
   const trigger = useRef<HTMLElement | null>(null)
   const back = useRef<HTMLButtonElement>(null)
+  // The row that takes the focus once the list is usable again. "" names no row: the heading.
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const rowFocus = useDeleteFocus(rowId(focusId ?? ""), "results-heading")
   const alert = useRef<HTMLParagraphElement>(null)
   const pending = !!request || saving
   const current = report?.assignment
 
   useEffect(() => { back.current?.focus() }, [current?.id])
-  useEffect(() => { if (error) alert.current?.focus() }, [error])
+  useEffect(() => {
+    if (focusId === null || pending) return
+    setFocusId(null)
+    rowFocus.focusList()
+  }, [focusId, pending])
+  useEffect(() => { if (error && !error.keepFocus) alert.current?.focus() }, [error])
 
   const replace = (summary: AssignmentSummary) => {
     setAssignments((list) => list.map((item) => item.id === summary.id ? summary : item))
@@ -88,30 +100,48 @@ export default function AssignmentList() {
     if (report) load({ id: summary.id })
   }
 
-  const change = async (operation: () => Promise<void>) => {
-    if (pending) return
+  const change = async (run: () => Promise<void>, opener: HTMLElement | null, keepFocus?: boolean) => {
+    if (pending || mutationInFlight.current) return
+    mutationInFlight.current = true
     setSaving(true)
     setError(null)
     try {
-      await operation()
+      await run()
     } catch (failure) {
-      setError({ message: errorMessage(failure, "errors:assignments.saveFailed"), retry: { id: current?.id } })
+      setError({ message: errorMessage(failure, "errors:assignments.saveFailed"), retry: { run, opener, keepFocus }, keepFocus })
     } finally {
+      mutationInFlight.current = false
       setSaving(false)
+    }
+  }
+
+  const retry = (failed: Load | Mutation) => {
+    if ("run" in failed) {
+      failed.opener?.focus()
+      void change(failed.run, failed.opener, failed.keepFocus)
+    } else {
+      load(failed)
     }
   }
 
   const confirm = () => {
     if (!dialog) return
     const { action, assignment } = dialog
+    const opener = trigger.current
     void change(async () => {
       if (action === "delete") {
         await api.delete(assignment.id)
+        const index = assignments.findIndex((item) => item.id === assignment.id)
         setAssignments((list) => list.filter((item) => item.id !== assignment.id))
+        const focused = document.activeElement
+        // A fast server answers while the dialog is still closing.
+        if (focused === opener || focused === document.body || focused?.closest("[role=alertdialog]")) {
+          setFocusId((assignments[index + 1] ?? assignments[index - 1])?.id ?? "")
+        }
       } else if (action === "close") {
         updated(await api.patch(assignment.id, { closeNow: true }))
       }
-    })
+    }, opener, action === "delete")
   }
 
   const name = (item: AssignmentSummary) =>
@@ -153,7 +183,7 @@ export default function AssignmentList() {
       {error && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-status-offline-bg p-3">
           <p ref={alert} tabIndex={-1} role="alert" className="text-sm text-status-offline-text">{t(error.message)}</p>
-          <Button variant="secondary" size="sm" disabled={pending} onClick={() => load(error.retry)}>
+          <Button variant="secondary" size="sm" disabled={pending} onClick={() => retry(error.retry)}>
             {t("manager:assignments.retry")}
           </Button>
         </div>
@@ -162,6 +192,7 @@ export default function AssignmentList() {
       {report && current ? (
         <>
           <Button ref={back} variant="ghost" size="sm" className="self-start pl-0 focus-visible:-outline-offset-2" disabled={pending} onClick={() => {
+            setFocusId(current.id)
             setReport(null)
             setError(null)
           }}>
@@ -193,7 +224,7 @@ export default function AssignmentList() {
             setReport({ ...report, students: report.students.map((student) =>
               student.studentId === studentId ? { ...student, lockedUntil: null } : student) })
             toast.success(t("manager:assignments.unlocked"))
-          })} />
+          }, trigger.current)} />
         </>
       ) : assignments.length ? (
         <SectionCard icon={<ClipboardList className="size-5" />} title={t("manager:assignments.listTitle")} actions={refresh}>
@@ -201,6 +232,7 @@ export default function AssignmentList() {
             {assignments.map((item) => (
               <ListRow
                 key={item.id}
+                bodyId={rowId(item.id)}
                 title={item.quizSubject}
                 meta={
                   <span className="flex flex-col gap-1 wrap-anywhere">

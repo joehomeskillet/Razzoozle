@@ -5,6 +5,7 @@ import { ANSWER_TILE_SURFACE, STAGE_RIGHT_MARK } from "@razzoozle/web/features/g
 import { Check } from "lucide-react"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
+import { usePinImageFailure } from "../answers/imageContain"
 
 interface Props {
   dropPin?: ManagerStatusDataMap["SHOW_RESPONSES"]["dropPin"]
@@ -27,8 +28,15 @@ export function DropPinDisplay({
 }: Props) {
   const { t } = useTranslation()
   const reveal = useReveal()
+  const { imageFailed, onImageError } = usePinImageFailure(media?.url || undefined)
 
   if (dropPin) return <DropPinReveal {...dropPin} stage={stage} />
+
+  if (imageFailed) return (
+    <p role="alert" className="font-semibold text-field-ink text-sm lg:text-stage-label">
+      {t("game:dropPin.imageFailed")}
+    </p>
+  )
 
   if (!media?.url && !correctAnswer && correctHotspotIndex == null) {
     return null
@@ -43,7 +51,7 @@ export function DropPinDisplay({
           {correctAnswer && ` · ${dropPinAnswer(correctAnswer, t)}`}
         </p>
         {media?.url && (
-          <img src={media.url} alt="" className="min-h-0 w-full flex-1 object-contain" />
+          <img src={media.url} alt="" className="min-h-0 w-full flex-1 object-contain" onError={onImageError} />
         )}
       </div>
     )
@@ -60,6 +68,7 @@ export function DropPinDisplay({
           src={media.url}
           alt={t("game:dropPin.correctLocation")}
           className="max-h-[40vh] max-w-full rounded-theme border-2 border-hairline object-contain"
+          onError={onImageError}
         />
       )}
       <p className="text-sm font-semibold text-field-ink lg:text-stage-label">

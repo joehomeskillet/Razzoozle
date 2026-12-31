@@ -11,6 +11,7 @@ use axum::{
     http::{header, HeaderMap, HeaderValue, StatusCode},
     Json,
 };
+use razzoozle_protocol::media_usage::MediaUsageEntry;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -234,6 +235,47 @@ fn list_templates_in_dir(dir: &std::path::Path, include_revisions: bool) -> Vec<
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out
+}
+
+/// Every medium a stored template names, once per question and cover. Templates have
+/// no owner: whoever manages quizzes may read them. An unreadable file is skipped.
+pub(crate) fn template_media_usage() -> Vec<(String, MediaUsageEntry)> {
+    template_media_usage_in_dir(&templates_dir())
+}
+
+fn template_media_usage_in_dir(dir: &std::path::Path) -> Vec<(String, MediaUsageEntry)> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut paths = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect::<Vec<_>>();
+    paths.sort();
+    let mut usage = Vec::new();
+    for (template, _) in paths.iter().filter_map(|path| load_template_file(path)) {
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+        let entry = |index: usize, label: String| MediaUsageEntry {
+            quiz_id: text(&template["id"]),
+            quiz_title: text(&template["name"]),
+            question_index: index as u32,
+            question_label: label,
+        };
+        // The cover belongs to no question: an empty label.
+        let cover = text(&template["cover"]);
+        if cover.starts_with("/media/") {
+            usage.push((cover, entry(0, String::new())));
+        }
+        let questions = template["questions"].as_array();
+        for (index, question) in questions.into_iter().flatten().enumerate() {
+            if let Some(url) = question["media"]["url"].as_str() {
+                let label = text(&question["question"]).chars().take(80).collect();
+                usage.push((url.to_owned(), entry(index, label)));
+            }
+        }
+    }
+    usage
 }
 
 pub async fn handle_get_template(
@@ -667,6 +709,43 @@ mod tests {
     use socketioxide::SocketIo;
     use std::sync::Arc;
     use tokio::sync::RwLock;
+
+    #[test]
+    fn template_media_usage_names_question_media_and_covers_and_skips_unreadable_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let template = serde_json::json!({
+            "id": "map", "name": "Cities", "cover": "/media/questions/cover.png",
+            "questions": [
+                {"question": "No picture"},
+                {"question": "Where?", "media": {"url": "/media/questions/map.png"}},
+            ],
+        });
+        std::fs::write(dir.path().join("map.json"), template.to_string()).unwrap();
+        std::fs::write(dir.path().join("broken.json"), "{").unwrap();
+        std::fs::write(dir.path().join(".delivered"), "").unwrap();
+
+        let usage = super::template_media_usage_in_dir(dir.path());
+        let found = usage
+            .iter()
+            .map(|(url, entry)| {
+                (
+                    url.as_str(),
+                    entry.quiz_id.as_str(),
+                    entry.quiz_title.as_str(),
+                    entry.question_index,
+                    entry.question_label.as_str(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            found,
+            [
+                ("/media/questions/cover.png", "map", "Cities", 0, ""),
+                ("/media/questions/map.png", "map", "Cities", 1, "Where?"),
+            ]
+        );
+        assert!(super::template_media_usage_in_dir(&dir.path().join("missing")).is_empty());
+    }
 
     #[test]
     fn publicly_read_templates_omit_submitter_names() {

@@ -47,6 +47,8 @@ function SubmitInner({ token, history }: Props) {
   const step = phone ? menu ? "preview" : steps[index] ?? "type" : undefined
   const [editing, setEditing] = useState(false)
   const mixed = useRef(false)
+  const sentencePrompt = useRef<string>(undefined)
+  const isAutoSentencePrompt = q.type === "sentence-builder" && q.question === sentencePrompt.current
   const [category, setCategory] = useState("")
   const [draft, setDraft] = useState(readSubmitDraft)
   const [notSaved, setNotSaved] = useState(false)
@@ -80,7 +82,7 @@ function SubmitInner({ token, history }: Props) {
   }, [token, isConnected, socket])
 
   function saveDraft(id?: string) {
-    setNotSaved(!writeSubmitDraft({ question: q, category, id, mixed: mixed.current }))
+    setNotSaved(!writeSubmitDraft({ question: q, category, id, mixed: mixed.current, autoSentencePrompt: isAutoSentencePrompt || undefined }))
   }
 
   useEffect(() => {
@@ -92,7 +94,7 @@ function SubmitInner({ token, history }: Props) {
       return
     }
     attempt.current = null
-    const question = q.type === "sentence-builder" && q.question === t("submit:form.build") ? "" : q.question
+    const question = isAutoSentencePrompt ? "" : q.question
     if (isBlankQuestion({ ...q, question, solutions: undefined }, {
       booleanAnswers: [t("quizz:boolean.true"), t("quizz:boolean.false")],
     })) {
@@ -127,6 +129,7 @@ function SubmitInner({ token, history }: Props) {
     attempt.current = null
     setNotSaved(false)
     mixed.current = false
+    sentencePrompt.current = undefined
     resetStep()
     setEditing(false)
     setValidationAttempt(0)
@@ -199,6 +202,9 @@ function SubmitInner({ token, history }: Props) {
     flushSync(() => {
       setStatus("idle")
       if (type !== (q.type ?? "choice")) {
+        if (isAutoSentencePrompt) patch.question = ""
+        sentencePrompt.current = type === "sentence-builder" && !q.question.trim() ? t("submit:form.build") : undefined
+        if (sentencePrompt.current !== undefined) patch.question = sentencePrompt.current
         updateQuestion(currentIndex, { ...patch, sentenceDraft: undefined })
         mixed.current = false
       }
@@ -289,6 +295,7 @@ function SubmitInner({ token, history }: Props) {
       resetStep()
       resumedId.current = draft.id
       mixed.current = draft.mixed ?? false
+      sentencePrompt.current = draft.autoSentencePrompt ? draft.question.question : undefined
       restoreQuestions([draft.question])
       setCategory(draft.category)
       setDraft(null)

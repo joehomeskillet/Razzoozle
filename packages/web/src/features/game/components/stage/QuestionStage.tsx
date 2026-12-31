@@ -81,19 +81,82 @@ const PHONE_LINE_CHARS = 25
 function fitStageField(field: HTMLDivElement | null) {
   const board = field?.closest<HTMLElement>(".stage-board")
   const question = board?.querySelector("h2")
-  const options = field?.querySelector("fieldset")
-  const hint = options?.nextElementSibling
-  const solution = field?.querySelector<HTMLElement>("ol[data-stage-bank]")
-  if (!field || !board || !question || (!options && !solution) || typeof ResizeObserver === "undefined") return
+  if (!field || !board || !question || typeof ResizeObserver === "undefined") return
+  const setRows = (rows: string) => board.style.setProperty("grid-template-rows", rows, "important")
   const reset = () => {
     board.style.removeProperty("grid-template-rows")
     question.style.removeProperty("font-size")
   }
+  // Takes the missing height from the question. `frame` is the part of the field that cuts its content.
+  const grow = (frame: HTMLElement, fits: () => boolean) => {
+    board.style.removeProperty("grid-template-rows")
+    const missing = frame === field ? 0 : frame.scrollHeight - frame.clientHeight
+    setRows(`minmax(min-content, 1fr) calc(${field.scrollHeight + missing}px + var(--stage-line))`)
+    return fits()
+  }
+  const fitLesson = (lesson: HTMLElement) => {
+    const fits = () => field.scrollHeight <= field.clientHeight && board.scrollHeight <= board.clientHeight + 1
+    // False when a formula is wider than its column and would cover the next one.
+    const setColumns = (n: number) => {
+      lesson.style.columnCount = n > 1 ? String(n) : ""
+      const gap = parseFloat(getComputedStyle(lesson).columnGap) || 0
+      const width = (lesson.clientWidth + gap) / n - gap
+      return n === 1 || [...lesson.children].every(line => [...line.getClientRects()].every(rect => rect.width <= width + 1))
+    }
+    lesson.style.fontSize = ""
+    const largest = getComputedStyle(lesson).fontSize
+    for (const size of ["", "value", "label"]) {
+      lesson.style.fontSize = size && `min(${largest}, var(--text-stage-${size}))`
+      for (const n of [1, 2, 3, 4]) if (setColumns(n) && fits()) return
+    }
+    for (const size of ["", "var(--text-stage-label)"]) {
+      question.style.fontSize = size
+      for (const n of [1, 2, 3, 4]) if (setColumns(n) && grow(field, fits)) return
+    }
+    // The question stays whole, and the host scrolls a single column.
+    setColumns(1)
+    setRows("auto minmax(0, 1fr)")
+  }
+  const fitPairs = (pairs: HTMLElement, frame: HTMLElement) => {
+    // The padding below the pairs takes the pixel that rounding can cost.
+    const fits = () => frame.scrollHeight <= frame.clientHeight + 1 && board.scrollHeight <= board.clientHeight + 1
+    for (const property of ["font-size", "row-gap", "line-height"]) pairs.style.removeProperty(property)
+    if (fits()) return
+    pairs.style.fontSize = "var(--text-stage-label)"
+    if (fits() || grow(frame, fits)) return
+    pairs.style.rowGap = "0"
+    pairs.style.lineHeight = "1.2"
+    if (grow(frame, fits)) return
+    question.style.fontSize = "var(--text-stage-label)"
+    if (grow(frame, fits)) return
+    // The panel shows as many whole rows as fit and counts the rest.
+    setRows("auto minmax(0, 1fr)")
+  }
   const fit = () => {
+    reset()
+    const lesson = field.querySelector<HTMLElement>("[data-stage-lesson]")
+    if (lesson) return fitLesson(lesson)
+    const pairs = field.querySelector<HTMLElement>("[data-stage-pairs]")
+    if (pairs?.parentElement) {
+      // The count of the missing words must not cost the words their room.
+      const frame = pairs.parentElement
+      const more = frame.nextElementSibling
+      const { scrollTop } = frame
+      if (more instanceof HTMLElement) more.hidden = true
+      fitPairs(pairs, frame)
+      if (more instanceof HTMLElement) more.hidden = false
+      // While it measures, the frame is higher and forgets how far the host has scrolled.
+      frame.scrollTop = scrollTop
+      return
+    }
+    // Only a bank of words has the hint that takes its place.
+    const hint = field.querySelector("fieldset + p")
+    const options = hint && field.querySelector("fieldset")
+    const solution = field.querySelector<HTMLElement>("ol[data-stage-bank]")
+    if (!options && !solution) return
     const banks = field.querySelectorAll<HTMLElement>("[data-stage-bank]")
     const slots = field.querySelectorAll<HTMLElement>("ul:not([data-stage-bank])")
     const text = solution ?? field
-    reset()
     options?.style.removeProperty("display")
     if (hint instanceof HTMLElement) hint.hidden = true
     const setColumns = (n: number) => banks.forEach(bank => {
@@ -131,7 +194,7 @@ function fitStageField(field: HTMLDivElement | null) {
       setColumns(columns)
     }
     // Give up question height before taking space from a centred picture.
-    board.style.setProperty("grid-template-rows", `minmax(min-content, 1fr) calc(${field.scrollHeight}px + var(--stage-line))`, "important")
+    setRows(`minmax(min-content, 1fr) calc(${field.scrollHeight}px + var(--stage-line))`)
     if (!fits() || board.querySelector("img, video")) question.style.fontSize = "var(--text-stage-label)"
     if (fits() || !options || !(hint instanceof HTMLElement)) return
     reset()
@@ -324,7 +387,7 @@ export function QuestionStage({
             </div>
           </div>}
           below={panel === "map" && !resolving ? null : panel ? (
-            <div key={question} ref={panel === "options" || panel === "solution" ? fitStageField : undefined} className={clsx(
+            <div key={question} ref={panel === "map" ? undefined : fitStageField} className={clsx(
               "flex min-h-0 flex-1 flex-col",
               ranked ? "overflow-hidden" : panel === "options" ? ["overflow-hidden", visual ? "text-stage-answer" : "text-stage-row"]
                 : "overflow-y-auto px-(--stage-pad) py-[2vh]",

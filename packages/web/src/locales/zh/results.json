@@ -10,6 +10,7 @@
     "timeout": "加载结果用时过长。",
     "shareLink": "分享",
     "rank": "第 {{rank}} 名",
+    "points_one": "{{count}} 分",
     "points": "{{count}} 分",
     "playSelf": "自己来玩",
     "hostYourOwn": "创建你自己的测验",

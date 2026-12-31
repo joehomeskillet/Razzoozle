@@ -155,7 +155,7 @@ it("counts the waiting time down for the eyes and reads it out once", async () =
   await flushAct(async () => { await vi.advanceTimersByTimeAsync(2000) })
   expect(parts()).toEqual({
     heard: [i18n.t("errors:assignments.locked", { seconds: 3 })],
-    seen: [i18n.t("errors:assignments.locked", { seconds: 1 })],
+    seen: [i18n.t("errors:assignments.locked", { seconds: 1, count: 1 })],
   })
   // The teacher may have unlocked the child already.
   expect(props(submitButton()).disabled).toBe(false)

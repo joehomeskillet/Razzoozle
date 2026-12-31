@@ -29,7 +29,7 @@ const TONES: Record<BadgeTone, string> = {
 // label/class assignment control everywhere it appears.
 // The row gap reserves the expanded hit area only when chips wrap.
 export const assignTriggerClass =
-  `${chipBase} relative min-w-11 gap-1 border-2 border-hairline py-0.5 text-ink-medium hover:bg-accent-tint hover:text-accent-contrast before:absolute before:-inset-x-0.5 before:-inset-y-3 before:content-['']`
+  `${chipBase} relative min-w-11 gap-1 border-2 border-hairline py-0.5 text-ink-medium disabled:cursor-not-allowed disabled:opacity-60 hover:bg-accent-tint hover:text-accent-contrast before:absolute before:-inset-x-0.5 before:-inset-y-3 before:content-['']`
 
 const Badge = ({ children, tone, className }: BadgeProps) => {
   return (

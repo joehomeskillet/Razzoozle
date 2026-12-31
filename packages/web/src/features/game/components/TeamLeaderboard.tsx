@@ -2,6 +2,7 @@ import type { TeamStanding } from "@razzoozle/common/types/game"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useCharacters } from "@razzoozle/web/features/characters/useCharacters"
 import { teamColor, TeamHead } from "@razzoozle/web/features/game/utils/teams"
+import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
 import { gameNumberFormat, gameValueFormat } from "@razzoozle/web/features/game/utils/score"
 import clsx from "clsx"
 import { AnimatePresence, motion } from "motion/react"
@@ -53,6 +54,8 @@ const TeamLeaderboard = ({ standings, stage = false, winnerCrest }: Props & {
     return null
   }
 
+  // The server sends the list in descending order; equal points share a place.
+  const places = competitionRanks(standings)
   // Highest points for proportional bar width calculation.
   const maxPoints = Math.max(...standings.map(({ points }) => points))
   // Flower Battle sends the rank, elsewhere the points decide.
@@ -116,7 +119,7 @@ const TeamLeaderboard = ({ standings, stage = false, winnerCrest }: Props & {
                     ? winnerCrest && "sr-only xl:not-sr-only"
                     : clsx("flex size-8 items-center justify-center text-base lg:size-[1.4em] lg:text-stage-label", colors.text))}
                 >
-                  {standing.rank ?? rank + 1}
+                  {standing.rank ?? places[rank]}
                 </span>
 
                 {/* Its clear edge reaches into the padding, so the row keeps its height. */}
@@ -182,6 +185,7 @@ const TeamLeaderboard = ({ standings, stage = false, winnerCrest }: Props & {
 export const TeamStrip = ({ standings, stage }: Props & { stage?: boolean }) => {
   const { t, i18n } = useTranslation()
   const format = gameValueFormat(i18n?.language)
+  const places = competitionRanks(standings)
 
   if (standings.length === 0) return null
 
@@ -196,7 +200,7 @@ export const TeamStrip = ({ standings, stage }: Props & { stage?: boolean }) => 
         return (
           <li key={teamId} className={clsx("flex min-w-0 items-center gap-2 px-3 py-1", stage ? clsx(colors.bar, colors.badgeText) : clsx("rounded-theme", colors.bg, colors.text))}>
             <span className={clsx("shrink-0 tabular-nums", !stage && "flex size-[1.25em] items-center justify-center")}>
-              {rank ?? index + 1}
+              {rank ?? places[index]}
             </span>
             <span className="min-w-0 flex-1 truncate">{t(`game:teams.${teamId}`, { defaultValue: teamId })}</span>
             <span className="shrink-0 tabular-nums">{stage ? format(points) : points}</span>

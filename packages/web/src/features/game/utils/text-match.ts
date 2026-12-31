@@ -9,9 +9,13 @@
 // combining diacritics via NFD decomposition (so "Café" === "cafe"). Used both
 // for `matchMode === "normalized"` matching and for the text histogram bucket
 // key, so counts stay accurate across case/accent variants.
+// Fold typographic punctuation and spaces before lowercasing, as in rust/engine/src/eval.rs.
 export function normalizeText(s: string): string {
   return s
     .trim()
+    .replace(/[’‘ʼ´`]/g, "'")
+    .replace(/[‐‑–]/g, "-")
+    .replace(/[\u00a0\u202f]/g, " ")
     .toLowerCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -68,7 +72,7 @@ export function matchAnswer(
 
   for (const accepted of acceptedAnswers) {
     if (matchMode === "exact") {
-      if (submitted === accepted) {
+      if (submitted.trim() === accepted.trim()) {
         return true
       }
     } else if (matchMode === "normalized") {

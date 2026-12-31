@@ -10,6 +10,7 @@ import { wordMatcher } from "@razzoozle/web/utils/searchWords"
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+import { useLabelLock } from "../labels/useLabelLock"
 import { ACK_TIMEOUT_MS, describeBatch } from "../useAckQueue"
 
 import type {
@@ -481,6 +482,7 @@ export const useCatalogManager = () => {
     deleteEntries([...selection.selected], true)
   }
 
+  const labelLock = useLabelLock("catalog", entries)
   const handleLabelAssign = (entryId: string, labelIds: number[]) => {
     if (!klassenEnabled || !existingEntryIds.includes(entryId)) {
       return
@@ -489,6 +491,7 @@ export const useCatalogManager = () => {
       toast.error(t("errors:catalog.saveFailed"))
       return
     }
+    if (!labelLock.start(entryId)) return
 
     socket.emit(EVENTS.LABEL.ASSIGN, {
       entityType: "catalog",
@@ -534,5 +537,6 @@ export const useCatalogManager = () => {
     selection,
     handleBulkDelete,
     handleLabelAssign,
+    labelsBusy: labelLock.busy,
   }
 }

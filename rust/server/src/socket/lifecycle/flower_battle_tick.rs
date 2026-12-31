@@ -24,7 +24,7 @@ use razzoozle_engine::flower_battle::{
     SeasonKind, SeasonMode, VoteState, POWERUP_VOTE_TIMEOUT_MS,
 };
 use razzoozle_engine::team_vote::compute_team_standings;
-use razzoozle_protocol::status::TeamStanding;
+use razzoozle_protocol::status::{ScoringMode, TeamStanding};
 use socketioxide::SocketIo;
 use tracing::warn;
 
@@ -32,6 +32,7 @@ use super::flower_battle_emit::{
     emit_flb_snapshot, emit_player_statuses, emit_powerup_offered, emit_round_resolved,
     is_flower_battle,
 };
+use super::flower_battle_votes_tick::has_legal_target;
 
 // Vote resolve lives in flower_battle_votes_tick (L-03/L-04).
 pub use super::flower_battle_votes_tick::resolve_votes_before_reveal;
@@ -88,12 +89,6 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
             next_ordinal
         };
         game.season_state.finale_night = is_finale_night(idx, total);
-        advance_season_weather(
-            &mut game.season_state,
-            game.flower_battle_seed,
-            idx,
-            game.flower_battle_settings.acid_rain_enabled,
-        );
     }
 
     let mut autumn_reward_teams = Vec::new();
@@ -105,6 +100,9 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
         .questions
         .get(game.engine.current_question_index);
     let q_time = question.map_or(10, |q| game.engine.scoring_seconds(q.time));
+
+    let tempo_counts =
+        game.selected_modes.time_limit_enabled() && game.engine.scoring_mode == ScoringMode::Speed;
 
     // Team roster + contributions from engine players + current_answers.
     let mut team_ids = std::collections::BTreeSet::new();
@@ -124,7 +122,8 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
             _ => 0.0,
         };
         // At exactly 90% correct, even a tiny time penalty costs a growth stage.
-        let response_time_ms = if game.selected_modes.time_limit_enabled() {
+        // Without a time limit, or if only correctness counts, there is none.
+        let response_time_ms = if tempo_counts {
             answer.map_or(i64::from(q_time) * 1000, |a| a.response_time_ms)
         } else {
             0
@@ -219,6 +218,17 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
         *entry = entry.saturating_add(sun);
     }
 
+    // Only now, so that the growth above counted the weather on the screen (SDD §5
+    // step 10). It also runs before the finale, which changes the season it draws for.
+    if game.season_state.mode != SeasonMode::Off {
+        advance_season_weather(
+            &mut game.season_state,
+            game.flower_battle_seed,
+            game.engine.current_question_index as u32,
+            game.flower_battle_settings.acid_rain_enabled,
+        );
+    }
+
     apply_finale_dormant_growth(&mut game.flower_battle_effects, &mut game.season_state);
 
     autumn_reward_teams
@@ -231,11 +241,20 @@ fn offer_and_open_vote(
     team_id: &str,
     q_idx: i32,
     expires_at: i64,
-    targets: OfferTargets,
 ) -> bool {
     if game.flower_battle_votes.contains_key(team_id) {
         return false;
     }
+
+    // The target vote before the next reveal asks the same rule. Attacks only land
+    // after it opened, so what is legal now is still legal then.
+    let targets = if !has_legal_target(game, team_id) {
+        OfferTargets::NoOpponent
+    } else if game.flower_battle_settings.acid_rain_enabled {
+        OfferTargets::Opponents
+    } else {
+        OfferTargets::OpponentsWithoutAcidRain
+    };
 
     let active = game.flower_battle_effects.effects_for(team_id).to_vec();
     let offer = match existing_offer_or_create(
@@ -286,25 +305,6 @@ fn generate_offers_after_growth(
     let expires_at = now + POWERUP_VOTE_TIMEOUT_MS;
 
     let team_ids: Vec<String> = game.flower_battle_sun_points.keys().cloned().collect();
-    let has_multiple_teams = {
-        let mut teams = std::collections::BTreeSet::new();
-        for p in &game.engine.players {
-            if let Some(ref t) = p.team_id {
-                let tt = t.trim();
-                if !tt.is_empty() {
-                    teams.insert(tt.to_string());
-                }
-            }
-        }
-        teams.len() >= 2
-    };
-    let targets = if !has_multiple_teams {
-        OfferTargets::NoOpponent
-    } else if game.flower_battle_settings.acid_rain_enabled {
-        OfferTargets::Opponents
-    } else {
-        OfferTargets::OpponentsWithoutAcidRain
-    };
     let threshold = game.flower_battle_settings.powerup_threshold();
 
     for team_id in team_ids {
@@ -315,11 +315,11 @@ fn generate_offers_after_growth(
         }
         game.flower_battle_sun_points
             .insert(team_id.clone(), remaining);
-        let _ = offer_and_open_vote(io, game, game_id, &team_id, q_idx, expires_at, targets);
+        let _ = offer_and_open_vote(io, game, game_id, &team_id, q_idx, expires_at);
     }
 
     for team_id in autumn_reward_teams {
-        let _ = offer_and_open_vote(io, game, game_id, team_id, q_idx, expires_at, targets);
+        let _ = offer_and_open_vote(io, game, game_id, team_id, q_idx, expires_at);
     }
 }
 
@@ -332,7 +332,6 @@ mod tests {
     use razzoozle_protocol::game::ExperienceMode;
     use razzoozle_protocol::player::Player;
     use razzoozle_protocol::quizz::{Question, QuestionType, Quizz};
-    use razzoozle_protocol::status::ScoringMode;
     use std::sync::{Arc, Mutex};
 
     fn make_io() -> SocketIo {
@@ -520,6 +519,69 @@ mod tests {
         }
     }
 
+    /// Two teams: after its first hit on blue, red has no target left until someone
+    /// else attacks blue. Its offers must not hold an attack then.
+    #[test]
+    fn an_offer_holds_an_attack_only_with_a_legal_target() {
+        use razzoozle_engine::flower_battle::{powerup_requires_target, record_attack};
+
+        /// Attacks in 40 offers each for blue and red.
+        fn attacks_offered(prepare: impl Fn(&mut Game)) -> [usize; 2] {
+            let mut game = r94l_game(None);
+            prepare(&mut game);
+            let mut attacks = [0, 0];
+            for question in 0..40 {
+                game.engine.current_question_index = question;
+                game.flower_battle_votes.clear();
+                game.flower_battle_sun_points = [("blue".into(), 3), ("red".into(), 3)].into();
+                generate_offers_after_growth(&make_io(), &mut game, "flb-win", &[]);
+                for (count, team) in attacks.iter_mut().zip(["blue", "red"]) {
+                    let options = &game.flower_battle_votes[team].candidates;
+                    let different: std::collections::BTreeSet<_> = options.iter().collect();
+                    assert_eq!(different.len(), 3, "{team} has no real choice: {options:?}");
+                    *count += options
+                        .iter()
+                        .filter(|id| powerup_requires_target(id))
+                        .count();
+                }
+            }
+            attacks
+        }
+        let red_hit_blue = |game: &mut Game| {
+            record_attack(&mut game.flower_battle_previous_attacker, "blue", "red")
+        };
+
+        let [blue, red] = attacks_offered(red_hit_blue);
+        assert!(blue > 0, "blue may still attack red");
+        assert_eq!(red, 0);
+
+        // The three options stay different while red holds a shield or a sunbeam.
+        for effect in [
+            FlowerBattleEffect::umbrella_shield(2),
+            FlowerBattleEffect::sunbeam(0),
+        ] {
+            let [_, red] = attacks_offered(|game| {
+                red_hit_blue(game);
+                game.flower_battle_effects
+                    .push_effect("red", effect.clone());
+            });
+            assert_eq!(red, 0);
+        }
+
+        let [_, red] = attacks_offered(|game| {
+            game.flower_battle_effects
+                .push_effect("blue", FlowerBattleEffect::acid_rain("green", 0));
+        });
+        assert_eq!(red, 0, "blue is under attack already");
+
+        let [_, red] = attacks_offered(|game| {
+            red_hit_blue(game);
+            game.players
+                .push(mk_player("s-green", "c-green", "green", 0));
+        });
+        assert!(red > 0, "green is a legal target");
+    }
+
     #[test]
     fn r94l_snapshot_preserves_settings_and_uses_defaults_when_missing() {
         use crate::state::snapshot::game_to_snapshot;
@@ -619,6 +681,30 @@ mod tests {
         apply_growth_from_answers(&mut game);
 
         assert_eq!(game.flower_battle_effects.stage_of("red"), 2);
+    }
+
+    /// «Only correct answers count»: a slow team grows as much as a fast one.
+    #[test]
+    fn tempo_does_not_change_growth_when_only_accuracy_counts() {
+        let stages = |mode: ScoringMode| {
+            let mut game = r94l_game(None);
+            game.engine.quiz.questions[0].time = 20;
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            for (client_id, clock_ms) in [("c-blue", 3_000), ("c-red", 16_000)] {
+                game.engine.set_clock_ms(clock_ms);
+                game.engine
+                    .record_answer(client_id, Some(0), None, None)
+                    .unwrap();
+            }
+            game.engine.reveal(mode).unwrap();
+            apply_growth_from_answers(&mut game);
+            ["blue", "red"].map(|team| game.flower_battle_effects.stage_of(team))
+        };
+
+        assert_eq!(stages(ScoringMode::Speed), [3, 1]);
+        assert_eq!(stages(ScoringMode::Accuracy), [3, 3]);
     }
 
     /// Equal engine scores among stage-10 teams → shared winners (lexicographic wire order).
@@ -789,6 +875,150 @@ mod tests {
                 game.season_state.completed_eligible_scored_round_ordinal,
                 expected_ordinal
             );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn growth_counts_the_season_shown_during_the_question() {
+        use super::super::open_question;
+        use crate::socket::status_emit::build_current_experience_transition;
+        use crate::state::snapshot::{
+            game_from_snapshot, game_to_snapshot, resume_plan_from_snapshot,
+        };
+        use crate::state::GameRegistry;
+        use razzoozle_protocol::experience::{
+            ExperiencePayload, ExperiencePhase, FlowerBattleSeasonKind,
+        };
+
+        let displayed_season = |game: &Game| {
+            let display = build_current_experience_transition(game, ExperienceMode::FlowerBattle);
+            assert_eq!(display.phase, ExperiencePhase::Question);
+            let ExperiencePayload::FlowerBattle(payload) = display.payload else {
+                panic!("expected the FlowerBattle payload for the projector");
+            };
+            payload.state.season.current
+        };
+
+        for restart in [false, true] {
+            let mut game = r94l_game(Some(serde_json::json!({"powerupThreshold": 5})));
+            game.engine.quiz.questions = (0..4).map(|_| choice_question()).collect();
+            game.season_state.mode = SeasonMode::Balanced;
+            game.season_state.schedule =
+                razzoozle_engine::flower_battle::compute_season_schedule(4);
+            let io = make_io();
+            let quiz = game.engine.quiz.clone();
+            let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+            registry.quizzes.insert("quiz".into(), quiz);
+            let (game_id, pin, _) = registry
+                .create_game(
+                    "manager".into(),
+                    Some("quiz".into()),
+                    "host".into(),
+                    None,
+                    false,
+                    serde_json::Value::Null,
+                    None,
+                )
+                .unwrap();
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            let registry = tokio::sync::RwLock::new(registry);
+            game.game_id = game_id.clone();
+            game.invite_code = pin;
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            assert_eq!(displayed_season(&game), FlowerBattleSeasonKind::Spring);
+            game.engine.open_answers().unwrap();
+            game.engine.reveal(ScoringMode::Accuracy).unwrap();
+            apply_reveal_tick(&io, &mut game, &game_id);
+
+            game.engine.leaderboard_view().unwrap();
+            game.engine.next_or_finish().unwrap();
+            let preview = displayed_season(&game);
+            *game_ref.lock().unwrap() = game;
+            open_question(&io, &registry, &game_ref, &game_id, 1)
+                .await
+                .unwrap();
+            game_ref
+                .lock()
+                .unwrap()
+                .engine
+                .record_answer("c-blue", Some(0), None, None)
+                .unwrap();
+            if restart {
+                let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
+                let plan = resume_plan_from_snapshot(&snapshot).unwrap();
+                let restored = game_from_snapshot(&snapshot).unwrap();
+                assert!(restored.interrupted_question.is_some());
+                *game_ref.lock().unwrap() = restored;
+                open_question(&io, &registry, &game_ref, &game_id, plan.start_index)
+                    .await
+                    .unwrap();
+            }
+            let mut game = game_ref.lock().unwrap();
+            let answering = displayed_season(&game);
+            game.engine.reveal(ScoringMode::Accuracy).unwrap();
+            apply_reveal_tick(&io, &mut game, &game_id);
+
+            assert_eq!(game.season_state.current, SeasonKind::Summer);
+            assert_eq!(
+                game.flower_battle_sun_points["blue"], 3,
+                "perfect Summer round: two base sun points and one bonus"
+            );
+            assert_eq!(
+                [preview, answering],
+                [FlowerBattleSeasonKind::Summer; 2],
+                "restart: {restart}"
+            );
+        }
+    }
+
+    /// The weather on the screen during a question counts for it, also after a
+    /// restart in the middle. The next weather moves up only afterwards.
+    #[test]
+    fn growth_counts_the_weather_shown_during_the_question() {
+        use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+        use razzoozle_engine::flower_battle::{WeatherKind, WeatherState};
+
+        for restart in [false, true] {
+            for (shown, stage) in [
+                (None, 3),
+                (Some(WeatherKind::Thunderstorm), 2),
+                (Some(WeatherKind::Rain), 4),
+            ] {
+                let mut game = r94l_game(None);
+                game.season_state.mode = SeasonMode::Balanced;
+                game.season_state.schedule.rounds_per_season = [0, 2, 0, 0];
+                // The last round of the shown weather, with another one queued.
+                game.season_state.active_weather = shown.map(|kind| WeatherState {
+                    kind,
+                    rounds_remaining: 1,
+                    seed: 1,
+                });
+                game.season_state.announced_weather = Some(match shown {
+                    Some(WeatherKind::Rain) => WeatherKind::Thunderstorm,
+                    _ => WeatherKind::Rain,
+                });
+                let next = game.season_state.announced_weather;
+                game.engine.start().unwrap();
+                game.engine.show_question(0).unwrap();
+                game.engine.open_answers().unwrap();
+                game.engine
+                    .record_answer("c-blue", Some(0), None, None)
+                    .unwrap();
+                if restart {
+                    game = game_from_snapshot(&game_to_snapshot(&game)).unwrap();
+                }
+                game.engine.reveal(ScoringMode::Speed).unwrap();
+                apply_reveal_tick(&make_io(), &mut game, "flb-win");
+
+                assert_eq!(
+                    game.flower_battle_effects.stage_of("blue"),
+                    stage,
+                    "{shown:?}, restart: {restart}"
+                );
+                let active = game.season_state.active_weather.unwrap();
+                assert_eq!((Some(active.kind), active.rounds_remaining), (next, 2));
+            }
         }
     }
 

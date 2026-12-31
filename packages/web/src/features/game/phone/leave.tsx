@@ -52,7 +52,7 @@ export function LeaveBoard({ open, onStay, onLeave }: LeaveBoardProps): JSX.Elem
                   <Button
                     type="button"
                     variant="ghost"
-                    className="text-primary-contrast-text underline underline-offset-4 active:bg-transparent"
+                    className="text-primary-contrast-text underline underline-offset-4 hover:bg-transparent active:bg-transparent"
                     onClick={onLeave}
                   >
                     {t("game:phone.leave.leave")}

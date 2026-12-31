@@ -10,11 +10,14 @@ import type { Label } from "./useLabelManager"
 
 interface EditLabelDialogProps {
   label: Label | null
+  /** Waits for the server. */
+  saving: boolean
   onClose: () => void
-  onUpdate: (id: number, name: string, color: string) => boolean
+  /** The caller closes the dialog once the server has confirmed. */
+  onUpdate: (id: number, name: string, color: string) => void
 }
 
-const EditLabelDialog = ({ label, onClose, onUpdate }: EditLabelDialogProps) => {
+const EditLabelDialog = ({ label, saving, onClose, onUpdate }: EditLabelDialogProps) => {
   const { t } = useTranslation()
   const [name, setName] = useState("")
   const [color, setColor] = useState("gray")
@@ -26,16 +29,10 @@ const EditLabelDialog = ({ label, onClose, onUpdate }: EditLabelDialogProps) => 
     }
   }, [label])
 
-  const handleClose = () => {
-    onClose()
-  }
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim()) return
-    if (label && onUpdate(label.id, name, color)) {
-      handleClose()
-    }
+    if (!name.trim() || saving) return
+    if (label) onUpdate(label.id, name, color)
   }
 
   if (!label) return null
@@ -43,7 +40,7 @@ const EditLabelDialog = ({ label, onClose, onUpdate }: EditLabelDialogProps) => 
   return (
     <DialogPanel
       open={label !== null}
-      onOpenChange={handleClose}
+      onOpenChange={onClose}
       titleId="edit-label-dialog-title"
       title={t("manager:labels.editTitle")}
       maxWidth="md"
@@ -56,6 +53,7 @@ const EditLabelDialog = ({ label, onClose, onUpdate }: EditLabelDialogProps) => 
           <Input
             id="label-name-edit"
             value={name}
+            disabled={saving}
             onChange={(e) => setName(e.target.value)}
             placeholder={t("manager:labels.namePlaceholder")}
             className="mt-1 w-full"
@@ -64,10 +62,10 @@ const EditLabelDialog = ({ label, onClose, onUpdate }: EditLabelDialogProps) => 
         </div>
         <LabelColorPicker value={color} onChange={setColor} />
         <div className={spacedFormActions}>
-          <Button type="button" variant="secondary" onClick={handleClose}>
+          <Button type="button" variant="secondary" onClick={onClose}>
             {t("common:cancel")}
           </Button>
-          <Button variant="primary" type="submit">
+          <Button variant="primary" type="submit" disabled={saving || !name.trim()}>
             {t("manager:labels.update")}
           </Button>
         </div>

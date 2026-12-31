@@ -28,6 +28,7 @@ const Result = ({
     correct,
     message,
     points,
+    bonusPoints,
     myPoints,
     rank,
     aheadOfMe,
@@ -59,8 +60,8 @@ const Result = ({
   // The stage reveal shows full pairs.
   const matchingChips = matchingRevealChips(correctAnswer, correctMatches, correctMatchPairs)
 
-  // Servers before the flag only show it in the points.
-  const partial = !poll && !correct && (partlyCorrect || points > 0)
+  // Servers before the flag only show it in the points; a trophy bonus is not part of the answer.
+  const partial = !poll && !correct && (partlyCorrect || points - (bonusPoints ?? 0) > 0)
   const missed = message === "game:reveal.noAnswer"
   const neutral = partial || missed
   const VerdictIcon = partial ? CirclePlus : missed ? CircleMinus : correct ? CricleCheck : CricleXmark

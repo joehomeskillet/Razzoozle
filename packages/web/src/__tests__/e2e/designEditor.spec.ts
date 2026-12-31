@@ -149,6 +149,20 @@ for (const viewport of [laptop, phone]) {
   })
 }
 
+test("on a phone held sideways the preview scrolls away and leaves the last switch free", async ({ page }) => {
+  await open(page, DESIGN_VIEW, "", { width: 667, height: 375 })
+  await expect(figures(stage(page))).toHaveCount(2)
+  await panel(page).evaluate((node) => { node.scrollTop = node.scrollHeight })
+  const off = page.getByTestId("design-characters").getByText(design.modes.off, { exact: true })
+  await expect(off).toBeInViewport({ ratio: 1 })
+  const free = () => off.evaluate((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect()
+    return node.closest("label")!.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+  })
+  await expect.poll(free).toBe(true)
+  await shoot(page, "quer-unten")
+})
+
 test("the preview shows Raz and Zoo as the setting has them, at once and whole", async ({ page }) => {
   await open(page, DESIGN_VIEW, "", laptop)
   const counts = async () => [await figures(stage(page)).count(), await figures(handset(page)).count()]

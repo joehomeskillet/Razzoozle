@@ -18,9 +18,9 @@ describe("ConfidenceSelector Component (Issue #469 / SDD #469)", () => {
     )
 
     expect(html).not.toContain("<button")
-    expect(html).toContain("100\u00a0% sicher")
+    expect(html).toContain("Sicher")
+    expect(html).toContain("Geht so")
     expect(html).toContain("Unsicher")
-    expect(html).toContain("Geraten")
   })
 
   it("exports ConfidenceSelector function component", () => {

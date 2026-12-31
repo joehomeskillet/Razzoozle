@@ -32,10 +32,28 @@ it("keeps strikethrough, explicit links and every character of bare addresses", 
   expect(render(bare)).toBe(`<span class="">${bare}</span>`)
 })
 
-it("sends entities, block syntax and unsafe links through the restricted parser", () => {
+it("sends entities and unsafe links through the restricted parser", () => {
   expect(render("Salt &amp; pepper")).toBe('<span class="">Salt &amp; pepper</span>')
-  expect(render("1. A choice")).toBe('<span class="">\nA choice\n</span>')
   expect(render("[text](javascript:alert%281%29)")).not.toMatch(/javascript/iu)
+})
+
+it.each([
+  "1. August", "14. Juli 1789", "2) rot", "- 5", "+ 3 Grad", "# 1", ">5", "---",
+  "1. **Weltkrieg**\n- 5", "a | b\n--- | ---\nc | d",
+])("preserves block markers in quiz text: %s", text => {
+  expect(render(text)).toBe('<span class="">' +
+    text.replace(">", "&gt;").replace("**Weltkrieg**", "<strong>Weltkrieg</strong>") + "</span>")
+})
+
+it.each(["5*3*2 = ?", "a_1_2", "5~3~2", "a~1~b"])("preserves symbols inside expressions: %s", text => {
+  expect(render(text)).toBe('<span class="">' + text + "</span>")
+})
+
+it("keeps inline formatting, code and links around expressions", () => {
+  const text = "**5*3*2** *kursiv* ~alt~ `5*3*2` [5*3*2](https://example.org/5*3*2)"
+  expect(render(text)).toContain("<strong>5*3*2</strong> <em>kursiv</em> <del>alt</del> <code>5*3*2</code>")
+  expect(render(text)).toContain('href="https://example.org/5*3*2"')
+  expect(render(text)).toContain(">5*3*2</a>")
 })
 
 async function withMountedMarkdown(text: string, check: (outer: DomElement) => void) {

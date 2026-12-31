@@ -139,6 +139,7 @@
     "addLineCountLabel": "添加行",
     "removeLineCountLabel": "移除行"
   },
+  "bulkSelected_one": "已选择 {{count}} 项",
   "bulkSelected": "已选择 {{count}} 项",
   "bulkDelete": "删除",
   "bulkDeleteConfirm": "确定要删除所选的题目吗？",

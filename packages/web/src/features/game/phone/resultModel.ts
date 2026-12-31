@@ -34,7 +34,7 @@ function verdictOf(data: ShowResult): Verdict {
   if (data.message === NO_ANSWER) return "missed"
   if (data.correct) return "right"
   // Servers from before the flag only put a partial in the points.
-  if (data.partial || data.points > 0) return "partial"
+  if (data.partial || data.points - (data.bonusPoints ?? 0) > 0) return "partial"
   return "wrong"
 }
 

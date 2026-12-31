@@ -29,6 +29,7 @@
   "editor": {
     "unsavedChanges": "有未保存的更改",
     "leaveTitle": "有未保存的更改",
+    "leaveDescription": "离开此页面后，未保存的更改将丢失。",
     "discard": "放弃"
   },
   "mediaPicker": {
@@ -102,6 +103,7 @@
       "sampleFile": "示例文件",
       "fixed": "第 {{line}} 行现在正确了",
       "otherFile": "选择其他文件",
+      "discardDescription": "你对本次导入的更改将会丢失。",
       "fix_one": "{{count}} 行需要更正",
       "fix_other": "{{count}} 行需要更正",
       "importCount_one": "导入 {{count}} 道题目",
@@ -158,6 +160,7 @@
       "no": "否",
       "label": "学生表"
     },
+    "playerCount_one": "{{count}} 名学生",
     "playerCount": "{{count}} 名学生",
     "timeLimitSuffix": "秒时间限制",
     "aria": {
@@ -168,6 +171,7 @@
     "slider": {
       "correctAnswer": "正确答案：",
       "average": "猜测平均值：",
+      "guessSummary_one": "{{count}} 次猜测 · {{noAnswer}} 次未作答",
       "guessSummary": "{{count}} 次猜测 · {{noAnswer}} 次未作答"
     },
     "share": {
@@ -204,7 +208,7 @@
     "profile": "我的资料",
     "users": "用户管理",
     "schueler": "学生管理",
-    "labels": "标签",
+    "labels": "科目",
     "groups": {
       "operations": "运营",
       "content": "内容",
@@ -274,7 +278,7 @@
     }
   },
   "media": {
-    "readOnlyHint": "你无法删除此文件或修改其标签。",
+    "readOnlyHint": "你无法删除此文件或更改它所属的科目。",
     "readOnly": "只读",
     "title": "媒体库",
     "empty": "暂无媒体。",
@@ -330,7 +334,8 @@
       "count": "已使用 1 次",
       "count_other": "已使用 {{count}} 次",
       "restricted": "无权查看的其他使用次数：{{count}}",
-      "revision": "设计历史记录"
+      "revision": "设计历史记录",
+      "template": "模板"
     },
     "sheetTitle": "媒体详情",
     "preview": "预览",
@@ -416,11 +421,13 @@
     "keyCleared": "密钥已清除",
     "saveKey": "保存密钥",
     "clearKey": "清除密钥",
+    "clearKeyDescription": "此操作会删除整个实例中为“{{label}}”保存的 API 密钥，且无法恢复。",
     "kind": {
       "openai-compatible": "OpenAI 兼容",
       "anthropic": "Anthropic (Claude)"
     },
     "test": "测试连接",
+    "testNeedsSave": "请先保存更改，再测试连接。",
     "testing": "测试中…",
     "testOk": "连接成功",
     "testFailed": "连接失败",
@@ -677,6 +684,7 @@
         }
       },
       "teamsRequiredHint": "此模式在至少两个队伍时效果最佳。",
+      "skippedQuestions_one": "此模式无法使用 {{count}} 个问题，将被跳过",
       "skippedQuestions": "此模式无法使用 {{count}} 个问题，将被跳过",
       "lockedHint": "已锁定。管理员可在“游戏默认设置”中启用游戏世界。"
     }
@@ -767,7 +775,7 @@
     "saved": "已保存",
     "reset": "重置为默认值",
     "resetDone": "已重置为默认值",
-    "resetDescription": "阈值将恢复为默认值，已停用的奖杯将重新启用。已保存的自定义名称、描述和奖励分数将保留。未保存的编辑将被丢弃。更改将保存。",
+    "resetDescription": "阈值和描述将恢复为默认值。已停用的奖杯将重新启用。自定义名称和奖励分数将保留。 未保存的更改将被丢弃。",
     "thresholdHint": {
       "lastPercent": "时间窗口的最后百分比",
       "maxMs": "最长答题时间（秒）",
@@ -816,6 +824,8 @@
     "countdownLabel": "自动前进倒计时"
   },
   "classes": {
+    "selectRow": "选择班级：{{name}}",
+    "loadFailed": "无法加载班级",
     "create": "创建班级",
     "createTitle": "创建班级",
     "createDescription": "输入新班级的名称。",
@@ -859,10 +869,15 @@
     "filterAll": "全部",
     "filterActive": "启用",
     "filterInactive": "已停用",
+    "bulkConfirmTitleActivate_one": "启用 {{count}} 个班级？",
     "bulkConfirmTitleActivate": "启用 {{count}} 个班级？",
+    "bulkConfirmTitleDeactivate_one": "停用 {{count}} 个班级？",
     "bulkConfirmTitleDeactivate": "停用 {{count}} 个班级？",
+    "bulkConfirmTitleDelete_one": "删除 {{count}} 个班级？",
     "bulkConfirmTitleDelete": "删除 {{count}} 个班级？",
+    "deleteImpactStudents_one": "将移除 {{count}} 个学生关联",
     "deleteImpactStudents": "将移除 {{count}} 个学生关联",
+    "deleteImpactLabels_one": "将移除 {{count}} 个科目关联",
     "deleteImpactLabels": "将移除 {{count}} 个科目关联",
     "deleteKeepNote": "学生账户和成绩将保留。",
     "activate": "激活",
@@ -922,8 +937,11 @@
     "cannot_delete_self": "无法删除自己的账户",
     "cannot_deactivate_self": "无法停用自己的账户",
     "copyUser": "复制账号",
+    "bulkConfirmTitleActivate_one": "启用 {{count}} 个用户？",
     "bulkConfirmTitleActivate": "启用 {{count}} 个用户？",
+    "bulkConfirmTitleDeactivate_one": "禁用 {{count}} 个用户？",
     "bulkConfirmTitleDeactivate": "禁用 {{count}} 个用户？",
+    "bulkConfirmTitleDelete_one": "删除 {{count}} 个用户？",
     "bulkConfirmTitleDelete": "删除 {{count}} 个用户？",
     "noMatchesHeadline": "无匹配结果",
     "noMatches": "请调整搜索或筛选条件。",
@@ -974,6 +992,7 @@
     }
   },
   "schueler": {
+    "selectRow": "选择学生：{{name}}",
     "title": "学生管理",
     "empty": "还没有学生",
     "emptyHint": "使用“创建学生”添加第一名学生。",
@@ -1023,8 +1042,11 @@
     "filterAll": "全部",
     "filterActive": "启用中",
     "filterInactive": "已停用",
+    "bulkConfirmTitleActivate_one": "要启用 {{count}} 名学生吗？",
     "bulkConfirmTitleActivate": "要启用 {{count}} 名学生吗？",
+    "bulkConfirmTitleDeactivate_one": "要停用 {{count}} 名学生吗？",
     "bulkConfirmTitleDeactivate": "要停用 {{count}} 名学生吗？",
+    "bulkConfirmTitleDelete_one": "要删除 {{count}} 名学生吗？",
     "bulkConfirmTitleDelete": "要删除 {{count}} 名学生吗？",
     "deleteImpactNote": "所有班级归属、作业访问权限和作业作答记录都将被删除。游戏成绩将保留在原姓名下。",
     "assignDialogTitle": "分配班级",
@@ -1049,30 +1071,30 @@
     "printFormat": "格式"
   },
   "labels": {
-    "description": "定义全局标签（科目）以组织测验、媒体和目录条目。",
-    "emptyState": "在上方输入名称，然后选择“创建标签”。",
-    "create": "创建标签",
-    "namePlaceholder": "标签名称",
+    "description": "设置通用科目，用于归类测验、媒体和目录条目。",
+    "emptyState": "在上方输入名称，然后选择“创建科目”。",
+    "create": "创建科目",
+    "namePlaceholder": "科目名称",
     "colorLabel": "颜色",
-    "deleteTitle": "删除标签",
-    "deleteConfirm": "你确定要删除“{{name}}”吗？该标签将从所有测验、媒体和目录条目中删除。",
+    "deleteTitle": "删除科目",
+    "deleteConfirm": "确定要删除“{{name}}”吗？此科目将从所有测验、媒体和目录条目中移除。",
     "filterAll": "全部",
-    "assignTitle": "分配标签",
-    "noLabels": "没有可用标签",
-    "editTitle": "编辑标签",
+    "assignTitle": "分配科目",
+    "noLabels": "没有可用的科目",
+    "editTitle": "编辑科目",
     "update": "保存",
-    "assignLabel": "分配标签",
+    "assignLabel": "分配科目",
     "addLabel": "科目",
     "errors": {
       "generic": "操作失败",
-      "name_exists": "已存在同名标签",
-      "create_failed": "无法创建标签",
-      "update_failed": "无法更新标签",
-      "not_found": "标签未找到",
-      "delete_failed": "无法删除标签",
+      "name_exists": "已存在同名科目",
+      "create_failed": "无法创建科目",
+      "update_failed": "无法更新科目",
+      "not_found": "未找到科目",
+      "delete_failed": "无法删除科目",
       "invalid_entity_type": "无效的实体类型",
       "entity_id_required": "需要实体 ID",
-      "invalid_label_ids": "无效的标签 ID",
+      "invalid_label_ids": "科目 ID 无效",
       "klassen_enabled_required": "需要启用班级模式"
     },
     "colors": {
@@ -1085,8 +1107,8 @@
       "indigo": "靛蓝色",
       "gray": "灰色"
     },
-    "editLabel": "编辑标签",
-    "deleteLabel": "删除标签"
+    "editLabel": "编辑科目",
+    "deleteLabel": "删除科目"
   },
   "skeleton": {
     "js": {
@@ -1134,6 +1156,7 @@
     }
   },
   "bulk": {
+    "selected_one": "已选择 {{count}} 项",
     "selected": "已选择 {{count}} 项",
     "selectAll": "全选",
     "selectVisible": "所有可见项",
@@ -1143,9 +1166,13 @@
     "activate": "启用",
     "deactivate": "禁用",
     "deleteSelected": "删除",
+    "andNMore_one": "以及其他 {{count}} 个",
     "andNMore": "以及其他 {{count}} 个",
+    "resultSucceeded_one": "{{count}} 个成功",
     "resultSucceeded": "{{count}} 个成功",
+    "resultSkipped_one": "已跳过 {{count}} 个",
     "resultSkipped": "已跳过 {{count}} 个",
+    "resultFailed_one": "{{count}} 个失败",
     "resultFailed": "{{count}} 个失败",
     "resultCompleted": "已完成"
   },
@@ -1226,7 +1253,8 @@
   "assignments": {
     "createTitle": "布置班级作业",
     "quiz": "测验",
-    "quizQuestionCount": "{{quiz}} · {{count}} 道题",
+    "quizQuestionCount_one": "{{quiz}} · {{count}} 道题",
+    "quizQuestionCount_other": "{{quiz}} · {{count}} 道题",
     "unscoredQuestions": "{{count}} 道不计分题不纳入总分。",
     "unscoredQuestion": "{{count}} 道不计分题不纳入总分。",
     "noScoredQuestions": "此测验没有计分题，作业不计分。",
@@ -1267,6 +1295,7 @@
     "unavailable": "不可用",
     "unavailableHint": "该班级已停用或删除。",
     "deadlineWas": "原截止时间：{{date}}",
+    "submittedCount_one": "{{total}} 人中有 {{count}} 人已提交",
     "submittedCount": "{{total}} 人中有 {{count}} 人已提交",
     "share": "分发",
     "edit": "编辑作业",
@@ -1289,7 +1318,9 @@
     "unlock": "解除锁定",
     "unlocked": "已可重新登录",
     "notInClass": "已不在此班级",
+    "correctCount_one": "答对 {{count}} / {{total}} 题",
     "correctCount": "答对 {{count}} / {{total}} 题",
+    "answeredCount_one": "已回答 {{count}} 题",
     "answeredCount": "已回答 {{count}} 题",
     "attemptNumber": "第 {{number}} 次尝试",
     "endedByDeadline": "到期结束",
@@ -1316,6 +1347,7 @@
     "csvPercent": "百分比",
     "csvSubmittedAt": "提交时间",
     "csvQuestion": "第 {{number}} 题",
+    "attemptDetails_one": "第 {{number}} 次尝试 · {{date}} · 答对 {{count}} / {{total}} 题 · {{percent}}%",
     "attemptDetails": "第 {{number}} 次尝试 · {{date}} · 答对 {{count}} / {{total}} 题 · {{percent}}%",
     "attemptDetailsUnscored": "第 {{number}} 次尝试 · {{date}} · 已提交",
     "actions": "作业操作"
@@ -1454,7 +1486,7 @@
     "from": "起点",
     "reset": "全部恢复默认",
     "resetTitle": "重置所有奖杯？",
-    "resetText": "阈值恢复为初始值，已停用的奖杯重新启用。自定义的名称、说明和奖励分保留。"
+    "resetText": "阈值和描述将恢复为默认值。已停用的奖杯将重新启用。自定义名称和奖励分数将保留。"
   },
   "design": {
     "logo": "标志",

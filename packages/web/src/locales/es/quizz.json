@@ -139,6 +139,7 @@
     "addLineCountLabel": "Añadir línea",
     "removeLineCountLabel": "Eliminar línea"
   },
+  "bulkSelected_one": "{{count}} seleccionada",
   "bulkSelected": "{{count}} seleccionadas",
   "bulkDelete": "Eliminar",
   "bulkDeleteConfirm": "¿Seguro que quieres eliminar las preguntas seleccionadas?",

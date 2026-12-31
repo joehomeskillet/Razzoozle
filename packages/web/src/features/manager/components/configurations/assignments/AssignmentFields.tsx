@@ -112,7 +112,7 @@ export default function AssignmentFields({ form }: { form: ReturnType<typeof use
           value={maxAttempts ?? ""}
           onChange={(event) => { setMaxAttempts(event.target.value ? Number(event.target.value) : null); clearError("attempts") }}
           {...fieldError("attempts")}
-          className="mt-1 w-full"
+          className="mt-1 sm:w-full"
         >
           {limits.map((value) => <option key={value} value={value}>{value}</option>)}
           <option value="">{t("manager:assignments.unlimited")}</option>

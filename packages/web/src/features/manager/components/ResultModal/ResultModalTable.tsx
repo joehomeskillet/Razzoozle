@@ -1,5 +1,6 @@
 import { RichText } from "@razzoozle/web/components/RichText"
 import { buildResultMatrix, hasAnswer } from "@razzoozle/web/features/manager/components/results/resultMatrix"
+import { gameValueFormat } from "@razzoozle/web/features/game/utils/score"
 import { formatDropPinCoordinates, formatResultAnswer, formatResultSolution } from "@razzoozle/web/features/manager/utils/answerCorrectness"
 import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
 import { useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
@@ -66,7 +67,8 @@ export const UnscoredMark = () => {
 const ResultModalTable = ({ onOpenPerson }: { onOpenPerson?: (key: string) => void }) => {
   const { result, questionResult, isAnswerCorrect, isScored, players } = useResultModal()
   const { rows } = useMemo(() => buildResultMatrix(result, players), [result, players])
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameValueFormat(i18n?.language)
   const headRef = useRef<HTMLDivElement>(null)
   const [scrollerFocusVisible, setScrollerFocusVisible] = useState(false)
 
@@ -172,7 +174,7 @@ const ResultModalTable = ({ onOpenPerson }: { onOpenPerson?: (key: string) => vo
                     // The usual text of a pin is its verdict.
                     ? questionResult.type === "drop-pin" && !isScored
                       ? formatDropPinCoordinates(pa.answerText)
-                      : formatResultAnswer(questionResult, pa, t, isCorrect)
+                      : formatResultAnswer(questionResult, pa, t, isCorrect, format)
                     : null
                 const label =
                   pa.answerId !== null

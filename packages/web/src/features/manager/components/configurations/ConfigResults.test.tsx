@@ -202,9 +202,9 @@ it("keeps hidden results selected and names all of them before deleting", async 
   for (const name of ["Quiz 1", "Quiz 2"]) await act(async () => ui.toggleRow[name]())
   await act(async () => ui.search("Quiz 24"))
   expect(ui.selectedCount).toBe(2)
-  // «Alle» adds the visible rows: 24 and 240 to 249.
+  // «Alle» adds the visible rows: 24, 124, 224 and 240 to 249.
   await act(async () => ui.toggleAll())
-  expect(ui.selectedCount).toBe(13)
+  expect(ui.selectedCount).toBe(15)
   await act(async () => ui.toggleAll())
   expect(ui.selectedCount).toBe(2)
 

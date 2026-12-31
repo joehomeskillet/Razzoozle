@@ -513,6 +513,47 @@ const choiceQuestion = {
   time: 20, totalPlayer: 2,
 }
 
+for (const key of ["Enter", "Space"]) {
+  test(`held ${key} advances only once on the host's main action`, async ({ page }) => {
+    await openStage(page, { width: 1366, height: 768 }, {
+      status: "MANAGER", manager: true, data: { ...choiceQuestion, solutions: [1], responses: { 1: 2 } },
+    })
+    const next = page.getByTestId("next-btn")
+    await expect(next).toHaveText(deCommon.next)
+    await receive(page, EVENTS.MANAGER.SUCCESS_RECONNECT, {
+      gameId: "game-1", hasControl: true, players: [], currentQuestion: { current: 2, total: 6 },
+      status: { name: "SELECT_ANSWER", data: choiceQuestion },
+    })
+    await expect(next).toHaveText(deGame.controls.revealAnswer)
+    await next.focus()
+    await page.keyboard.down(key)
+    if (key === "Space") {
+      await page.keyboard.down(key)
+      expect(await sent(page, EVENTS.MANAGER.ABORT_QUIZ)).toEqual([])
+      await page.keyboard.up(key)
+    }
+    expect(await sent(page, EVENTS.MANAGER.ABORT_QUIZ)).toEqual([
+      { gameId: "game-1", screen: "SELECT_ANSWER", questionIndex: 1 },
+    ])
+
+    await receive(page, EVENTS.GAME.STATUS, {
+      name: "SHOW_RESPONSES", data: { ...choiceQuestion, solutions: [1], responses: { 1: 2 } },
+    })
+    await expect(next).toHaveText(deCommon.next)
+    await expect(next).toBeEnabled()
+    await expect(next).toBeFocused()
+    if (key === "Enter") {
+      await page.keyboard.down(key)
+      await page.keyboard.up(key)
+    }
+    expect(await sent(page, EVENTS.MANAGER.SHOW_LEADERBOARD)).toEqual([])
+    await page.keyboard.press(key)
+    expect(await sent(page, EVENTS.MANAGER.SHOW_LEADERBOARD)).toEqual([
+      { gameId: "game-1", screen: "SHOW_RESPONSES", questionIndex: 1 },
+    ])
+  })
+}
+
 test("the host can reach the 44px Pause action without opening the QR dialog", async ({ page }) => {
   test.setTimeout(60_000)
   const stage = { status: "SHOW_QUESTION", manager: true, data: { ...choiceQuestion, cooldown: 60 } } as const

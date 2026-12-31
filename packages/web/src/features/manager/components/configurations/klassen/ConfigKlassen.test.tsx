@@ -12,6 +12,7 @@ import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
 import managerDe from "@razzoozle/web/locales/de/manager.json"
 import { Children, isValidElement, useEffect, type ComponentProps, type EffectCallback, type ElementType, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import toast from "react-hot-toast"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import ConfigSchueler from "../schueler/ConfigSchueler"
 import CreateStudentDialog from "../schueler/CreateStudentDialog"
@@ -610,6 +611,92 @@ describe("class management", () => {
     propsOf(dialog().children, DateInput).onChange?.({ target: { value: student.birthdate } } as never)
     submitDialog(dialog(), "common:save")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, { id: 7, birthdate: student.birthdate })
+  })
+
+  it("closes the student form only once the server has saved the change", () => {
+    const render = mountClasses()
+    const dialog = openStudent(render, student)
+    const first = () => propsOf(dialog().children, Input, (p) => p.placeholder === "manager:schueler.firstNamePlaceholder")
+    const save = () => propsOf(dialog().children, Button, (p) => p.children === "common:save")
+    const sent = () => mocks.socket.emit.mock.calls.filter(([event]) => event === EVENTS.CLASS.UPDATE_STUDENT)
+
+    first().onChange?.({ target: { value: "Elif Maria" } } as never)
+    submitDialog(dialog(), "common:save")
+    expect(dialog().open).toBe(true)
+    expect(save().disabled).toBe(true)
+    expect(first().disabled).toBe(true)
+    submitDialog(dialog(), "common:save")
+    expect(sent()).toHaveLength(1)
+
+    // Another action's error and another student's change answer nothing.
+    receive(EVENTS.CLASS.ERROR, "errors:class.deleteFailed")
+    receive(EVENTS.CLASS.STUDENT_UPDATED, { id: 8, displayName: "Kim" })
+    expect(save().disabled).toBe(true)
+
+    receive(EVENTS.CLASS.ERROR, "errors:class.updateStudentFailed")
+    expect(toast.error).toHaveBeenLastCalledWith("errors:class.updateStudentFailed")
+    expect(dialog().open).toBe(true)
+    expect(first().value).toBe("Elif Maria")
+    expect(save().disabled).toBe(false)
+
+    submitDialog(dialog(), "common:save")
+    // Rendering arms the timeout in this harness.
+    expect(save().disabled).toBe(true)
+    vi.advanceTimersByTime(10_000)
+    expect(toast.error).toHaveBeenLastCalledWith("errors:connection.timeout")
+    expect(dialog().open).toBe(true)
+    expect(first().value).toBe("Elif Maria")
+    expect(save().disabled).toBe(false)
+
+    submitDialog(dialog(), "common:save")
+    receive(EVENTS.CLASS.STUDENT_UPDATED, { ...student, firstName: "Elif Maria", displayName: "Elif Maria Müller" })
+    expect(dialog().open).toBe(false)
+    expect(sent()).toHaveLength(3)
+  })
+
+  it("finds a person in a class that was never expanded", () => {
+    const render = mountClasses()
+    const class6a = { ...class5a, id: 2, name: "6a" }
+    receive(EVENTS.CLASS.DATA, [class5a, class6a])
+    receive(EVENTS.CLASS.ALL_STUDENTS_DATA, { students: [{ ...student, classes: [class6a] }] })
+    const found = (query: string) => {
+      propsOf(render(), SearchField).onChange(query)
+      return propsOf(render(), ClassList).classes.map((c) => c.name)
+    }
+
+    expect(found("anna")).toEqual(["6a"])
+    expect(mocks.socket.emit).not.toHaveBeenCalledWith(EVENTS.CLASS.GET_STUDENTS, expect.anything())
+
+    // Added to a class whose names are not loaded.
+    receive(EVENTS.CLASS.STUDENT_MOVED, { studentId: student.id, classId: 1, joinedAt: class5a.createdAt })
+    expect(found("anna")).toEqual(["5a", "6a"])
+
+    // A loaded roster is newer than the list of everyone.
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 2, students: [] })
+    expect(found("anna")).toEqual(["5a"])
+  })
+
+  it("searches classes and people by words, without accents, also both together", () => {
+    const render = mountClasses()
+    const zurich = { ...class5a, id: 2, name: "6a Zürich" }
+    receive(EVENTS.CLASS.DATA, [class5a, zurich])
+    receive(EVENTS.CLASS.ALL_STUDENTS_DATA, { students: [{ ...student, displayName: "Chloé", classes: [zurich] }] })
+    const found = (query: string) => {
+      propsOf(render(), SearchField).onChange(query)
+      return propsOf(render(), ClassList).classes.map((c) => c.name)
+    }
+    const check = () => {
+      expect(found("zurich ")).toEqual(["6a Zürich"])
+      expect(found("chloe ")).toEqual(["6a Zürich"])
+      expect(found("6a chloe")).toEqual(["6a Zürich"])
+      expect(found("5a chloe")).toEqual([])
+      expect(found("  ")).toEqual(["5a", "6a Zürich"])
+    }
+
+    check()
+    // The same once the names of the class are loaded.
+    receive(EVENTS.CLASS.STUDENTS_DATA, { classId: 2, students: [{ ...student, displayName: "Chloé" }] })
+    check()
   })
 
   it("uses the latest birthdate when adding an existing student to another class", () => {

@@ -65,6 +65,8 @@ export interface ListRowProps {
   onClick?: () => void
   /** Used as the row body's accessible name when `onClick` is set. */
   bodyLabel?: string
+  /** Id of the row body button, so a list can move the focus to it. */
+  bodyId?: string
   /** Id of the text that describes the row body, for example its status line. */
   bodyDescribedBy?: string
   /** Optional full-width second line inside the row (labels/assign row, spec D22c). */
@@ -95,6 +97,7 @@ const ListRow = ({
   actions,
   onClick,
   bodyLabel,
+  bodyId,
   bodyDescribedBy,
   footer,
   details,
@@ -150,6 +153,7 @@ const ListRow = ({
           <SelectableRow title={title} meta={meta} selected={selected} {...choice} />
         ) : onClick ? (
           <button
+            id={bodyId}
             type="button"
             onClick={onClick}
             aria-label={bodyLabel}

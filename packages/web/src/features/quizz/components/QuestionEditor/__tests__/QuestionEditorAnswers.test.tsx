@@ -1,5 +1,6 @@
 import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
+import { questionValidator } from "@razzoozle/common/validators/quizz"
 import { QuizzEditorProvider, useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import errorsDe from "@razzoozle/web/locales/de/errors.json"
 import quizzDe from "@razzoozle/web/locales/de/quizz.json"
@@ -448,7 +449,7 @@ describe("QuestionEditorAnswers", () => {
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(0)
   })
 
-  it("can repair a legacy boolean with an extra answer selected", async () => {
+  it.each([{ solutions: [2] }, { solutions: [1, 2] }])("can reselect an extra answer of a legacy boolean ($solutions)", async ({ solutions }) => {
     let current!: Question
     function Probe() {
       current = useQuizzEditor().currentQuestion
@@ -459,14 +460,18 @@ describe("QuestionEditorAnswers", () => {
         type: "boolean",
         question: "Erde ist rund?",
         answers: ["Wahr", "Falsch", "Vielleicht"],
-        solutions: [1, 2],
+        solutions,
         cooldown: 5,
         time: 20,
       },
       <><QuestionEditorAnswers /><Probe /></>,
     )
 
-    expect(marks()[2].disabled).toBe(true)
+    act(() => marks()[0].click())
+    expect(checked()).toEqual([true, false, false])
+    act(() => marks()[2].click())
+    expect(questionValidator.parse(current).solutions).toEqual([2])
+    act(() => marks()[1].click())
     type(2, "")
     expect(dropEmptyAnswers(current)).toMatchObject({ answers: ["Wahr", "Falsch"], solutions: [1] })
   })

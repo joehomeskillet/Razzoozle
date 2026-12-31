@@ -171,7 +171,7 @@ export default function AssignmentCreateDialog({ quiz, classes, onClose }: Assig
               required
               aria-describedby={!activeClasses.length ? `${formId}-class-empty` : undefined}
               {...fieldError("class")}
-              className="mt-1 w-full"
+              className="mt-1 sm:w-full"
             >
               <option value="">{t("manager:assignments.chooseClass")}</option>
               {activeClasses.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}

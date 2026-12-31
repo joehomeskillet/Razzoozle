@@ -81,7 +81,7 @@ const AssignmentOverview = ({
             <h1 className="phone-question hyphens-auto">
               {t("game:assignments.hello", { name: session.student.displayName })}
             </h1>
-            <Button size="sm" variant="ghost" className="min-w-11 px-0 text-base text-scene-fg underline decoration-2 underline-offset-4 active:bg-transparent" onClick={onLogout}>
+            <Button size="sm" variant="ghost" className="min-w-11 px-0 text-base text-scene-fg underline decoration-2 underline-offset-4 hover:bg-transparent active:bg-transparent" onClick={onLogout}>
               {t("game:assignments.logout")}
             </Button>
           </header>

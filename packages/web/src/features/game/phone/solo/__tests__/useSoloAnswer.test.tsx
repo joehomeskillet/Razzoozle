@@ -120,6 +120,21 @@ it("goes on without an answer that is refused after the time is up (solo)", asyn
   expect(answer).toMatchObject({ state: "result", entry: { missed: true } })
 })
 
+it.each(["ranked", "practice", "assignment"] as const)("a text to read stays open after its display time (%s)", async mode => {
+  const sent = outcomes("retryable", "refused", "scored")
+  // After a reload the stored end can lie in the past.
+  mount(ask("micro-lesson", { answers: ["Eins", "Zwei"], time: 5 }), { mode, answerEndsAt: Date.now() - 1000 })
+  await pass(130_000)
+  perform(() => visibility.forEach(run => run()))
+  expect(sent()).toEqual([])
+  expect(answer).toMatchObject({ state: "open", locked: false })
+  await settle(() => answer.submit(0))
+  await settle(() => answer.retry())
+  await pass(130_000)
+  await settle(() => answer.retry())
+  expect(sent()).toEqual([{ answerId: 0 }, { answerId: 0 }, { answerId: 0 }])
+})
+
 it("asks for a tap when even the empty answer is refused", async () => {
   const sent = outcomes("refused", "refused", "scored")
   mount(typed, { mode: "assignment" })

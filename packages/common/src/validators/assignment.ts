@@ -1,4 +1,5 @@
 import { QUESTION_TYPES } from "../constants"
+import { SLIDER_PRECISIONS } from "../utils/slider"
 import { z } from "zod"
 
 /** @deprecated Entfällt mit S3/W1. */
@@ -72,6 +73,7 @@ export const assignmentReviewQuestionValidator = questionFields.extend({
   acceptedAnswers: strings.optional(),
   matchMode: z.string().optional(),
   tolerance: z.number().optional(),
+  precision: z.enum(SLIDER_PRECISIONS).optional(),
   items: z.array(sequenceItem).optional(),
   correctOrder: strings.optional(),
   slots: z.array(slot).optional(),
@@ -378,7 +380,8 @@ export const assignmentSoloRoutes = {
     ...soloDefaults, method: "POST", path: `${quizPath}/check-answer`, request: soloAnswer,
     response: z.strictObject({
       correct: z.boolean(), points: z.int32().optional(), accuracy: z.number().optional(),
-      achievements: strings.optional(), poll: z.boolean().optional(), correctAnswer: z.string().optional(),
+      achievements: strings.optional(), poll: z.boolean().optional(), practice: z.boolean().optional(),
+      partial: z.boolean().optional(), correctAnswer: z.string().optional(),
       dropPin: z.strictObject({
         imageUrl: z.string(), hotspots: z.array(hotspot), hotspotSpace: z.string().optional(),
         playerPin: coordinates.optional(),
@@ -386,7 +389,7 @@ export const assignmentSoloRoutes = {
     }),
     errors: [
       ...assetErrors, ...jsonExtractionErrors, invalidJsonFields, quizMissing, assignmentOpen,
-      textError(400, "invalid_question_index", "Invalid question index"),
+      textError(400, "invalid_question_index"),
       textError(400, "invalid_answer_id", "Answer id must be an integer"),
     ],
   },

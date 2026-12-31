@@ -71,15 +71,39 @@ describe("matchAnswer", () => {
     expect(matchAnswer("anything", [])).toBe(false)
   })
 
+  it.each([
+    ["l'eau", "l’eau"],
+    ["l'eau", "l‘eau"],
+    ["l'eau", "lʼeau"],
+    ["l'eau", "l´eau"],
+    ["l'eau", "l`eau"],
+    ["Jean-Luc", "Jean‐Luc"],
+    ["Jean-Luc", "Jean‑Luc"],
+    ["Jean-Luc", "Jean–Luc"],
+    ["très bien", "très\u00a0bien"],
+    ["très bien", "très\u202fbien"],
+  ])("matches %s and %s in both directions outside exact mode", (plain, variant) => {
+    for (const [accepted, submitted] of [[plain, variant], [variant, plain]]) {
+      expect(matchAnswer(submitted, [accepted])).toBe(true)
+      expect(matchAnswer(submitted, [accepted], "exact")).toBe(false)
+      expect(matchAnswer(submitted, [accepted], "fuzzy")).toBe(true)
+      // The spelling variant must not use up the single allowed edit.
+      expect(matchAnswer(`${submitted}!`, [accepted], "fuzzy")).toBe(true)
+    }
+  })
+
   describe("exact mode", () => {
-    it("matches only on byte-identical input", () => {
-      expect(matchAnswer("Paris", ["Paris"], "exact")).toBe(true)
+    it("trims surrounding whitespace on both sides", () => {
+      expect(matchAnswer("Bern", ["Bern "], "exact")).toBe(true)
+      expect(matchAnswer("Bern\u202f", ["\u00a0Bern"], "exact")).toBe(true)
+      expect(matchAnswer("\ufeffBern ", ["Bern"], "exact")).toBe(true)
     })
 
-    it("rejects case / accent / whitespace differences", () => {
+    it("rejects case, accent and internal whitespace differences", () => {
       expect(matchAnswer("paris", ["Paris"], "exact")).toBe(false)
-      expect(matchAnswer(" Paris ", ["Paris"], "exact")).toBe(false)
       expect(matchAnswer("Café", ["Cafe"], "exact")).toBe(false)
+      expect(matchAnswer("St.\u00a0Gallen", ["St. Gallen"], "exact")).toBe(false)
+      expect(matchAnswer("\u0085Bern", ["Bern"], "exact")).toBe(false)
     })
   })
 

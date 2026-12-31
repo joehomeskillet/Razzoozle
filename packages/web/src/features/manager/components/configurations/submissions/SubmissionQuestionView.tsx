@@ -6,6 +6,7 @@ import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { RichText } from "@razzoozle/web/components/RichText"
 import { pinBoxToFrame, useObjectContainBox } from "@razzoozle/web/features/game/components/answers/imageContain"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
+import { formatFillBlankSentence } from "@razzoozle/web/features/game/utils/fill-blank-spacing"
 import { PhonePreview } from "@razzoozle/web/features/quizz/preview/PhonePreview"
 import { previewPayload } from "@razzoozle/web/features/submission/SubmitPage/localPreview"
 import { isSubmitType } from "@razzoozle/web/features/submission/SubmitPage/submitSteps"
@@ -65,10 +66,9 @@ export const SubmissionQuestionView = ({ question, showQuestion = true }: { ques
         </dl>
       )}
       {type === "fill-blank" && (
-        <p className="wrap-anywhere text-ink"><RichText text={(question.segments ?? []).map((text, index) => {
-          const slot = question.slots?.[index]
-          return text + (slot?.options[slot.correctIndex] ?? "")
-        }).join("")} /></p>
+        <p className="wrap-anywhere text-ink"><RichText text={formatFillBlankSentence(
+          question.segments ?? [], (question.slots ?? []).map(slot => slot.options[slot.correctIndex]),
+        )} /></p>
       )}
 
       {/* Sentence builder: the building blocks in solution order. */}

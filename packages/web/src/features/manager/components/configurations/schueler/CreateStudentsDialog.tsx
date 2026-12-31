@@ -55,9 +55,9 @@ const CreateStudentsDialog = ({
 
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
   const names = parseNames(text)
-  // Some names of a sent list are still missing. Printing or closing in between
-  // must not lose them: the list goes only when it is done or discarded.
-  const unfinished = names.length > 0 && (createdIds.length > 0 || unconfirmed !== null)
+  // Typed names that are not created yet. Printing or closing in between must
+  // not lose them: the list goes only when it is done or discarded.
+  const unfinished = names.length > 0
 
   const startOver = () => {
     setText("")

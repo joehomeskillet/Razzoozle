@@ -302,7 +302,9 @@ export async function loadRouteTranslations(pathname: string, signal?: AbortSign
       namespaces = ["quizz"]
       break
     case "display":
-      namespaces = child === "play" ? ["display", "manager", "quizz", "experience_hud"] : ["display"]
+      // The editor preview runs in its own frame and shows the answer texts of the stage.
+      namespaces = child === "play" ? ["display", "manager", "quizz", "experience_hud"]
+        : child === "editor" ? ["display", "quizz"] : ["display"]
       break
     case "satellite":
       namespaces = ["display", "manager", "quizz", "experience_hud"]

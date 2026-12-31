@@ -10,6 +10,7 @@
     "timeout": "The result is taking too long to load.",
     "shareLink": "Share",
     "rank": "Rank {{rank}}",
+    "points_one": "{{count}} point",
     "points": "{{count}} points",
     "playSelf": "Play it yourself",
     "hostYourOwn": "Host your own quiz",

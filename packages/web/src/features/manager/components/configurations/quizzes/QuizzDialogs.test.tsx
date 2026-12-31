@@ -75,7 +75,8 @@ vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
 
 const emit = vi.fn()
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit } }),
+  useSocket: () => ({ socket: { emit }, isConnected: true }),
+  useEvent: () => undefined,
 }))
 
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
@@ -1272,7 +1273,65 @@ describe("QuizzDialogs CSV row correction", () => {
       expect(reactProps(textInputs(view.doc)[1]!)?.value).toBe("Geänderte Frage?")
       expect(Boolean(reactProps(checkboxes(view.doc)[0]!)?.checked)).toBe(true)
 
-      lastDialogOnOpenChange?.(false)
+      await click(cancel)
+      const discard = buttonsOf(view.doc.body).find((button) => textOf(button) === managerDe.editor.discard)!
+      await click(discard)
+      expect(dismissImportPreview).toHaveBeenCalledOnce()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("asks before corrected rows or a typed title are thrown away", async () => {
+    const chooseFile = vi.fn()
+    const dismissImportPreview = vi.fn()
+    const props = importDialogProps("Frage;Antwort 1;Antwort 2;Richtig\nTest?;A;B;5", {
+      chooseFile,
+      dismissImportPreview,
+    })
+    const view = await mount(<QuizzDialogs {...props} />)
+    const named = (text: string) => buttonsOf(view.doc.body).find((button) => textOf(button) === text)!
+    const question = () => view.doc.querySelector("[role='alertdialog']")
+    const leaveBeside = () => flushAct(() => lastDialogOnOpenChange?.(false))
+    const cancel = () => click(named("Abbrechen"))
+    const otherFile = () => click(named(managerDe.quizz.csv.otherFile))
+    const ways = [
+      [leaveBeside, dismissImportPreview],
+      [cancel, dismissImportPreview],
+      [otherFile, chooseFile],
+    ] as const
+    try {
+      for (const [leave, done] of ways) {
+        done.mockClear()
+        await leave()
+        expect(question()).toBeNull()
+        expect(done).toHaveBeenCalledOnce()
+      }
+
+      const expectQuestion = async () => {
+        for (const [leave, done] of ways) {
+          done.mockClear()
+          await leave()
+          expect(textOf(question())).toContain(managerDe.editor.leaveTitle)
+          expect(done).not.toHaveBeenCalled()
+          await click(named(managerDe.editor.discard))
+          expect(done).toHaveBeenCalledOnce()
+          expect(question()).toBeNull()
+        }
+      }
+      const importPreview = { ...props.importPreview!, subject: "Eigener Titel" }
+      await view.render(<QuizzDialogs {...props} importPreview={importPreview} />)
+      await expectQuestion()
+
+      await view.render(<QuizzDialogs {...props} />)
+      await toggleCheckbox(checkboxes(view.doc)[0]!)
+      await expectQuestion()
+
+      // The next file starts without changes of its own.
+      await view.render(<QuizzDialogs {...props} importPreview={prepareCsvImport("Neu", "Frage;Antwort 1;Antwort 2;Richtig\nTest?;A;B;5")} />)
+      dismissImportPreview.mockClear()
+      await leaveBeside()
+      expect(question()).toBeNull()
       expect(dismissImportPreview).toHaveBeenCalledOnce()
     } finally {
       await view.unmount()

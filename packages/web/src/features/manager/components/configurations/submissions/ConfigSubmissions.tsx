@@ -13,6 +13,7 @@ import { WorkspaceSplit, WorkspaceTabs } from "@razzoozle/web/features/manager/c
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { mergeSubmissions } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
+import { wordMatcher } from "@razzoozle/web/utils/searchWords"
 import { Check, Inbox, Pencil, SquareCheck, Trash2, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
@@ -36,7 +37,7 @@ type DecisionDialog = { kind: "approve" | "reject" | "custom"; rows: ReviewRow[]
 const ConfigSubmissions = () => {
   const { socket, isConnected } = useSocket()
   const { submissions, quizz, submitToken } = useConfig()
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const actions = useSubmissionActions()
   const [filter, setFilter] = useState<SubmissionStatus>("pending")
   const [bulkMode, setBulkMode] = useState(false)
@@ -45,6 +46,7 @@ const ConfigSubmissions = () => {
   const [targetOpen, setTargetOpen] = useState(false)
   const [desktop, setDesktop] = useState(() => globalThis.matchMedia?.(desktopQuery).matches ?? true)
   const [full, setFull] = useState<Submission[]>()
+  const [listError, setListError] = useState<string>()
   const [receipts, setReceipts] = useState<Record<string, Receipt>>({})
   const [target, setTarget] = useState("")
   const [createdQuiz, setCreatedQuiz] = useState<{ id: string; subject: string }>()
@@ -79,6 +81,7 @@ const ConfigSubmissions = () => {
   }, [isConnected, requestFull])
 
   useEvent(EVENTS.MANAGER.SUBMISSIONS_DATA, useCallback((incoming: Submission[]) => {
+    setListError(undefined)
     setFull((current) => mergeSubmissions(current ?? [], incoming))
   }, []))
 
@@ -97,7 +100,7 @@ const ConfigSubmissions = () => {
   })
   useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message) => {
     // LIST_SUBMISSIONS has no acknowledgement. Decision failures have their own ack and error keys.
-    if (message === "errors:generic.description") toast.error(t(message))
+    if (message === "errors:generic.description") setListError(message)
   })
 
   const rows: ReviewRow[] = submissions.flatMap((meta) => {
@@ -120,10 +123,8 @@ const ConfigSubmissions = () => {
   const scoped = filter === "pending"
     ? rows.filter(({ entry, undo }) => entry.status === filter || undo)
     : rows.filter(({ entry }) => entry.status === filter).map((row) => ({ ...row, undo: false }))
-  const language = i18n?.resolvedLanguage
-  const needle = query.trim().toLocaleLowerCase(language)
-  const visible = scoped.filter((row) => !needle || [reviewTitle(row), row.entry.submittedBy, reviewCategory(row.record, t)]
-    .some((text) => text?.toLocaleLowerCase(language).includes(needle)))
+  const matches = wordMatcher(query)
+  const visible = scoped.filter((row) => !matches || matches(reviewTitle(row), row.entry.submittedBy, reviewCategory(row.record, t)))
   const regular = visible.filter(({ entry }) => entry.status === filter)
   const active = regular.find(({ entry }) => entry.id === activeId) ?? regular[0]
   if (active && active.entry.id !== activeId) setActiveId(active.entry.id)
@@ -355,8 +356,18 @@ const ConfigSubmissions = () => {
     selection.clear()
   }
   const title = t("manager:tabs.submissions")
+  const listErrorNotice = listError && (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-status-offline-bg p-3">
+      <p role="alert" className="text-sm text-status-offline-text">{t(listError)}</p>
+      <Button type="button" variant="secondary" size="sm" data-testid="submission-list-retry" disabled={locked}
+        onClick={requestFull}>{t("manager:assignments.retry")}</Button>
+    </div>
+  )
+  const detailCount = pending ? bulkDetailCount : 0
+  const previewPending = active && !active.record && !detailCount
   const detail = (active || pending && bulkDetailCount > 0) && (
-    <SubmissionDetail row={active} count={pending ? bulkDetailCount : 0} region={detailRegion}
+    <SubmissionDetail row={active} count={detailCount} region={detailRegion}
+      previewError={listErrorNotice || undefined}
       selectionSummary={selection.hiddenCount ? describeRows(selected).join(" · ") : undefined}
       actions={pending ? pendingActions(bulkDetailCount) : active && !bulkDetailCount && (
         <Button variant="ghost" type="button" disabled={locked || needsFull && !active.record}
@@ -383,6 +394,7 @@ const ConfigSubmissions = () => {
           <div className="flex min-w-0 flex-col gap-3">
             <SearchField id="submissions-search" value={query} placeholder={t("manager:submissions.search")}
               onChange={setQuery} />
+            {!previewPending && listErrorNotice}
             <WorkspaceTabs label={t("manager:submissions.statusFilter.label")} value={filter} onChange={switchFilter}
               actions={(bulkMode || eligible.length > 0) && (
                 <Button type="button" variant="ghost" size="sm" data-testid="submission-select-mode"
@@ -412,10 +424,10 @@ const ConfigSubmissions = () => {
                   onSelect={(id, trigger) => { setActiveId(id); openDetail(trigger) }} onToggle={selection.toggle} onUndo={reopen}
                   onDelete={(row, opener) => askDelete([row], opener)} />}
               </div>}
-              {visible.length === 0 && full && (
-                <EmptyState icon={Inbox} headline={t(needle ? "manager:submissions.noMatches"
+              {visible.length === 0 && full && !listError && (
+                <EmptyState icon={Inbox} headline={t(matches ? "manager:submissions.noMatches"
                   : rows.length ? "manager:submissions.statusEmpty.headline" : "manager:submissions.emptyHeadline")}
-                  action={needle ? { label: t("manager:classes.resetFilters"), onClick: () => {
+                  action={matches ? { label: t("manager:classes.resetFilters"), onClick: () => {
                     setQuery("")
                     document.getElementById("submissions-search")?.focus()
                   } } : undefined} />

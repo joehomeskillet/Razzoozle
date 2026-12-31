@@ -1,8 +1,10 @@
 import { AI, EVENTS, type QuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
+import { sliderDefaultStep } from "@razzoozle/common/utils/slider"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Card from "@razzoozle/web/components/Card"
+import { RichText } from "@razzoozle/web/components/RichText"
 import Select from "@razzoozle/web/components/Select"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import {
@@ -27,9 +29,11 @@ import { useTranslation } from "react-i18next"
 // Merge distractors with the live answers so edits after generation survive.
 type PendingResult = RequestTarget &
   (
-    | { kind: "question"; question: Question }
+    | { kind: "question"; question: GeneratedQuestion }
     | { kind: "distractors"; distractors: string[] }
   )
+
+type GeneratedQuestion = Question & { explanation?: string }
 
 // The question a request was started for. A result is only shown for and applied
 // to this question, and only while it still has the type it was generated for.
@@ -113,7 +117,7 @@ const previewLines = (question: Question): string[] => {
 const QuestionEditorAIAssist = () => {
   const { currentQuestion, isManager, applySuggestion } = useQuizzEditor()
   const { socket, isConnected } = useSocket()
-  const { t, i18n } = useTranslation()
+  const { t, i18n } = useTranslation(["common", "quizz"])
   const navigate = useNavigate()
   const textAiConfigured = useManagerStore((state) => state.config?.textAiConfigured)
   const role = useManagerStore((state) => state.role)
@@ -182,7 +186,7 @@ const QuestionEditorAIAssist = () => {
   useEvent(
     EVENTS.AI.QUESTION_GENERATED,
     useCallback(
-      ({ question }: { question: Question }) => {
+      ({ question }: { question: GeneratedQuestion }) => {
         const target = finishRequest()
 
         if (target) {
@@ -229,11 +233,13 @@ const QuestionEditorAIAssist = () => {
 
   let patch: Partial<Omit<QuestionWithId, "id">> | undefined
   if (!typeChanged && pendingResult?.kind === "question") {
+    const { explanation: _explanation, ...question } = pendingResult.question
     patch = {
-      ...projectQuestionForMerge(pendingResult.question),
+      ...projectQuestionForMerge(question),
       // A whole question also replaces what was typed for the former one but not taken over yet.
       sequencingDraft: undefined,
       sentenceDraft: undefined,
+      sentenceDraftChunks: undefined,
     }
     // The suggestions replace question content. Keep the editor's settings.
     delete patch.type
@@ -242,9 +248,24 @@ const QuestionEditorAIAssist = () => {
     delete patch.bonus
     delete patch.practice
     delete patch.matchMode
-    // Not every suggestion names these two. A slider without its step accepts fewer answers.
+    // Preserve the existing settings when the suggestion omits them.
     if (patch.step === undefined) delete patch.step
     if (patch.unit === undefined) delete patch.unit
+
+    if (currentType === "slider") {
+      const { min, max } = patch
+      const step = patch.step ?? currentQuestion.step
+      // Match the write validator's margin for decimal round-off.
+      if (min != null && max != null && min < max && step != null && (
+        step <= 0 || step > Number.MAX_SAFE_INTEGER || step - (max - min) > 4 * Number.EPSILON * step
+      )) {
+        patch.step = sliderDefaultStep(min, max)
+      }
+    }
+
+    if (currentType === "boolean") {
+      patch.answers = [t("quizz:boolean.true"), t("quizz:boolean.false")]
+    }
 
     if (currentType === "drop-pin") {
       // The author supplies the image. Keep the coordinate space of the new
@@ -318,7 +339,7 @@ const QuestionEditorAIAssist = () => {
 
   const previewAnswers =
     pendingResult?.kind === "question"
-      ? (pendingResult.question.answers ?? previewLines(pendingResult.question))
+      ? (patch?.answers ?? pendingResult.question.answers ?? previewLines(pendingResult.question))
       : pendingResult?.kind === "distractors"
         ? patch?.answers ?? []
         : []
@@ -326,8 +347,10 @@ const QuestionEditorAIAssist = () => {
   // Solutions index the answer tiles; preview lines have nothing to highlight.
   const previewSolutions =
     (pendingResult?.kind === "question"
-      ? pendingResult.question.answers && pendingResult.question.solutions
+      ? (patch?.answers ?? pendingResult.question.answers) && pendingResult.question.solutions
       : currentQuestion.solutions) ?? []
+
+  const previewExplanation = pendingResult?.kind === "question" && pendingResult.question.explanation?.trim()
 
   const title = t("manager:ai.generate.title")
 
@@ -461,7 +484,7 @@ const QuestionEditorAIAssist = () => {
                 </h3>
                 {pendingResult.kind === "question" && (
                   <p className="text-sm font-medium wrap-anywhere text-ink">
-                    {pendingResult.question.question?.trim() || t("manager:ai.generate.preview.noQuestion")}
+                    <RichText text={pendingResult.question.question?.trim() || t("manager:ai.generate.preview.noQuestion")} plainFallback />
                   </p>
                 )}
 
@@ -479,11 +502,15 @@ const QuestionEditorAIAssist = () => {
                       >
                         <span className="text-ink-subtle tabular-nums">{index + 1}.</span>
                         <span className="min-w-0">
-                          {answer?.trim() || t("manager:ai.generate.preview.emptyAnswer")}
+                          <RichText text={answer?.trim() || t("manager:ai.generate.preview.emptyAnswer")} plainFallback />
                         </span>
                       </li>
                     ))}
                   </ul>
+                )}
+
+                {previewExplanation && (
+                  <p className="text-sm wrap-anywhere text-ink-muted"><RichText text={previewExplanation} plainFallback /></p>
                 )}
 
                 {(typeChanged || !hasChanges) && (

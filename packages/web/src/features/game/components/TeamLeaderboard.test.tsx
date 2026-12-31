@@ -138,3 +138,12 @@ it("gives a sole winner a larger animal on its team colour", () => {
 it("leaves the small line of teams without animals", () => {
   expect(renderToStaticMarkup(<TeamStrip standings={teams} />)).not.toContain("<img ")
 })
+
+it("lets teams with equal points share a place, in the list and in the line", () => {
+  const tied = ["blue", "red", "green"].map((teamId, i) => ({ teamId, points: i < 2 ? 500 : 100, playerCount: 2 }))
+  const places = (html: string) => [...html.matchAll(/<span class="[^"]*tabular-nums[^"]*">(\d)<\/span>/gu)].map(([, place]) => place)
+  for (const stage of [false, true]) {
+    expect(places(render({ standings: tied, stage }))).toEqual(["1", "1", "3"])
+    expect(places(renderToStaticMarkup(<TeamStrip standings={tied} stage={stage} />))).toEqual(["1", "1", "3"])
+  }
+})

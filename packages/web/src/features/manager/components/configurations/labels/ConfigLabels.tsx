@@ -14,12 +14,16 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { SquarePen, Tags, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { useDeleteFocus } from "@razzoozle/web/features/manager/hooks/useDeleteFocus"
+import { useEffect, useState } from "react"
+import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import type { Label } from "./useLabelManager"
 import { useLabelManager } from "./useLabelManager"
 import EditLabelDialog from "./EditLabelDialog"
+
+const UPDATE_TIMEOUT_MS = 10_000
 
 const ConfigLabels = () => {
   const {
@@ -40,8 +44,40 @@ const ConfigLabels = () => {
   // contains it, so that an error loses nothing.
   const [pendingName, setPendingName] = useState<string | null>(null)
   const { isConnected } = useSocket()
+  // The change that waits for the server: the edit dialog closes on the
+  // confirmation only, so that an error keeps the name and the color.
+  const [pendingUpdate, setPendingUpdate] = useState<Label | null>(null)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  useEvent(EVENTS.LABEL.ERROR as any, () => setPendingName(null))
+  useEvent(EVENTS.LABEL.ERROR as any, () => {
+    setPendingName(null)
+    setPendingUpdate(null)
+  })
+  if (pendingUpdate !== null) {
+    const saved = labels.some(({ id, name, color }) =>
+      id === pendingUpdate.id && name === pendingUpdate.name && color === pendingUpdate.color)
+    if (saved) setPendingEditLabel(null)
+    if (saved || !isConnected) setPendingUpdate(null)
+  }
+  useEffect(() => {
+    if (!pendingUpdate) return
+    const timeout = setTimeout(() => {
+      setPendingUpdate(null)
+      toast.error(t("errors:connection.timeout"))
+    }, UPDATE_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  }, [pendingUpdate, t])
+  const closeEdit = () => {
+    setPendingUpdate(null)
+    setPendingEditLabel(null)
+  }
+  const updateLabel = (id: number, name: string, color: string) => {
+    if (isConnected && handleUpdateLabel(id, name, color)) {
+      setPendingUpdate({ id, name: name.trim(), color })
+    }
+  }
+  // A deleted row takes its button along: the heading takes the focus then.
+  const deleteFocus = useDeleteFocus("labels-heading")
+
   if (pendingName !== null) {
     const created = labels.some((label) => label.name === pendingName)
     if (created && createInput.trim() === pendingName) setCreateInput("")
@@ -65,6 +101,7 @@ const ConfigLabels = () => {
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-4 pb-4">
         <PageHeader
+          id="labels-heading"
           title={t("manager:tabs.labels")}
           note={t("manager:labels.description")}
         />
@@ -96,7 +133,10 @@ const ConfigLabels = () => {
                   icon: Trash2,
                   label: t("manager:labels.deleteLabel"),
                   destructive: true,
-                  onClick: () => setPendingDeleteLabel(label),
+                  onClick: (event) => {
+                    deleteFocus.capture(event)
+                    setPendingDeleteLabel(label)
+                  },
                   title: t("manager:labels.deleteLabel"),
                 },
               ]
@@ -126,8 +166,9 @@ const ConfigLabels = () => {
 
         <EditLabelDialog
           label={pendingEditLabel}
-          onClose={() => setPendingEditLabel(null)}
-          onUpdate={handleUpdateLabel}
+          saving={pendingUpdate !== null}
+          onClose={closeEdit}
+          onUpdate={updateLabel}
         />
 
         {/* Delete Label Dialog */}
@@ -143,7 +184,11 @@ const ConfigLabels = () => {
             name: pendingDeleteLabel?.name ?? "",
           })}
           confirmLabel={t("common:delete")}
-          onConfirm={handleDeleteLabel}
+          onConfirm={() => {
+            deleteFocus.release()
+            handleDeleteLabel()
+          }}
+          onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
         />
       </div>
 

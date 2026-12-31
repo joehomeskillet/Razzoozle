@@ -34,6 +34,7 @@
     "submitNetworkMessage": "Tu entrega no llegó. Revisa tu conexión e inténtalo de nuevo.",
     "submitRetry": "Enviar de nuevo",
     "checkAnswerNetwork": "No se ha podido comprobar la respuesta.",
+    "quizChanged": "Este quiz ha cambiado, así que no puedes seguir desde aquí.",
     "submitDiscard": "Descartar la entrega",
     "submitDiscardConfirmTitle": "¿Descartar esta entrega?",
     "submitDiscardConfirmMessage": "La entrega guardada en este dispositivo se perderá.",
@@ -292,7 +293,16 @@
     "userKeysUnavailable": "Las claves personales de IA no están habilitadas en esta instancia.",
     "userKeyOperationFailed": "No se pudieron procesar tus claves de IA. Inténtalo de nuevo.",
     "invalidUserKeyProvider": "Elige un proveedor de IA válido.",
-    "invalidUserKey": "Introduce una clave de API de 1 a 400 caracteres."
+    "invalidUserKey": "Introduce una clave de API de 1 a 400 caracteres.",
+    "invalidRequest": "La solicitud a la IA no era válida. Recarga la página.",
+    "topicLength": "El tema debe tener entre 1 y 200 caracteres.",
+    "questionLength": "La pregunta debe tener entre 1 y 1000 caracteres.",
+    "answerLength": "La respuesta correcta debe tener entre 1 y 200 caracteres.",
+    "providerLabel": "El nombre del proveedor debe tener entre 1 y 60 caracteres.",
+    "providerModel": "El nombre del modelo debe tener entre 1 y 120 caracteres.",
+    "providerUrl": "La URL base debe empezar por http:// o https://.",
+    "providerTemperature": "La temperatura debe estar entre 0 y 2.",
+    "providerWorkflow": "El flujo de trabajo puede tener como máximo 300 caracteres."
   },
   "back": "Volver al inicio",
   "connection": {
@@ -301,13 +311,13 @@
     "offline": "Sin conexión. Inténtalo de nuevo cuando vuelvas a conectarte."
   },
   "label": {
-    "nameExists": "Ya existe una etiqueta con este nombre.",
+    "nameExists": "Ya existe una asignatura con este nombre.",
     "entityNotOwned": "No tienes permiso para editar esta entidad.",
-    "invalid": "Solicitud de etiqueta inválida.",
-    "nameRequired": "Introduce un nombre para la etiqueta.",
-    "idRequired": "Falta el ID de la etiqueta o no es válido.",
-    "invalidEntityId": "El ID de destino de la asignación de la etiqueta no es válido.",
-    "assignFailed": "No se han podido asignar las etiquetas."
+    "invalid": "Solicitud no válida para esta asignatura.",
+    "nameRequired": "Introduce un nombre para la asignatura.",
+    "idRequired": "Falta el ID de la asignatura o no es válido.",
+    "invalidEntityId": "El ID del elemento al que se quiere vincular la asignatura no es válido.",
+    "assignFailed": "No se han podido vincular las asignaturas."
   },
   "results": {
     "bulkEmpty": "No hay resultados seleccionados.",
@@ -338,6 +348,7 @@
     "hasAssignments": "Este quiz tiene tareas. Elimínalas primero en Resultados › Tareas.",
     "assignment_open": "Este quiz está asignado como tarea en este momento.",
     "invalid": "No ha funcionado. Comprueba tu nombre y tu PIN.",
+    "locked_one": "Demasiados intentos. Espera {{seconds}} segundo o pregúntale a tu profe.",
     "locked": "Demasiados intentos. Espera {{seconds}} segundos o pregúntale a tu profe.",
     "unavailable": "Esta tarea no está disponible en este momento. Pregúntale a tu profe.",
     "emptyRoster": "Aún no hay nadie en esta clase.",

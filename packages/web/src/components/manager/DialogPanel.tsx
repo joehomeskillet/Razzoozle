@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog"
 import { Portal, Overlay } from "@radix-ui/react-dialog"
 import clsx from "clsx"
 import { X, type LucideIcon } from "lucide-react"
-import type { ComponentProps, ReactNode, SyntheticEvent } from "react"
+import { type ComponentProps, type ReactNode, type SyntheticEvent, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 /** 512, 672, 896 and 1152 px wide. From `m` on the dialog fills a phone. */
@@ -33,7 +33,10 @@ export interface DialogPanelProps {
    * logic for whatever the footer's actions do.
    */
   footer?: ReactNode
-  /** Where focus goes on close, for a panel without a `${contentId}-trigger` element. */
+  /**
+   * Where focus goes on close, for a panel without a `${contentId}-trigger` element.
+   * Without both it returns to where it was when the panel opened.
+   */
   onCloseAutoFocus?: (event: Event) => void
 }
 
@@ -85,6 +88,15 @@ const DialogPanel = ({
   onCloseAutoFocus,
 }: DialogPanelProps) => {
   const { t } = useTranslation()
+  // Radix knows no opener without a trigger. Read while rendering: an autoFocus
+  // field takes the focus before any effect runs.
+  const focused = () => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null))
+  const [wasOpen, setWasOpen] = useState(open)
+  const [opener, setOpener] = useState(() => (open ? focused() : null))
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setOpener(focused())
+  }
   // The focus stays inside during the fade-out: Enter must not run what Escape
   // has just cancelled.
   const swallowWhenClosed = open
@@ -129,7 +141,12 @@ const DialogPanel = ({
                     .getElementById(`${contentId}-trigger`)
                     ?.focus()
                 }
-              : undefined)
+              : (event) => {
+                  // Gone or never focused (Safari, mouse): leave it to Radix.
+                  if (!opener?.isConnected || opener === document.body) return
+                  event.preventDefault()
+                  opener.focus()
+                })
           }
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.

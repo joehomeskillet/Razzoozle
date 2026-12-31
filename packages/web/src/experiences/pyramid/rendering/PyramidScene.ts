@@ -423,9 +423,7 @@ export function createPyramidScene(
       const teamSteps = snapshot.teamSteps
       const stepCount = snapshot.stepCount
 
-      // Game-end flank (Design §5, WP pyrfin-1) — fires exactly once, the
-      // update the phase first reads `game_complete`. Ranks are dense
-      // (pyramid_display.rs `rank: idx + 1`), so exactly one team has rank 1.
+      // Sparkles fire once on entry into game_complete, for every rank-1 team.
       const isGameCompleteEdge =
         snapshot.phase === GAME_COMPLETE_PHASE &&
         lastPhase !== GAME_COMPLETE_PHASE
@@ -541,13 +539,11 @@ export function createPyramidScene(
             // No climb this update — still track roster/backdrop repositioning.
             reaction.climbTo(x, y, false)
 
-            // A round landed (lastRatio flanked) with zero step progress:
+            // A round landed (lastRatio flanked) without one correct answer:
             // the Tiefsee-equivalent "wrong answer" quittance (Design finding
-            // #3) — a brief wobble + slump, no teleport-to-nothing silence.
-            if (
-              team.lastRatio !== undefined &&
-              team.lastRatio !== lastState.lastRatio
-            ) {
+            // #3) — a brief wobble + slump. A right round that earns no new
+            // terrace stays calm; an old server sends no lastRatio.
+            if (team.lastRatio === 0 && lastState.lastRatio !== 0) {
               reaction.miss()
             }
           }

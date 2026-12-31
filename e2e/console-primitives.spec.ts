@@ -487,7 +487,7 @@ test.describe("game theme stays out of the console", () => {
       },
     ])
     await page.getByTestId("catalog-row-entry-1").getByRole("button").click()
-    await page.getByRole("combobox", { name: "Assign label" }).click()
+    await page.getByRole("combobox", { name: "Assign subject" }).click()
     await expectConsoleTheme(page.getByRole("listbox"))
   })
 
@@ -550,11 +550,11 @@ test.describe("DP14 classes, students and confirmations", () => {
   for (const viewport of [PHONE, DESKTOP]) {
     test(`creates a label from the footer at ${viewport.width}px`, async ({ page }) => {
       await openTab(page, "labels", viewport)
-      const create = page.getByRole("button", { name: "Create label" })
+      const create = page.getByRole("button", { name: "Create subject" })
       await expect(create).toHaveCount(1)
-      await expect(footer(page).getByRole("button", { name: "Create label" })).toBeDisabled()
+      await expect(footer(page).getByRole("button", { name: "Create subject" })).toBeDisabled()
       await shot(page, "labels-empty", [viewport])
-      const input = page.getByPlaceholder("Label name")
+      const input = page.getByPlaceholder("Subject name")
       await input.fill("Maths")
       await create.click()
       // The field empties only once the server lists the label.
@@ -879,12 +879,12 @@ test.describe("DP10 console lists", () => {
       await openTab(page, "catalog", size)
       await serverEvent(page, "catalog:data", questions)
       const panel = page.getByRole("tabpanel", { name: "Catalog", exact: true })
-      await expect(panel.getByRole("group", { name: "Labels" })).toHaveCount(0)
+      await expect(panel.getByRole("group", { name: "Subjects" })).toHaveCount(0)
       await serverEvent(page, "label:data", labels)
       const tabs = panel.getByRole("tab")
       await expect(tabs).toHaveCount(3)
       for (const tab of await tabs.all()) await expectTouchTarget(tab)
-      const pills = panel.getByRole("group", { name: "Labels" }).locator("button[aria-pressed]")
+      const pills = panel.getByRole("group", { name: "Subjects" }).locator("button[aria-pressed]")
       await expect(pills).toHaveCount(2)
       for (const pill of await pills.all()) {
         await expect(pill).toHaveCSS("height", "44px")
@@ -925,7 +925,7 @@ test.describe("DP10 console lists", () => {
         if (tab === "play") await page.getByTestId("quiz-select").click()
         const all = page.locator(`#${id}-select-all`)
         if (tab === "users") await page.getByRole("button", { name: "Select", exact: true }).click()
-        await expect(all).toHaveAccessibleName(["play", "catalog", "media", "results", "users"].includes(tab) ? "All visible" : "Select all")
+        await expect(all).toHaveAccessibleName("All visible")
         const bar = ["catalog", "media", "results"].includes(tab) ? page.getByTestId(`${tab}-bulk-toolbar`) : all.locator("xpath=ancestor::label/../..")
         const tick = page.getByRole("tabpanel").first().getByRole("checkbox").nth(1)
         const row = tab === "media"
@@ -1160,14 +1160,14 @@ test.describe("DP10 console lists", () => {
       await capture(page, "media-delete")
       await page.keyboard.press("Escape")
       await expect(dialog).toBeVisible()
-      await expect(dialog).not.toContainText("Assign label")
+      await expect(dialog).not.toContainText("Assign subject")
       await capture(page, "media-info")
       await page.setViewportSize(laptop)
       await capture(page, "media-info")
       await serverEvent(page, "label:data", labels)
       await page.setViewportSize(PHONE)
       await details.tap()
-      await expect(dialog.getByText("Assign label")).toBeVisible()
+      await expect(dialog.getByText("Assign subject")).toBeVisible()
       const assignments: unknown[] = []
       await page.exposeFunction("recordMediaLabelAssignment", (data: unknown) => assignments.push(data))
       await page.evaluate(() => {

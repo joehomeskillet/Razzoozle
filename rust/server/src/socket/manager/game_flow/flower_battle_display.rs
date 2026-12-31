@@ -33,10 +33,7 @@ pub fn build_flower_battle_payload_from_game(game: &Game) -> ExperiencePayload {
                 offers.sort_by(|a, b| a.id.cmp(&b.id));
                 offers
             },
-            // WP-SEASON-0: contract wiring only — `Game::season_state` projection
-            // lands with schedule/resolution logic in WP-SEASON-1/2/3/5. Until
-            // then this always passes through the engine default (mode `off`).
-            season: project_season(&game.season_state),
+            season: project_season(game),
             answered_count: Some(game.completed_player_count() as i32),
         },
     })
@@ -45,10 +42,8 @@ pub fn build_flower_battle_payload_from_game(game: &Game) -> ExperiencePayload {
 /// Client-facing projection of the engine `SeasonState` (WP-SEASON-0..7).
 /// Deliberately drops server-internal idempotency bookkeeping (SDD §8) —
 /// see `FlowerBattleSeasonState` doc comment in `razzoozle_protocol::experience`.
-fn project_season(
-    season: &razzoozle_engine::flower_battle::SeasonState,
-) -> FlowerBattleSeasonState {
-    use razzoozle_engine::flower_battle::{SeasonKind, SeasonMode, WeatherKind};
+fn project_season(game: &Game) -> FlowerBattleSeasonState {
+    use razzoozle_engine::flower_battle::{season_for_index, SeasonKind, SeasonMode, WeatherKind};
     use razzoozle_protocol::experience::{
         FlowerBattleSeasonKind, FlowerBattleSeasonMode, FlowerBattleWeatherKind,
         FlowerBattleWeatherStatus,
@@ -85,9 +80,21 @@ fn project_season(
         }
     }
 
+    let season = &game.season_state;
+    // During the question, use the same schedule index as the reveal.
+    let current = if season.mode != SeasonMode::Off
+        && matches!(
+            game.engine.phase,
+            GamePhase::ShowQuestion | GamePhase::SelectAnswer
+        ) {
+        season_for_index(game.engine.current_question_index as u32, &season.schedule)
+    } else {
+        season.current
+    };
+
     FlowerBattleSeasonState {
         mode: project_mode(season.mode),
-        current: project_kind(season.current),
+        current: project_kind(current),
         rounds_per_season: season.schedule.rounds_per_season,
         total_scored_rounds: season.schedule.total_scored_rounds,
         completed_eligible_scored_round_ordinal: season.completed_eligible_scored_round_ordinal,

@@ -18,10 +18,12 @@ import {
   type TemplateMeta,
 } from "@razzoozle/web/lib/templatesApi"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { wordMatcher } from "@razzoozle/web/utils/searchWords"
 import { Edit, Trash2, LayoutTemplate } from "lucide-react"
 import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "@tanstack/react-router"
+import { templateCategoryLabel } from "./templateCategory"
 
 export interface TemplatePickerDialogProps {
   open: boolean
@@ -85,22 +87,11 @@ const TemplatePickerDialog = ({
   const activeCategory = selectedCategory && categories.includes(selectedCategory)
     ? selectedCategory
     : null
-  const categoryLabel = (category: string) => {
-    switch (category) {
-      case "custom": return t("manager:templates.categoryCustom")
-      case "deutsch": return t("common:language.de")
-      case "english": return t("common:language.en")
-      case "geografie": return t("submit:category.geography")
-      case "language": return t("manager:templates.categories.language")
-      case "science": return t("manager:templates.categories.science")
-      case "history": return t("manager:templates.categories.history")
-      case "math": return t("manager:templates.categories.math")
-      default: return category
-    }
-  }
+  const categoryLabel = (category: string) => templateCategoryLabel(category, t)
 
   // Filter templates by search query and category
   const filteredTemplates = useMemo(() => {
+    const matches = wordMatcher(searchQuery)
     return templates.filter((template) => {
       // Category filter
       if (activeCategory !== null && template.category !== activeCategory) {
@@ -108,14 +99,7 @@ const TemplatePickerDialog = ({
       }
 
       // Search filter (name, description, tags)
-      const query = searchQuery.toLowerCase()
-      if (!query) return true
-
-      return (
-        template.name.toLowerCase().includes(query) ||
-        template.description.toLowerCase().includes(query) ||
-        template.tags.some((tag) => tag.toLowerCase().includes(query))
-      )
+      return !matches || matches(template.name, template.description, ...template.tags)
     })
   }, [templates, searchQuery, activeCategory])
 

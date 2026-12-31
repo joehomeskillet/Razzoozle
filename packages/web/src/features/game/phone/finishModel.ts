@@ -1,9 +1,6 @@
 import { TEAMS } from "@razzoozle/common/constants"
 import type { Team } from "@razzoozle/common/constants"
-import type {
-  ExperienceTransition,
-  PyramidTeamState,
-} from "@razzoozle/common/types/game/experience"
+import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 
 export type FinishKind = "podium" | "upper" | "lower" | "few"
 
@@ -56,7 +53,7 @@ export type TeamRow = {
   team: Team
   own: boolean
   wins: boolean
-  value: { kind: "points" | "flower" | "step"; n: number }
+  value: { kind: "points" | "flower"; n: number }
 }
 
 type Projection = NonNullable<ExperienceTransition["resultsProjection"]>
@@ -125,7 +122,7 @@ function flowerRows(
   }))
 }
 
-function pointRows(rows: Standing[], own: Team): TeamRow[] {
+function pointRows(rows: Standing[], own: Team, pyramid: boolean): TeamRow[] {
   const ordered = [...rows].sort(
     (left, right) => right.points - left.points || byId(left.team, right.team),
   )
@@ -133,41 +130,16 @@ function pointRows(rows: Standing[], own: Team): TeamRow[] {
   return ordered.map((row) => ({
     team: row.team,
     own: row.team === own,
-    wins: best > 0 && row.points === best,
+    wins: (pyramid || best > 0) && row.points === best,
     value: { kind: "points", n: row.points },
   }))
 }
 
-function pyramidRows(steps: readonly PyramidTeamState[], own: Team): TeamRow[] {
-  const rows: { team: Team; step: number }[] = []
-  const seen = new Set<Team>()
-  for (const entry of steps) {
-    if (!isTeam(entry.teamId) || seen.has(entry.teamId)) continue
-    seen.add(entry.teamId)
-    rows.push({ team: entry.teamId, step: entry.step })
-  }
-  rows.sort(
-    (left, right) => right.step - left.step || byId(left.team, right.team),
-  )
-  const best = rows[0]?.step ?? 0
-  return rows.map((row) => ({
-    team: row.team,
-    own: row.team === own,
-    wins: best > 0 && row.step === best,
-    value: { kind: "step", n: row.step },
-  }))
-}
-
-export function teamRows(
-  projection: Projection,
-  own: Team,
-  steps?: PyramidTeamState[],
-): TeamRow[] {
-  if (steps && steps.length > 0) return pyramidRows(steps, own)
+export function teamRows(projection: Projection, own: Team, pyramid = false): TeamRow[] {
   const rows = readStandings(projection)
   const flower =
     rows.some((row) => row.growth !== undefined) ||
     (projection.winnerTeamIds?.length ?? 0) > 0
   if (flower) return flowerRows(rows, projection.winnerTeamIds, own)
-  return pointRows(rows, own)
+  return pointRows(rows, own, pyramid)
 }

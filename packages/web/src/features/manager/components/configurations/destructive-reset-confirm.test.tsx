@@ -20,6 +20,8 @@ import BadgeRow from "./ConfigAchievements/BadgeRow"
 import ConfigAchievements from "./ConfigAchievements/ConfigAchievements"
 import ConfigSkeleton, { restoreResetFocus } from "./ConfigSkeleton"
 
+vi.mock("@tanstack/react-router", () => ({ useBlocker: () => ({ status: "idle" }) }))
+
 // Node SSR has no DOM. A state bag keeps useState across direct renders so the
 // real click handlers can be called without jsdom.
 interface RenderState {
@@ -257,7 +259,7 @@ describe("destructive resets wait for AlertDialog", () => {
       const render = mount(() => ConfigAchievements())
       propsOf(render(), ActionFooterCompact).actions
         .find((action) => action.key === "achievements-reset")?.onClick()
-      propsOf(render(), AlertDialog).onConfirm()
+      propsOf(render(), AlertDialog, (item) => item.title === "manager:trophies.resetTitle").onConfirm()
 
       expect(mocks.toastSuccess).not.toHaveBeenCalled()
       expect(mocks.emitWithAck).toHaveBeenCalledWith(
@@ -279,7 +281,7 @@ describe("destructive resets wait for AlertDialog", () => {
     },
   )
 
-  it("resets thresholds and activation while preserving achievement copy and bonuses", () => {
+  it("resets thresholds, activation and descriptions while preserving names and bonuses", () => {
     mocks.achievements = [
       {
         id: "streak_3",
@@ -310,14 +312,14 @@ describe("destructive resets wait for AlertDialog", () => {
         { name?: string; description?: string; enabled?: boolean; bonus?: number }
       >
     }
-    expect(wire.config.streak_3).toEqual({ enabled: true, threshold: 3 })
+    expect(wire.config.streak_3).toEqual({ enabled: true, threshold: 3, description: "" })
 
     for (const entry of ACHIEVEMENTS_REGISTRY) {
       const row = wire.config[entry.id]
       expect(row).toEqual(
         "threshold" in entry
-          ? { enabled: true, threshold: entry.threshold.default }
-          : { enabled: true },
+          ? { enabled: true, threshold: entry.threshold.default, description: "" }
+          : { enabled: true, description: "" },
       )
     }
   })
@@ -379,7 +381,7 @@ describe("achievement reset dialog copy", () => {
     for (const [locale, markers] of Object.entries(RESET_COPY)) {
       const description = managerCopy(locale).achievementsConfig.resetDescription
       for (const marker of markers) {
-        expect(description, locale).toContain(marker)
+        expect(description.toLocaleLowerCase(locale), locale).toContain(marker.toLocaleLowerCase(locale))
       }
     }
 

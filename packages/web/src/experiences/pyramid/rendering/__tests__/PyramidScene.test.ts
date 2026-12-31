@@ -830,3 +830,27 @@ describe("PyramidScene — default figureMode (WP pyr-masked-default)", () => {
     scene.destroy()
   })
 })
+
+// Many rounds bring no new terrace; only a round without one correct answer is a miss.
+it.each([
+  { lastRatio: 1, misses: 0 },
+  { lastRatio: 0.25, misses: 0 },
+  { lastRatio: undefined, misses: 0 },
+  { lastRatio: 0, misses: 1 },
+])("slumps on a round without a new step only if nothing was correct ($lastRatio)", ({ lastRatio, misses }) => {
+  const miss = vi.spyOn(ClimberReactionController.prototype, "miss")
+  const scene = createPyramidScene(new FakePixiApp(), { palette: MOCK_PALETTE, resolveColor: fakeResolver })
+  const send = (ratio?: number) => scene.updateSnapshot({
+    teamSteps: [{ teamId: "red", name: "Red", rank: 1, score: 0, step: 3, delta: 0, answeredCount: 4, memberCount: 4, lastRatio: ratio }],
+    stepCount: 9,
+    background: { seed: "1", recipeVersion: 1 },
+  })
+  try {
+    send()
+    send(lastRatio)
+    expect(miss).toHaveBeenCalledTimes(misses)
+  } finally {
+    scene.destroy()
+    miss.mockRestore()
+  }
+})

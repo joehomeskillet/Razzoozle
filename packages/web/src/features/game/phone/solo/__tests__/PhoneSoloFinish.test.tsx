@@ -2,7 +2,7 @@ import type { SoloScoreEntry } from "@razzoozle/common/types/game"
 import { cleanup, click, findAll, perform } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import type { ComponentProps } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { SoloQuestionResult } from "../../../stores/solo"
+import { useSoloStore, type SoloQuestionResult } from "../../../stores/solo"
 import { PhoneSoloFinish } from "../PhoneSoloFinish"
 import { allById, byId, labelled, setupSolo, show, text } from "./soloHarness"
 
@@ -16,6 +16,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  useSoloStore.getState().reset()
   vi.useRealTimers()
 })
 
@@ -23,10 +24,19 @@ const run = (correct: number, total = 10): SoloQuestionResult[] => [
   ...Array.from({ length: total }, (_, questionIndex) => ({ questionIndex, correct: questionIndex < correct, points: 0, achievements: [] })),
   // A poll counts neither as right nor as wrong.
   { questionIndex: total, correct: false, points: 0, achievements: [], poll: true },
+  // Nor does a question without points, although it has a right answer.
+  { questionIndex: total + 1, correct: true, points: 0, achievements: [], practice: true },
 ]
 const entry = (playerName: string, score: number, isOwnResult?: boolean): SoloScoreEntry =>
   ({ playerName, score, answeredAt: "2026-12-30T10:00:00Z", ...(isOwnResult !== undefined && { isOwnResult }) })
 const leaderboard = [entry("Nuria", 9000, false), entry("Jonas", 7000, false), entry("Levin", 5240, true), entry("Levin", 5240, false)]
+
+/** The browser arrives at another entry of its history. */
+const pop = (state: unknown) => perform(() => {
+  for (const [name, run] of vi.mocked(window.addEventListener).mock.calls) {
+    if (name === "popstate") (run as (event: Event) => void)(Object.assign(new Event(name), { state }))
+  }
+})
 
 const mount = (props: Partial<ComponentProps<typeof PhoneSoloFinish>> = {}) =>
   show(<PhoneSoloFinish playerName="Levin" points={5240} answers={run(8)} leaderboard={leaderboard} onReplay={() => {}} {...props} />)
@@ -77,10 +87,60 @@ it("solo_finish: the leaderboard is a board of its own", () => {
   expect(text()).toContain("9’000")
   click(labelled("Zurück")[0])
   expect(back).toHaveBeenCalledOnce()
-  perform(() => {
-    const [, close] = vi.mocked(window.addEventListener).mock.calls.find(([name]) => name === "popstate")!
-    ;(close as () => void)()
-  })
+  pop(null)
+  expect(text()).toContain("Levin, du hast")
+})
+
+it("solo_finish: the browser goes back and forward between the end and the leaderboard", () => {
+  mount()
+  click(labelled("Rangliste")[0])
+  const [entryState] = pushState.mock.lastCall!
+  for (let round = 0; round < 2; round += 1) {
+    pop({ key: "end" })
+    expect(allById("solo-finished-leaderboard")).toEqual([])
+    expect(text()).toContain("Levin, du hast")
+    pop(entryState)
+    expect(byId("solo-finished-leaderboard")).toBeDefined()
+    expect(text()).toContain("Nuria")
+  }
+})
+
+it("solo_finish: the leaderboard is open when the page starts on its entry", () => {
+  useSoloStore.setState({ submissionId: "run-1" })
+  mount()
+  click(labelled("Rangliste")[0])
+  const [state] = pushState.mock.lastCall!
+  // A reload, or a way back or forward from another page.
+  show(null)
+  Object.assign(window.history, { state })
+  mount()
+  expect(byId("solo-finished-leaderboard")).toBeDefined()
+  click(labelled("Zurück")[0])
+  expect(back).toHaveBeenCalledOnce()
+  pop(null)
+  expect(allById("solo-finished-leaderboard")).toEqual([])
+  expect(text()).toContain("Levin, du hast")
+
+  // A score that is sent again brings its leaderboard later.
+  show(null)
+  mount({ leaderboard: [] })
+  expect(text()).toContain("Levin, du hast")
+  mount()
+  expect(byId("solo-finished-leaderboard")).toBeDefined()
+  expect(pushState).toHaveBeenCalledOnce()
+})
+
+it("solo_finish: the entry of an earlier run does not open the leaderboard of this one", () => {
+  const earlier = { soloRanking: "run-1" }
+  useSoloStore.setState({ submissionId: "run-2" })
+  Object.assign(window.history, { state: earlier })
+  mount()
+  expect(text()).toContain("Levin, du hast")
+  click(labelled("Rangliste")[0])
+  expect(byId("solo-finished-leaderboard")).toBeDefined()
+  // It has an entry of its own, so «Zurück» leads to the end of the run.
+  expect(pushState).toHaveBeenCalledOnce()
+  pop(earlier)
   expect(text()).toContain("Levin, du hast")
 })
 

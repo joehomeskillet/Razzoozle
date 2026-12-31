@@ -25,6 +25,7 @@ import {
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { useEffect, useState } from "react"
+import { useLabelLock } from "../labels/useLabelLock"
 import { useLabelManager } from "../labels/useLabelManager"
 import Button from "@razzoozle/web/components/Button"
 
@@ -83,6 +84,10 @@ const ClassList = ({
 }: ClassListProps) => {
   const { t } = useTranslation()
   const { labels } = useLabelManager()
+  const labelLock = useLabelLock("class", classes)
+  const assignLabels = (classId: number, labelIds: number[]) => {
+    if (labelLock.start(classId)) onAssignLabels?.(classId, labelIds)
+  }
   const [expandedClassId, setExpandedClassId] = useState<number | null>(null)
   const [pendingLabelPickerId, setPendingLabelPickerId] = useState<number | null>(null)
   const rosterToLoad = classes.find((c) => c.id === expandedClassId && c.students === undefined)?.id
@@ -173,11 +178,12 @@ const ClassList = ({
                 <LabelChip
                   key={label.id}
                   label={label}
+                  busy={labelLock.busy}
                   onRemove={() => {
                     const updated = (classObj.labelIds ?? []).filter(
                       (id) => id !== label.id,
                     )
-                    onAssignLabels?.(classObj.id, updated)
+                    assignLabels(classObj.id, updated)
                   }}
                 />
               ))}
@@ -185,10 +191,11 @@ const ClassList = ({
               {labels.length > 0 && (
                 <Select.Root
                   value={pendingLabelPickerId === classObj.id ? "pending" : ""}
+                  disabled={labelLock.busy}
                   onValueChange={(val) => {
                     const labelId = Number(val)
                     const updated = [...(classObj.labelIds ?? []), labelId]
-                    onAssignLabels?.(classObj.id, updated)
+                    assignLabels(classObj.id, updated)
                     setPendingLabelPickerId(null)
                   }}
                 >
@@ -247,7 +254,7 @@ const ClassList = ({
                     <RowSelectionControl
                       checked={isSelected}
                       onChange={() => onToggleSelect(classObj.id)}
-                      ariaLabel={`Klasse auswählen: ${classObj.name}`}
+                      ariaLabel={t("manager:classes.selectRow", { name: classObj.name })}
                       data-testid={`class-select-${classObj.id}`}
                     />
                   )

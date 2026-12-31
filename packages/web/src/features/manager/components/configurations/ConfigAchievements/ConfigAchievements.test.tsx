@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest"
 
 import ConfigAchievements from "./ConfigAchievements"
 
+vi.mock("@tanstack/react-router", () => ({ useBlocker: () => ({ status: "idle" }) }))
+
 // Node-env SSR render (no jsdom — see vitest.config.ts). Same convention as
 // ConfigSelectQuizz.test.tsx: i18next mocked to return the raw key (or
 // `defaultValue` when given).

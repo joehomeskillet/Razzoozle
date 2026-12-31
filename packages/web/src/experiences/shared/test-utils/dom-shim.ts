@@ -53,6 +53,7 @@ export type DomDocument = {
 
 export type DomWindow = {
   document: DomDocument
+  history: { state: unknown }
   HTMLIFrameElement: new () => object
   addEventListener: (event: string, listener: () => void) => void
   removeEventListener: (event: string, listener: () => void) => void
@@ -65,6 +66,7 @@ export type DomWindow = {
 export function createDomDocument(): DomDocument {
   const win: DomWindow = {
     document: null as unknown as DomDocument,
+    history: { state: null },
     HTMLIFrameElement: class HTMLIFrameElement {
       readonly tagName = "IFRAME"
     },

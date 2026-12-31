@@ -4,6 +4,7 @@ import Button from "@razzoozle/web/components/Button"
 import Select from "@razzoozle/web/components/Select"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useId, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { useTranslation } from "react-i18next"
 import { addPair, editablePairs, MAX_OPTIONS, MAX_PAIRS, removePair, setDistractor, setMatch, sharesOptions, withoutOption } from "../../pairs"
 import { AddButton, EditorCard, FieldIssue, insertAt, RemoveButton, UndoNotice } from "./editorParts"
@@ -18,6 +19,7 @@ const QuestionEditorMatching = () => {
 
   const id = useId()
   const add = useRef<HTMLButtonElement>(null)
+  const editedMatch = useRef<number | null>(null)
   const [removed, setRemoved] = useState<Removed | null>(null)
   const items = editablePairs(currentQuestion.leftItems?.length ? currentQuestion.leftItems : addPair([]))
   const shared = sharesOptions(items)
@@ -120,10 +122,8 @@ const QuestionEditorMatching = () => {
           "data-issue-path": matchPath.join("."),
           "data-field-message": `${id}-match-${i}`,
         }
-        const changeMatch = (text: string) => {
-          setRemoved(null)
-          persist(setMatch(items, i, text))
-        }
+        const match = item.options[item.correctIndex] ?? ""
+        const finishMatch = () => setMatch(items, i, match, true)
         const full = item.options.length >= MAX_OPTIONS && (item.correctIndex < 0 ||
           shared && items.some((row, j) => j !== i && row.correctIndex === item.correctIndex))
         return (
@@ -142,19 +142,38 @@ const QuestionEditorMatching = () => {
               </div>
               <div className="min-w-0 flex-1">
                 {full ? (
-                  <Select {...attrs} value={item.correctIndex} onChange={e => changeMatch(item.options[Number(e.target.value)])}>
+                  <Select {...attrs} value={item.correctIndex} onChange={e => {
+                    setRemoved(null)
+                    persist(setMatch(items, i, item.options[Number(e.target.value)], true))
+                  }}>
                     <option value={-1} disabled>{t("quizz:matching.match")}</option>
                     {item.options.map((text, index) => <option key={index} value={index}>{mathToPlain(text)}</option>)}
                   </Select>
                 ) : (
                   <MathInput
                     {...attrs}
-                    text={item.options[item.correctIndex] ?? ""}
-                    onText={changeMatch}
+                    text={match}
+                    onText={text => {
+                      editedMatch.current = i
+                      setRemoved(null)
+                      persist(setMatch(items, i, text))
+                    }}
+                    onBlur={() => {
+                      if (editedMatch.current !== i) return
+                      editedMatch.current = null
+                      const next = finishMatch()
+                      if (next[i] !== item) persist(next)
+                    }}
                     onKeyDown={event => {
-                      if (event.key === "Enter" && i === items.length - 1 && add.current) {
+                      const addPairButton = event.key === "Enter" && i === items.length - 1 ? add.current : null
+                      const saving = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s"
+                      if ((addPairButton || saving) && editedMatch.current === i && finishMatch()[i] !== item) {
+                        // Commit before the add or save handler reads the editor state.
+                        flushSync(() => event.currentTarget.blur())
+                      }
+                      if (addPairButton) {
                         event.preventDefault()
-                        add.current.click()
+                        addPairButton.click()
                       }
                     }}
                   />

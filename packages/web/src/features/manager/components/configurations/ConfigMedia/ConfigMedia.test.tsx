@@ -38,7 +38,7 @@ it("shows visibility, dimensions and a labelled preview for a shared file", () =
 })
 
 it("names snapshot and design uses and groups hidden references without details", () => {
-  const usage = ["assignment", "design", "cover", "restricted", "restricted"].map((kind) => ({
+  const usage = (["assignment", "design", "cover", "restricted", "restricted"] as const).map((kind) => ({
     kind, quizId: "", quizTitle: kind === "restricted" ? "Private" : "Map", questionIndex: 0, questionLabel: "",
   }))
   const html = renderToStaticMarkup(<MediaInfoDialog open onOpenChange={() => {}} onLabelsChange={() => {}} item={{
@@ -51,6 +51,25 @@ it("names snapshot and design uses and groups hidden references without details"
   expect(html).toContain("quizz:cover.title")
   expect(html.split("manager:media.usage.restricted")).toHaveLength(2)
   expect(html).not.toContain("Private")
+})
+
+it("names template uses, with the question only for a question's medium, and survives an unknown kind", () => {
+  const render = (kind: string, questionLabel: string) => renderToStaticMarkup(
+    <MediaInfoDialog open onOpenChange={() => {}} onLabelsChange={() => {}} item={{
+      id: "map", filename: "map.webp", url: "/media/questions/map.webp",
+      // A newer server may name kinds this client does not know.
+      usage: [{ kind: kind as "template", quizId: "tpl", quizTitle: "Cities", questionIndex: 0, questionLabel }],
+      category: "questions", source: "upload", type: "image", size: 2048,
+      uploadedAt: "2026-01-01T00:00:00Z",
+    }} />,
+  )
+  const question = render("template", "Where?")
+  expect(question).toContain("manager:media.usage.template · Cities")
+  expect(question).toContain("manager:media.usage.questionLabel")
+  const cover = render("template", "")
+  expect(cover).toContain("manager:media.usage.template · Cities")
+  expect(cover).not.toContain("manager:media.usage.questionLabel")
+  expect(render("future", "Where?")).toContain("Cities")
 })
 
 // Mock react-dom createPortal to render children inline for SSR.

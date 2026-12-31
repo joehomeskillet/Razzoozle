@@ -21,6 +21,7 @@ import {
   registerEditorFixture,
   saveButton,
   shoot,
+  slider,
   slides,
   tablets,
   type AddFocusEntry,
@@ -55,6 +56,38 @@ const visibleText = (page: Page) => page.evaluate(() => [
   document.body.innerText,
   ...Array.from(document.querySelectorAll<HTMLInputElement>("input, textarea"), (field) => field.value),
 ].join("\n"))
+
+test("the estimate editor saves a decimal comma as a decimal number", async ({ page }) => {
+  await openFixture(page, laptop, "renderShell", {
+    subject: TITLE,
+    questions: [{ ...slider, max: 200, step: 0.5 }, four],
+  })
+  const correct = page.locator('input[name="correct"]')
+  await expect(correct).toHaveAttribute("inputmode", "decimal")
+  expect((await box(correct)).height).toBe(44)
+  await correct.fill("")
+  await correct.pressSequentially("12,")
+  await expect(correct).toHaveValue("12,")
+  await expect(correct).toHaveAttribute("aria-invalid", "true")
+  await correct.press("ControlOrMeta+s")
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { lastQuizUpdate: () => unknown }).lastQuizUpdate())).toBeUndefined()
+  await correct.pressSequentially("5")
+  await correct.press("ArrowUp")
+  await expect(correct).toHaveValue("13")
+  await correct.press("ArrowDown")
+  await expect(correct).toHaveValue("12,5")
+  await correct.press("ControlOrMeta+s")
+  await expect(page.getByRole("alertdialog")).toBeVisible()
+  const saved = await page.evaluate(() => (window as unknown as {
+    lastQuizUpdate: () => { questions: { correct?: number }[] }
+  }).lastQuizUpdate().questions[0])
+  expect(saved.correct).toBe(12.5)
+  await page.getByRole("alertdialog").getByRole("button", { name: "Weiter bearbeiten" }).click()
+  await slides(page).nth(1).click()
+  await slides(page).first().click()
+  await expect(correct).toHaveValue("12,5")
+})
 
 test("fraction_without_latex", async ({ page }) => {
   await openFixture(page, laptop, "renderShell", { subject: TITLE, questions: [{ ...four, question: "" }] })

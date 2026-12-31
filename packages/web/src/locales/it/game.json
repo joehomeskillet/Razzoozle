@@ -291,6 +291,8 @@
     "noAnswers": "Nessuna risposta",
     "andMore_one": "e {{count}} altra risposta",
     "andMore_other": "e {{count}} altre risposte",
+    "andMoreWords_one": "e {{count}} altra parola",
+    "andMoreWords_other": "e {{count}} altre parole",
     "partCorrect": "giusto",
     "partWrong": "sbagliato"
   },
@@ -344,7 +346,6 @@
     "denied": "Ora non puoi vedere le risposte. Puoi comunque giocare da solo.",
     "checkAgain": "Controlla di nuovo",
     "badge": "Studio",
-    "progress": "Domanda {{n}} di {{total}}",
     "correctAnswer": "Risposta corretta",
     "prev": "Precedente",
     "next": "Successiva",
@@ -371,6 +372,7 @@
     "noIdea": "Nessuna idea inviata",
     "inputPlaceholder": "La tua idea",
     "emptyState": "Nessuna idea inviata ancora. Sii il primo!",
+    "upvoteAria_one": "Sostieni l’idea «{{text}}» ({{count}} voto)",
     "upvoteAria": "Sostieni l’idea «{{text}}» ({{count}} voti)"
   },
   "flowerBattlePlayerStatus": {
@@ -394,11 +396,11 @@
       "options": {
         "fertilizer": {
           "name": "Fertilizzante",
-          "effect": "Fa crescere più in fretta il tuo fiore"
+          "effect": "Subito 2 livelli in più"
         },
         "sunbeam": {
           "name": "Raggio di sole",
-          "effect": "Dà una spinta di crescita immediata"
+          "effect": "Alla prossima crescita: +1 livello"
         },
         "umbrella_shield": {
           "name": "Scudo ombrello",
@@ -442,7 +444,8 @@
       "tie": "Pareggio: {{teams}}"
     },
     "eventBubble": {
-      "teamAction": "Squadra {{teamName}}: {{powerupName}}"
+      "teamAction": "Squadra {{teamName}}: {{powerupName}}",
+      "teamAttack": "Squadra {{teamName}}: {{powerupName}} contro {{targetTeamName}}"
     }
   },
   "flowerPowerupEffects": {
@@ -509,9 +512,9 @@
     "thanks": "Grazie per averci detto quanto eri sicuro!",
     "noAnswer": "Nessun livello di sicurezza indicato",
     "prompt": "Quanto sei sicuro?",
-    "high": "100% sicuro",
-    "medium": "Incerto",
-    "low": "A caso"
+    "high": "Con certezza",
+    "medium": "Così così",
+    "low": "Ho dubbi"
   },
   "microLesson": {
     "done": "Nota di studio letta",
@@ -553,6 +556,7 @@
     "confirmLogoutHint": "Le risposte confermate sono state salvate. Puoi continuare più tardi.",
     "keepPlaying": "Continua a rispondere",
     "retrySending": "Invia di nuovo",
+    "result_one": "{{count}} su {{total}} corretta · {{percent}}%",
     "result": "{{count}} su {{total}} corrette · {{percent}}%",
     "remainingAttempt": "Rimane {{count}} tentativo",
     "remainingAttempts": "Rimangono {{count}} tentativi",
@@ -579,6 +583,7 @@
   },
   "phone": {
     "study": {
+      "head": "Studio, domanda {{current}} di {{total}}",
       "done": "Fine",
       "noVerdict": "Qui non ci sono risposte giuste o sbagliate."
     },
@@ -738,8 +743,8 @@
       "powerup": {
         "title": "Di cosa avete bisogno?",
         "picked": "Scelto: {{name}}",
-        "fertilizer": "Il vostro fiore cresce più in fretta",
-        "sunbeam": "Il vostro fiore cresce subito",
+        "fertilizer": "Subito 2 livelli in più",
+        "sunbeam": "Alla prossima crescita: +1 livello",
         "umbrella_shield": "Vi protegge dal prossimo attacco",
         "acid_rain": "Rallenta un’altra squadra",
         "locust_swarm": "Una squadra non cresce per un turno",
@@ -762,11 +767,11 @@
         "title": "Quanto siete sicuri?",
         "high": {
           "name": "Sicuri",
-          "note": "Se indovinate salite molto. Se sbagliate scendete molto."
+          "note": "Se indovinate salite molto. Se sbagliate scendete della metà."
         },
         "medium": {
           "name": "Abbastanza",
-          "note": "Se indovinate salite. Se sbagliate scendete di altrettanto."
+          "note": "Se indovinate salite. Se sbagliate scendete della metà."
         },
         "low": {
           "name": "Incerto",
@@ -922,6 +927,7 @@
       "end": "Termina",
       "sendAgain": "Invia di nuovo",
       "replay": "Gioca di nuovo",
+      "restart": "Ricomincia",
       "youGot": "Hai",
       "thanks": "Grazie per aver",
       "right": "Risposte giuste: {{correct}} su {{total}}",

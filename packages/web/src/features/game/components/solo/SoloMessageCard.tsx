@@ -39,7 +39,7 @@ const SoloMessageCard = ({
               {actions.filter((action) => action !== false).map((action, index) => index === 0 ? (
                 <Button key={index} ref={primary} type="button" variant="stage" {...action} className="phone-button border-0 text-ink" />
               ) : (
-                <Button key={index} type="button" variant="ghost" {...action} className="text-primary-contrast-text underline underline-offset-4 active:bg-transparent" />
+                <Button key={index} type="button" variant="ghost" {...action} className="text-primary-contrast-text underline underline-offset-4 hover:bg-transparent active:bg-transparent" />
               ))}
             </div>
           </>

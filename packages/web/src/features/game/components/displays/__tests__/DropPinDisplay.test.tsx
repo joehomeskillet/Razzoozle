@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
+import { cleanup, find, findAll, perform, render, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { DropPinDisplay } from "../DropPinDisplay"
 
 // Mock translations and animation hooks
@@ -62,6 +63,19 @@ describe("DropPinDisplay", () => {
     const html = renderToStaticMarkup(<DropPinDisplay correctAnswer="2 zone(s)" />)
     expect(html).not.toContain("zone(s)")
     expect(html).toContain("quizz:preview.zoneCount")
+  })
+
+  it("replaces the hint when a restored stage result has a broken legacy map", () => {
+    setupDom()
+    try {
+      const url = "/missing-map.png"
+      render(<DropPinDisplay stage media={{ url }} correctAnswer="2 zone(s)" />)
+      perform(() => find(p => p.src === url).onError?.())
+      expect(findAll(p => p.role === "alert").map(p => p.children)).toEqual(["game:dropPin.imageFailed"])
+      expect(findAll(p => p.src === url || p.children === "Correct Location")).toHaveLength(0)
+    } finally {
+      cleanup()
+    }
   })
 
   it("renders with hotspot index only", () => {

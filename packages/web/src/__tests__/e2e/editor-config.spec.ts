@@ -174,7 +174,7 @@ for (const viewport of phones) {
 
 test("the wheel scrolls and leaves numbers as they are", async ({ page }) => {
   await openFixture(page, ed3Laptop, "renderShell", { subject: TITLE, questions: [{ ...slider, step: 1 }] })
-  const fields = page.locator("input[type=number]")
+  const fields = page.getByRole("spinbutton")
   await expect(fields).toHaveCount(6)
   for (const field of await fields.all()) {
     const before = await field.inputValue()
@@ -467,6 +467,50 @@ const wrongStepCase: FieldCase = {
   field: (page) => page.getByLabel("Schrittweite", { exact: true }),
   fix: (page) => page.getByLabel("Schrittweite", { exact: true }).fill("5"),
 }
+
+for (const [step, expected] of [[1, 0.01], [0.1, 0.1]]) {
+  test(`saves an AI suggestion on a smaller scale with step ${step}`, async ({ page }) => {
+    const ai = deManager.ai.generate
+    const aiQuestion = { ...ed3Slider, question: "Wie lang ist ein Fuss?", min: 0, max: 0.5, correct: 0.3, step: undefined }
+    await openFixture(page, ed3Laptop, "renderShell", {
+      subject: TITLE, questions: [{ ...ed3Slider, step }], textAiConfigured: true, aiQuestion,
+    })
+    await page.getByRole("button", { name: ai.title }).click()
+    const dialog = page.getByRole("dialog", { name: ai.title })
+    await dialog.getByLabel(ai.topic).fill("Längen")
+    await dialog.getByRole("button", { name: ai.requestQuestion }).click()
+    await dialog.getByRole("button", { name: ai.preview.replaceQuestion }).click()
+    await page.keyboard.press("Control+s")
+
+    await expect.poll(() => page.evaluate(() =>
+      (window as unknown as { lastQuizUpdate: () => { questions: unknown[] } | undefined }).lastQuizUpdate()?.questions,
+    )).toMatchObject([{ min: 0, max: 0.5, correct: 0.3, step: expected }])
+  })
+}
+
+test("typesets formulas in the AI suggestion before applying it", async ({ page }) => {
+  const ai = deManager.ai.generate
+  const aiQuestion = {
+    ...choice,
+    question: "Welcher Bruch entspricht \\(\\frac{2}{4}\\)?",
+    answers: ["\\(\\frac{1}{2}\\)", "1"],
+    explanation: "Kürze mit \\(\\frac{2}{2}\\).",
+  }
+  await openFixture(page, ed3Laptop, "renderShell", {
+    subject: TITLE, questions: [choice], textAiConfigured: true, aiQuestion,
+  })
+  await page.getByRole("button", { name: ai.title }).click()
+  const dialog = page.getByRole("dialog", { name: ai.title })
+  await dialog.getByLabel(ai.topic).fill("Brüche")
+  await dialog.getByRole("button", { name: ai.requestQuestion }).click()
+
+  for (const name of ["2/4", "1/2", "2/2"]) {
+    await expect(dialog.getByRole("math", { name, exact: true }).locator(".mfrac")).toBeVisible()
+  }
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("textbox", { name: deQuizz.canvas.questionText })).toHaveValue(choice.question)
+})
 
 for (const viewport of tablets) {
   const size = `${viewport.width}x${viewport.height}`

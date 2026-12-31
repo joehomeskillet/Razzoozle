@@ -1,3 +1,4 @@
+import examples from "@razzoozle/common/contracts/assignment-examples.json"
 import type { ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, it, vi } from "vitest"
@@ -13,10 +14,11 @@ const PracticePage = Route.options.component!
 
 const quizId = "quiz-a"
 const quizPath = `/api/quizz/${quizId}`
+const navigate = vi.hoisted(() => vi.fn())
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
   useParams: () => ({ id: quizId }),
 }))
 
@@ -117,6 +119,31 @@ it("loads practice again after an error", async () => {
   }
 })
 
+it("offers a new start when a question was deleted meanwhile", async () => {
+  const { root, container, storage } = setup()
+  const { status, body } = examples.checkAnswer.errors.find(({ code }) => code === "invalid_question_index")!
+  const question = { question: "Q", type: "choice", answers: ["A", "B"], time: 20, cooldown: 3 }
+  const quiz = () => Response.json({ subject: "Quiz", questions: [question] })
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(quiz())
+    .mockResolvedValueOnce(new Response(body, { status }))
+    .mockResolvedValueOnce(quiz()))
+  try {
+    await flushAct(() => root.render(<PracticePage />))
+    await flushAct(() => useSoloStore.getState().startGame())
+    await flushAct(async () => void await useSoloStore.getState().submitAnswer(quizId, { answerId: 0 }))
+    expect(findElement(container, el => el.getAttribute("role") === "alert")).toHaveProperty("textContent", "errors:game.quizChanged")
+    const restart = findElement(container, el => el.tagName === "BUTTON" && !!findElement(el, node => buttonProps(node)?.children === "game:phone.solo.restart"))
+    expect(restart).toBeDefined()
+    await flushAct(() => buttonProps(restart!)!.onClick())
+    expect(useSoloStore.getState()).toMatchObject({ phase: "name", mode: "practice", error: null, answers: [] })
+    expect([...storage.keys()]).toEqual([])
+  } finally {
+    await flushAct(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
 it("continues the run after leaving the practice page", async () => {
   const { root, container } = setup()
   vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/solo")
@@ -135,6 +162,34 @@ it("continues the run after leaving the practice page", async () => {
     second = createRoot(container as unknown as HTMLElement)
     await flushAct(() => second!.render(<PracticePage />))
     expect(useSoloStore.getState()).toMatchObject({ phase: "result", currentIndex: 0, totalPoints: 40, playerName: "Alex" })
+  } finally {
+    await flushAct(() => second?.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it("starts anew after the child has ended the practice", async () => {
+  const { storage, root, container } = setup()
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/solo")
+    ? Response.json({ subject: "Quiz", questions: ["Q1", "Q2"].map(question => ({ question, type: "choice", answers: ["A", "B"], time: 20, cooldown: 3 })) })
+    : Response.json({ correct: true, points: 40 })))
+  let second: ReturnType<typeof createRoot> | undefined
+  try {
+    await flushAct(() => root.render(<PracticePage />))
+    await flushAct(() => {
+      useSoloStore.getState().setPlayerName("Alex")
+      useSoloStore.getState().startGame()
+    })
+    await flushAct(async () => void await useSoloStore.getState().submitAnswer(quizId, { answerId: 0 }))
+    expect(storage.has(`razzoozle_solo_progress:practice:${quizId}`)).toBe(true)
+    const end = findElement(container, el => buttonProps(el)?.children === "game:phone.solo.end")
+    await flushAct(() => buttonProps(end!)!.onClick())
+    expect(navigate).toHaveBeenCalledWith({ to: "/" })
+    expect(storage.has(`razzoozle_solo_progress:practice:${quizId}`)).toBe(false)
+    await flushAct(() => root.unmount())
+    second = createRoot(container as unknown as HTMLElement)
+    await flushAct(() => second!.render(<PracticePage />))
+    expect(useSoloStore.getState()).toMatchObject({ phase: "name", currentIndex: 0, answers: [], playerName: "" })
   } finally {
     await flushAct(() => second?.unmount())
     vi.unstubAllGlobals()
@@ -180,7 +235,7 @@ it("labels practice scenes, finishes once per run, saves progress, and can repla
       }),
     }),
   ]
-  const progressKey = "razzoozle_solo_progress:practice"
+  const progressKey = `razzoozle_solo_progress:practice:${quizId}`
 
   try {
     await flushAct(() => root.render(<PracticePage />))

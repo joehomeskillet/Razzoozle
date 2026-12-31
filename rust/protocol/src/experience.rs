@@ -668,7 +668,7 @@ pub struct PowerupTargetCandidate {
     pub team_id: String,
     // Umbrella shield active — still a legal target. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
     pub shielded: bool,
-    // False when the anti-repeat rule blocks this team. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
+    // False when the anti-repeat rule or an active negative effect blocks this team. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
     pub selectable: bool,
 }
 

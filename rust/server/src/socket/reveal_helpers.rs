@@ -24,11 +24,28 @@ use tracing::info;
 const AUTO_RESULT_MS: i32 = 6000;
 
 /// Count normalized contributions while keeping the most frequent spelling.
+/// A bucket matching a solution uses the authored spelling instead.
 fn public_text_responses(engine: &razzoozle_engine::state::GameState) -> HashMap<String, i32> {
     #[derive(Default)]
     struct Bucket<'a> {
         total: i32,
         spellings: HashMap<&'a str, (i32, std::cmp::Reverse<usize>)>,
+    }
+
+    let question = engine.current_question();
+    let solutions = match question.r#type.as_ref() {
+        Some(QuestionType::TypeAnswer) => question.accepted_answers.clone().unwrap_or_default(),
+        Some(QuestionType::SentenceBuilder) => {
+            format_correct_answer(question).into_iter().collect()
+        }
+        _ => Vec::new(),
+    };
+    // Cached displays still compare row labels with the authored solutions.
+    let mut solution_spellings = HashMap::new();
+    for solution in solutions {
+        solution_spellings
+            .entry(normalize_text(&solution))
+            .or_insert(solution);
     }
 
     let mut buckets: HashMap<String, Bucket<'_>> = HashMap::new();
@@ -64,8 +81,11 @@ fn public_text_responses(engine: &razzoozle_engine::state::GameState) -> HashMap
     }
 
     buckets
-        .into_values()
-        .filter_map(|bucket| {
+        .into_iter()
+        .filter_map(|(key, bucket)| {
+            if let Some(solution) = solution_spellings.remove(&key) {
+                return Some((solution, bucket.total));
+            }
             let (label, _) = bucket
                 .spellings
                 .into_iter()
@@ -1746,23 +1766,29 @@ mod tests {
     #[test]
     fn text_reveal_keeps_answers_from_snapshots_without_submission_order() {
         let mut game = game_with_quiz(
-            r#"{"subject":"S","questions":[{"question":"Welche Stadt?","type":"type-answer","acceptedAnswers":["Zürich"],"cooldown":5,"time":20}]}"#,
+            r#"{"subject":"S","questions":[{"question":"Quelle boisson ?","type":"type-answer","acceptedAnswers":["l'eau"],"cooldown":5,"time":20}]}"#,
         );
+        game.add_player("other-socket".into(), "client-2".into(), "Bob".into(), None)
+            .unwrap();
         game.engine.start().unwrap();
         game.engine.show_question(0).unwrap();
         game.engine.open_answers().unwrap();
-        game.engine
-            .record_answer("client-1", None, None, Some("Zürich".into()))
-            .unwrap();
+        for (client_id, answer) in [("client-1", "l’eau"), ("client-2", "l'eau")] {
+            game.engine
+                .record_answer(client_id, None, None, Some(answer.into()))
+                .unwrap();
+        }
+        let mut snapshot = crate::state::snapshot::game_to_snapshot(&game);
+        snapshot.as_object_mut().unwrap().remove("answerOrder");
+        let mut game = crate::state::snapshot::game_from_snapshot(&snapshot).unwrap();
         game.engine.reveal(ScoringMode::Speed).unwrap();
-        game.engine.answer_order.clear();
 
         let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
             panic!("expected ShowResponses");
         };
         assert_eq!(
             data.text_responses.unwrap(),
-            HashMap::from([("Zürich".into(), 1)])
+            HashMap::from([("l'eau".into(), 2)])
         );
     }
 
@@ -1791,13 +1817,13 @@ mod tests {
         game.engine.show_question(0).unwrap();
         game.engine.open_answers().unwrap();
         game.engine
-            .record_answer("client-1", None, None, Some("apfel".to_string()))
+            .record_answer("client-1", None, None, Some("apfel-birnen".to_string()))
             .unwrap();
         game.engine
-            .record_answer("client-2", None, None, Some("Äpfel".to_string()))
+            .record_answer("client-2", None, None, Some("Äpfel–Birnen".to_string()))
             .unwrap();
         game.engine
-            .record_answer("client-3", None, None, Some("Äpfel".to_string()))
+            .record_answer("client-3", None, None, Some("Äpfel–Birnen".to_string()))
             .unwrap();
         game.engine.reveal(ScoringMode::Speed).unwrap();
 
@@ -1809,7 +1835,7 @@ mod tests {
             .text_responses
             .expect("word-cloud must collect text_responses");
         assert_eq!(
-            text_responses.get("Äpfel"),
+            text_responses.get("Äpfel–Birnen"),
             Some(&3),
             "the most common spelling wins"
         );
@@ -1832,12 +1858,14 @@ mod tests {
         game.engine.start().unwrap();
         game.engine.show_question(0).unwrap();
         game.engine.open_answers().unwrap();
-        game.engine
-            .record_answer("client-1", None, None, Some("Kürbissuppe".to_string()))
-            .unwrap();
-        game.engine
-            .record_answer("client-2", None, None, Some("kurbissuppe".to_string()))
-            .unwrap();
+        for (client_id, answer) in [
+            ("client-1", "Kürbissuppe mit\u{00a0}Öl"),
+            ("client-2", "kurbissuppe mit öl"),
+        ] {
+            game.engine
+                .record_answer(client_id, None, None, Some(answer.into()))
+                .unwrap();
+        }
         game.engine.reveal(ScoringMode::Speed).unwrap();
 
         let status = build_manager_show_responses(&game);
@@ -1848,7 +1876,7 @@ mod tests {
             .text_responses
             .expect("brainstorm must collect text_responses");
         assert_eq!(
-            text_responses.get("Kürbissuppe"),
+            text_responses.get("Kürbissuppe mit\u{00a0}Öl"),
             Some(&2),
             "first spelling wins on equal counts"
         );

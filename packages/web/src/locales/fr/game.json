@@ -291,6 +291,8 @@
     "noAnswers": "Aucune réponse",
     "andMore_one": "et {{count}} autre réponse",
     "andMore_other": "et {{count}} autres réponses",
+    "andMoreWords_one": "et {{count}} autre mot",
+    "andMoreWords_other": "et {{count}} autres mots",
     "partCorrect": "juste",
     "partWrong": "faux"
   },
@@ -344,7 +346,6 @@
     "denied": "Tu ne peux pas voir les réponses pour le moment. Tu peux jouer en solo.",
     "checkAgain": "Vérifier à nouveau",
     "badge": "Étude",
-    "progress": "Question {{n}} sur {{total}}",
     "correctAnswer": "Bonne réponse",
     "prev": "Précédent",
     "next": "Suivant",
@@ -371,6 +372,7 @@
     "noIdea": "Aucune idée envoyée",
     "inputPlaceholder": "Ton idée",
     "emptyState": "Aucune idée soumise pour le moment. Sois le premier !",
+    "upvoteAria_one": "Soutenir l’idée « {{text}} » ({{count}} vote)",
     "upvoteAria": "Soutenir l’idée « {{text}} » ({{count}} votes)"
   },
   "flowerBattlePlayerStatus": {
@@ -394,11 +396,11 @@
       "options": {
         "fertilizer": {
           "name": "Engrais",
-          "effect": "Fait pousser ta fleur plus vite"
+          "effect": "Pousse de 2 crans d’un coup"
         },
         "sunbeam": {
           "name": "Rayon de soleil",
-          "effect": "Donne un coup de pouce de croissance immédiat"
+          "effect": "Prochaine pousse : +1 cran"
         },
         "umbrella_shield": {
           "name": "Bouclier parapluie",
@@ -442,7 +444,8 @@
       "tie": "Égalité : {{teams}}"
     },
     "eventBubble": {
-      "teamAction": "Équipe {{teamName}} : {{powerupName}}"
+      "teamAction": "Équipe {{teamName}} : {{powerupName}}",
+      "teamAttack": "Équipe {{teamName}} : {{powerupName}} contre {{targetTeamName}}"
     }
   },
   "flowerPowerupEffects": {
@@ -509,9 +512,9 @@
     "thanks": "Merci d’avoir indiqué ton niveau de confiance !",
     "noAnswer": "Aucun niveau de confiance indiqué",
     "prompt": "À quel point es-tu sûr(e) ?",
-    "high": "100 % sûr",
-    "medium": "Incertain",
-    "low": "Au hasard"
+    "high": "Sans hésiter",
+    "medium": "Plus ou moins",
+    "low": "J’hésite"
   },
   "microLesson": {
     "done": "Fiche mémo lue",
@@ -553,6 +556,7 @@
     "confirmLogoutHint": "Les réponses confirmées sont enregistrées. Tu pourras continuer plus tard.",
     "keepPlaying": "Continuer à répondre",
     "retrySending": "Renvoyer",
+    "result_one": "{{count}} sur {{total}} correcte · {{percent}} %",
     "result": "{{count}} sur {{total}} correctes · {{percent}} %",
     "remainingAttempt": "Il reste {{count}} tentative",
     "remainingAttempts": "Il reste {{count}} tentatives",
@@ -579,6 +583,7 @@
   },
   "phone": {
     "study": {
+      "head": "Étude, question {{current}} sur {{total}}",
       "done": "Terminer",
       "noVerdict": "Il n’y a pas de bonne ou de mauvaise réponse ici."
     },
@@ -738,8 +743,8 @@
       "powerup": {
         "title": "De quoi avez-vous besoin ?",
         "picked": "Choisi : {{name}}",
-        "fertilizer": "Votre fleur pousse plus vite",
-        "sunbeam": "Votre fleur pousse tout de suite",
+        "fertilizer": "Pousse de 2 crans d’un coup",
+        "sunbeam": "Prochaine pousse : +1 cran",
         "umbrella_shield": "Vous protège de la prochaine attaque",
         "acid_rain": "Ralentit une autre équipe",
         "locust_swarm": "Une équipe ne pousse pas pendant un tour",
@@ -762,11 +767,11 @@
         "title": "Vous en êtes sûrs ?",
         "high": {
           "name": "Sûrs",
-          "note": "Bonne réponse, vous montez haut. Sinon, vous descendez bas."
+          "note": "Bonne réponse, vous montez haut. Sinon, vous descendez de moitié."
         },
         "medium": {
           "name": "Assez sûrs",
-          "note": "Vous montez si c’est juste. Sinon, vous descendez d’autant."
+          "note": "Vous montez si c’est juste. Sinon, vous descendez de moitié."
         },
         "low": {
           "name": "Pas sûrs",
@@ -922,6 +927,7 @@
       "end": "Terminer",
       "sendAgain": "Renvoyer",
       "replay": "Rejouer",
+      "restart": "Recommencer",
       "youGot": "Tu as",
       "thanks": "Merci d’avoir",
       "right": "Bonnes réponses : {{correct}} sur {{total}}",

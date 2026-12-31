@@ -14,6 +14,10 @@ const served = vi.hoisted(() => [
   { id: "streak_3", tier: "silver", enabled: true, name: null, description: null, threshold: 4, bonus: 0 },
 ])
 
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<object>()),
+  useBlocker: () => ({ status: "idle" }),
+}))
 vi.mock("react-i18next", async () =>
   (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock,
 )

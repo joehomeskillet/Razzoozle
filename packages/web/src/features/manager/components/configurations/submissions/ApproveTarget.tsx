@@ -5,6 +5,7 @@ import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import SearchField from "@razzoozle/web/features/manager/components/console/SearchField"
 import { fieldLabel } from "@razzoozle/web/features/manager/components/console/formStyles"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { wordMatcher } from "@razzoozle/web/utils/searchWords"
 import clsx from "clsx"
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { useTranslation } from "react-i18next"
@@ -57,11 +58,11 @@ export function ApproveTarget({ value, onChange, onOpenChange, inline, variant }
   const label = t("manager:submissions.editor.target")
   const catalogLabel = t("manager:submissions.editor.catalog")
   const destinationLabel = variant ? undefined : getTargetName(value, quizzes, catalogLabel)
-  const needle = query.trim().toLocaleLowerCase()
-  const recent = needle ? [] : recentQuizIds.flatMap((recentId) =>
+  const matcher = wordMatcher(query)
+  const recent = matcher ? [] : recentQuizIds.flatMap((recentId) =>
     quizzes.filter((quiz) => quiz.id === recentId),
   )
-  const matches = quizzes.filter((quiz) => quiz.subject.toLocaleLowerCase().includes(needle))
+  const matches = matcher ? quizzes.filter((quiz) => matcher(quiz.subject)) : quizzes
 
   const changeOpen = (next: boolean) => {
     setOpen(next)

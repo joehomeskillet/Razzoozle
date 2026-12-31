@@ -246,6 +246,28 @@ it("waits for fresh study permission before revealing the next solution", async 
   expect(readText(container)).toContain("Second?")
 })
 
+it.each(["Next", "Try again"])("n306: reports a failed Next and reaches its destination with %s", async (again) => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  const quiz = { subject: "Demo", questions: [{ question: "First?" }, { question: "Second?" }] }
+  fetchMock.mockResolvedValueOnce(Response.json(quiz)).mockRejectedValueOnce(new Error("offline"))
+  await flushAct(() => root.render(<StudyPage />))
+  await flushAct(() => reactClick(button(game.study.next)!))
+  const alert = () => findElement(container, (el) => el.getAttribute("role") === "alert")
+  expect(readText(alert()!)).toContain(errors.game.networkError)
+  expect(readText(container)).toContain("First?")
+
+  // The check behind the page stays silent and takes nobody further.
+  fetchMock.mockResolvedValueOnce(Response.json(quiz))
+  await flushAct(() => { vi.advanceTimersByTime(5_000) })
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  expect(readText(container)).toContain("First?")
+
+  fetchMock.mockResolvedValueOnce(Response.json(quiz))
+  await flushAct(() => reactClick(button(again === "Next" ? game.study.next : common.offlinePage.retry)!))
+  expect(readText(container)).toContain("Second?")
+  expect(alert()).toBeUndefined()
+})
+
 it("scrolls the new study question to the top and keeps focus on Next", async () => {
   const quiz = { subject: "Demo", questions: [{ question: "First?" }, { question: "Second?" }] }
   fetchMock.mockImplementation(async () => Response.json(quiz))
@@ -286,6 +308,16 @@ it.each([
   if (labels.length === 2) expect(text.indexOf(labels[0])).toBeLessThan(text.indexOf(labels[1]))
   if (question.type === "wortarten") expect(text).not.toContain("Der")
   expect(readText(container)).not.toContain("Keine Erklärung")
+})
+
+it.each([
+  ["exact", "9 m"],
+  ["rough", "10 m"],
+])("shows the value an %s estimate asks for", async (precision, label) => {
+  // The slider ends at 9: steps of 3 from 0.
+  const solution = await study({ type: "slider", min: 0, max: 10, step: 3, precision, correct: 10, unit: "m" })
+  ok(solution)
+  expect(readText(solution)).toContain(label)
 })
 
 const visibleText = () => readText(container).replace(/\s+/g, " ")
@@ -362,8 +394,7 @@ it("study_board_per_type shows the question, its coloured solution and an option
   ok(board)
   const above = findElement(board, (el) => el.getAttribute("class") === "phone-board-above")!
   const below = findElement(board, (el) => el.getAttribute("class") === "phone-board-below")!
-  expect(readText(above)).toContain("Study")
-  expect(readText(above)).toContain("Question 1 of 1")
+  expect(readText(above)).toContain("Study, question 1 of 1")
   expect(readText(above)).toContain("What is the capital of Switzerland?")
   expect(readText(above)).toContain("The correct answer is")
   expect(correct).toBe(findElement(below, (el) => el.getAttribute("data-testid") === "study-correct"))

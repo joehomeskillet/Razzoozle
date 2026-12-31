@@ -52,10 +52,13 @@ export function readGaps(state: FieldState, slots: ReadonlyMap<string, Slot>) {
 
   const solutions = new Set([...choices.values()].map(solution).filter(Boolean))
   // A renamed solution keeps its new wording where it is a wrong choice of another gap.
-  const renamed = new Map<string, string>()
+  const renamed = new Map<string, string[]>()
   for (const [id, slot] of choices) {
     const previous = solution(slots.get(id))
-    if (previous && solution(slot) && !solutions.has(previous)) renamed.set(previous, solution(slot))
+    const current = solution(slot)
+    if (previous && current && !solutions.has(previous)) {
+      renamed.set(previous, [current, ...(renamed.get(previous) ?? [])])
+    }
   }
 
   for (const [id, slot] of choices) {
@@ -65,11 +68,13 @@ export function readGaps(state: FieldState, slots: ReadonlyMap<string, Slot>) {
     for (let index = slot.options.length - 1; index >= 0; index--) {
       const value = slot.options[index].trim()
       if (index === slot.correctIndex) continue
-      const wording = renamed.get(value)
+      const options = next.options
+      const successors = renamed.get(value)
+      const wording = successors?.find(word => !options.some(text => text.trim() === word))
       const becameCorrect = value !== "" && value === correct && correct !== previous
-      if (wording && !next.options.some(text => text.trim() === wording)) {
-        next = { ...next, options: next.options.map((text, i) => i === index ? wording : text) }
-      } else if (wording || becameCorrect) {
+      if (wording) {
+        next = { ...next, options: options.map((text, i) => i === index ? wording : text) }
+      } else if (successors || becameCorrect) {
         next = withoutOption(next, index)
       }
     }

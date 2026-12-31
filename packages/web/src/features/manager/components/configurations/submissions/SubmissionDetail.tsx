@@ -10,11 +10,12 @@ interface Props {
   row?: ReviewRow
   count: number
   selectionSummary?: string
+  previewError?: ReactNode
   actions: ReactNode
   region: Ref<HTMLElement>
 }
 
-export function SubmissionDetail({ row, count, selectionSummary, actions, region }: Props) {
+export function SubmissionDetail({ row, count, selectionSummary, previewError, actions, region }: Props) {
   const { t, i18n } = useTranslation()
   const record = row?.record
   const title = count ? t("manager:bulk.selected", { count }) : row ? reviewTitle(row) : ""
@@ -52,7 +53,7 @@ export function SubmissionDetail({ row, count, selectionSummary, actions, region
         facts={facts}
         extraActions={actions && <div className="w-full" data-testid="submission-actions">{actions}</div>}>
         {row && !count && (record ? <SubmissionQuestionView question={record.question} showQuestion={record.question.question !== question} />
-          : <p role="status" className="text-ink-subtle">{t("manager:submissions.previewLabels.loading")}</p>)}
+          : previewError ?? <p role="status" className="text-ink-subtle">{t("manager:submissions.previewLabels.loading")}</p>)}
       </WorkspaceDetail>
     </section>
   )

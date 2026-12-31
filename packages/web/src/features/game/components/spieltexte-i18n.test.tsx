@@ -98,6 +98,12 @@ describe("Spieltexte aus den Locale-Dateien", () => {
     }
   })
 
+  // Gespeichert wird nur die Stufe: Handy, Beamer und Auswertung müssen sie gleich nennen.
+  it.each(["de", "en", "es", "fr", "it", "zh"] as const)("nennt die Stufen der Einschätzung überall gleich (%s)", (lng) => {
+    const { high, medium, low } = catalogs[lng].phone.question.confidence
+    expect(catalogs[lng].confidence).toMatchObject({ high, medium, low })
+  })
+
   it("zeigt kindgerechte Ergebnis-, Umfrage- und Lektionstexte in allen sechs Sprachen", async () => {
     for (const lng of ["de", "en", "es", "fr", "it", "zh"] as const) {
       expect(catalogs[lng].pollNoVote).toBeTruthy()

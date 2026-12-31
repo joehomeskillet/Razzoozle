@@ -178,11 +178,31 @@ async fn r92a_timer_changes_score_every_answer_at_reveal_even_after_restore() {
     use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
     use razzoozle_protocol::status::ScoringMode;
 
-    for (mode, changes, elapsed, points) in [
-        (ScoringMode::Accuracy, [15, -5], 12_000, [1100, 1000]),
-        (ScoringMode::Speed, [15, -5], 12_000, [1000, 400]),
-        (ScoringMode::Speed, [15, -5], 20_000, [1000, 0]),
-        (ScoringMode::Speed, [-6, 1], 4_000, [900, 600]),
+    for (mode, [first_shift, second_shift, final_shift], elapsed, points, legacy_points) in [
+        (
+            ScoringMode::Accuracy,
+            [15, -5, 0],
+            12_000,
+            [1100, 1000],
+            None,
+        ),
+        (ScoringMode::Speed, [15, -5, 0], 12_000, [1000, 400], None),
+        (ScoringMode::Speed, [15, -5, 0], 20_000, [1000, 0], None),
+        (ScoringMode::Speed, [-6, 1, 0], 4_000, [900, 600], None),
+        (
+            ScoringMode::Accuracy,
+            [10, 0, -10],
+            15_500,
+            [1100, 1000],
+            Some([1100, 1000]),
+        ),
+        (
+            ScoringMode::Speed,
+            [10, 0, -10],
+            15_500,
+            [1000, 225],
+            Some([975, 31]),
+        ),
     ] {
         let (_, id, game_ref) = registered_game().await;
         let snapshot = {
@@ -211,13 +231,13 @@ async fn r92a_timer_changes_score_every_answer_at_reveal_even_after_restore() {
             game.engine
                 .record_answer("Ada", Some(1), None, None)
                 .unwrap();
-            for delta in changes {
-                game.shift_deadline(delta);
-            }
+            game.shift_deadline(first_shift);
+            game.shift_deadline(second_shift);
             game.engine.set_clock_ms(start + elapsed);
             game.engine
                 .record_answer("Ben", Some(1), None, None)
                 .unwrap();
+            game.shift_deadline(final_shift);
             game.close_answer_window();
             game.last_manager_status = Some((
                 razzoozle_protocol::status::Status::SelectAnswer,
@@ -226,17 +246,29 @@ async fn r92a_timer_changes_score_every_answer_at_reveal_even_after_restore() {
             game_to_snapshot(&game)
         };
         let restored = Arc::new(Mutex::new(game_from_snapshot(&snapshot).unwrap()));
+        let mut rounds = vec![(game_ref, points), (restored, points)];
+        if let Some(points) = legacy_points {
+            let mut legacy = snapshot;
+            for answer in legacy["currentAnswers"].as_array_mut().unwrap() {
+                answer.as_object_mut().unwrap().remove("timeAdjustmentSecs");
+            }
+            rounds.push((
+                Arc::new(Mutex::new(game_from_snapshot(&legacy).unwrap())),
+                points,
+            ));
+        }
         let (_, io) = SocketIo::builder().build_layer();
         io.ns("/", || {});
-        for game_ref in [game_ref, restored] {
+        for (game_ref, points) in rounds {
             perform_reveal_and_broadcast(game_ref.clone(), id.clone(), io.clone(), true).await;
             let game = game_ref.lock().unwrap();
             for (name, expected) in ["Ada", "Ben"].into_iter().zip(points) {
                 assert_eq!(
                     game.engine.result_for(name).unwrap().points,
                     expected,
-                    "{name}, {mode:?}, {changes:?}"
+                    "{name}, {mode:?}, shifts: {first_shift}, {second_shift}, {final_shift}"
                 );
+                assert_eq!(game.last_show_result_data[name].points, expected);
             }
         }
     }

@@ -448,8 +448,8 @@
   },
   "auth": {
     "invalidInviteCode": "Código de invitación inválido",
-    "usernameTooLong": "El nombre de usuario no puede superar los 20 caracteres",
-    "usernameTooShort": "El nombre de usuario no puede tener menos de 2 caracteres"
+    "usernameTooLong": "El nombre no puede superar los 20 caracteres",
+    "usernameTooShort": "El nombre no puede tener menos de 2 caracteres"
   },
   "avatar": {
     "tooLarge": "Tu avatar es demasiado grande."

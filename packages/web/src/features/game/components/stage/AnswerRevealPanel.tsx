@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
+import { useWholeRankingRows } from "@razzoozle/web/features/game/hooks/useWholeRankingRows"
 import { ANSWER_TILE_SURFACE, RIGHT_MARK, STAGE_RIGHT_MARK } from "@razzoozle/web/features/game/utils/answers"
 import { Check } from "lucide-react"
 
@@ -25,6 +26,8 @@ export interface AnswerRevealPanelProps {
 /** The server sends the stored label; the author's own labels have no translation. */
 export const posLabel = (pos: string, t: TFunction): string =>
   t(`quizz:wortarten.pos.${pos}`, pos)
+
+const NO_PAIRS: NonNullable<AnswerRevealPanelProps["tokenPos"]> = []
 
 function presenterTokenPosClasses(estimatedWidth: number): string {
   if (estimatedWidth >= 1000) {
@@ -55,6 +58,9 @@ export function AnswerRevealPanel({
   const { t } = useTranslation()
   const audience = useGameAudience()
 
+  const { viewport, list, hint, onScroll, visibleRows, overflows, remaining } =
+    useWholeRankingRows(tokenPos ?? NO_PAIRS, Boolean(stage && variant === "tokenPos"))
+
   const isPresenter = audience !== "player"
   const pairs = tokenPos?.map(({ token, pos }) => ({ token, pos: posLabel(pos, t) }))
   const presenterPairs = isPresenter && variant === "tokenPos" ? pairs : undefined
@@ -78,12 +84,42 @@ export function AnswerRevealPanel({
   const sentenceSize = sentenceLength <= 32 ? "text-stage-hero" : sentenceLength <= 100 ? "text-stage-question"
     : sentenceLength <= 220 ? "text-stage-answer" : "text-stage-value"
 
+  // One very long pair may be taller than its room. Its beginning is better than nothing.
+  const shownPairs = Math.max(1, visibleRows)
+  const missing = stage && pairs && remaining > 0 ? pairs.length - shownPairs : 0
+  const pairList = variant === "tokenPos" && pairs && (
+    <div
+      ref={stage ? list : undefined}
+      data-stage-pairs={stage || undefined}
+      className={clsx(
+        // Letters reach over their line, and the measurement keeps a pixel in reserve. The padding gives them the room.
+        stage && "relative pt-2 pb-1 pl-1",
+        !isPresenter
+          ? "space-y-2"
+          : compactPairs
+            ? `grid gap-x-4 gap-y-1 leading-tight sm:grid-cols-2 lg:gap-y-0.5 ${gridFont}`
+            : `flex flex-wrap ${stage ? "" : "justify-center"} ${presenterTokenPosClasses(estimatedWidth)}`,
+      )}
+    >
+      {pairs.map((pair, idx) => (
+        <div key={idx} data-ranking-row={stage || undefined} className={clsx(
+          compactPairs ? "min-w-0 wrap-anywhere" : "flex flex-wrap items-center justify-center gap-2 wrap-anywhere",
+          stage && idx >= shownPairs && "invisible",
+        )}>
+          <span className="font-semibold"><RichText text={pair.token} /></span>
+          <span className={stage ? undefined : "text-ink-subtle"}> · </span>
+          <span className={stage ? undefined : isPresenter ? "text-ink-subtle" : "text-sm text-ink-subtle"}><RichText text={pair.pos} /></span>
+        </div>
+      ))}
+    </div>
+  )
+
   return (
     <div className={stage ? clsx(
       "w-full",
       (variant === "number" || (variant === "text" && sentence)) && "flex flex-col gap-2",
       variant === "number" && "min-h-0 flex-1",
-      variant === "tokenPos" && "pb-2",
+      variant === "tokenPos" && "flex min-h-0 flex-1 flex-col",
       className,
     ) : baseClasses}>
       {displayTitle && (
@@ -146,25 +182,16 @@ export function AnswerRevealPanel({
         </div>
       ))}
 
-      {variant === "tokenPos" && pairs && (
-        <div
-          className={
-            !isPresenter
-              ? "space-y-2"
-              : compactPairs
-                ? `grid gap-x-4 gap-y-1 leading-tight sm:grid-cols-2 lg:gap-y-0.5 ${gridFont}`
-                : `flex flex-wrap ${stage ? "" : "justify-center"} ${presenterTokenPosClasses(estimatedWidth)}`
-          }
-        >
-          {pairs.map((pair, idx) => (
-            <div key={idx} className={compactPairs ? "min-w-0 wrap-anywhere" : "flex flex-wrap items-center justify-center gap-2 wrap-anywhere"}>
-              <span className="font-semibold"><RichText text={pair.token} /></span>
-              <span className={stage ? undefined : "text-ink-subtle"}> · </span>
-              <span className={stage ? undefined : isPresenter ? "text-ink-subtle" : "text-sm text-ink-subtle"}><RichText text={pair.pos} /></span>
-            </div>
-          ))}
-        </div>
-      )}
+      {pairList && (stage ? (
+        <>
+          <div ref={viewport} onScroll={onScroll} className={`-mt-2 -ml-1 min-h-0 flex-1 ${audience === "display" ? "overflow-hidden" : "overflow-y-auto"}`}>
+            {pairList}
+          </div>
+          <p ref={hint} className={clsx("h-12 shrink-0 pt-2 text-stage-label leading-none font-medium", !overflows && "-mt-12", missing === 0 && "invisible")}>
+            {missing > 0 && t("game:reveal.andMoreWords", { count: missing })}
+          </p>
+        </>
+      ) : pairList)}
     </div>
   )
 }

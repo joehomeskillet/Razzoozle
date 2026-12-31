@@ -43,7 +43,7 @@ export const useMediaGeneration = () => {
     useQuizzEditor()
   const hasImageAi = useManagerStore((state) => state.config?.imageAiConfigured === true)
   const aiAvailable = isManager && hasImageAi
-  const { socket, isConnected } = useSocket()
+  const { socket, isConnected, reconnect } = useSocket()
   const questionId = currentQuestion.id
   const questionMedia = currentQuestion.media
   const { t } = useTranslation()
@@ -191,18 +191,26 @@ export const useMediaGeneration = () => {
   // A reply to the old connection never arrives, so release the lock.
   useEffect(() => {
     if (!isConnected) {
+      const op = pendingRef.current
       finish()
+      // The public form has no library where a lost upload would show up.
+      if (op?.kind === "upload" && !op.uploadId) {
+        toast.error(t("errors:connection.timeout"))
+      }
     }
   }, [isConnected])
 
   useEffect(() => {
-    if (!pending?.uploadId) return
+    if (pending?.kind !== "upload") return
 
     const timeout = setTimeout(() => {
       // moveRequest copies the state object, so compare the request, not the object.
-      if (pendingRef.current?.uploadId === pending.uploadId) {
+      if (pendingRef.current?.kind === "upload" && pendingRef.current.uploadId === pending.uploadId) {
         finish()
         toast.error(t("errors:connection.timeout"))
+        // A public reply carries no request id. Only a new connection keeps a
+        // late one away from the next upload.
+        if (!pending.uploadId) reconnect()
       }
     }, UPLOAD_TIMEOUT_MS)
 
@@ -356,10 +364,17 @@ export const useMediaGeneration = () => {
           ...(isImage && { category: "questions" as const }),
         })
       } else {
-        socket.emit(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE, {
-          filename: ready.name,
-          dataUrl,
-        })
+        const send = () => {
+          if (pendingRef.current !== op) return
+          socket.emit(EVENTS.MANAGER.SUBMIT_UPLOAD_IMAGE, {
+            filename: ready.name,
+            dataUrl,
+          })
+        }
+        // socket.io would buffer the picture beyond the time limit and send it
+        // later, and that reply would look like the one of the next upload.
+        if (socket.connected) send()
+        else socket.once("connect", send)
       }
     }
 

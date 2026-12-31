@@ -13,8 +13,7 @@
  *
  * Also hosts the FlowerEventBubble overlay (WP-D-2 / SDD §20.5): subscribes to
  * the S2C `game:flowerBattle:powerupApplied` envelope, surfaces a transient
- * comic speech bubble in the safe area, and clears it on auto-dismiss or
- * replacement.
+ * comic speech bubble in the safe area, and advances the queue on auto-dismiss.
  */
 
 import {
@@ -48,6 +47,7 @@ import {
   type GardenPixiEnvironment,
 } from "./attachGardenPixiApplication"
 import {
+  EVENT_BUBBLE_VISIBLE_MS,
   FlowerEventBubble,
   type FlowerEventBubbleEvent,
 } from "./FlowerEventBubble"
@@ -69,6 +69,8 @@ const GARDEN_E2E_PROBE_PARAM = "gardenE2EProbe"
 
 /** Non-enumerable property name attached to the host canvas only. */
 const GARDEN_E2E_PROBE_PROPERTY = "__razzoozleGardenE2E"
+
+const QUEUED_BUBBLE_VISIBLE_MS = 900
 
 /**
  * Access the live Pixi Application / scene from a descendant of
@@ -148,14 +150,17 @@ export interface GardenBattleCanvasHostInternalProps
 
 /**
  * Map a POWERUP_APPLIED envelope to the minimal presenter bubble payload. Drops
- * the gameId, targetTeamId, and applied-result kind (presenter doesn't need
- * scoring detail; the source team is the headline actor).
+ * the gameId and applied result. Self-buffs can also carry a targetTeamId.
  */
 const toBubbleEvent = (payload: PowerupApplied): FlowerEventBubbleEvent | null => {
   if (!payload || typeof payload.sourceTeamId !== "string") return null
+  const isAttack = payload.optionId === "acid_rain" || payload.optionId === "locust_swarm"
   return {
     teamId: payload.sourceTeamId,
     powerupType: payload.optionId as FlowerEventBubbleEvent["powerupType"],
+    targetTeamId: isAttack && typeof payload.targetTeamId === "string"
+      ? payload.targetTeamId
+      : undefined,
     issuedAtServerMs: Date.now(),
   }
 }
@@ -224,14 +229,15 @@ export function GardenBattleCanvasHost({
     height: number
   }>({ width: 0, height: 0 })
   // WP-D-2: transient presenter event surfaced as a comic speech bubble
-  // (SDD §20.5). Replaced on every POWERUP_APPLIED, cleared on auto-dismiss.
-  const [currentEvent, setCurrentEvent] = useState<FlowerEventBubbleEvent | null>(null)
+  // (SDD §20.5). Show each event in arrival order, one at a time.
+  const [bubbleEvents, setBubbleEvents] = useState<FlowerEventBubbleEvent[]>([])
+  const currentEvent = bubbleEvents[0] ?? null
 
   // Background ambient loop — under the cue sounds, respects global mute.
   useSceneAmbient("/sounds/ambient/garden-ambient.mp3")
 
   const dismissBubble = useCallback(() => {
-    setCurrentEvent(null)
+    setBubbleEvents((events) => events.slice(1))
   }, [])
 
   const renderedTeams =
@@ -246,12 +252,12 @@ export function GardenBattleCanvasHost({
     }))
   }, [teams])
 
-  // WP-D-2: subscribe to POWERUP_APPLIED so the bubble replaces the prior event
-  // (no stacking per SDD §20.5). Guarded against null payloads defensively.
-  useEvent(EVENTS.FLOWER_BATTLE.POWERUP_APPLIED, (payload) => {
+  // A stable listener stays subscribed while the queue advances.
+  const enqueueBubble = useCallback((payload: PowerupApplied) => {
     const next = toBubbleEvent(payload)
-    if (next) setCurrentEvent(next)
-  })
+    if (next) setBubbleEvents((events) => [...events, next])
+  }, [])
+  useEvent(EVENTS.FLOWER_BATTLE.POWERUP_APPLIED, enqueueBubble)
 
   // FB-HUD4: track host size for the per-plant overlay positioning.
   useEffect(() => {
@@ -315,7 +321,13 @@ export function GardenBattleCanvasHost({
 
   // WP-D-2: transient comic speech bubble for power-up events (SDD §20.5). Sits
   // in the sky under the presenter HUD row, clear of the cards and the clock.
-  const bubble = <FlowerEventBubble event={currentEvent} onDismiss={dismissBubble} />
+  const bubble = (
+    <FlowerEventBubble
+      event={currentEvent}
+      visibleMs={bubbleEvents.length > 1 ? QUEUED_BUBBLE_VISIBLE_MS : EVENT_BUBBLE_VISIBLE_MS}
+      onDismiss={dismissBubble}
+    />
+  )
   const resolveFallback = makeGardenFallback({
     teams: renderedTeams,
     seed,

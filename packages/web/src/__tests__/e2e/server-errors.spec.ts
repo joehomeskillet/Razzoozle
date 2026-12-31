@@ -183,14 +183,14 @@ test("keeps the achievement draft when the server rejects a reset", async ({ pag
   await expect(dialog).toBeVisible()
   expect(emitted).toEqual([])
   await expect(dialog).toContainText(
-    "Saved custom names, descriptions and bonus points are preserved.",
+    "Custom names and bonus points are preserved.",
   )
   await expect(dialog).toContainText("Unsaved edits will be discarded.")
   await dialog.getByRole("button", { name: "Reset all to default" }).click()
   await expect.poll(() => emitted).toEqual([
     [
       EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG,
-      { config: expect.objectContaining({ streak_3: { enabled: true, threshold: 3 } }) },
+      { config: expect.objectContaining({ streak_3: { enabled: true, threshold: 3, description: "" } }) },
     ],
   ])
   await expect(threshold).toHaveValue("7")

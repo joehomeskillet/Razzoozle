@@ -27,6 +27,7 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import { listDrafts } from "@razzoozle/web/features/quizz/drafts"
 import { formatDay, formatMoment } from "@razzoozle/web/utils/formatWhen"
 
+import { useLabelLock } from "../labels/useLabelLock"
 import { formatDraftDate, useDraftRevision } from "./QuizzDrafts"
 import type { useQuizzManager } from "./useQuizzManager"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
@@ -158,7 +159,9 @@ const QuizzList = ({
   )
   useNarrowList()
 
+  const labelLock = useLabelLock("quizz", quizzes)
   const handleLabelAssign = (quizzId: string, labelIds: number[]) => {
+    if (!labelLock.start(quizzId)) return
     socket.emit(EVENTS.LABEL.ASSIGN, {
       entityType: "quizz",
       entityId: quizzId,
@@ -281,6 +284,7 @@ const QuizzList = ({
                   <LabelChip
                     key={label.id}
                     label={label}
+                    busy={labelLock.busy}
                     onRemove={() => {
                       const newLabelIds = (q.labelIds ?? []).filter(
                         (id: number) => id !== label.id,
@@ -293,6 +297,7 @@ const QuizzList = ({
                 {availableLabels.length > 0 && (
                   <Select.Root
                     value=""
+                    disabled={labelLock.busy}
                     onValueChange={(val: string) => {
                       const newLabelIds = [
                         ...(q.labelIds ?? []),

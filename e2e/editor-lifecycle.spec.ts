@@ -149,9 +149,14 @@ test("01 saves and reopens Übung Brüche", async ({
 }) => {
   await newQuiz(page, title)
   await fillChoice(page)
+  const points = page.getByRole("combobox", { name: "Punkte", exact: true })
+  await points.selectOption("double")
   await saveQuiz(page)
   await openSavedQuiz(page, title)
   await expect(questionField(page)).toHaveValue("Was ist die Hälfte von 8?")
+  await expect(points).toBeVisible()
+  await expect(points).toHaveValue("double")
+  await expect(points.locator("option:checked")).toHaveText("Doppelt")
 })
 
 test("02 two Ctrl+S saves create exactly one quiz", async ({

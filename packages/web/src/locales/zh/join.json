@@ -448,8 +448,8 @@
   },
   "auth": {
     "invalidInviteCode": "邀请码无效",
-    "usernameTooLong": "用户名不能超过 20 个字符",
-    "usernameTooShort": "用户名不能少于 2 个字符"
+    "usernameTooLong": "名字不能超过 20 个字符",
+    "usernameTooShort": "名字不能少于 2 个字符"
   },
   "avatar": {
     "tooLarge": "你的头像太大了。"

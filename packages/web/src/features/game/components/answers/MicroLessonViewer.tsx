@@ -63,7 +63,11 @@ export function MicroLessonViewer({
           </div>
         )}
 
-        <p className={clsx("whitespace-pre-line text-field-ink", "wrap-anywhere", stageReadingSize(currentSlide.content))}>
+        {/* On the stage, QuestionStage measures the text and gives it columns when it is long. */}
+        <p
+          data-stage-lesson={stage || undefined}
+          className={clsx("whitespace-pre-line text-field-ink", "wrap-anywhere", stage && "gap-x-(--stage-pad)", stageReadingSize(currentSlide.content))}
+        >
           {currentSlide.content.split(/\r?\n/).map((line, index) => (
             <Fragment key={index}>
               {index > 0 && <br />}
