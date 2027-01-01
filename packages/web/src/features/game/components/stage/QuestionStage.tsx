@@ -132,8 +132,31 @@ function fitStageField(field: HTMLDivElement | null) {
     // The panel shows as many whole rows as fit and counts the rest.
     setRows("auto minmax(0, 1fr)")
   }
+  // A long unit or the average can end up below the screen. Then the number gives up height until everything fits.
+  const fitNumber = (number: HTMLElement) => {
+    number.style.removeProperty("--solution-limit")
+    const size = () => parseFloat(getComputedStyle(number).fontSize)
+    const bottom = field.getBoundingClientRect().bottom + 1 - field.scrollTop
+    const letters = document.createRange()
+    const inView = (text: Element) => {
+      letters.selectNodeContents(text)
+      return letters.getBoundingClientRect().bottom <= bottom
+    }
+    const labels = number.parentElement?.querySelectorAll("span, p") ?? []
+    // On a short host stage the unit can fit above the bottom of the larger digits.
+    const checkNumber = !number.nextElementSibling && number.querySelector("span.text-stage-value")
+      && board.closest('[data-audience="presenter"]') && window.matchMedia("(max-height: 40rem)").matches
+    if ([...labels].every(inView) && (!checkNumber || inView(number))) return
+    // The smallest size of the number ends the search.
+    for (let limit = size(); field.scrollHeight > field.clientHeight && size() <= limit + 1;) {
+      limit *= 0.95
+      number.style.setProperty("--solution-limit", `${limit}px`)
+    }
+  }
   const fit = () => {
     reset()
+    const number = field.querySelector<HTMLElement>("[data-stage-number]")
+    if (number) return fitNumber(number)
     const lesson = field.querySelector<HTMLElement>("[data-stage-lesson]")
     if (lesson) return fitLesson(lesson)
     const pairs = field.querySelector<HTMLElement>("[data-stage-pairs]")

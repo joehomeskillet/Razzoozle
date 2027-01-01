@@ -18,6 +18,7 @@ import {
 } from "@razzoozle/web/features/game/utils/achievements"
 import { leaderboardRows } from "@razzoozle/web/features/game/utils/leaderboardRows"
 import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
+import { gameValueFormat } from "@razzoozle/web/features/game/utils/score"
 import clsx from "clsx"
 import { trophyName } from "@razzoozle/web/features/game/utils/trophyName"
 import { AnimatePresence, motion } from "motion/react"
@@ -212,7 +213,8 @@ const Leaderboard = ({
   /** True once the 800 ms rank transition has settled and chips should appear. */
   const [chipsVisible, setChipsVisible] = useState(false)
   const [mergedList, setMergedList] = useState<MergedAchievement[]>([])
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameValueFormat(i18n?.language)
   const audience = useGameAudience()
   const isDisplay = audience === "display"
   const teamCount = teamStandings?.length ?? 0
@@ -237,6 +239,9 @@ const Leaderboard = ({
   const stageTeams = stage && teamCount > 0 && !teamStrip
   const sideTeams = stageTeams && (topFive || rows.length > 5 || teamsBesideRows)
   const more = missing > 0 && t("game:leaderboard.andMore", { count: missing })
+  // In three columns the mark between the digits must not cost the name a letter.
+  const pointsClass = clsx("shrink-0 tabular-nums", stage && columns === 3 && "tracking-tighter",
+    sideTeams && "text-stage-team-points", topFive && "stage-ranking-points")
 
   useLayoutEffect(() => {
     const board = list.current
@@ -515,11 +520,12 @@ const Leaderboard = ({
                           <AnimatedPoints
                             from={oldPoints.get(id) ?? 0}
                             to={newPoints.get(id) ?? 0}
-                            className={clsx("shrink-0 tabular-nums", sideTeams && "text-stage-team-points", topFive && "stage-ranking-points")}
+                            format={format}
+                            className={pointsClass}
                           />
                         ) : (
-                          <span className={clsx("shrink-0 tabular-nums", sideTeams && "text-stage-team-points", topFive && "stage-ranking-points")}>
-                            {points}
+                          <span className={pointsClass}>
+                            {format(points)}
                           </span>
                         )}
                       </div>

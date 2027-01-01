@@ -411,7 +411,9 @@ const ConfigSchueler = () => {
       <PinDialog
         data={pinView}
         onClose={clearPinView}
-        onRequestRegen={(studentId) => setPendingRegenPin({ studentId })}
+        regenOpen={pendingRegenPin !== null}
+        onRegenOpenChange={(studentId) => setPendingRegenPin(studentId === null ? null : { studentId })}
+        onConfirmRegen={handleRegenPin}
       />
 
       {/* Delete Student Dialog */}
@@ -453,20 +455,6 @@ const ConfigSchueler = () => {
           handleRemoveFromClass()
         }}
         onCloseAutoFocus={deleteFocus.onCloseAutoFocus}
-      />
-
-      {/* Regenerate PIN confirm */}
-      <AlertDialog
-        open={pendingRegenPin !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setPendingRegenPin(null)
-          }
-        }}
-        title={t("manager:schueler.regenPin")}
-        description={t("manager:schueler.regenConfirm")}
-        confirmLabel={t("manager:schueler.regenPin")}
-        onConfirm={handleRegenPin}
       />
 
       {/* Bulk Activate Dialog (SDD §9.3) */}

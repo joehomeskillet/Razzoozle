@@ -338,6 +338,10 @@ pub async fn delete_unreferenced_backgrounds(
     pool: &PgPool,
     theme: &serde_json::Value,
 ) -> Result<Vec<String>, sqlx::Error> {
+    let template_urls: Vec<_> = crate::http::template_media_usage()
+        .into_iter()
+        .map(|(url, _)| url)
+        .collect();
     sqlx::query_scalar(&format!(
         "{MEDIA_REFERENCES}
          DELETE FROM media_assets m WHERE source = 'theme' AND category = 'backgrounds'
@@ -346,10 +350,12 @@ pub async fn delete_unreferenced_backgrounds(
            AND url IN ($2::jsonb->>'logo', $2->'backgrounds'->>'auth',
                        $2->'backgrounds'->>'managerGame', $2->'backgrounds'->>'playerGame')
            AND NOT EXISTS (SELECT FROM refs WHERE refs.url = m.url)
+           AND NOT (m.url = ANY($3::text[]))
          RETURNING filename"
     ))
     .bind(None::<i64>)
     .bind(theme)
+    .bind(template_urls)
     .fetch_all(pool)
     .await
 }
@@ -543,14 +549,14 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
-    async fn n327_media_list_counts_template_files_and_survives_an_unreadable_one() {
+    async fn template_media_is_listed_and_survives_background_cleanup() {
         let _config = crate::state::tests::ConfigPathGuard::acquire().unwrap();
         let templates = std::path::PathBuf::from(crate::http::get_config_path()).join("templates");
         std::fs::create_dir_all(&templates).unwrap();
         std::fs::write(
             templates.join("map.json"),
-            r#"{"id":"map","name":"Cities","cover":"/media/questions/map.png",
-                "questions":[{"question":"Where?","media":{"url":"/media/questions/map.png"}}]}"#,
+            r#"{"id":"map","name":"Cities","cover":"/media/backgrounds/auth-map.png",
+                "questions":[{"question":"Where?","media":{"url":"/media/backgrounds/auth-map.png"}}]}"#,
         )
         .unwrap();
         std::fs::write(templates.join("broken.json"), "{").unwrap();
@@ -558,13 +564,16 @@ mod tests {
         sqlx::raw_sql(
             r#"CREATE TEMP TABLE media_assets (LIKE public.media_assets INCLUDING DEFAULTS);
             INSERT INTO media_assets (id,filename,url,size,type,category,source,uploaded_at,owner_id)
-                VALUES ('img','map.png','/media/questions/map.png',1,'image','questions','upload',now(),11);
+                VALUES ('img','auth-map.png','/media/backgrounds/auth-map.png',1,'image','backgrounds','theme',now(),11),
+                       ('saved','logo-saved.png','/media/backgrounds/logo-saved.png',1,'image','backgrounds','theme',now(),11),
+                       ('unused','playerGame-unused.png','/media/backgrounds/playerGame-unused.png',1,'image','backgrounds','theme',now(),11);
             CREATE TEMP TABLE quizzes (id text, subject text, questions jsonb, owner_id bigint, cover text);
             CREATE TEMP TABLE assignments (id text, quiz_subject text, questions jsonb, owner_id bigint);
             CREATE TEMP TABLE game_results (id text, subject text, questions jsonb, owner_id bigint);
             CREATE TEMP TABLE catalog_entries (id text, question jsonb, owner_id bigint, is_global boolean);
             CREATE TEMP TABLE submissions (id text, question jsonb, owner_id bigint);
             CREATE TEMP TABLE themes (id text, name text, theme jsonb, owner_id bigint);
+            INSERT INTO themes VALUES ('saved','Saved design','{"logo":"/media/backgrounds/logo-saved.png"}',22);
             CREATE TEMP TABLE theme_revisions (id int, theme_snapshot jsonb);"#,
         )
         .execute(&pool)
@@ -572,16 +581,34 @@ mod tests {
         .unwrap();
 
         // A teacher sees the template's name: templates are readable by every manager.
-        let list = get_media_list(&Some(pool), Some(11), 11, None)
+        let list = get_media_list(&Some(pool.clone()), Some(11), 11, None)
             .await
             .unwrap();
+        let image = list.iter().find(|asset| asset["id"] == "img").unwrap();
         assert_eq!(
-            list[0]["usage"],
+            image["usage"],
             serde_json::json!([
                 {"kind":"template","quizId":"map","quizTitle":"Cities","questionIndex":0,"questionLabel":""},
                 {"kind":"template","quizId":"map","quizTitle":"Cities","questionIndex":0,"questionLabel":"Where?"},
             ])
         );
+
+        let retired = serde_json::json!({
+            "logo": "/media/backgrounds/logo-saved.png",
+            "backgrounds": {
+                "auth": "/media/backgrounds/auth-map.png",
+                "playerGame": "/media/backgrounds/playerGame-unused.png",
+            }
+        });
+        let deleted = delete_unreferenced_backgrounds(&pool, &retired)
+            .await
+            .unwrap();
+        assert_eq!(deleted, ["playerGame-unused.png"]);
+        let remaining: Vec<String> = sqlx::query_scalar("SELECT id FROM media_assets ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(remaining, ["img", "saved"]);
     }
 
     #[tokio::test]

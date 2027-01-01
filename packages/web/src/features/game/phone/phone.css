@@ -136,7 +136,8 @@
 }
 
 /* A low window, the keyboard and the landscape leave no room for a list of its own: the
-   board rolls as a whole. Otherwise a long lower field rolls and the edge stays. */
+   board rolls as a whole. Otherwise a long lower field rolls and the edge stays. In a full
+   class the edge gives way, so that every team is in view (PhoneWait.tsx). */
 .phone-board-below {
   --field-top: 1.25rem;
   --field-bottom: 1.125rem;
@@ -149,7 +150,7 @@
 .phone-board[data-keyboard] .phone-board-below { flex-grow: 0; }
 .phone-board[data-landscape] .phone-board-below { --field-bottom: 0px; margin-bottom: var(--landscape-h, 0px); }
 @media (min-height: 480px) {
-  .phone-board:not([data-keyboard], [data-landscape]) .phone-board-below {
+  .phone-board:not([data-keyboard], [data-landscape], [data-short]) .phone-board-below {
     flex: 1 1 0%;
     min-height: 25%;
     overflow: hidden auto;

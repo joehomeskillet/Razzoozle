@@ -72,10 +72,19 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_regen_pin(socket, ctx.clone());
 }
 
-/// Re-emit `class:data` so the manager list reflects the mutation (WP-E1 list refresh).
+/// Send the class list on request and after mutations.
 async fn emit_class_list_refresh(socket: &SocketRef, ctx: &HandlerCtx, me: Option<i64>) {
-    let classes = db::get_classes(&ctx.db_pool, me).await;
-    socket.emit(constants::class::DATA, &classes).ok();
+    match db::get_classes(&ctx.db_pool, me).await {
+        Ok(classes) => {
+            socket.emit(constants::class::DATA, &classes).ok();
+        }
+        Err(e) => {
+            tracing::warn!("class:list failed: {}", e);
+            socket
+                .emit(constants::class::ERROR, "manager:classes.loadFailed")
+                .ok();
+        }
+    }
 }
 
 fn register_list(socket: &SocketRef, ctx: HandlerCtx) {
@@ -101,9 +110,7 @@ fn register_list(socket: &SocketRef, ctx: HandlerCtx) {
                 } else {
                     Some(user.user_id)
                 };
-                let classes = db::get_classes(&ctx.db_pool, me).await;
-
-                socket.emit(constants::class::DATA, &classes).ok();
+                emit_class_list_refresh(&socket, &ctx, me).await;
             });
         }
     });
@@ -1313,6 +1320,24 @@ mod tests {
     use crate::socket::test_support::{
         capture_logs, captured_logs, connect_with_role, empty_registry,
     };
+
+    #[tokio::test]
+    async fn class_list_query_failure_emits_class_error() {
+        let (client, socket, mut ctx, server) =
+            connect_with_role(91_002, "user", "class-list", empty_registry().await).await;
+        let _server = crate::socket::test_support::AbortOnDrop(server);
+        ctx.db_pool = crate::socket::test_support::closed_pool().await;
+
+        // A closed pool would also prevent session validation.
+        emit_class_list_refresh(&socket, &ctx, Some(91_002)).await;
+        assert_eq!(
+            client.poll_events().await,
+            vec![(
+                constants::class::ERROR.to_string(),
+                serde_json::json!("manager:classes.loadFailed")
+            )]
+        );
+    }
 
     #[tokio::test]
     async fn roster_query_failure_is_class_error_not_an_empty_list() {

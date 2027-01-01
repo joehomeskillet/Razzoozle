@@ -83,6 +83,7 @@ const ConfigKlassen = () => {
     allClasses,
     hasClasses,
     loadState,
+    reloadClasses,
     allStudents,
     search,
     setSearch,
@@ -436,11 +437,18 @@ const ConfigKlassen = () => {
         ]}
       />
 
-      {!hasClasses && loadState !== "ready" ? (
-        <p role={loadState === "error" ? "alert" : "status"} className="py-4">
-          {t(loadState === "error" ? "manager:classes.loadFailed" : "common:loading")}
-        </p>
-      ) : <ClassList
+      {loadState === "error" && (
+        <div className="flex flex-wrap items-center gap-3 py-4">
+          <p role="alert">{t("manager:classes.loadFailed")}</p>
+          <Button type="button" variant="secondary" onClick={reloadClasses} disabled={!isConnected}>
+            {t("common:offlinePage.retry")}
+          </Button>
+        </div>
+      )}
+      {!hasClasses && loadState === "loading" && (
+        <p role="status" className="py-4">{t("common:loading")}</p>
+      )}
+      {(hasClasses || loadState === "ready") && <ClassList
         classes={filteredByStatus}
         selectedIds={selection.selected}
         onToggleSelect={selection.toggle}

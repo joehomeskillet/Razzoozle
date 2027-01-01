@@ -8,6 +8,7 @@ import { useStageBoard } from "@razzoozle/web/features/game/components/stage/Que
 import { useMedia } from "@razzoozle/web/features/game/hooks/useMedia"
 import { useRowsThatFit } from "@razzoozle/web/features/game/hooks/useRowsThatFit"
 import { STAGE_TITLE } from "@razzoozle/web/features/game/utils/answers"
+import { gameValueFormat } from "@razzoozle/web/features/game/utils/score"
 
 export interface FinalStandingsRow {
   username: string
@@ -35,7 +36,8 @@ export const standingsLandscape = (rows: number): LandscapeFit => rows > TWO_COL
  */
 export function FinalStandings({ rows }: FinalStandingsProps) {
   const headingId = useId()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameValueFormat(i18n?.language)
   // The rows of the projector give up height until the class fits.
   const audience = useGameAudience()
   const isDisplay = audience === "display"
@@ -132,9 +134,9 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
             >
               {row.username}
             </span>
-            <span className="shrink-0 font-bold tabular-nums">
-              {/* Three columns only have room for the number. */}
-              {columns >= 3 ? row.points : t("game:finalResults.points", { count: row.points })}
+            <span className={clsx("shrink-0 font-bold tabular-nums", stage && columns >= 3 && "tracking-tighter")}>
+              {/* Three columns only have room for the number, and its mark must not cost the name a letter. */}
+              {columns >= 3 ? format(row.points) : t("game:phone.result.total", { count: row.points, n: format(row.points) })}
             </span>
           </li>
         ))}

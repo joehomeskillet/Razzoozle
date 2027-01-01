@@ -38,16 +38,19 @@ pub async fn create_class(pool: &Option<PgPool>, name: &str, owner_id: i64) -> R
 /// Get all classes for a user.
 /// `me`: None = unfiltered (admin); Some(id) = only that owner's classes.
 /// Each class object includes `active` (migration 021; default true).
-pub async fn get_classes(pool: &Option<PgPool>, me: Option<i64>) -> Vec<serde_json::Value> {
+pub async fn get_classes(
+    pool: &Option<PgPool>,
+    me: Option<i64>,
+) -> Result<Vec<serde_json::Value>, String> {
     let pool = match pool {
         Some(p) => p,
-        None => return vec![],
+        None => return Err("no database configured".to_string()),
     };
 
     // ownerName is only resolved for the unfiltered (admin) view — a non-admin
     // user's own classes never need an owner badge, and this keeps the extra
     // JOIN a no-op cost for the common (scoped) case.
-    let rows: Vec<(i64, String, chrono::DateTime<chrono::Utc>, bool, i64, Option<String>, Vec<i64>)> = match sqlx::query_as(
+    let rows: Vec<(i64, String, chrono::DateTime<chrono::Utc>, bool, i64, Option<String>, Vec<i64>)> = sqlx::query_as(
         "SELECT c.id, c.name, c.created_at, c.active, COALESCE(jt.student_count, 0) as student_count, \
                 CASE WHEN $1::bigint IS NULL THEN u.username ELSE NULL END as owner_name, \
                 COALESCE(array_agg(cl.label_id) FILTER (WHERE cl.label_id IS NOT NULL), ARRAY[]::bigint[]) as label_ids \
@@ -62,15 +65,10 @@ pub async fn get_classes(pool: &Option<PgPool>, me: Option<i64>) -> Vec<serde_js
     .bind(me)
     .fetch_all(pool)
     .await
-    {
-        Ok(rows) => rows,
-        Err(e) => {
-            eprintln!("Failed to fetch classes: {}", e);
-            return vec![];
-        }
-    };
+    .map_err(|e| e.to_string())?;
 
-    rows.into_iter()
+    Ok(rows
+        .into_iter()
         .map(
             |(id, name, created_at, active, student_count, owner_name, label_ids)| {
                 let mut obj = serde_json::json!({
@@ -87,7 +85,7 @@ pub async fn get_classes(pool: &Option<PgPool>, me: Option<i64>) -> Vec<serde_js
                 obj
             },
         )
-        .collect()
+        .collect())
 }
 
 /// Get a single class by id.
@@ -1207,8 +1205,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn get_queries_without_pool_return_empty() {
-        assert_eq!(super::get_classes(&None, Some(1)).await.len(), 0);
+    async fn get_queries_without_pool() {
+        assert!(super::get_classes(&None, Some(1)).await.is_err());
         assert_eq!(
             super::get_students(&None, 1, Some(1)).await.unwrap().len(),
             0
@@ -1230,11 +1228,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn get_classes_includes_labelids_field() {
-        // Verify that get_classes returns correct field shape when no pool exists.
-        // None pool → empty result, which is correct error-handling behavior.
-        let result = super::get_classes(&None, Some(1)).await;
-        assert_eq!(result.len(), 0);
+    async fn get_classes_reports_a_query_error() {
+        let pool = crate::socket::test_support::closed_pool().await;
+        assert!(super::get_classes(&pool, Some(1)).await.is_err());
 
         // With a real database, each class object MUST include:
         // - id: i64

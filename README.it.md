@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![9210 test superati](https://img.shields.io/badge/tests-9210%20passed-26B6B0)
+![9213 test superati](https://img.shields.io/badge/tests-9213%20passed-26B6B0)
 
 **[▶ Demo live](https://rust.razzoozle.xyz)** · **[🌐 Galleria](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentazione](docs/)** · **[Segnala un problema](https://github.com/joehomeskillet/Razzoozle/issues)** · *derivato da [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -88,7 +88,7 @@ Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socke
 | 📺 | **Chiosco proiettore + ripristino dopo riavvio** — viste `/display` e `/satellite`, modalità a bassa latenza, checkpoint automatici dello stato di gioco e della coda di invio dei risultati, tolleranza di riconnessione (`10 s`) e server MCP per il controllo tramite strumenti di IA. |
 | 🎛️ | **Azioni di gruppo nella console** — seleziona più voci per gestirle insieme. |
 
-La versione 10.5.3 ha registrato **9210 test superati** (7089 per il web, 374 per common e 1747 nell’esecuzione predefinita del workspace Rust). Si aggiungono 3349 controlli del layout e 345 test end-to-end in Chromium. I test di integrazione PostgreSQL si eseguono separatamente con `rust/gate.sh`.
+La versione 10.5.4 ha registrato **9213 test superati** (7091 per il web, 374 per common e 1748 nell’esecuzione predefinita del workspace Rust). Si aggiungono 3371 controlli del layout e 345 test end-to-end in Chromium. I test di integrazione PostgreSQL si eseguono separatamente con `rust/gate.sh`.
 
 Le protezioni del server includono una allowlist contro il path traversal, limiti di 100 partite attive e 200 giocatori per partita, limiti di 1200 richieste in solitaria al minuto per chiave e di 60 creazioni di partite all’ora per account, limitazioni su accessi e PIN e token host emessi dal server. L’immagine Docker include un controllo di liveness (`rust/Dockerfile`). Storicamente testato con **600 giocatori simultanei**.
 

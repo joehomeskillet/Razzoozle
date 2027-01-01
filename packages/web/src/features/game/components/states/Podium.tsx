@@ -34,6 +34,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
+import { gameValueFormat } from "@razzoozle/web/features/game/utils/score"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import { isMotionReduced } from "@razzoozle/web/features/theme/preferences"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -466,7 +467,8 @@ const SingleWinner = ({
   stage,
   reveal,
 }: SingleWinnerProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameValueFormat(i18n?.language)
 
   return (
     <motion.div
@@ -499,7 +501,7 @@ const SingleWinner = ({
           {t("game:podium.points")}
         </p>
         <p className="text-5xl font-bold tabular-nums lg:text-stage-title">
-          {p.points}
+          {format(p.points)}
         </p>
       </div>
 
@@ -575,7 +577,8 @@ const Podium = ({
   const secondRank = ranks[1] as 1 | 2
   const thirdRank = ranks[2] as 1 | 2 | 3
 
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const format = gameValueFormat(i18n?.language)
   const accentText = useAccentTextClass()
 
   const topThree = top.slice(0, 3)
@@ -804,7 +807,7 @@ const Podium = ({
                             accentText,
                           )}
                         >
-                          {topThree[1].points}
+                          {format(topThree[1].points)}
                         </p>
                       </div>
                       <PodiumMedals
@@ -903,7 +906,7 @@ const Podium = ({
                           accentText,
                         )}
                       >
-                        {topThree[0].points}
+                        {format(topThree[0].points)}
                       </p>
                     </div>
                     <PodiumMedals
@@ -970,7 +973,7 @@ const Podium = ({
                             accentText,
                           )}
                         >
-                          {topThree[2].points}
+                          {format(topThree[2].points)}
                         </p>
                       </div>
                       <PodiumMedals
@@ -1059,8 +1062,9 @@ const Podium = ({
                                 stage ? "line-clamp-2 wrap-anywhere" : "max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate")} title={player.username}>
                                 {player.username}
                               </span>
-                              <span className="shrink-0 font-bold tabular-nums text-field-ink">
-                                {player.points}
+                              {/* The mark between the digits must not push a long name into a second line. */}
+                              <span className={clsx("shrink-0 font-bold tabular-nums text-field-ink", stage && "tracking-tighter")}>
+                                {format(player.points)}
                               </span>
                             </div>
                           ))}

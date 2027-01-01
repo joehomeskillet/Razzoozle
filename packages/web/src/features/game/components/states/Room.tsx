@@ -89,6 +89,37 @@ function fitShortName(label: HTMLSpanElement | null) {
   }
 }
 
+/** A surname that fits in a line of its own moves there instead of breaking behind the first name. */
+function keepWordsWhole(label: HTMLSpanElement | null) {
+  const card = label?.parentElement
+  if (!label || !card || typeof ResizeObserver === "undefined") return
+  const word = document.createRange()
+  const setHyphens = (value: string) => {
+    for (const property of ["hyphens", "-webkit-hyphens"]) label.style.setProperty(property, value)
+  }
+  const measure = () => {
+    setHyphens("none")
+    const text = label.firstChild as Text
+    const whole = [...text.data.matchAll(/[^\s-]*\u00AD[^\s-]*/g)].every(({ index, 0: letters }) => {
+      word.setStart(text, index)
+      word.setEnd(text, index + letters.length)
+      const lines = [...word.getClientRects()].filter(({ width }) => width > 0)
+      return new Set(lines.map(({ top }) => Math.round(top))).size === 1
+    })
+    // A word wider than the card keeps its hyphen, and so does a name that would need a third line.
+    if (!whole || label.scrollHeight > label.clientHeight + 1) setHyphens("")
+  }
+  const observer = new ResizeObserver(measure)
+  observer.observe(card)
+  document.fonts?.addEventListener("loadingdone", measure)
+  measure()
+  return () => {
+    observer.disconnect()
+    document.fonts?.removeEventListener("loadingdone", measure)
+    setHyphens("")
+  }
+}
+
 /**
  * Lobby place per player id. A place stays with its player when others leave. A
  * freed one goes to the first player beyond the capacity, else to the next who joins.
@@ -352,7 +383,7 @@ const Room = ({ data, controls = true }: Props) => {
           )}
         </span>
         <span
-          ref={!floating && /^[^\s]{1,12}$/u.test(player.username.normalize("NFC")) ? fitShortName : undefined}
+          ref={floating ? undefined : /^[^\s]{1,12}$/u.test(player.username.normalize("NFC")) ? fitShortName : keepWordsWhole}
           className={clsx(
             "max-w-full text-center font-bold line-clamp-2 wrap-anywhere",
             sideColumns

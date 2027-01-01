@@ -48,7 +48,7 @@ interface UseClassManagerOptions {
   onFormSettled?: (saved?: "create" | "edit" | "student", error?: string, id?: number) => void
 }
 
-// The server sends no error for a class list it cannot answer.
+// Older servers may leave a failed class list request unanswered.
 const LOAD_TIMEOUT_MS = 10_000
 
 export const useClassManager = (options: UseClassManagerOptions = {}) => {
@@ -349,6 +349,11 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
   })
 
   useEvent(EVENTS.CLASS.ERROR, (message: string, failedClassId?: number) => {
+    // The list says it itself. An open form has not failed.
+    if (message === "manager:classes.loadFailed") {
+      setLoadState("error")
+      return
+    }
     if (message === "errors:class.studentsFailed") {
       const pending = rosterRequests.current
       const classId = failedClassId ?? (pending.size === 1 ? pending.values().next().value : undefined)
@@ -370,11 +375,16 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
     }
   })
 
+  const reloadClasses = useCallback(() => {
+    setLoadState("loading")
+    socket.emit(EVENTS.CLASS.LIST)
+  }, [socket])
+
   useEffect(() => {
     if (!isConnected) return
-    socket.emit(EVENTS.CLASS.LIST)
+    reloadClasses()
     socket.emit(EVENTS.CLASS.LIST_ALL_STUDENTS)
-  }, [isConnected, socket])
+  }, [isConnected, reloadClasses, socket])
 
   const handleFetchStudents = useCallback((classId: number) => {
     rosterRequests.current.add(classId)
@@ -449,6 +459,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
     allClasses: classes,
     hasClasses: classes.length > 0,
     loadState,
+    reloadClasses,
     allStudents,
     search,
     setSearch,

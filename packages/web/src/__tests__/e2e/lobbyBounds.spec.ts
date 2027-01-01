@@ -1465,6 +1465,46 @@ for (const viewport of [
   }
 }
 
+/** The lines of every name as the text holds them: a soft hyphen at the end of a line is drawn. */
+const nameLines = (page: Page) => page.locator('[data-testid^="roster-card-"] > * > span:last-child').evaluateAll((labels) => labels.map((label) => {
+  const text = label.firstChild as Text
+  const range = document.createRange()
+  const lines: string[] = []
+  let top = -Infinity
+  for (let i = 0; i < text.length; i += 1) {
+    range.setStart(text, i)
+    range.setEnd(text, i + 1)
+    const rect = [...range.getClientRects()].pop()
+    if (text.data[i] !== "\u00AD" && rect && rect.top > top + 4) { lines.push(""); top = rect.top }
+    lines[lines.length - 1] += text.data[i]
+  }
+  return lines
+}))
+
+const fullNames = [
+  "Luca Bernasconi", "Mia Hofstetter", "Noah Zimmermann", "Lea Schwarzenbacher", "Jo Wüthrich", "Anna-Lena Hofstetter",
+  "Maximiliane Hofer", "Weihnachtswichtelina",
+]
+for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) for (const viewport of [LAPTOP, FULL_HD]) {
+  test(`class lobby keeps a surname whole that fits in a line at ${sizeOf(viewport)} on ${screen}`, async ({ page }) => {
+    await openPage(page, viewport, { path, players: classPlayers(24).map((p, i) => ({ ...p, username: fullNames[i % fullNames.length]! })) })
+    await assertClassSideColumns(page, viewport, screen, 24, false)
+    await shoot(page, `class-lobby-nachnamen-${screen}-${sizeOf(viewport)}`)
+    const read = Object.fromEntries((await nameLines(page)).map((lines) =>
+      [lines.join("").replaceAll("\u00AD", ""), lines.map((line) => line.replace(/\u00AD(?=.)/g, "").trim())]))
+    expect(Object.keys(read).sort()).toEqual([...fullNames].sort())
+    expect(read["Luca Bernasconi"]).toEqual(["Luca", "Bernasconi"])
+    expect(read["Mia Hofstetter"]).toEqual(["Mia", "Hofstetter"])
+    expect(read["Anna-Lena Hofstetter"]).toEqual(["Anna-Lena", "Hofstetter"])
+    // Wider than the card: a hyphen as before, and never a third line.
+    for (const name of ["Noah Zimmermann", "Lea Schwarzenbacher", "Weihnachtswichtelina"]) {
+      expect(read[name], name).toHaveLength(2)
+      expect(read[name]![0], name).toMatch(/\u00AD$/)
+    }
+    for (const [name, lines] of Object.entries(read)) expect(lines.length, name).toBeLessThanOrEqual(2)
+  })
+}
+
 // First names and surnames of up to 12 letters, then two that need a second line.
 const singleNames = [
   "Maximilian", "Maximiliane", "Konstantinos", "Zimmermann", "Baumgartner", "Christopher", "Mohammed", "Wilhelmine",
@@ -1479,22 +1519,7 @@ for (const [screen, path, viewport] of [["host", HOST, LAPTOP], ["beamer", BEAME
       await lobbyReady(page, 20)
       await shoot(page, `warteraum-einzelnamen${withTeams ? "-teams" : ""}-${screen}-${sizeOf(viewport)}`)
       expect(await lobbyFaults(page)).toEqual([])
-      const names = await page.locator('[data-testid^="roster-card-"] > * > span:last-child').evaluateAll((labels) => labels.map((label) => {
-        const text = label.firstChild as Text
-        const range = document.createRange()
-        // Lines as the text holds them: a soft hyphen at the end of a line is drawn.
-        const lines: string[] = []
-        let top = -Infinity
-        for (let i = 0; i < text.length; i += 1) {
-          range.setStart(text, i)
-          range.setEnd(text, i + 1)
-          const rect = [...range.getClientRects()].pop()
-          if (text.data[i] !== "\u00AD" && rect && rect.top > top + 4) { lines.push(""); top = rect.top }
-          lines[lines.length - 1] += text.data[i]
-        }
-        return lines
-      }))
-      for (const [i, lines] of names.entries()) {
+      for (const [i, lines] of (await nameLines(page)).entries()) {
         expect(lines.join("").replaceAll("\u00AD", "")).toBe(singleNames[i])
         if (singleNames[i]!.length <= 12) expect(lines, singleNames[i]).toHaveLength(1)
         else {

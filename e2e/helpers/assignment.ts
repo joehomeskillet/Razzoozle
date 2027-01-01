@@ -152,10 +152,10 @@ export const test = base.extend<{ classroom: Classroom }>({
       if (!socket.connected) await request(socket, "connect", "connect")
     }
     const setClasses = async (klassenEnabled: boolean) => {
-      const config = await request<{ klassenEnabled: boolean }>(
+      // A config the server began to build earlier, as after a deletion, can arrive first.
+      await expect.poll(async () => (await request<{ klassenEnabled: boolean }>(
         socket, "manager:setGameConfig", "manager:config", { klassenEnabled },
-      )
-      expect(config.klassenEnabled).toBe(klassenEnabled)
+      )).klassenEnabled).toBe(klassenEnabled)
     }
     const suffix = randomUUID().slice(0, 8)
     const className = `Klasse ${suffix}`

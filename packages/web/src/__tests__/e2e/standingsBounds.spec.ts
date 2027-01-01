@@ -834,7 +834,7 @@ for (const viewport of [phone, { width: 390, height: 844 }, { width: 440, height
         Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)))).toBe(2)
     }
     for (const player of data.top.slice(0, 3)) {
-      for (const text of [player.username, String(player.points)]) {
+      for (const text of [player.username, grouped(player.points)]) {
         const field = podium.getByText(text, { exact: true }).and(page.locator(':not([aria-hidden="true"] *)'))
         await expect(field).toHaveCount(1)
         await expect(() => expectVisible(field)).toPass({ timeout: 3000 })
@@ -1123,7 +1123,7 @@ for (const viewport of [...small, projector]) {
     const podium = page.getByTestId("podium")
     await expect(podium.getByText("23’507")).toBeVisible()
     await shoot(page, `r93j-podest-teams${envelope ? "-umschlag" : ""}-${viewport.height}`)
-    for (const { points } of data.top.slice(0, 3)) await expectVisible(podium.getByText(String(points), { exact: true }))
+    for (const { points } of data.top.slice(0, 3)) await expectVisible(podium.getByText(grouped(points), { exact: true }))
     for (const points of ["25’007", "24’507", "24’007", "23’507"]) await expect(podium.getByText(points, { exact: true })).toBeInViewport({ ratio: 1 })
     const rows = podium.locator("[data-ranking-row]:visible")
     if (envelope) return expect(rows).toHaveCount(0)
@@ -1158,6 +1158,92 @@ for (const viewport of [...small, projector, { width: 960, height: 540 }, { widt
       expect(await tooSmall(page)).toEqual([])
     })
   }
+}
+
+// First names and surnames of up to 20 letters.
+const fullNames = [
+  "Lea Baumgartner", "Jonas Aeschlimann", "Emma Gerber", "Noah Zimmermann", "Sofia Schneeberger", "Leon Rüegsegger",
+  "Matteo Brunner", "Mia Hofstetter", "Ben Hugentobler", "Anna Siegenthaler", "Alina Stalder", "Luca Bernasconi",
+  "Chiara Leuenberger", "Nuria Schwarzenbach", "Finn Oberholzer", "Elif Yıldırım", "Tim Wüthrich", "Amadou Diallo",
+  "Sara Lehmann", "Nico Burkhalter", "Hannah Kaufmann", "Fabio Ferrari", "Zoe Zurbuchen", "Lena-Sophie Meier",
+]
+
+/** Where every row stands, which names are cut or need a second line and which points do not stand whole beside their name. */
+const scoreboard = (page: Page, rows: string) => page.locator(rows).evaluateAll(els => {
+  const shown = els.filter(el => el.checkVisibility({ checkVisibilityCSS: true }))
+  return {
+    rows: shown.map(el => {
+      const { left, top, width, height } = el.getBoundingClientRect()
+      return [left, top, width, height].map(Math.round)
+    }),
+    cut: shown.flatMap(el => [...el.querySelectorAll<HTMLElement>("span[title]")])
+      .filter(name => name.scrollWidth > name.clientWidth || name.offsetHeight > parseFloat(getComputedStyle(name).fontSize) * 2).map(name => name.title),
+    crowded: shown.filter(el => {
+      const name = el.querySelector("span[title]")!.getBoundingClientRect()
+      const row = el.getBoundingClientRect()
+      const points = [...el.querySelectorAll<HTMLElement>(".tabular-nums")].pop()!
+      const box = points.getBoundingClientRect()
+      return box.left < name.right || box.right > row.right || box.height > parseFloat(getComputedStyle(points).fontSize) * 1.6
+    }).map(el => el.textContent),
+  }
+})
+
+for (const viewport of [laptop, projector]) for (const beamer of [false, true]) {
+  test(`six digits are grouped and move nothing on the ${beamer ? "beamer" : "host"} at ${viewport.width}`, async ({ page }) => {
+    test.setTimeout(120_000)
+    const role = beamer ? "beamer" : "host"
+    // The same class with 100’000 points more: 124’000 instead of 24’000.
+    const rich = (count: number) => players(count).map(player => ({ ...player, points: player.points + 100_000 }))
+    const named = (count: number) => rich(count).map((player, i) => ({ ...player, username: `${fullNames[i % fullNames.length]}${i < fullNames.length ? "" : " "}` }))
+    const open = async (data: object, status: string) => {
+      await openStage(page, viewport, data, { status, beamer })
+      // The letters of the app (index.html), then a frame for what measures them.
+      await page.evaluate(async () => {
+        document.body.classList.add("font-display")
+        await document.fonts.ready
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      })
+    }
+    for (const [what, status, rows, count, data] of [
+      ...[5, 10, 24, 40].map(count => [`Rangliste ${count}`, "SHOW_LEADERBOARD", "[data-ranking-row]", count,
+        (top: object[]) => ({ leaderboard: top, oldLeaderboard: top, view: count === 5 ? "top5" : "all" })] as const),
+      ["Rangliste mit Teams", "SHOW_LEADERBOARD", "[data-ranking-row]", 24,
+        (top: object[]) => ({ leaderboard: top, oldLeaderboard: top, view: "top5", teamStandings: teams })] as const,
+      ["Podest", "FINISHED", '[data-testid="podium"] [data-ranking-row]', 24, (top: object[]) => ({ ...finished(24), top })] as const,
+      ...[10, 24, 40].map(count => [`Alle Plätze ${count}`, "FINISHED", '[data-testid="final-standings"] li', count,
+        (top: object[]) => ({ ...finished(count), top, terminalView: "recap_leaderboard" })] as const),
+    ]) {
+      await open(data(players(count)), status)
+      const before = await scoreboard(page, rows)
+      await open(data(rich(count)), status)
+      await shoot(page, `n335-${what.replaceAll(" ", "-")}-${role}`)
+      const after = await scoreboard(page, rows)
+      expect(after.rows.length, what).toBeGreaterThan(0)
+      expect.soft(after.rows, what).toEqual(before.rows)
+      expect.soft(after.crowded, what).toEqual([])
+      expect.soft(after.cut, what).toEqual(before.cut)
+      const text = (await page.locator("#root").innerText()).replaceAll("\u00a0", " ")
+      expect.soft(text, what).toContain("124’000")
+      expect.soft(text.match(/\b1\d{5}\b/g), what).toBeNull()
+
+      // Long names lose nothing to the mark either: the same page once more with the bare digits.
+      await open(data(named(count)), status)
+      const marked = await scoreboard(page, rows)
+      await page.locator(rows).evaluateAll(async els => {
+        for (const points of els.flatMap(el => [...el.querySelectorAll<HTMLElement>(".tabular-nums")])) {
+          const digits = [...points.childNodes].find(node => /\d’\d/.test(node.nodeValue ?? ""))
+          if (!digits) continue
+          digits.nodeValue = digits.nodeValue!.replace("’", "")
+          points.style.letterSpacing = "normal"
+        }
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      })
+      const bare = await scoreboard(page, rows)
+      expect.soft(marked.cut.filter(name => !bare.cut.includes(name)), what).toEqual([])
+      expect.soft(marked.rows.length, what).toBeGreaterThanOrEqual(bare.rows.length)
+      expect.soft(marked.crowded, what).toEqual([])
+    }
+  })
 }
 
 test("the projector counts whole rows after the leader has changed", async ({ page }) => {
@@ -1211,7 +1297,7 @@ for (const viewport of [{ width: 800, height: 600 }, { width: 960, height: 540 }
         await expect(hint).toHaveText(`und ${(status === "FINISHED" ? 33 : 36) - count} weitere`)
         if (status === "SHOW_LEADERBOARD") return
         for (const { username, points } of leaderboard.slice(0, 3)) {
-          for (const text of [username, String(points)]) await expectVisible(page.getByTestId("podium").getByText(text, { exact: true }))
+          for (const text of [username, grouped(points)]) await expectVisible(page.getByTestId("podium").getByText(text, { exact: true }))
         }
       })
     }

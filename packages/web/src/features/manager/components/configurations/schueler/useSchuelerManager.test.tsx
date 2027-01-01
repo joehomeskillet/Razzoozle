@@ -1,6 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
-import { act, type ReactNode } from "react"
+import { act, Children, isValidElement, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -141,9 +141,11 @@ vi.mock("@radix-ui/react-dialog", () => ({
 }))
 vi.mock("@radix-ui/react-alert-dialog", () => {
   const Pass = ({ children }: { children: ReactNode }) => <>{children}</>
+  const Trigger = ({ children }: { children: ReactNode }) => <>{children}</>
   return {
-    Root: ({ open, children }: { open?: boolean; children: ReactNode }) => open ? <>{children}</> : null,
-    Portal: Pass, Content: Pass, Title: Pass, Description: Pass, Cancel: Pass, Action: Pass,
+    Root: ({ open, children }: { open?: boolean; children: ReactNode }) =>
+      open ? <>{children}</> : Children.map(children, child => isValidElement(child) && child.type === Trigger ? child : null),
+    Trigger, Portal: Pass, Content: Pass, Title: Pass, Description: Pass, Cancel: Pass, Action: Pass,
     Overlay: () => null,
   }
 })
@@ -630,7 +632,9 @@ describe("useSchuelerManager PIN dialog & listener hygiene", () => {
           labels: ["Dog", "Cat", "Mouse", "Hamster"],
         }}
         onClose={vi.fn()}
-        onRequestRegen={vi.fn()}
+        regenOpen={false}
+        onRegenOpenChange={vi.fn()}
+        onConfirmRegen={vi.fn()}
       />,
     )
     expect(html).toContain("Lin Example")

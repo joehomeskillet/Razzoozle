@@ -28,9 +28,17 @@ const others: [string, string][] = [
   ["Elif", "yellow"], ["Noah", "yellow"], ["Mia", "yellow"], ["Jonas", "yellow"], ["Amadou", "yellow"],
   ["Fabio", "green"], ["Nuria", "green"],
 ]
-const teamRoster = others.map(([username, teamId]) => ({
+const rosterOf = (players: [string, string][]) => players.map(([username, teamId]) => ({
   username: long ? username + "W".repeat(24) : username, teamId,
 }))
+const teamRoster = rosterOf(others)
+/** The other 23 of a full class that joined with first name and surname. */
+const fullRoster = rosterOf([
+  "Lea Baumgartner", "Jonas Aeschlimann", "Emma Gerber", "Noah Zimmermann", "Sofia Schneeberger", "Leon Rüegsegger",
+  "Matteo Brunner", "Mia Hofstetter", "Ben Hugentobler", "Anna Siegenthaler", "Alina Stalder", "Luca Bernasconi",
+  "Chiara Leuenberger", "Nuria Schwarzenbach", "Finn Oberholzer", "Elif Yıldırım", "Tim Wüthrich", "Amadou Diallo",
+  "Sara Lehmann", "Nico Burkhalter", "Hannah Kaufmann", "Fabio Ferrari", "Zoe Zurbuchen",
+].map((username, i) => [username, ["red", "blue", "yellow", "green"][i % 4]!]))
 let answer = (_payload: unknown) => {}
 const socket = {
   id: "me",
@@ -62,7 +70,7 @@ const animal = french ? "Quel animal vois-tu sur cette image ?" : "Welches Tier 
 
 const refuse = () => document.querySelector<HTMLButtonElement>('[data-team="yellow"]')!.click()
 /** The server has given a team while the choice is open. */
-const give = () => answer({ leaderboard: [...teamRoster, { username: name, teamId: "yellow" }].map((player, i, all) => ({ ...player, id: i === all.length - 1 ? "me" : player.username })) })
+const giveIn = (roster: typeof teamRoster) => () => answer({ leaderboard: [...roster, { username: name, teamId: "yellow" }].map((player, i, all) => ({ ...player, id: i === all.length - 1 ? "me" : player.username })) })
 /** A photo that is still being read. */
 const upload = () => {
   HTMLImageElement.prototype.decode = () => new Promise(() => {})
@@ -103,7 +111,9 @@ export const boards = {
   "44-uploading": board("lobby", <AvatarPicker board onDone={() => {}} />, { act: upload }),
   "45-teams": board("lobby", <PhoneWait data={teams} />),
   "45-refused": board("lobby", <PhoneWait data={teams} />, { act: refuse }),
-  "45-own": board("lobby", <PhoneWait data={teams} />, { act: give }),
+  "45-own": board("lobby", <PhoneWait data={teams} />, { act: giveIn(teamRoster) }),
+  "45-full": board("lobby", <PhoneWait data={{ ...teams, teamRoster: fullRoster }} />),
+  "45-full-own": board("lobby", <PhoneWait data={{ ...teams, teamRoster: fullRoster }} />, { act: giveIn(fullRoster) }),
   "46-team": board("lobby", <PhoneWait data={{ ...teams, teamAssignment: "auto" }} />, { teamId: "yellow" }),
   "47-countdown": board("lobby", <PhoneStart data={{ time: 3, subject, questionCount: 12 }} />),
   "48-read": board("question", <PhoneRead data={{ question, cooldown: 3, bonus: true }} />),

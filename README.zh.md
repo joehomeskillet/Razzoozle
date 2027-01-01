@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![9210 项测试通过](https://img.shields.io/badge/tests-9210%20passed-26B6B0)
+![9213 项测试通过](https://img.shields.io/badge/tests-9213%20passed-26B6B0)
 
 **[▶ 在线演示](https://rust.razzoozle.xyz)** · **[🌐 展示](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 文档](docs/)** · **[报告问题](https://github.com/joehomeskillet/Razzoozle/issues)** · *衍生自 [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -88,7 +88,7 @@ CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-s
 | 📺 | **投影仪展示 + 重启恢复** —— `/display` 和 `/satellite` 投影仪视图、低延迟模式、游戏状态与结果发送队列的自动检查点、重连宽限（`10 s`），以及用于 AI 工具控制的 MCP 服务器。 |
 | 🎛️ | **管理控制台的批量操作** —— 可同时选择并处理多个条目。 |
 
-第 10.5.3 版共有 **9210 项测试通过**（Web 7089 项、Common 374 项、Rust 工作区默认运行 1747 项）。另有 3349 项布局检查和 345 项端到端测试在 Chromium 中运行。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
+第 10.5.4 版共有 **9213 项测试通过**（Web 7091 项、Common 374 项、Rust 工作区默认运行 1748 项）。另有 3371 项布局检查和 345 项端到端测试在 Chromium 中运行。PostgreSQL 集成测试通过 `rust/gate.sh` 单独运行。
 
 服务器防护措施包括路径遍历白名单、最多 100 个进行中的游戏和每局 200 名玩家的上限、每个限流键每分钟 1200 次单人请求和每个账户每小时创建 60 场游戏的速率限制、登录与 PIN 限流，以及由服务器签发的主持人令牌。Docker 镜像包含存活检查（`rust/Dockerfile`）。历史负载测试达到 **600 名并发玩家**。
 

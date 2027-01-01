@@ -520,12 +520,12 @@ async function parseLeaderboardScore(
     return 0
   }
   const text = await row.innerText()
-  // Prefer last integer in the row (score); fall back to 0 if only name shown.
-  const nums = text.match(/\d+/g)
+  // Prefer last number in the row (score, digits grouped); fall back to 0 if only name shown.
+  const nums = text.match(/\d+(?:[.,'’\u00a0\u202f]\d{3})*/g)
   if (!nums || nums.length === 0) {
     return 0
   }
-  return Number(nums[nums.length - 1])
+  return Number(nums[nums.length - 1].replace(/\D/g, ""))
 }
 
 /** Wait for type-specific answer control to be visible in SELECT_ANSWER phase. */

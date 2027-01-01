@@ -97,6 +97,8 @@ test.beforeAll(async () => {
               [LABEL.DELETE]: ({ id }) => { labels = without(labels, [id]); send(LABEL.DATA, { labels }) },
               [CLASS.STUDENT_PIN]: ({ studentId }) =>
                 send(CLASS.STUDENT_PIN_DATA, { studentId, pin: "🐶🐱🐭🐹", labels: ["a", "b", "c", "d"] }),
+              [CLASS.REGEN_PIN]: ({ studentId }) =>
+                send(CLASS.PIN_REGENERATED, { studentId, pin: "🐶🐱🐭🐰", labels: ["a", "b", "c", "e"] }),
               [CLASS.CREATE_STUDENT]: ({ firstName }) => send(CLASS.STUDENT_CREATED, {
                 id: 9, displayName: firstName, firstName, classes: [], pin: "🐶🐱🐭🐹", labels: ["a", "b", "c", "d"],
               }),
@@ -326,15 +328,25 @@ for (const [name, { pageName, opener }] of Object.entries(windows)) {
   })
 }
 
-test("a confirmation above a window leaves the focus in the window, then on the button", async ({ page }) => {
+test("regenerate code returns focus on cancel, Escape and confirmation", async ({ page }) => {
   await open(page, "students", 1366, 0)
   const opener = button(page, de.schueler.showPin)
   await opener.focus()
   await page.keyboard.press("Enter")
   const code = page.getByRole("dialog")
-  await code.getByRole("button", { name: de.schueler.regenPin, exact: true }).click()
-  await page.getByRole("alertdialog").getByRole("button", { name: deCommon.cancel }).click()
-  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  const regenerate = code.getByRole("button", { name: de.schueler.regenPin, exact: true })
+  const confirmation = page.getByRole("alertdialog")
+  for (const action of [deCommon.cancel, "Escape", de.schueler.regenPin]) {
+    // Safari can click a button without giving it focus first.
+    await code.getByRole("button", { name: deCommon.close, exact: true }).last().focus()
+    await regenerate.evaluate((button: HTMLButtonElement) => button.click())
+    await expect(confirmation).toBeVisible()
+    if (action === "Escape") await page.keyboard.press("Escape")
+    else await confirmation.getByRole("button", { name: action, exact: true }).click()
+    await expect(confirmation).toHaveCount(0)
+    await expect(regenerate, action).toBeFocused()
+  }
+  await expect(code.getByText("🐰")).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(code).toHaveCount(0)
   await expect(opener).toBeFocused()

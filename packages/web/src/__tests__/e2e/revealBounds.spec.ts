@@ -357,11 +357,82 @@ const unreadable = (page: Page) => page.evaluate(() => {
   return [...new Set(found)]
 })
 
+for (const [width, height] of [[1366, 768], [1920, 1080]] as const) {
+  for (const beamer of [false, true]) {
+    test.describe(`large numbers on the ${beamer ? "beamer" : "host"} at ${width}x${height}`, () => {
+      test.use({ viewport: { width, height } })
+      test.beforeEach(({ page }) => useAppFont(page))
+      const reveal = (page: Page, correct: number, unit: string | undefined, averageGuess: number) =>
+        show(page, "SHOW_RESPONSES", { ...responses, type: "slider", question: "Wie gross ist diese Zahl?", correct, unit, averageGuess }, beamer)
+      const fontSize = (page: Page, number: string) => page.locator(".stage-board-below").getByText(number).first()
+        .evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+
+      test("a long unit and the average stay in view", async ({ page }) => {
+        for (const [correct, unit, average, number] of [
+          [384_400, "Kilometer", 402_000, "384’400"], [434_335, "Quadratkilometer", 512_000, "434’335"],
+          [41_285, "Quadratkilometer", 38_500, "41’285"], [8_849, "Meter über Meer in Nepal", 9_120, "8849"],
+        ] as const) {
+          await reveal(page, correct, unit, average)
+          await expect(page.getByText(/^Schnitt der Schätzungen/)).toContainText(unit)
+          await shot(page, `n335-zahl-${beamer ? "beamer" : "host"}-${correct}`)
+          expect.soft(await unreadable(page), number).toEqual([])
+          expect.soft(await page.locator(".stage-board-field").last().evaluate(el => el.scrollHeight - el.clientHeight), number).toBeLessThanOrEqual(0)
+          // Still the largest text of the board by far.
+          expect.soft(await fontSize(page, number), number).toBeGreaterThan(height * 0.2)
+        }
+      })
+
+      test("a number that has its room keeps its size", async ({ page }) => {
+        for (const [correct, unit, average, number] of [
+          [1291, undefined, 1310, "1291"], [26, "Kantone", 22.4, "26"], [12, "Mitgliedstaaten", 14.5, "12"], [7.5, "Liter pro Tag", 6.2, "7,5"],
+          [4478, "Meter über Meer", 4300, "4478"], [1500, "Millionen Jahre", 1720, "1500"],
+          [8_700_000, "Einwohner", 9_100_000, "8’700’000"], [149_600_000, "km", 151_000_000, "149’600’000"],
+        ] as const) {
+          await reveal(page, correct, unit, average)
+          await expect(page.getByText(/^Schnitt der Schätzungen/)).toBeVisible()
+          expect.soft(await unreadable(page), number).toEqual([])
+          expect.soft(await fontSize(page, number), number).toBeCloseTo(Math.min(height * 0.34, width * 0.22, width * 1.25 / number.length), 0)
+        }
+      })
+    })
+  }
+}
+
 for (const [width, height] of [[1366, 768], [1920, 1080], [1024, 768], [960, 540]]) {
   for (const beamer of [false, true]) {
     test.describe(`reveal on the ${beamer ? "beamer" : "host"} at ${width}x${height}`, () => {
       test.use({ viewport: { width, height } })
       test.beforeEach(({ page }) => useAppFont(page))
+
+      if (!beamer && width === 960) {
+        test("a number with a long unit and no average stays in view", async ({ page }) => {
+          const prompt = "Wie hoch ist der höchste Berg der Erde, gemessen vom Meeresspiegel bis zum Gipfel an der Grenze zwischen Nepal und China?"
+          const unit = "Meter über Meer in Nepal"
+          const reveal = (question: string) => show(page, "SHOW_RESPONSES", {
+            ...responses, type: "slider", question, correct: 8_849, unit,
+          })
+          const number = page.locator("[data-stage-number]")
+          const fontSize = () => number.evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+
+          await reveal(prompt)
+          await expect(page.getByText(unit, { exact: true })).toBeVisible()
+          await shot(page, "n338-short-question")
+          expect(await fontSize()).toBeCloseTo(height * 0.34, 1)
+
+          const paragraphs = Array(5).fill(prompt)
+          await reveal(paragraphs.join("\n\n"))
+          await expect(page.getByRole("heading", { name: paragraphs.join(" "), exact: true })).toBeVisible()
+          await expect(page.getByText(/^Schnitt der Schätzungen/)).toHaveCount(0)
+          await shot(page, "n338-long-question")
+          const bottom = await number.evaluate(el => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return range.getBoundingClientRect().bottom
+          })
+          expect(bottom).toBeLessThanOrEqual(height)
+          expect(await unreadable(page)).toEqual([])
+        })
+      }
 
       for (const [type, data] of Object.entries(REVEALS)) {
         test(`the last row reads the whole ${type} reveal`, async ({ page }) => {
@@ -653,7 +724,8 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [1024, 768], [960, 540
           await expect(motif).toHaveCSS("width", "64px")
           await expect(motif).toHaveCSS("height", "64px")
           await page.setViewportSize({ width, height })
-          await expect(motif).toBeVisible()
+          // The compact image stays visible until the recap moves back into the stage portal.
+          await expect.poll(async () => (await motif.boundingBox())?.width).toBe(size!.width)
         }
 
         await motif.dispatchEvent("error")

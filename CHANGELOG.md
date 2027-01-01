@@ -10,6 +10,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [Release 10.5.4] — 2027-01-01
+
+### Fixed
+
+- Phones: every team is in view when the class chooses its teams. Where the names take too much room, each team names two and counts the rest.
+- Estimates: a long unit and the average of the class stay on the screen, also on a low screen of the host.
+- Rankings group the digits of the points the way the language does, for example 13,582 in English.
+- Waiting room: a surname that fits in a line of its own is no longer torn.
+- Deleting a design keeps the pictures that a template still uses.
+- Classes: when the list cannot be loaded, the page says so and offers another try. It used to look like a school without classes.
+- **New code** gives the focus back to its button.
+
 ## [Release 10.5.3] — 2026-12-31
 
 ### Fixed

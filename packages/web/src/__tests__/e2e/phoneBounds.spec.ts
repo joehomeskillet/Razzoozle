@@ -725,6 +725,45 @@ test.describe("team animals", () => {
     })
   }
 
+  /** The names under each team as the child reads them, and the teams that are not in view as a whole. */
+  const choice = (page: Page) => page.locator("[data-team]").evaluateAll(all => ({
+    names: all.map(button => [...button.querySelectorAll<HTMLElement>(".phone-text")].filter(line => line.checkVisibility()).map(line => line.innerText).join(" | ")),
+    hidden: all.filter(button => {
+      const { top, bottom } = button.getBoundingClientRect()
+      return top < 0 || bottom > innerHeight + 1
+    }).map(button => button.getAttribute("data-team")),
+  }))
+
+  for (const { width, height } of [...viewports, { width: 390, height: 664 }]) {
+    test(`every_team_of_a_full_class_is_in_view ${width}×${height}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height })
+      for (const lang of languages) {
+        await open(page, "lobby", "45-full", lang)
+        await page.screenshot({ path: testInfo.outputPath(`45-full-${lang}.png`), scale: "css" })
+        const { names, hidden } = await choice(page)
+        expect(hidden, lang).toEqual([])
+        if (lang === "de") expect(names).toEqual([
+          "Lea Baumgartner, Sofia Schneeberger und 4 weitere", "Jonas Aeschlimann, Leon Rüegsegger und 4 weitere",
+          "Noah Zimmermann, Mia Hofstetter und 3 weitere", "Emma Gerber, Matteo Brunner und 4 weitere",
+        ])
+        await open(page, "lobby", "45-full-own", lang)
+        const own = await choice(page)
+        expect(own.hidden, lang).toEqual([])
+        if (lang === "de") expect(own.names[3]).toBe("Du, Emma Gerber und 5 weitere")
+      }
+      // Few names stand there in full, but on the smallest phone they too would push the last team out.
+      await open(page, "lobby", "45-teams")
+      expect(await choice(page)).toEqual({ hidden: [], names: width === 360
+        ? ["Ben, Chiara und 1 weitere Person", "David, Hannah und 2 weitere", "Fabio, Nuria", "Elif, Noah und 3 weitere"]
+        : ["Ben, Chiara, Tim", "David, Hannah, Sofia, Zoe", "Fabio, Nuria", "Elif, Noah, Mia, Jonas, Amadou"] })
+      // All the names come back once there is room for them.
+      await open(page, "lobby", "45-full")
+      await page.setViewportSize({ width, height: 1600 })
+      await expect.poll(async () => (await choice(page)).names[2]).toBe(
+        "Noah Zimmermann, Mia Hofstetter, Luca Bernasconi, Elif Yıldırım, Nico Burkhalter")
+    })
+  }
+
   const tiles = (page: Page) => page.locator("[data-phone-board] button").evaluateAll(all => all.map(button => {
     const { top, height } = button.getBoundingClientRect()
     return [Math.round(top), Math.round(height)]

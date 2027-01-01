@@ -226,6 +226,29 @@ describe("class management", () => {
 
   afterEach(() => { vi.useRealTimers() })
 
+  it.each([false, true])("shows a list error and retries with cached classes: %s", (cached) => {
+    const state = createState()
+    const render = () => renderComponent(state, ConfigKlassen)
+    render()
+    if (cached) receive(EVENTS.CLASS.DATA, [class5a])
+
+    vi.mocked(toast.error).mockClear()
+    receive(EVENTS.CLASS.ERROR, "manager:classes.loadFailed")
+    expect(toast.error).not.toHaveBeenCalled()
+    const failed = render()
+    expect(propsOf(failed, "p", (p) => p.role === "alert").children).toBe("manager:classes.loadFailed")
+    expect(findProps(failed, ClassList)?.classes).toEqual(cached ? [class5a] : undefined)
+
+    mocks.socket.emit.mockClear()
+    propsOf(failed, Button, (p) => p.children === "common:offlinePage.retry").onClick?.({} as never)
+    expect(mocks.socket.emit.mock.calls).toEqual([[EVENTS.CLASS.LIST]])
+
+    receive(EVENTS.CLASS.DATA, [class5a])
+    const recovered = render()
+    expect(findProps(recovered, "p", (p) => p.role === "alert")).toBeUndefined()
+    expect(propsOf(recovered, ClassList).classes.map((c) => c.id)).toEqual([class5a.id])
+  })
+
   it("submits creating and renaming a class from the input form", () => {
     const render = mountClasses()
     propsOf(render(), ActionFooterCompact).actions.find((action) => action.key === "classes-create")?.onClick?.()
@@ -235,6 +258,9 @@ describe("class management", () => {
     submitDialog(createDialog(), "common:create")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.CREATE, { name: "6a" })
     expect(createDialog().open).toBe(true)
+    const waiting = JSON.stringify(createDialog().children)
+    receive(EVENTS.CLASS.ERROR, "manager:classes.loadFailed")
+    expect(JSON.stringify(createDialog().children)).toBe(waiting)
     receive(EVENTS.CLASS.CREATE_SUCCESS, { id: 2, name: "6a" })
     expect(createDialog().open).toBe(false)
 

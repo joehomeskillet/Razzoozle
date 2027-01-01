@@ -9,7 +9,7 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { TeamHead } from "@razzoozle/web/features/game/utils/teams"
 import { Check } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Board } from "../Board"
 import { FitText } from "../FitText"
@@ -58,6 +58,36 @@ type Roster = Pick<LeaderboardPlayer, "username" | "teamId">[]
 
 const matesOf = (roster: Roster, team: Team) =>
   roster.filter((player) => player.teamId === team && player.username).map((player) => player.username)
+
+/** Where all the names push a team out of view, each team names two and counts the rest. */
+function useShortNames(choosing: boolean) {
+  const list = useRef<HTMLDivElement>(null)
+  const measure = () => {
+    const [board, fields, below] = ["[data-phone-board]", ".phone-board-fields", ".phone-board-below"]
+      .map((part) => list.current?.closest(part))
+    if (!board || !fields || !below) return
+    const { scrollTop } = fields
+    // Always with all the names. React does not know the attribute and leaves it alone.
+    board.removeAttribute("data-short")
+    // The list rolls in the lower field, in a low window together with the whole board.
+    const over = [fields, below].some((part) => part.scrollHeight > part.clientHeight + 1)
+    if (over) board.setAttribute("data-short", "")
+    fields.scrollTop = scrollTop
+  }
+
+  // After every render: someone has joined or changed the team.
+  useLayoutEffect(measure)
+  useLayoutEffect(() => {
+    const fields = list.current?.closest(".phone-board-fields")
+    if (!choosing || !fields) return
+    const observer = new ResizeObserver(measure)
+    for (const part of [fields, ...fields.children]) observer.observe(part)
+    void document.fonts.ready.then(measure)
+    return () => observer.disconnect()
+  }, [choosing])
+
+  return list
+}
 
 /** Waiting room, team choice and the quiet board after an answer. */
 export function PhoneWait({ data, waitAnswer, late }: Props): JSX.Element {
@@ -114,11 +144,12 @@ export function PhoneWait({ data, waitAnswer, late }: Props): JSX.Element {
   useEffect(() => { if (accepted) setOpenChoice(false) }, [accepted])
   // After a break the server says again what it knows. A tap it never got can be repeated.
   useEffect(() => setTapped(null), [data])
+  const choosing = !late && !showPicker && isLobby && Boolean(data.teamMode) && !auto && openChoice
+  const teamList = useShortNames(choosing)
 
   if (late) return <PhoneNotice id="late" />
 
   const name = player?.username ?? ""
-  const selfSelect = isLobby && Boolean(data.teamMode) && !auto
 
   if (!isLobby) {
     const saved = waitAnswer === "game:hud.answerSaved"
@@ -172,7 +203,7 @@ export function PhoneWait({ data, waitAnswer, late }: Props): JSX.Element {
     )
   }
 
-  if (selfSelect && openChoice) {
+  if (choosing) {
     const you = t("game:phone.lobby.you")
     return (
       <Board
@@ -187,11 +218,11 @@ export function PhoneWait({ data, waitAnswer, late }: Props): JSX.Element {
           </>
         }
         below={
-          <div className="phone-bleed grid auto-rows-fr grid-cols-1 gap-1" role="group" aria-label={t("game:teams.chooseTeam")}>
+          <div ref={teamList} className="phone-bleed grid auto-rows-fr grid-cols-1 gap-1" role="group" aria-label={t("game:teams.chooseTeam")}>
             {offered(data.teamCount).map((team) => {
               const selected = (asked ?? ownTeam) === team
-              const names = matesOf(roster, team)
-              const line = (selected ? [you, ...names] : names).join(", ")
+              const names = [...(selected ? [you] : []), ...matesOf(roster, team)]
+              const more = names.length - 2
               return (
                 <button
                   key={team}
@@ -216,7 +247,16 @@ export function PhoneWait({ data, waitAnswer, late }: Props): JSX.Element {
                       </TeamEmblem>
                     )}
                   </span>
-                  {line && <span className="phone-text min-w-0 wrap-anywhere">{line}</span>}
+                  {names.length > 0 && (
+                    <span className={`phone-text min-w-0 wrap-anywhere ${more > 0 ? "in-data-short:hidden" : ""}`}>
+                      {names.join(", ")}
+                    </span>
+                  )}
+                  {more > 0 && (
+                    <span className="phone-text hidden min-w-0 wrap-anywhere in-data-short:block">
+                      {`${names.slice(0, 2).join(", ")} ${t("game:leaderboard.andMore", { count: more })}`}
+                    </span>
+                  )}
                   {selected && (
                     <span data-testid="team-check" className="absolute top-1/2 right-4 -translate-y-1/2">
                       <Check aria-hidden className="size-10" strokeWidth={3} />

@@ -142,6 +142,7 @@ export function AnswerRevealPanel({
         <div className={clsx("mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-1",
           detail && "[@media(height<40rem)]:[--solution-limit:29vh]")}>
           <div
+            data-stage-number
             className="min-w-0 leading-[1.2] font-extrabold wrap-anywhere tabular-nums"
             style={{ fontSize: `clamp(var(--text-stage-title), ${125 / text.length}vw, var(--solution-limit, var(--text-stage-solution)))` }}
           >

@@ -1,4 +1,5 @@
 import { dialogActions } from "../../console/formStyles"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import { splitGraphemes } from "@razzoozle/web/utils/splitGraphemes"
@@ -9,14 +10,16 @@ import type { PinView } from "./useSchuelerManager"
 interface PinDialogProps {
   data: PinView | null
   onClose: () => void
-  onRequestRegen: (studentId: number) => void
+  regenOpen: boolean
+  onRegenOpenChange: (studentId: number | null) => void
+  onConfirmRegen: () => void
 }
 
 // PinDialog — read-only display of a student's 4-emoji login code (the pin
 // string is the 4 emoji joined; server labels are used as a fallback). Shown
 // right after creating a student and whenever a teacher clicks "PIN" on an
 // existing row. Never rendered inside a list row — only here, on demand.
-const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
+const PinDialog = ({ data, onClose, regenOpen, onRegenOpenChange, onConfirmRegen }: PinDialogProps) => {
   const { t } = useTranslation()
 
   if (!data) {
@@ -61,13 +64,20 @@ const PinDialog = ({ data, onClose, onRequestRegen }: PinDialogProps) => {
       </div>
 
       <div className={dialogActions}>
-        <Button
-          variant="secondary"
-          onClick={() => onRequestRegen(data.studentId)}
-        >
-          <RefreshCw />
-          {t("manager:schueler.regenPin")}
-        </Button>
+        <AlertDialog
+          open={regenOpen}
+          onOpenChange={(open) => onRegenOpenChange(open ? data.studentId : null)}
+          title={t("manager:schueler.regenPin")}
+          description={t("manager:schueler.regenConfirm")}
+          confirmLabel={t("manager:schueler.regenPin")}
+          onConfirm={onConfirmRegen}
+          trigger={
+            <Button variant="secondary">
+              <RefreshCw />
+              {t("manager:schueler.regenPin")}
+            </Button>
+          }
+        />
         <Button variant="primary" onClick={onClose}>
           {t("common:close")}
         </Button>

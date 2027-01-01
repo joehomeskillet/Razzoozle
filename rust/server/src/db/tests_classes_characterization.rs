@@ -150,7 +150,7 @@ mod tests {
             .await
             .unwrap();
 
-        let scoped = get_classes(&opt, Some(owner)).await;
+        let scoped = get_classes(&opt, Some(owner)).await.unwrap();
         let mine = scoped
             .iter()
             .find(|c| c["id"] == serde_json::json!(class_id))
@@ -160,7 +160,7 @@ mod tests {
             "owner-scoped view must not carry ownerName, got {mine:?}"
         );
 
-        let admin = get_classes(&opt, None).await;
+        let admin = get_classes(&opt, None).await.unwrap();
         let admin_row = admin
             .iter()
             .find(|c| c["id"] == serde_json::json!(class_id))
